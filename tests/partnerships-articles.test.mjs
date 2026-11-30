@@ -20,7 +20,7 @@ const heading = async (ctx) => (await def.adminPanel(ctx, { query: {} })).find((
 const rowOf = (t, id) => t.rows[t.rowIds.indexOf(id)];
 
 test("the manifest: version bumped, the module of the articles is an advanced text setting that works with no setup", () => {
-  assert.equal(manifest.version, "2.6.0");
+  assert.equal(manifest.version, "2.6.1");
   const s = manifest.settings.find((x) => x.key === "articlesKey");
   assert.deepEqual([s.type, s.default, s.advanced], ["text", "sponsoring", true]);
   assert.deepEqual(Object.keys(messages.en).sort(), Object.keys(messages.fr).sort(), "FR and EN keys match");
