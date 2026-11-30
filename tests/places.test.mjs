@@ -69,7 +69,7 @@ const ROLLOUT = {
   "map": ["1.3.0", { main: "content.map", types: "content.map.types" }],
   "mastodon": ["1.3.1", { main: "networks.accounts", stats: "networks.stats" }],
   "maze-overlay": ["1.3.1", { look: "obs.overlays.maze", motion: "obs.overlays.maze" }],
-  "partnerships": ["2.6.0", { main: "community.partners" }],
+  "partnerships": ["2.6.1", { main: "community.partners" }],
   "patreon": ["1.2.1", { main: "networks.accounts" }],
   "pinterest": ["1.2.1", { main: "networks.accounts" }],
   "planning": ["2.10.0", { main: "calendar.schedule", look: "calendar.schedule.look" }],

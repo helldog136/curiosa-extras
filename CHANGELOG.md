@@ -4,6 +4,20 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.115.1 — 2026-11-30
+
+*In short: the Partnerships page has shorter texts. Your settings are kept and there is nothing to set up.*
+
+### Improvements
+
+- **Partnerships 2.6.1: the page no longer repeats what you already know.** The sentence above the list is gone and an empty list just says "No partner.".
+- **Partnerships 2.6.1: the import is one block.** The explanation of the columns sits under the "CSV" field, with an example, instead of in a paragraph below the form.
+- **Partnerships 2.6.1: two help texts are shorter** (import and adding a contact). Their meaning is unchanged.
+
+### For developers
+
+- `partnerships` 2.6.0 to 2.6.1: texts and the import form only (`help` and `example` on the `csv` field, `importExample` key in EN and FR). No data, setting or permission change. Details in `docs/changelog-parts/partnerships-shorter-texts.md`. Every catalogue entry is pinned on the new tag `v1.115.1`.
+
 ## 1.115.0 — 2026-11-28
 
 *In short: Partnerships shows, for each partner file, whether its article is published, lists published articles that have no file, and its two counters now agree. Your settings are kept and there is nothing to set up.*
