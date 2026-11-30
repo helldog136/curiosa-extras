@@ -21,8 +21,12 @@ const single = (reserved = [], chars = "A-Za-z0-9._-", { at = false, max = 60 } 
  * forms         [forme, adresse complète] : « r/communaute » devient « https://www.reddit.com/r/communaute »
  * shapes        façons dont une adresse désigne un compte : { re (chemin), host, fromHost, handle, prefix, withHost, template }
  * fediverse     accepte @nom@serveur
+
+ * minCore       version du cœur minimale propre à ce réseau (défaut : MIN_CORE) ; ici : le cœur qui sait dessiner `icon`
  * example       exemple d'adresse (fr, en)
  * help          aide courte (fr, en) ; défaut : aucune (le libellé et l'exemple suffisent, R33)
+ * describe      description du module (fr, en) à la place de la phrase commune
+ * readme        phrase du README à la place de la phrase commune (réseau dont l'adresse n'est pas un profil)
  * label         libellé du réglage (fr, en) ; défaut : LABEL
  * stats         ce que le module partage en plus de son bouton (fr, en), ou absent
  */
@@ -34,6 +38,12 @@ export const NETWORKS = [
     shapes: [{ re: "^/profile/([A-Za-z0-9._:-]{1,100})/?$", handle: true }],
     example: ["https://bsky.app/profile/nom.bsky.social", "https://bsky.app/profile/name.bsky.social"],
     stats: ["et partage vos followers et vos publications", "and shares your follower and post counts"] },
+  { id: "curiosa", name: "Curiosa", template: null, hosts: null, icon: "curiosa", minCore: "0.53.0",
+    shapes: [{ host: "^(?=[a-z0-9.-]{3,100}$)(?=.*\\.[a-z][a-z0-9-]*$)(?!.*\\.\\.)([a-z0-9][a-z0-9.-]*)$", fromHost: true, re: "^/?$", handle: true }],   // un nom de domaine avec un point et un suffixe en lettres : ni adresse IP ni « localhost »
+    example: ["https://monsite.example", "https://mysite.example"],
+    label: ["Adresse du site Curiosa", "Curiosa site address"],
+    describe: ["Affiche dans l'en-tête un bouton vers un site Curiosa.", "Shows a button to a Curiosa site in the site header."],
+    readme: "l'adresse complète du site Curiosa, en https://, sans nom de compte ; les paramètres de suivi sont retirés" },
   { id: "discord", name: "Discord", template: "https://discord.gg/{h}", hosts: ["discord.gg", "discord.com", "discordapp.com"],
     shapes: [{ host: "^discord\\.gg$", re: "^/([A-Za-z0-9-]{2,32})/?$", handle: true }, { host: "^discord(?:app)?\\.com$", re: "^/invite/([A-Za-z0-9-]{2,32})/?$", handle: true }],
     example: ["https://discord.gg/abcDEF", "https://discord.gg/abcDEF"],
@@ -224,6 +234,7 @@ export function socialBlock(n) {
 
 /** La description de module.json : une phrase, sans mode d'emploi. */
 export function description(n) {
+  if (n.describe) return { en: n.describe[1], fr: n.describe[0] };
   return {
     en: `Shows your ${n.name} button in the site header${n.stats ? ` ${n.stats[1]}` : ""}.`,
     fr: `Affiche le bouton de votre ${n.name} dans l'en-tête${n.stats ? ` ${n.stats[0]}` : " du site"}.`,
@@ -232,5 +243,6 @@ export function description(n) {
 
 /** La ligne « Réglage » du README. */
 export function readmeSetting(n) {
+  if (n.readme) return `- **Réglage** : ${n.label[0].replace(/^Votre/, "votre")}. Par exemple : ${n.example[0]}. ${n.readme[0].toUpperCase()}${n.readme.slice(1)}.`;
   return `- **Réglage** : ${n.label ? n.label[0].replace(/^Votre/, "votre") : "l'adresse de votre profil"}. ${n.help ? `${n.help[0]} ` : ""}Par exemple : ${n.example[0]}. Le nom seul, l'adresse sans https:// ou sans www. et les adresses courtes sont reconnus ; les paramètres de suivi sont retirés.`;
 }

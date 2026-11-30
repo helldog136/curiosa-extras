@@ -53,7 +53,7 @@ test("bloc social : le cœur lit le bloc comme le module lit sa propre adresse (
 test("bloc social : un texte collé avec plusieurs adresses est reconnu réseau par réseau, avant toute installation", { skip: hasCore ? false : "cœur sans socialRecognize (avant 0.6.2)" }, () => {
   const index = json("catalogue/index.json");
   const sources = R.socialSourcesOf(index.modules.map((e) => ({ id: e.id, social: R.parseSocialSpec(e.social) })));
-  assert.equal(sources.length, 20);
+  assert.equal(sources.length, 21);
   const out = R.recognizeSocial("instagram.com/moi https://www.tiktok.com/@moi?is_from_webapp=1\nmoi@piaille.fr bsky.app/profile/moi.bsky.social https://t.me/moi", sources);
   assert.deepEqual(out.map((r) => [r.kind, r.id, r.label]), [
     ["match", "instagram", "Instagram · moi"], ["match", "tiktok", "TikTok · moi"], ["match", "mastodon", "Mastodon · moi@piaille.fr"], ["match", "bluesky", "Bluesky · moi.bsky.social"], ["match", "telegram", "Telegram · moi"]]);

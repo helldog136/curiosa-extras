@@ -562,6 +562,55 @@
       ]
     },
     {
+      "id": "curiosa",
+      "name": "Curiosa",
+      "description": "Shows a button to a Curiosa site in the site header.",
+      "i18n": {
+        "en": {
+          "name": "Curiosa",
+          "description": "Shows a button to a Curiosa site in the site header."
+        },
+        "fr": {
+          "name": "Curiosa",
+          "description": "Affiche dans l'en-tête un bouton vers un site Curiosa."
+        }
+      },
+      "repo": "https://github.com/helldog136/curiosa-extras",
+      "subdir": "modules/curiosa",
+      "ref": "v1.115.1",
+      "version": "1.0.0",
+      "apiVersion": 2,
+      "author": "Helldog136",
+      "icon": "🔭",
+      "provides": [
+        "social.link"
+      ],
+      "social": {
+        "name": "Curiosa",
+        "icon": "curiosa",
+        "hosts": null,
+        "template": null,
+        "example": {
+          "en": "https://mysite.example",
+          "fr": "https://monsite.example"
+        },
+        "shapes": [
+          {
+            "host": "^(?=[a-z0-9.-]{3,100}$)(?=.*\\.[a-z][a-z0-9-]*$)(?!.*\\.\\.)([a-z0-9][a-z0-9.-]*)$",
+            "fromHost": true,
+            "re": "^/?$",
+            "handle": true
+          }
+        ]
+      },
+      "requires": {
+        "core": "0.53.0"
+      },
+      "places": [
+        "networks.accounts"
+      ]
+    },
+    {
       "id": "daily-game",
       "name": "Daily game",
       "description": "A small game once a day to make people want to come back. One question, a few answers, an explanation, then “come back tomorrow”. The streak of days is kept in each visitor's browser, with no account. Weekly ranking as an option.",
