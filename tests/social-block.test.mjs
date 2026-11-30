@@ -21,7 +21,8 @@ test("bloc social : chaque réseau le porte dans son module.json, identique à l
     assert.deepEqual(m.social, socialBlock(n), n.id);
     assert.equal(m.social.name, n.name);
     assert.ok(m.social.example.fr && m.social.example.en, n.id);
-    assert.deepEqual(index.modules.find((e) => e.id === n.id)?.social, m.social, `${n.id} : recopié par le catalogue`);
+    // detect:false : le bloc reste dans le module, il n'est PAS recopié dans l'index (un cœur plus ancien devinerait le réseau)
+    assert.deepEqual(index.modules.find((e) => e.id === n.id)?.social, n.detect === false ? undefined : m.social, `${n.id} : recopié par le catalogue (sauf detect:false)`);
   }
   assert.ok(!index.modules.some((e) => e.social && !NETWORKS.some((n) => n.id === e.id)), "seuls les réseaux au gabarit portent un bloc");
 });
@@ -53,7 +54,7 @@ test("bloc social : le cœur lit le bloc comme le module lit sa propre adresse (
 test("bloc social : un texte collé avec plusieurs adresses est reconnu réseau par réseau, avant toute installation", { skip: hasCore ? false : "cœur sans socialRecognize (avant 0.6.2)" }, () => {
   const index = json("catalogue/index.json");
   const sources = R.socialSourcesOf(index.modules.map((e) => ({ id: e.id, social: R.parseSocialSpec(e.social) })));
-  assert.equal(sources.length, 21);
+  assert.equal(sources.length, 20, "21 réseaux, dont un (curiosa, detect:false) n'est pas dans l'index");
   const out = R.recognizeSocial("instagram.com/moi https://www.tiktok.com/@moi?is_from_webapp=1\nmoi@piaille.fr bsky.app/profile/moi.bsky.social https://t.me/moi", sources);
   assert.deepEqual(out.map((r) => [r.kind, r.id, r.label]), [
     ["match", "instagram", "Instagram · moi"], ["match", "tiktok", "TikTok · moi"], ["match", "mastodon", "Mastodon · moi@piaille.fr"], ["match", "bluesky", "Bluesky · moi.bsky.social"], ["match", "telegram", "Telegram · moi"]]);

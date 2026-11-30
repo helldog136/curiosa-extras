@@ -8,13 +8,12 @@ Un bouton vers un autre site Curiosa, dans l'en-tête de votre site.
 ## Pourquoi vous allez l'aimer
 
 - Votre public trouve en un clic un site Curiosa que vous recommandez.
-- Un seul réglage à remplir : il n'y a rien à connecter.
+- Un seul réglage à remplir.
 
 ## Bon à savoir
 
 - Seule l'adresse complète d'un site est acceptée, avec https://.
 - Les paramètres de suivi sont retirés de l'adresse.
-- Rien ne s'affiche tant que l'adresse n'est pas réglée.
 
 ## Depuis la version 1.0.0
 

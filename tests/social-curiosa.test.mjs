@@ -37,8 +37,7 @@ test("curiosa : le réglage dit « Adresse du site Curiosa », avec un exemple f
   assert.equal(manifest.platform, undefined, "ce n'est pas une plateforme de diffusion");
   const index = JSON.parse(fs.readFileSync(`${root}catalogue/index.json`, "utf8")).modules.find((m) => m.id === "curiosa");
   assert.equal(index.requires.core, n.minCore, "le catalogue recopie le minimum du cœur");
-  assert.equal(index.social.icon, "curiosa");
-  assert.equal(index.social.detect, false);
+  assert.equal(index.social, undefined, "le bloc reste dans le module, pas dans l'index : un cœur plus ancien ne le devine pas");
 });
 
 const core = path.resolve(process.env.CURIOSA_DIR ?? process.cwd());
@@ -55,7 +54,9 @@ test("curiosa : la zone de collage du cœur ne propose jamais « Curiosa » pour
   const S = await import("@/core/socialSpec");
   const index = JSON.parse(fs.readFileSync(`${root}catalogue/index.json`, "utf8"));
   const sources = R.socialSourcesOf(index.modules.map((e) => ({ id: e.id, social: S.parseSocialSpec(e.social) })));
-  assert.ok(sources.some((s) => s.id === "curiosa"), "le bloc est lu par le cœur");
+  assert.ok(!sources.some((s) => s.id === "curiosa"), "pas dans l'index : jamais une source de reconnaissance");
+  // même si le bloc du module (detect:false) était mis dans les sources, le cœur qui connaît la clé le saute
+  sources.push({ id: "curiosa", spec: S.parseSocialSpec(manifest.social) });
   for (const text of ["https://monsite.example", "https://blog.example/", "https://boutique.example"]) assert.deepEqual(R.recognizeSocial(text, sources).map((r) => r.kind), ["unknown"], text);
   assert.deepEqual(R.recognizeSocial("https://github.com/moi", sources).map((r) => r.id), ["github"], "les autres réseaux sont reconnus comme avant");
 });

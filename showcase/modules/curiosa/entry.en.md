@@ -8,13 +8,12 @@ A button to another Curiosa site, in your site header.
 ## Why you will like it
 
 - Your audience finds a Curiosa site you recommend in one click.
-- One setting to fill in: there is nothing to connect.
+- One setting to fill in.
 
 ## Good to know
 
 - Only the full address of a site is accepted, with https://.
 - Tracking parameters are removed from the address.
-- Nothing is shown until the address is set.
 
 ## Since version 1.0.0
 
