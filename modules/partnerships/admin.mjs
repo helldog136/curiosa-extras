@@ -30,7 +30,7 @@ export default {
     const virtuals = orphans.map((a) => ({ id: `article:${a.id}`, virtual: a, createdAt: new Date(Date.parse(a.publishedAt) || Date.now()), data: { brand: a.title, status: "publie", articleId: a.id } }));
     const articleHref = (a) => a.path || a.url || undefined;
     const statusOptions = STATUSES.map((s) => ({ value: s, label: t(`s_${s}`) }));
-    const blocks = [{ type: "markdown", text: `*${t("private")}*` }];
+    const blocks = [];
     const byId = (id) => (typeof id === "string" && id ? partners.find((p) => p.id === id) ?? virtuals.find((p) => p.id === id) : undefined);
     const picked = byId(query.partner);
     const open = picked?.virtual ? undefined : picked; // an article without a file has no partner page: its row opens the "Add the file" window
@@ -156,8 +156,7 @@ export default {
             rowActions: [{ label: t("open"), href: "?partner={id}" }, { label: t("edit"), href: "?edit={id}", presentation: "dialog" }, { label: t("deleteBtn"), href: "?delete={id}", presentation: "dialog", danger: true, inMenu: true }],
           }
         : { type: "markdown", text: t("none") },
-      { type: "adminForm", action: "importPartners", title: t("importTitle"), submitLabel: t("importSubmit"), fields: [{ name: "csv", label: t("importCsv"), kind: "textarea", required: true }] },
-      { type: "markdown", text: t("importHelp") },
+      { type: "adminForm", action: "importPartners", title: t("importTitle"), submitLabel: t("importSubmit"), fields: [{ name: "csv", label: t("importCsv"), kind: "textarea", required: true, help: t("importHelp"), example: t("importExample") }] },
     );
     return blocks;
   },
