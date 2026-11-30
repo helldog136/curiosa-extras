@@ -205,8 +205,7 @@ test("admin journal : ajout validé (fiche existante, texte non vide), lien sûr
 // ── panneau d'admin ───────────────────────────────────────────────────────────
 test("adminPanel : vue d'ensemble vide → message, mention privée et formulaire de création", async () => {
   const blocks = await def.adminPanel(ctxFor("en"), { query: {} });
-  assert.equal(blocks[0].type, "markdown");
-  assert.match(blocks[0].text, /Private/);
+  assert.ok(!blocks.some((b) => b.type === "markdown" && /Private follow-up/i.test(b.text)), "no reassurance sentence above the page (R32)");
   assert.ok(blocks.some((b) => b.type === "markdown" && /^No partner\./.test(b.text)));
   assert.deepEqual(find(blocks, "adminForm").map((f) => f.action), ["importPartners"], "no inline form: adding opens a window");
   const link = find(blocks, "links")[0].items[0];
@@ -273,7 +272,8 @@ test("adminPanel : modification d'une fiche (formulaire prérempli) ; id inconnu
 
 test("adminPanel : textes en français ; texte absent → clé (pas de plantage)", async () => {
   const blocks = await def.adminPanel(ctxFor("fr"), { query: {} });
-  assert.match(blocks[0].text, /Privé/i);
+  assert.ok(!blocks.some((x) => x.type === "markdown" && /Suivi privé/i.test(x.text)), "pas de phrase de réassurance en tête de page (R32)");
+  assert.ok(blocks.some((x) => x.type === "markdown" && /^Aucun partenaire\./.test(x.text)));
   const bare = await def.adminPanel(fakeCtx(), { query: {} });
   assert.ok(bare.length > 1);
 });
