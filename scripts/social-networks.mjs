@@ -25,6 +25,7 @@ const single = (reserved = [], chars = "A-Za-z0-9._-", { at = false, max = 60 } 
  * minCore       version du cœur minimale propre à ce réseau (défaut : MIN_CORE) ; ici : le cœur qui sait dessiner `icon`
  * example       exemple d'adresse (fr, en)
  * help          aide courte (fr, en) ; défaut : aucune (le libellé et l'exemple suffisent, R33)
+ * detect        false : ce réseau n'est jamais deviné à partir d'une adresse collée (il s'ajoute à la main) ; pour un réseau dont l'adresse est un site quelconque
  * describe      description du module (fr, en) à la place de la phrase commune
  * readme        phrase du README à la place de la phrase commune (réseau dont l'adresse n'est pas un profil)
  * label         libellé du réglage (fr, en) ; défaut : LABEL
@@ -38,7 +39,7 @@ export const NETWORKS = [
     shapes: [{ re: "^/profile/([A-Za-z0-9._:-]{1,100})/?$", handle: true }],
     example: ["https://bsky.app/profile/nom.bsky.social", "https://bsky.app/profile/name.bsky.social"],
     stats: ["et partage vos followers et vos publications", "and shares your follower and post counts"] },
-  { id: "curiosa", name: "Curiosa", template: null, hosts: null, icon: "curiosa", minCore: "0.53.0",
+  { id: "curiosa", name: "Curiosa", template: null, hosts: null, icon: "curiosa", minCore: "0.53.0", detect: false,
     shapes: [{ host: "^(?=[a-z0-9.-]{3,100}$)(?=.*\\.[a-z][a-z0-9-]*$)(?!.*\\.\\.)([a-z0-9][a-z0-9.-]*)$", fromHost: true, re: "^/?$", handle: true }],   // un nom de domaine avec un point et un suffixe en lettres : ni adresse IP ni « localhost »
     example: ["https://monsite.example", "https://mysite.example"],
     label: ["Adresse du site Curiosa", "Curiosa site address"],
@@ -229,6 +230,7 @@ export function socialBlock(n) {
     ...(n.forms?.length ? { forms: n.forms } : {}),
     ...(n.shapes?.length ? { shapes: n.shapes } : {}),
     ...(n.fediverse ? { fediverse: true } : {}),
+    ...(n.detect === false ? { detect: false } : {}),
   };
 }
 

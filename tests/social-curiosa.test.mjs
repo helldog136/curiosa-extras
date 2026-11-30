@@ -30,6 +30,7 @@ test("curiosa : le réglage dit « Adresse du site Curiosa », avec un exemple f
   assert.deepEqual(f.label, { en: "Curiosa site address", fr: "Adresse du site Curiosa" });
   assert.deepEqual(f.example, { en: "https://mysite.example", fr: "https://monsite.example" });
   assert.equal(manifest.social.icon, "curiosa");
+  assert.equal(manifest.social.detect, false, "jamais devinée à partir d'une adresse collée : un lien de blog ne devient pas un faux réseau Curiosa");
   const n = NETWORKS.find((x) => x.id === "curiosa");
   assert.equal(manifest.minCore, n.minCore);
   assert.ok(n.minCore !== "0.6.0" && /^\d+\.\d+\.\d+$/.test(n.minCore), "une version précise du cœur, pas le gabarit commun");
@@ -37,6 +38,7 @@ test("curiosa : le réglage dit « Adresse du site Curiosa », avec un exemple f
   const index = JSON.parse(fs.readFileSync(`${root}catalogue/index.json`, "utf8")).modules.find((m) => m.id === "curiosa");
   assert.equal(index.requires.core, n.minCore, "le catalogue recopie le minimum du cœur");
   assert.equal(index.social.icon, "curiosa");
+  assert.equal(index.social.detect, false);
 });
 
 const core = path.resolve(process.env.CURIOSA_DIR ?? process.cwd());
@@ -45,4 +47,15 @@ test("curiosa : le cœur testé sait dessiner l'icône « curiosa » (passé ave
   const { resolveIcon } = await import("@/core/icons");
   const r = resolveIcon("curiosa");
   assert.ok(r && "svg" in r, "un tracé, pas le mot « curiosa » en texte");
+});
+
+const coreHasDetect = (() => { try { return /detect/.test(fs.readFileSync(path.join(core, "src/core/socialRecognize.ts"), "utf8")); } catch { return false; } })();
+test("curiosa : la zone de collage du cœur ne propose jamais « Curiosa » pour une adresse de site nue (passé avec un cœur qui ne connaît pas encore la clé detect)", { skip: coreHasDetect ? false : "cœur sans la clé social.detect (avant la version qui la contient)" }, async () => {
+  const R = await import("@/core/socialRecognize");
+  const S = await import("@/core/socialSpec");
+  const index = JSON.parse(fs.readFileSync(`${root}catalogue/index.json`, "utf8"));
+  const sources = R.socialSourcesOf(index.modules.map((e) => ({ id: e.id, social: S.parseSocialSpec(e.social) })));
+  assert.ok(sources.some((s) => s.id === "curiosa"), "le bloc est lu par le cœur");
+  for (const text of ["https://monsite.example", "https://blog.example/", "https://boutique.example"]) assert.deepEqual(R.recognizeSocial(text, sources).map((r) => r.kind), ["unknown"], text);
+  assert.deepEqual(R.recognizeSocial("https://github.com/moi", sources).map((r) => r.id), ["github"], "les autres réseaux sont reconnus comme avant");
 });

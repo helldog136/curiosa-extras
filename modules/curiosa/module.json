@@ -66,6 +66,7 @@
         "re": "^/?$",
         "handle": true
       }
-    ]
+    ],
+    "detect": false
   }
 }

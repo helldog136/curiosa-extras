@@ -601,7 +601,8 @@
             "re": "^/?$",
             "handle": true
           }
-        ]
+        ],
+        "detect": false
       },
       "requires": {
         "core": "0.53.0"
