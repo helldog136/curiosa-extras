@@ -1,4 +1,4 @@
-// Le gabarit « adresse de votre profil » des 20 modules de réseau est ÉCRIT UNE SEULE FOIS (scripts/social-networks.mjs) :
+// Le gabarit « adresse de votre profil » des 21 modules de réseau est ÉCRIT UNE SEULE FOIS (scripts/social-networks.mjs) :
 //   • ANTI-COPIE : le bloc d'adresse de chaque `index.mjs`, son réglage `profile`, sa description et sa ligne de README sont exactement ce que la table produit ;
 //     une `profile()` modifiée à la main, ou recopiée d'un autre module, fait échouer ce test ;
 //   • TOLÉRANCE : les collages réels (sans https, avec www., @nom@serveur, fb.me, paramètres de suivi) donnent le même bouton que le nom seul.
@@ -15,10 +15,10 @@ const json = (id, f) => JSON.parse(read(id, f));
 const mod = (id) => import(`../modules/${id}/index.mjs`);
 const link = async (id, value) => (await mod(id)).default.exports["social.link"]({ setting: (k) => (k === "profile" ? value : undefined) });
 
-test("anti-copie : la table couvre les 20 modules de réseau au gabarit, et eux seuls ont un bloc généré", () => {
+test("anti-copie : la table couvre les 21 modules de réseau au gabarit, et eux seuls ont un bloc généré", () => {
   const withBlock = fs.readdirSync(`${root}modules`).filter((id) => fs.existsSync(`${root}modules/${id}/index.mjs`) && read(id, "index.mjs").includes(BEGIN));
   assert.deepEqual(withBlock.sort(), NETWORKS.map((n) => n.id).sort());
-  assert.equal(NETWORKS.length, 20);
+  assert.equal(NETWORKS.length, 21);
 });
 
 test("anti-copie : tout ce que la table écrit est à jour (node scripts/gen-social.mjs --check)", () => {
@@ -37,7 +37,7 @@ test("anti-copie : une seule définition de profile() par module, dans le bloc g
   }
 });
 
-test("textes : même libellé, aide seulement si elle apprend quelque chose, exemple, aucun « identifiant », pour les 20 réseaux (FR et EN à parité)", () => {
+test("textes : même libellé, aide seulement si elle apprend quelque chose, exemple, aucun « identifiant », pour les 21 réseaux (FR et EN à parité)", () => {
   for (const n of NETWORKS) {
     const m = json(n.id, "module.json");
     const f = m.settings.find((s) => s.key === "profile");
@@ -47,7 +47,7 @@ test("textes : même libellé, aide seulement si elle apprend quelque chose, exe
     assert.ok(!f.help || !/^(Collez|Paste)/.test(f.help.fr + f.help.en), `${n.id} : l'aide ne répète pas le libellé`);
     assert.match(f.example.fr, /^https:\/\//, n.id);
     assert.ok(f.example.en, n.id);
-    assert.equal(m.minCore, "0.6.0", `${n.id} : l'exemple sous le champ est une fonction du cœur 0.6.0`);
+    assert.equal(m.minCore, n.minCore ?? "0.6.0", `${n.id} : l'exemple sous le champ est une fonction du cœur 0.6.0 (ou de la version que la table nomme pour ce réseau)`);
     assert.ok(!/identifiant/i.test(JSON.stringify(m.settings) + JSON.stringify(m.description)), n.id);
     assert.ok(!/Ajoutez-en un/.test(m.description.fr), `${n.id} : la description n'est pas un mode d'emploi`);
     // l'exemple du module est lui-même reconnu : sinon l'exemple induirait en erreur
@@ -55,7 +55,7 @@ test("textes : même libellé, aide seulement si elle apprend quelque chose, exe
   }
 });
 
-test("textes : le kit d'ergonomie ne trouve plus rien sur le réglage « profile » des 20 réseaux", () => {
+test("textes : le kit d'ergonomie ne trouve plus rien sur le réglage « profile » des 21 réseaux", () => {
   for (const n of NETWORKS) {
     const locales = Object.fromEntries(["fr", "en"].filter((l) => fs.existsSync(`${root}modules/${n.id}/locales/${l}.json`)).map((l) => [l, json(n.id, `locales/${l}.json`)]));
     const gaps = analyzeModule({ id: n.id, manifest: json(n.id, "module.json"), locales }).filter((g) => /setting:profile|description/.test(JSON.stringify(g)));

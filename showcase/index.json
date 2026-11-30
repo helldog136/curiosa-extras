@@ -1395,6 +1395,24 @@
       "shots": 1
     },
     {
+      "id": "curiosa",
+      "category": "social",
+      "order": 210,
+      "title": {
+        "en": "Curiosa",
+        "fr": "Curiosa"
+      },
+      "pitch": {
+        "en": "A button to another Curiosa site, in your site header.",
+        "fr": "Un bouton vers un autre site Curiosa, dans l'en-tête de votre site."
+      },
+      "tags": [
+        "curiosa",
+        "button"
+      ],
+      "shots": 0
+    },
+    {
       "id": "contacts",
       "category": "tools",
       "order": 10,

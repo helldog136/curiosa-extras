@@ -28,6 +28,7 @@ const vocab = P ? P.mergeVocabulary(P.BUILTIN_VOCABULARY, P.sanitizeVocabulary(v
 /** The Twitch cluster (1.96.0): version after migration, and the sections each one declares (id → place). */
 const TWITCH = {
   "alerts-overlay": ["1.22.3", { events: "live.alerts.events", rules: "live.alerts.rules", voice: "live.alerts.voice", media: "live.chat.media", rewards: "live.rewards" }],
+  "curiosa": ["1.0.0", { main: "networks.accounts" }],
   "twitch-bot": ["1.24.5", { commands: "live.chat.commands", timers: "live.chat.timers", rewards: "live.rewards" }],
   "home-assistant": ["1.5.1", { main: "live.rewards.home" }],
   "twitch-connector": ["1.8.1", { main: "networks.twitch" }],
@@ -103,8 +104,8 @@ const MIGRATED = { ...TWITCH, ...ROLLOUT };
 /** Modules whose minimum core moved for the live search of their lists (R15, `searchable` 0.6.0, `searchable: "server"` 0.38.0), the one other reason besides the connection block. */
 const LIVE_SEARCH_CORE = { faq: "0.6.0", "content-planner": "0.6.0", videos: "0.38.0", directory: "0.38.0", supporters: "0.38.0", "thanks-wall": "0.38.0", testimonials: "0.38.0", map: "0.38.0", commissions: "0.6.0" /* not a search: its state is a `segmented` field (F-SET-001) */ };
 const RESTRUCTURED = new Set(["twitch-connector", "twitch-channel", "youtube-connector", "youtube-live-actions", "discord-announcer", "game-covers", "supporters", "thanks-wall"]);
-/** Modules created after the migration: nothing to compare with in the older releases. */
-const NEW_MODULES = new Set(["discord-connector"]);
+/** Modules created after the migration: nothing to compare with in the older releases (the real-manifests upgrade test skips them): the discord connector and the Curiosa network. */
+const NEW_MODULES = new Set(["discord-connector", "curiosa"]);
 const BEFORE = (id) => (id in TWITCH ? "v1.95.1" : id === "planning" ? "v1.99.1" : "v1.99.0"); // Planning 2.8.1 came with 1.99.1
 /** Modules with sections on a page of the core (Home, General): the core shows module sections on its own pages in a later release, until then they also keep their own sidebar entry. */
 const ON_CORE_PAGE = ["hero", "legal-pages"];

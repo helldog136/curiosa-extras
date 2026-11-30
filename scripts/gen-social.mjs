@@ -30,7 +30,7 @@ export function expected(n) {
   if (at < 0) throw new Error(`${n.id} : pas de réglage « profile »`);
   manifest.settings[at] = profileSetting(n);
   manifest.description = description(n);
-  manifest.minCore = MIN_CORE;
+  manifest.minCore = n.minCore ?? MIN_CORE;
   manifest.social = socialBlock(n);
   const readme = read("README.md").replace(/^- \*\*Réglage\*\* :.*$/m, readmeSetting(n));
   return { "index.mjs": index, "module.json": JSON.stringify(manifest, null, 2) + "\n", "README.md": readme };
