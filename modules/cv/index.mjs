@@ -1,7 +1,7 @@
 // Curriculum vitae — module de Curiosa.
 //
 // Un CV public facile à tenir : un poste, une formation, une compétence, une langue ou un lien se règle en deux champs ; le reste est replié sous « Plus d'options ».
-// Les textes existent par langue du site ; les dates, l'entreprise et les adresses sont communes. La page publique et le PDF arrivent à l'étape suivante.
+// Les textes existent par langue du site ; les dates, l'entreprise et les adresses sont communes. Il n'a pas encore de page publique ni de PDF (étape suivante : la page n'est donc pas déclarée).
 //
 // Fichiers : text.mjs (outils de texte et de dates) · sections.mjs (les cinq listes) · data.mjs (données) · example.mjs (l'exemple) · admin.mjs (administration)
 
@@ -15,11 +15,6 @@ const { periodText } = await import(`./text.mjs${v}`);
 const cell = (value) => { const t = String(value ?? ""); const safe = /^[=+\-@\t\r]/.test(t) ? `'${t}` : t; return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe; };
 
 export default {
-  // PAGE PUBLIQUE : pas encore (étape suivante) ; en attendant, l'adresse répond « introuvable ».
-  async page() {
-    return { notFound: true, blocks: [] };
-  },
-
   adminPanel,
   adminActions,
 

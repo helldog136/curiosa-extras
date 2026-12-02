@@ -8,19 +8,16 @@
   "version": "0.1.0",
   "minCore": "0.53.0",
   "description": {
-    "en": "A public résumé page, easy and beautiful, with a button to save it as a PDF.",
-    "fr": "Une page de CV publique, facile et belle, avec un bouton pour l'enregistrer en PDF."
+    "en": "A résumé editor: jobs, education, skills, languages and links. The public page and the PDF are not available yet.",
+    "fr": "Éditeur de CV : postes, formations, compétences, langues et liens. La page publique et le PDF ne sont pas encore disponibles."
   },
   "author": "Helldog136",
   "license": "MIT",
   "icon": "📄",
   "type": "widget",
   "instances": "single",
-  "page": true,
-  "basePath": "cv",
   "main": "index.mjs",
   "permissions": [
-    "pages",
     "storage",
     "admin"
   ],

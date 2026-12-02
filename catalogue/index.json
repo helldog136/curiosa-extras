@@ -595,15 +595,15 @@
     {
       "id": "cv",
       "name": "Curriculum vitae",
-      "description": "A public résumé page, easy and beautiful, with a button to save it as a PDF.",
+      "description": "A résumé editor: jobs, education, skills, languages and links. The public page and the PDF are not available yet.",
       "i18n": {
         "en": {
           "name": "Curriculum vitae",
-          "description": "A public résumé page, easy and beautiful, with a button to save it as a PDF."
+          "description": "A résumé editor: jobs, education, skills, languages and links. The public page and the PDF are not available yet."
         },
         "fr": {
           "name": "Curriculum vitae",
-          "description": "Une page de CV publique, facile et belle, avec un bouton pour l'enregistrer en PDF."
+          "description": "Éditeur de CV : postes, formations, compétences, langues et liens. La page publique et le PDF ne sont pas encore disponibles."
         }
       },
       "repo": "https://github.com/helldog136/curiosa-extras",

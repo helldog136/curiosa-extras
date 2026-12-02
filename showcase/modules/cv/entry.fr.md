@@ -9,13 +9,12 @@ Un CV que vous tenez à jour : postes, formations, compétences, langues et lien
 
 ## Pourquoi vous allez l'aimer
 
-- Ajouter un poste ou une compétence prend quelques secondes.
+- Deux champs suffisent pour ajouter un poste ou une compétence.
 - Une date de début sans date de fin veut dire « en cours ».
 
 ## Bon à savoir
 
 - La page publique et le PDF ne sont pas encore prêts : cette version est l'éditeur.
-- Tout est facultatif.
 
 ## Depuis la version 0.1.0
 

@@ -63,7 +63,7 @@ test("poste : erreurs sous le bon champ, avec ce qu'il faut faire ; rien n'est e
   assert.ok(r.errors.period, "une fin avant le début");
   r = await act(ctx, "save", { s: "experience", title_fr: "A", url: "javascript:alert(1)" });
   assert.match(r.errors.url, /https:\/\/www\.exemple\.org/);
-  assert.equal((await act(ctx, "save", { s: "nope", title_fr: "x" })).error, "Cette liste n'existe pas.");
+  assert.equal((await act(ctx, "save", { s: "nope", title_fr: "x" })).error, "Cette liste n'existe pas. Rechargez la page.");
   assert.equal(exp(ctx).length, 0);
 });
 
@@ -115,7 +115,7 @@ test("supprimer : la ligne disparaît, la confirmation dit ce qui sera perdu ; u
   await act(ctx, "save", { s: "education", title_fr: "Licence" });
   const [row] = rows(ctx, "cv_education");
   const table = tables(await panel(ctx, { s: "education" }))[0];
-  assert.match(table.rowActions.find((a) => a.action === "remove").confirm, /retirée du CV.*définitive/);
+  assert.match(table.rowActions.find((a) => a.action === "remove").confirm, /sera supprimée du CV.*définitive/, "same word as the button: delete (R12)");
   assert.equal((await act(ctx, "remove", { id: row.id })).ok, "Supprimé.");
   assert.equal(rows(ctx, "cv_education").length, 0);
   assert.equal((await act(ctx, "remove", { id: row.id })).error, "Cette ligne n'existe plus. Rechargez la page.");
@@ -181,6 +181,21 @@ test("sauvegarde lisible : un tableau par liste, lisible sans le site, aucune fo
   assert.match(csv, /2019-03-01\//);
 });
 
-test("la page publique : pas encore ; l'adresse répond « introuvable » (étape suivante)", async () => {
-  assert.deepEqual(await def.page(ctxFor(), { segments: [] }), { notFound: true, blocks: [] });
+test("pas de page publique encore : le module n'en déclare pas et n'en a pas (rien n'est promis avant l'étape suivante)", () => {
+  assert.equal(def.page, undefined);
+  assert.equal(manifest.page, undefined);
+  assert.equal(manifest.basePath, undefined);
+  for (const lang of ["fr", "en"]) assert.doesNotMatch(manifest.description[lang], /facile et belle|easy and beautiful|bouton|button/i);
+  assert.match(manifest.description.fr, /ne sont pas encore disponibles/);
+  assert.match(manifest.description.en, /not available yet/);
+});
+
+test("textes : les erreurs disent quoi faire (R22), « supprimer » partout (R12), l'exemple ajouté ne dit que l'essentiel", () => {
+  for (const lang of ["fr", "en"]) {
+    const m = messages(lang);
+    assert.ok(/Supprimez une ligne|Delete a row/.test(m.errFull), `${lang} errFull`);
+    assert.ok(/Rechargez|Reload/.test(m.errUnknown), `${lang} errUnknown`);
+    for (const k of Object.keys(m).filter((x) => x.endsWith(".confirmRemove"))) assert.ok(!/retir|remov/i.test(m[k]) && /supprim|delet/i.test(m[k]), `${lang} ${k}`);
+    assert.equal(m.seeded.split(".").filter(Boolean).length, 1, `${lang} seeded: one sentence`);
+  }
 });
