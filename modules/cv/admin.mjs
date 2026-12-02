@@ -5,7 +5,7 @@
 const v = new URL(import.meta.url).search;
 const { LIMITS, clean, isLocale, safeUrl, parsePeriod, periodText, periodLabel } = await import(`./text.mjs${v}`);
 const { SECTIONS, LEVEL_KEY, sectionOf } = await import(`./sections.mjs${v}`);
-const { loadRows, addRow, updateRow, removeRow, moveRow, countAll } = await import(`./data.mjs${v}`);
+const { loadRows, addRow, updateRow, removeRow, moveRow, setShown, countAll } = await import(`./data.mjs${v}`);
 const { exampleRows } = await import(`./example.mjs${v}`);
 
 /** Les langues du site, la langue par défaut d'abord. */
@@ -77,6 +77,7 @@ export async function adminPanel(ctx, { query } = {}) {
   if (section.urlRequired) cols.push(ctx.t("colUrl"));  // the address is a column only for the list of links; elsewhere it is a rare optional field
   // Long text is cut with « … » (full text in the tooltip): the title, the organisation and the address, never the period or the level. `truncate` takes column NUMBERS.
   const cut = [0, ...(section.org ? [1] : []), ...(section.urlRequired ? [cols.length - 1] : [])];
+  cols.push(ctx.t("colShown"));  // last column: the switch that shows the row in the résumé (a row added by an assistant starts hidden)
   blocks.push({
     type: "table", columns: cols, searchable: true, truncate: cut,
     rows: rows.map((r) => {
@@ -85,6 +86,8 @@ export async function adminPanel(ctx, { query } = {}) {
       if (section.period) out.push(periodLabel(r.period, ctx.locale, ctx.t("since")));
       if (section.level) out.push(levelText(ctx, section, r));
       if (section.urlRequired) out.push(r.url);
+      // R37: the usual state (shown) writes no word; only the exception ("Hidden") does. The accessible name keeps the object and the state.
+      out.push({ text: r.shown ? "" : ctx.t("hiddenState"), switch: { on: r.shown, action: "setShown", label: titleOf(ctx, r), onText: ctx.t("switchOn"), offText: ctx.t("switchOff") } });
       return out;
     }),
     rowIds: rows.map((r) => r.id),
@@ -130,7 +133,7 @@ export function readForm(ctx, section, values) {
 }
 
 /** La liste d'une ligne, retrouvée par ce qu'elle porte (`s`) : un enregistrement ne dit pas sa collection. */
-const sectionOfRecord = (rec) => (rec && typeof rec.data?.s === "string" ? sectionOf(rec.data.s) : null);
+export const sectionOfRecord = (rec) => (rec && typeof rec.data?.s === "string" ? sectionOf(rec.data.s) : null);
 
 export const adminActions = {
   async save(ctx, values) {
@@ -151,6 +154,13 @@ export const adminActions = {
     if (!section) return { error: ctx.t("errGone") };
     await removeRow(ctx, values.id);
     return ok(ctx, section.id, "removed");
+  },
+  /** L'interrupteur « Afficher dans le CV » : l'action DIT l'état voulu (`enabled` : « 1 » ou « 0 »), elle n'inverse rien. */
+  async setShown(ctx, values) {
+    const rec = await ctx.api.store.get(values.id);
+    const section = sectionOfRecord(rec);
+    if (!section || !(await setShown(ctx, section, values.id, values.enabled === "1"))) return { error: ctx.t("errGone") };
+    return { ok: ctx.t(values.enabled === "1" ? "shownDone" : "hiddenDone") };
   },
   async up(ctx, values) { return move(ctx, values.id, -1); },
   async down(ctx, values) { return move(ctx, values.id, 1); },
