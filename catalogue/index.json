@@ -593,6 +593,31 @@
       ]
     },
     {
+      "id": "cv",
+      "name": "Curriculum vitae",
+      "description": "A résumé editor: jobs, education, skills, languages and links. The public page and the PDF are not available yet.",
+      "i18n": {
+        "en": {
+          "name": "Curriculum vitae",
+          "description": "A résumé editor: jobs, education, skills, languages and links. The public page and the PDF are not available yet."
+        },
+        "fr": {
+          "name": "Curriculum vitae",
+          "description": "Éditeur de CV : postes, formations, compétences, langues et liens. La page publique et le PDF ne sont pas encore disponibles."
+        }
+      },
+      "repo": "https://github.com/helldog136/curiosa-extras",
+      "subdir": "modules/cv",
+      "ref": "v1.115.1",
+      "version": "0.1.0",
+      "apiVersion": 2,
+      "author": "Helldog136",
+      "icon": "📄",
+      "requires": {
+        "core": "0.53.0"
+      }
+    },
+    {
       "id": "daily-game",
       "name": "Daily game",
       "description": "A small game once a day to make people want to come back. One question, a few answers, an explanation, then “come back tomorrow”. The streak of days is kept in each visitor's browser, with no account. Weekly ranking as an option.",

@@ -1,0 +1,25 @@
+{
+  "apiVersion": 2,
+  "id": "cv",
+  "name": {
+    "en": "Curriculum vitae",
+    "fr": "Curriculum vitae"
+  },
+  "version": "0.1.0",
+  "minCore": "0.53.0",
+  "description": {
+    "en": "A résumé editor: jobs, education, skills, languages and links. The public page and the PDF are not available yet.",
+    "fr": "Éditeur de CV : postes, formations, compétences, langues et liens. La page publique et le PDF ne sont pas encore disponibles."
+  },
+  "author": "Helldog136",
+  "license": "MIT",
+  "icon": "📄",
+  "type": "widget",
+  "instances": "single",
+  "main": "index.mjs",
+  "permissions": [
+    "storage",
+    "admin"
+  ],
+  "menuGroup": "content"
+}
