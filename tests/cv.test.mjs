@@ -45,6 +45,8 @@ test("poste : écrit en deux champs, puis complété ; la période ouverte est �
   assert.equal(row.tr.en.title, "Project lead");
   assert.equal(exp(ctx).length, 1, "modifier ne crée pas une deuxième ligne");
   const table = tables(await panel(ctx, { s: "experience" }))[0];
+  assert.deepEqual(table.truncate, [0, 1], "long text is cut in the title and the company (column numbers, as the core expects)");
+  assert.equal(table.searchable, true);
   assert.match(table.rows[0][2], /^Depuis mars 2019$/, "emploi en cours, mois et année, jamais le jour");
 });
 
@@ -96,6 +98,16 @@ test("ordre : monter, descendre (au clavier comme à la souris), sans glisser-d�
   assert.deepEqual(exp(ctx).map((r) => r.pos).sort(), [1, 2, 3], "positions toujours 1, 2, 3");
   const acts = tables(await panel(ctx, { s: "experience" }))[0].rowActions;
   assert.deepEqual(acts.map((a) => [a.label, !!a.inMenu]), [["Modifier", false], ["Monter", true], ["Descendre", true], ["Supprimer", true]], "R16 : au plus deux actions visibles");
+});
+
+test("tableau : chaque liste coupe ses textes longs par numéros de colonnes, jamais par un booléen", async () => {
+  const ctx = ctxFor();
+  await act(ctx, "seedExample");
+  for (const s of sections.SECTIONS) {
+    const t = tables(await panel(ctx, { s: s.id }))[0];
+    assert.ok(Array.isArray(t.truncate) && t.truncate.every((n) => Number.isInteger(n) && n >= 0 && n < t.columns.length), s.id);
+    assert.ok(t.rows.every((r) => r.length === t.columns.length), `${s.id}: one cell per column`);
+  }
 });
 
 test("supprimer : la ligne disparaît, la confirmation dit ce qui sera perdu ; une ligne déjà partie est expliquée", async () => {

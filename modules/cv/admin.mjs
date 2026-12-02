@@ -74,15 +74,17 @@ export async function adminPanel(ctx, { query } = {}) {
   if (section.org) cols.push(ctx.t(section.t.colOrg));
   if (section.period) cols.push(ctx.t("colPeriod"));
   if (section.level) cols.push(ctx.t("colLevel"));
-  if (section.url) cols.push(ctx.t("colUrl"));
+  if (section.urlRequired) cols.push(ctx.t("colUrl"));  // the address is a column only for the list of links; elsewhere it is a rare optional field
+  // Long text is cut with « … » (full text in the tooltip): the title, the organisation and the address, never the period or the level. `truncate` takes column NUMBERS.
+  const cut = [0, ...(section.org ? [1] : []), ...(section.urlRequired ? [cols.length - 1] : [])];
   blocks.push({
-    type: "table", columns: cols, searchable: true, truncate: true,
+    type: "table", columns: cols, searchable: true, truncate: cut,
     rows: rows.map((r) => {
       const out = [titleOf(ctx, r)];
       if (section.org) out.push(r.org);
       if (section.period) out.push(periodLabel(r.period, ctx.locale, ctx.t("since")));
       if (section.level) out.push(levelText(ctx, section, r));
-      if (section.url) out.push(r.url);
+      if (section.urlRequired) out.push(r.url);
       return out;
     }),
     rowIds: rows.map((r) => r.id),
