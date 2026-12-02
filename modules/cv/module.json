@@ -1,0 +1,70 @@
+{
+  "apiVersion": 2,
+  "id": "cv",
+  "name": {
+    "en": "Curriculum vitae",
+    "fr": "Curriculum vitae"
+  },
+  "version": "0.1.0",
+  "minCore": "0.53.0",
+  "description": {
+    "en": "A public résumé page, easy and beautiful, with a button to save it as a PDF.",
+    "fr": "Une page de CV publique, facile et belle, avec un bouton pour l'enregistrer en PDF."
+  },
+  "author": "Helldog136",
+  "license": "MIT",
+  "icon": "📄",
+  "type": "widget",
+  "instances": "single",
+  "page": true,
+  "basePath": "cv",
+  "main": "index.mjs",
+  "permissions": [
+    "pages",
+    "storage",
+    "admin"
+  ],
+  "settings": [
+    {
+      "key": "name",
+      "type": "text",
+      "optional": true,
+      "label": {
+        "en": "Name on the page",
+        "fr": "Nom sur la page"
+      },
+      "example": "Camille Exemple"
+    },
+    {
+      "key": "headline",
+      "type": "text",
+      "translatable": true,
+      "optional": true,
+      "label": {
+        "en": "Headline",
+        "fr": "Titre professionnel"
+      },
+      "example": "Web developer"
+    },
+    {
+      "key": "summary",
+      "type": "textarea",
+      "translatable": true,
+      "optional": true,
+      "label": {
+        "en": "Summary",
+        "fr": "Résumé"
+      },
+      "example": "Short presentation, two or three sentences"
+    },
+    {
+      "key": "photo",
+      "type": "image",
+      "optional": true,
+      "label": {
+        "en": "Photo",
+        "fr": "Photo"
+      }
+    }
+  ]
+}
