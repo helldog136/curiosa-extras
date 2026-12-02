@@ -1,6 +1,7 @@
 // Curriculum vitae : les données (stockage de l'instance). Cinq collections, une par liste (voir sections.mjs) :
 //   cv_experience / cv_education / cv_skills / cv_languages / cv_links
-//   { pos, tr: { fr: { title, text }, en: { … } }, org?, place?, period?: "AAAA-MM-JJ/AAAA-MM-JJ" ou "AAAA-MM-JJ/" (en cours), level?, url? }
+//   { s, pos, tr: { fr: { title, text }, en: { … } }, org?, place?, period?: "AAAA-MM-JJ/AAAA-MM-JJ" ou "AAAA-MM-JJ/" (en cours), level?, url?, shown?: false }
+// `shown: false` = la ligne est masquée du CV (une ligne ajoutée ou modifiée par une IA l'est tant que la personne ne l'a pas affichée). Absent = affichée : les lignes de l'éditeur n'écrivent rien.
 // Chaque ligne lue est remise en forme : une sauvegarde ancienne ou abîmée ne fait jamais planter une page.
 
 // Chaque fichier voisin est importé AVEC la version du fichier principal : sinon une mise à jour à chaud garderait l'ancien (voir docs/HOT-UPDATE.md).
@@ -28,6 +29,7 @@ export function shape(section, r) {
     period: parsePeriod(r.data?.period),
     level,
     url: safeUrl(r.data?.url),
+    shown: r.data?.shown !== false,
   };
 }
 
@@ -45,6 +47,7 @@ export function toData(section, row) {
   if (section.period && row.period) data.period = periodText(row.period);
   if (section.level && row.level) data.level = row.level;
   if (section.url && row.url) data.url = row.url;
+  if (row.shown === false) data.shown = false;
   return data;
 }
 
@@ -55,11 +58,20 @@ export async function addRow(ctx, section, row) {
   return ctx.api.store.add(section.collection, toData(section, { ...row, pos }));
 }
 
+/** Modifier une ligne garde sa place et son état affiché / masqué, sauf si l'appelant dit `shown` (une IA masque la ligne qu'elle modifie). */
 export async function updateRow(ctx, section, id, row) {
   const rows = await loadRows(ctx, section);
   const current = rows.find((r) => r.id === id);
   if (!current) return false;
-  return ctx.api.store.update(id, toData(section, { ...row, pos: current.pos }));
+  return ctx.api.store.update(id, toData(section, { ...row, pos: current.pos, shown: row.shown ?? current.shown }));
+}
+
+/** Affiche (true) ou masque (false) une ligne : l'état voulu est dit, jamais inversé. */
+export async function setShown(ctx, section, id, shown) {
+  const rows = await loadRows(ctx, section);
+  const current = rows.find((r) => r.id === id);
+  if (!current) return false;
+  return ctx.api.store.update(id, toData(section, { ...current, shown }));
 }
 
 export async function removeRow(ctx, id) { await ctx.api.store.remove(id); }

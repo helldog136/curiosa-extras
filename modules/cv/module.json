@@ -19,7 +19,232 @@
   "main": "index.mjs",
   "permissions": [
     "storage",
+    "mcp",
     "admin"
   ],
-  "menuGroup": "content"
+  "menuGroup": "content",
+  "mcp": [
+    {
+      "name": "cv_read",
+      "readOnly": true,
+      "right": "open",
+      "description": "Read the whole résumé, list by list, with the id and visibility of every row. Each row has its position, its texts in each language and whether the person shows it. Read it before writing, to avoid duplicates. E-mail addresses and phone numbers are never returned.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "string",
+            "enum": [
+              "experience",
+              "education",
+              "skills",
+              "languages",
+              "links"
+            ],
+            "description": "Only this list (default: all five)."
+          }
+        }
+      }
+    },
+    {
+      "name": "cv_row_add",
+      "right": "open",
+      "description": "Add one row to a list of the résumé, checked by the same rules as the editor. The row stays hidden from the résumé until the person shows it in the administration. Never send an e-mail address, a phone number or a street address: the call is refused. Write in the language of the person; add other languages with cv_row_update.",
+      "input": {
+        "type": "object",
+        "required": [
+          "section",
+          "title"
+        ],
+        "properties": {
+          "section": {
+            "type": "string",
+            "enum": [
+              "experience",
+              "education",
+              "skills",
+              "languages",
+              "links"
+            ],
+            "description": "The list to add to."
+          },
+          "locale": {
+            "type": "string",
+            "maxLength": 12,
+            "description": "Language of title and text (default: the main language of the site). Add a translation by updating the row with another locale."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Job title, degree, skill, language or link name (80 characters for a skill or a link, 60 for a language)."
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 1500,
+            "description": "Description (jobs and education only)."
+          },
+          "org": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Company or school (jobs and education only)."
+          },
+          "place": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "City or country only, never a street address (jobs and education only)."
+          },
+          "period": {
+            "type": "string",
+            "maxLength": 30,
+            "description": "YYYY-MM-DD/YYYY-MM-DD, or YYYY-MM-DD/ when it is still ongoing (jobs and education only). Empty clears it."
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "beginner",
+              "intermediate",
+              "advanced",
+              "expert",
+              "notions",
+              "fluent",
+              "native"
+            ],
+            "description": "Skills: beginner, intermediate, advanced, expert. Languages: notions, intermediate, fluent, native."
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Full https:// address (links: required; jobs: optional)."
+          }
+        }
+      }
+    },
+    {
+      "name": "cv_row_update",
+      "right": "open",
+      "description": "Change one row of the résumé (its id comes from cv_read), checked by the same rules as the editor. Fields you leave out are kept; an empty string clears an optional field. The row becomes hidden again until the person shows it. No e-mail address, phone number or street address.",
+      "input": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Id of the row (from cv_read)."
+          },
+          "locale": {
+            "type": "string",
+            "maxLength": 12,
+            "description": "Language of title and text (default: the main language of the site). Add a translation by updating the row with another locale."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Job title, degree, skill, language or link name (80 characters for a skill or a link, 60 for a language)."
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 1500,
+            "description": "Description (jobs and education only)."
+          },
+          "org": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Company or school (jobs and education only)."
+          },
+          "place": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "City or country only, never a street address (jobs and education only)."
+          },
+          "period": {
+            "type": "string",
+            "maxLength": 30,
+            "description": "YYYY-MM-DD/YYYY-MM-DD, or YYYY-MM-DD/ when it is still ongoing (jobs and education only). Empty clears it."
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "beginner",
+              "intermediate",
+              "advanced",
+              "expert",
+              "notions",
+              "fluent",
+              "native"
+            ],
+            "description": "Skills: beginner, intermediate, advanced, expert. Languages: notions, intermediate, fluent, native."
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Full https:// address (links: required; jobs: optional)."
+          }
+        }
+      }
+    },
+    {
+      "name": "cv_row_move",
+      "right": "open",
+      "description": "Move one row up or down inside its list, as the Move up and Move down buttons of the editor do. The other rows keep their order. Does not change what is shown.",
+      "input": {
+        "type": "object",
+        "required": [
+          "id",
+          "direction"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Id of the row (from cv_read)."
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down"
+            ],
+            "description": "up = closer to the top of the list."
+          },
+          "steps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "description": "How many places (default 1)."
+          }
+        }
+      }
+    },
+    {
+      "name": "cv_row_remove",
+      "destructive": true,
+      "right": "open",
+      "description": "Delete one row of the résumé for good (its id comes from cv_read). This cannot be undone: the row and its texts in every language are lost. Never granted by default; ask the person first.",
+      "input": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Id of the row (from cv_read)."
+          }
+        }
+      }
+    }
+  ],
+  "i18n": {
+    "fr": {
+      "mcp.cv_read": "Lit tout le CV, liste par liste, avec l'identifiant et la visibilité de chaque ligne. Chaque ligne donne sa place, ses textes dans chaque langue et si la personne l'affiche. À lire avant d'écrire, pour éviter les doublons. Aucun courriel ni numéro de téléphone n'est renvoyé.",
+      "mcp.cv_row_add": "Ajoute une ligne à une liste du CV, avec les mêmes règles que l'éditeur. La ligne reste masquée du CV tant que la personne ne l'affiche pas dans l'administration. Jamais de courriel, de téléphone ni d'adresse postale : l'appel est refusé. Écrivez dans la langue de la personne ; les autres langues s'ajoutent avec cv_row_update.",
+      "mcp.cv_row_update": "Modifie une ligne du CV (son identifiant vient de cv_read), avec les mêmes règles que l'éditeur. Les champs omis sont gardés ; un texte vide efface un champ facultatif. La ligne redevient masquée tant que la personne ne l'affiche pas. Ni courriel, ni téléphone, ni adresse postale.",
+      "mcp.cv_row_move": "Déplace une ligne vers le haut ou vers le bas de sa liste, comme les boutons Monter et Descendre de l'éditeur. Les autres lignes gardent leur ordre. Ne change pas ce qui est affiché.",
+      "mcp.cv_row_remove": "Supprime une ligne du CV pour de bon (son identifiant vient de cv_read). C'est définitif : la ligne et ses textes dans toutes les langues sont perdus. Jamais accordée d'office ; demandez d'abord à la personne."
+    }
+  }
 }

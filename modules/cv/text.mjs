@@ -46,3 +46,11 @@ export function periodLabel(p, locale, since) {
   const at = (s) => fmt.format(new Date(`${s}T00:00:00Z`));
   return p.to ? `${at(p.from)} – ${at(p.to)}` : `${since} ${at(p.from)}`;
 }
+
+// ── Coordonnées : elles ne passent jamais par les outils des assistants IA ───────────────
+const EMAIL = /[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[^\s@<>()"',;:]+/g;
+const PHONE = /(?:\+\d|\b0\d)[\d\s().-]{7,}\d/g;
+/** Le texte contient-il un courriel ou un numéro de téléphone ? */
+export const hasContact = (value) => { const t = String(value ?? ""); return new RegExp(EMAIL.source).test(t) || new RegExp(PHONE.source).test(t); };
+/** Le même texte sans courriel ni numéro de téléphone (remplacés par « … »). */
+export const maskContact = (value) => String(value ?? "").replace(EMAIL, "…").replace(PHONE, "…");

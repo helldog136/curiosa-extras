@@ -1,7 +1,8 @@
-// Curriculum vitae (0.1.0) : les cinq listes et leur éditeur : ajouter en deux champs, modifier, ordre sans glisser-déposer, supprimer, l'exemple, les langues, la sauvegarde lisible.
+// Curriculum vitae (0.1.0) : les cinq listes et leur éditeur : ajouter en deux champs, modifier, ordre sans glisser-déposer, supprimer, l'exemple, les langues, la sauvegarde lisible ;
+// et le côté assistant IA : outils MCP, même validation que l'éditeur, lignes d'IA masquées jusqu'à ce que la personne les affiche, aucune coordonnée.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { def, ctxFor, rows, act, panel, manifest, messages, text, sections, example } from "./helpers/cvKit.mjs";
+import { def, ctxFor, mcpCtx, tool, ALL, rows, act, panel, manifest, messages, text, sections, example } from "./helpers/cvKit.mjs";
 
 const exp = (ctx) => rows(ctx, "cv_experience");
 const tables = (blocks) => blocks.filter((b) => b.type === "table");
@@ -198,4 +199,223 @@ test("textes : les erreurs disent quoi faire (R22), « supprimer » partout (R12
     for (const k of Object.keys(m).filter((x) => x.endsWith(".confirmRemove"))) assert.ok(!/retir|remov/i.test(m[k]) && /supprim|delet/i.test(m[k]), `${lang} ${k}`);
     assert.equal(m.seeded.split(".").filter(Boolean).length, 1, `${lang} seeded: one sentence`);
   }
+});
+
+// ── Le côté assistant IA (outils MCP) ───────────────────────────────────────────────────
+
+const refused = async (promise, re) => { await assert.rejects(promise, (e) => { if (re) assert.match(e.message, re); return true; }); };
+const shownOf = (ctx, collection) => rows(ctx, collection).map((r) => r.shown !== false);
+
+test("outils : cinq outils, lecture accordée d'office, écritures jamais, retrait destructif, tous réservés à qui peut ouvrir le module", () => {
+  const byName = Object.fromEntries(manifest.mcp.map((t) => [t.name, t]));
+  assert.deepEqual(Object.keys(byName), ["cv_read", ...ALL]);
+  assert.ok(manifest.permissions.includes("mcp"));
+  assert.equal(byName.cv_read.readOnly, true);
+  for (const n of ALL) { assert.ok(!byName[n].readOnly, n); assert.notEqual(byName[n].default, true, `${n}: écriture jamais accordée d'office`); }
+  assert.equal(byName.cv_row_remove.destructive, true);
+  for (const t of manifest.mcp) {
+    assert.equal(t.right, "open", `${t.name}: le droit de l'éditeur`);
+    assert.ok(manifest.i18n.fr[`mcp.${t.name}`], `${t.name}: texte français`);
+    for (const d of [t.description, manifest.i18n.fr[`mcp.${t.name}`]]) assert.ok(d.split(/(?<=\.)\s/)[0].length <= 140, `${t.name}: première phrase ≤ 140`);
+  }
+  assert.deepEqual(Object.keys(manifest.i18n.fr).sort(), manifest.mcp.map((t) => `mcp.${t.name}`).sort());
+  for (const t of manifest.mcp) for (const prop of Object.keys(t.input.properties ?? {})) assert.doesNotMatch(prop, /mail|phone|tel|address|adresse|contact/i, `${t.name}: aucun champ de coordonnées`);
+  assert.deepEqual(Object.keys(def.mcp).sort(), manifest.mcp.map((t) => t.name).sort(), "déclaré = implémenté");
+});
+
+test("refus d'écriture sans droit : un accès qui n'a que la lecture ne voit pas les écritures ; le retrait doit être accordé à part", async () => {
+  const ctx = mcpCtx();
+  assert.deepEqual((await tool(ctx, "cv_read")).sections.map((s) => s.count), [0, 0, 0, 0, 0]);
+  for (const n of ALL) await refused(tool(ctx, n, { id: "x", section: "skills", title: "A", direction: "up" }), /unknown tool/);
+  await refused(tool(ctx, "cv_row_remove", { id: "x" }, ["cv_row_add"]), /unknown tool/);
+  assert.equal((await tool(ctx, "cv_row_add", { section: "skills", title: "Accessibilité" }, ["cv_row_add"])).shown, false);
+  assert.equal(rows(ctx, "cv_skills").length, 1);
+  assert.equal(ctx.can("open"), false, "aucune personne derrière un outil : le module ne s'appuie pas sur ctx.can");
+});
+
+test("une ligne ajoutée par l'IA est masquée par défaut ; la personne l'affiche avec l'interrupteur, sans mot d'état répété", async () => {
+  const ctx = mcpCtx();
+  await act(ctx, "save", { s: "experience", title_fr: "Poste de la personne" });
+  const added = await tool(ctx, "cv_row_add", { section: "experience", title: "Poste proposé par l'IA", org: "Atelier Exemple", period: "2020-01-01/" }, ALL);
+  assert.equal(added.shown, false);
+  assert.match(added.note, /hidden from the résumé until the person shows it/);
+  assert.deepEqual(shownOf(ctx, "cv_experience"), [true, false]);
+  assert.equal(rows(ctx, "cv_experience")[1].shown, false, "le champ de données");
+  assert.equal(rows(ctx, "cv_experience")[0].shown, undefined, "une ligne de l'éditeur n'écrit rien : affichée");
+  const table = (await panel(ctx, { s: "experience" })).find((b) => b.type === "table");
+  assert.equal(table.columns.at(-1), "Afficher dans le CV");
+  assert.deepEqual(table.truncate, [0, 1]);
+  assert.ok(table.rows.every((r) => r.length === table.columns.length));
+  const [mine, theirs] = table.rows.map((r) => r.at(-1));
+  assert.equal(mine.text, "", "R37 : la valeur habituelle n'écrit aucun mot");
+  assert.equal(mine.switch.on, true);
+  assert.equal(theirs.text, "Masquée", "R37 : seule l'exception est écrite");
+  assert.equal(theirs.switch.on, false);
+  assert.deepEqual([theirs.switch.label, theirs.switch.onText, theirs.switch.offText], ["Poste proposé par l'IA", "affichée dans le CV", "masquée du CV"], "le nom accessible garde l'objet et l'état");
+  assert.equal(theirs.switch.action, "setShown");
+  const id = table.rowIds[1];
+  assert.equal((await act(ctx, "setShown", { id, enabled: "1" })).ok, "Affichée dans le CV.");
+  assert.deepEqual(shownOf(ctx, "cv_experience"), [true, true]);
+  await act(ctx, "setShown", { id, enabled: "1" });
+  assert.deepEqual(shownOf(ctx, "cv_experience"), [true, true], "l'action dit l'état voulu : un double clic ne défait rien");
+  assert.equal((await act(ctx, "setShown", { id, enabled: "0" })).ok, "Masquée du CV.");
+  assert.deepEqual(shownOf(ctx, "cv_experience"), [true, false]);
+  assert.match((await act(ctx, "setShown", { id: "inconnu", enabled: "1" })).error, /n'existe plus/);
+  const links = (await panel(mcpCtx(), { s: "links" })).find((b) => b.type === "table");
+  assert.equal(links.columns.at(-1), "Afficher dans le CV");
+  assert.deepEqual(links.truncate, [0, 1], "la colonne de l'interrupteur n'est jamais coupée");
+});
+
+test("les cinq listes : une ligne d'IA par liste, toujours masquée, avec ses champs propres", async () => {
+  const ctx = mcpCtx();
+  const add = (a) => tool(ctx, "cv_row_add", a, ALL);
+  await add({ section: "experience", title: "Poste", org: "Studio Lune", place: "Bruxelles", period: "2018-06-01/2018-12-31", text: "Décrit." });
+  await add({ section: "education", title: "Licence", org: "Université Exemple" });
+  await add({ section: "skills", title: "Accessibilité", level: "expert" });
+  await add({ section: "languages", title: "Anglais" });
+  await add({ section: "links", title: "Mon site", url: "https://www.example.org/cv" });
+  for (const s of sections.SECTIONS) assert.deepEqual(shownOf(ctx, s.collection), [false], s.id);
+  assert.equal(rows(ctx, "cv_languages")[0].level, "fluent", "même valeur par défaut que l'éditeur");
+  assert.equal(rows(ctx, "cv_skills")[0].level, "expert");
+  assert.equal(rows(ctx, "cv_experience")[0].s, "experience");
+  await refused(add({ section: "skills", title: "X", org: "Atelier" }), /has no field "org"/);
+  await assert.rejects(add({ section: "nope", title: "X" }), "une liste inconnue est refusée avant le module");
+  assert.equal(rows(ctx, "cv_skills").length, 1);
+});
+
+test("même validation que l'éditeur : mêmes refus, mêmes messages, mêmes données enregistrées", async () => {
+  const ed = ctxFor(), ai = mcpCtx();
+  const cases = [
+    ["experience", { title: "A", period: "/2020-01-01" }, { title_fr: "A", period: "/2020-01-01" }],
+    ["experience", { title: "A", period: "11-01/11-30" }, { title_fr: "A", period: "11-01/11-30" }],
+    ["experience", { title: "A", period: "2020-05-01/2019-01-01" }, { title_fr: "A", period: "2020-05-01/2019-01-01" }],
+    ["experience", { title: "A", url: "javascript:alert(1)" }, { title_fr: "A", url: "javascript:alert(1)" }],
+    ["experience", { title: "  " }, { title_fr: "  " }],
+    ["links", { title: "Mon site" }, { title_fr: "Mon site" }],
+    ["links", { title: "Mon site", url: "ftp://example.org" }, { title_fr: "Mon site", url: "ftp://example.org" }],
+  ];
+  for (const [s, args, form] of cases) {
+    const expected = (await act(ed, "save", { s, ...form })).errors;
+    assert.ok(expected, `l'éditeur refuse ${JSON.stringify(form)}`);
+    await assert.rejects(tool(ai, "cv_row_add", { section: s, ...args }, ALL), (e) => Object.values(expected).every((m) => e.message.includes(m)) && /^Not saved\./.test(e.message));
+  }
+  assert.equal(rows(ai, "cv_experience").length + rows(ai, "cv_links").length, 0, "rien n'est enregistré par erreur");
+  // Mêmes données : l'éditeur et l'IA enregistrent la même chose, l'IA ajoutant seulement « masquée ».
+  const form = { s: "experience", title_fr: "  Chef   de projet ‮", title_en: "Project lead", org: " Atelier Exemple ", period: "2019-03-01/", place: "Bruxelles", text_fr: "Ligne 1\n\n\n\nLigne 2", url: "http://example.org" };
+  await act(ed, "save", form);
+  await tool(ai, "cv_row_add", { section: "experience", title: form.title_fr, org: form.org, period: form.period, place: form.place, text: form.text_fr, url: form.url }, ALL);
+  await tool(ai, "cv_row_update", { id: rows(ai, "cv_experience")[0].id, locale: "en", title: "Project lead" }, ALL);
+  const strip = (r) => { const { id, shown, ...rest } = r; return rest; };
+  assert.deepEqual(strip(rows(ai, "cv_experience")[0]), strip(rows(ed, "cv_experience")[0]));
+  assert.equal(rows(ai, "cv_experience")[0].shown, false);
+});
+
+test("modifier : les champs omis sont gardés, une langue s'ajoute, la ligne redevient masquée ; l'éditeur ne l'affiche jamais en la modifiant", async () => {
+  const ctx = mcpCtx();
+  await act(ctx, "save", { s: "experience", title_fr: "Poste", org: "Atelier Exemple", period: "2019-03-01/", place: "Bruxelles", text_fr: "Texte" });
+  const id = rows(ctx, "cv_experience")[0].id;
+  assert.equal(rows(ctx, "cv_experience")[0].shown, undefined);
+  const r = await tool(ctx, "cv_row_update", { id, locale: "en", title: "Job" }, ALL);
+  assert.equal(r.shown, false);
+  const row = rows(ctx, "cv_experience")[0];
+  assert.deepEqual([row.tr.fr.title, row.tr.fr.text, row.tr.en.title, row.org, row.period, row.place, row.shown, row.pos], ["Poste", "Texte", "Job", "Atelier Exemple", "2019-03-01/", "Bruxelles", false, 1]);
+  await tool(ctx, "cv_row_update", { id, place: "", period: "" }, ALL);
+  assert.deepEqual([rows(ctx, "cv_experience")[0].place, rows(ctx, "cv_experience")[0].period], [undefined, undefined], "un texte vide efface un champ facultatif");
+  await act(ctx, "setShown", { id, enabled: "1" });
+  await act(ctx, "save", { s: "experience", id, title_fr: "Poste revu", org: "Atelier Exemple" });
+  assert.equal(rows(ctx, "cv_experience")[0].shown, undefined, "la personne a affiché la ligne : modifier à la main ne la masque pas");
+  await act(ctx, "setShown", { id, enabled: "0" });
+  await act(ctx, "save", { s: "experience", id, title_fr: "Poste revu 2" });
+  assert.equal(rows(ctx, "cv_experience")[0].shown, false, "modifier à la main ne montre jamais une ligne masquée");
+  await refused(tool(ctx, "cv_row_update", { id, title: "", locale: "fr" }, ALL), /title: Écrivez l'intitulé du poste/);
+  await refused(tool(ctx, "cv_row_update", { id, locale: "zz" }, ALL), /Unknown language/);
+  await refused(tool(ctx, "cv_row_update", { id: "inconnu", title: "x" }, ALL), /No row has this id/);
+  assert.equal(rows(ctx, "cv_experience").length, 1);
+});
+
+test("aucune coordonnée par les outils : refusée à l'écriture, jamais renvoyée à la lecture", async () => {
+  const ctx = mcpCtx();
+  for (const bad of [{ title: "Écrire à camille@example.org" }, { title: "Poste", text: "Appelez le +32 471 23 45 67" }, { title: "Poste", org: "camille.exemple@atelier.example" }, { title: "Poste", text: "Tél. 0471 23 45 67" }]) {
+    await refused(tool(ctx, "cv_row_add", { section: "experience", ...bad }, ALL), /Contact details never go through these tools/);
+  }
+  assert.equal(rows(ctx, "cv_experience").length, 0);
+  await tool(ctx, "cv_row_add", { section: "experience", title: "Poste", text: "De 2019 2020 2021 à 2022 : projets de 2015-09-01 à 2018-06-30." }, ALL);
+  assert.equal(rows(ctx, "cv_experience").length, 1, "des années ne sont pas un numéro de téléphone");
+  // Une coordonnée écrite à la main par la personne n'est jamais lue par l'IA.
+  await act(ctx, "save", { s: "experience", title_fr: "Écrire à camille@example.org", org: "0471 23 45 67", text_fr: "Mon courriel : camille@example.org ou +32 471 23 45 67." });
+  const read = JSON.stringify(await tool(ctx, "cv_read"));
+  assert.doesNotMatch(read, /@|0471|\+32/);
+  assert.match(read, /Écrire à …/);
+  const id = rows(ctx, "cv_experience").find((r) => r.tr.fr.title.startsWith("Écrire")).id;
+  await refused(tool(ctx, "cv_row_update", { id, text: "camille@example.org" }, ALL), /Contact details/);
+  assert.equal(text.hasContact("camille@example.org"), true);
+  assert.equal(text.hasContact("2019-03-01/2020-05-01 et 2019 2020"), false);
+  assert.equal(text.maskContact("a@b.example et +32 471 23 45 67"), "… et …");
+});
+
+test("lire : tout le CV, avec l'état affiché / masqué, les langues, les champs de chaque liste ; ou une seule liste", async () => {
+  const ctx = mcpCtx();
+  await act(ctx, "seedExample");
+  await tool(ctx, "cv_row_add", { section: "skills", title: "Conception", level: "advanced" }, ALL);
+  const all = await tool(ctx, "cv_read");
+  assert.deepEqual(all.languages, ["fr", "en"]);
+  assert.deepEqual(all.sections.map((s) => s.id), ["experience", "education", "skills", "languages", "links"]);
+  const skills = all.sections.find((s) => s.id === "skills");
+  assert.deepEqual(skills.fields, ["title", "level"]);
+  assert.deepEqual(skills.levels, ["beginner", "intermediate", "advanced", "expert"]);
+  assert.deepEqual(skills.rows.map((r) => [r.position, r.shown]), [[1, true], [2, true], [3, false]]);
+  const first = all.sections[0].rows[0];
+  assert.deepEqual([first.texts.fr.title, first.texts.en.title, first.org, first.period], ["Développeuse web", "Web developer", "Atelier Exemple", "2019-03-01/"]);
+  assert.ok(first.id);
+  assert.deepEqual((await tool(ctx, "cv_read", { section: "links" })).sections.map((s) => s.id), ["links"]);
+  assert.doesNotMatch(JSON.stringify(all), /@/, "aucune coordonnée");
+});
+
+test("déplacer : comme Monter / Descendre, de plusieurs places si besoin ; ne change pas ce qui est affiché", async () => {
+  const ctx = mcpCtx();
+  for (const t of ["Un", "Deux", "Trois"]) await act(ctx, "save", { s: "skills", title_fr: t });
+  await tool(ctx, "cv_row_add", { section: "skills", title: "Quatre" }, ALL);
+  const order = () => rows(ctx, "cv_skills").sort((a, b) => a.pos - b.pos).map((r) => r.tr.fr.title);
+  const id = (t) => rows(ctx, "cv_skills").find((r) => r.tr.fr.title === t).id;
+  assert.deepEqual(await tool(ctx, "cv_row_move", { id: id("Quatre"), direction: "up", steps: 2 }, ALL), { id: id("Quatre"), list: "skills", moved: 2, position: 2 });
+  assert.deepEqual(order(), ["Un", "Quatre", "Deux", "Trois"]);
+  assert.equal((await tool(ctx, "cv_row_move", { id: id("Un"), direction: "up" }, ALL)).moved, 0, "le haut de la liste ne bouge pas");
+  assert.equal((await tool(ctx, "cv_row_move", { id: id("Un"), direction: "down", steps: 50 }, ALL)).position, 4);
+  assert.deepEqual(order(), ["Quatre", "Deux", "Trois", "Un"]);
+  assert.deepEqual(rows(ctx, "cv_skills").map((r) => r.pos).sort(), [1, 2, 3, 4]);
+  assert.equal(rows(ctx, "cv_skills").find((r) => r.tr.fr.title === "Quatre").shown, false, "toujours masquée");
+  assert.equal(rows(ctx, "cv_skills").find((r) => r.tr.fr.title === "Un").shown, undefined, "toujours affichée");
+  await refused(tool(ctx, "cv_row_move", { id: id("Un"), direction: "left" }, ALL), /bad direction/);
+  await refused(tool(ctx, "cv_row_move", { id: "inconnu", direction: "up" }, ALL), /No row has this id/);
+});
+
+test("retirer : destructif, une ligne à la fois, dans sa liste ; un identifiant inconnu est expliqué", async () => {
+  const ctx = mcpCtx();
+  await act(ctx, "seedExample");
+  const before = sections.SECTIONS.map((s) => rows(ctx, s.collection).length);
+  const [victim] = rows(ctx, "cv_languages");
+  assert.deepEqual(await tool(ctx, "cv_row_remove", { id: victim.id }, ["cv_row_remove"]), { removed: victim.id, list: "languages" });
+  assert.deepEqual(sections.SECTIONS.map((s) => rows(ctx, s.collection).length), before.map((n, i) => (i === 3 ? n - 1 : n)));
+  await refused(tool(ctx, "cv_row_remove", { id: victim.id }, ["cv_row_remove"]), /No row has this id/);
+  await refused(tool(ctx, "cv_row_remove", { id: victim.id }, []), /unknown tool/);
+});
+
+test("une liste pleine est dite à l'assistant ; la sauvegarde lisible garde l'état affiché / masqué", async () => {
+  const ctx = mcpCtx();
+  for (let n = 0; n < 200; n++) await ctx.api.store.add("cv_skills", { s: "skills", pos: n + 1, tr: { fr: { title: `C${n}`, text: "" } } });
+  await refused(tool(ctx, "cv_row_add", { section: "skills", title: "De trop" }, ALL), /list is full \(200 rows at most\)/);
+  const small = mcpCtx();
+  await tool(small, "cv_row_add", { section: "links", title: "Mon site", url: "https://www.example.org" }, ALL);
+  await act(small, "save", { s: "links", title_fr: "Autre", url: "https://www.example.org/2" });
+  const csv = (await def.backup.readable(small)).find((f) => f.path === "links.csv").content.split("\r\n");
+  assert.match(csv[0], /,url,shown$/);
+  assert.deepEqual([csv[1].slice(-1), csv[2].slice(-1)], ["0", "1"]);
+});
+
+test("textes de l'interrupteur : courts, sans réassurance, FR et EN à parité", () => {
+  for (const k of ["colShown", "hiddenState", "switchOn", "switchOff", "shownDone", "hiddenDone"]) {
+    assert.ok(messages("fr")[k] && messages("en")[k], k);
+    for (const lang of ["fr", "en"]) { const t = messages(lang)[k]; assert.ok(t.length <= 60 && !/[:!]/.test(t), `${lang} ${k}`); }
+  }
+  assert.equal(messages("fr").colShown, "Afficher dans le CV");
 });
