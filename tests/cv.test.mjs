@@ -8,8 +8,8 @@ const tables = (blocks) => blocks.filter((b) => b.type === "table");
 
 test("manifeste : un seul CV par instance, aucun réglage obligatoire, FR et EN à parité exacte", () => {
   assert.equal(manifest.instances, "single");
-  assert.ok(manifest.settings.every((s) => s.optional === true), "rien d'obligatoire à régler (R8)");
-  assert.ok(manifest.settings.length <= 7, "R5");
+  assert.ok((manifest.settings ?? []).every((s) => s.optional === true), "rien d'obligatoire à régler (R8)");
+  assert.ok((manifest.settings ?? []).length <= 7, "R5");
   const fr = Object.keys(messages("fr")).sort(), en = Object.keys(messages("en")).sort();
   assert.deepEqual(fr, en);
   for (const k of fr) assert.deepEqual([...messages("fr")[k].matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort(), [...messages("en")[k].matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort(), `variables de ${k}`);
