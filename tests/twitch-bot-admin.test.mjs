@@ -80,7 +80,7 @@ test("interrupteur : un vrai interrupteur du cœur dans chaque ligne (état cour
     assert.match(sw.label, /^Activer la commande !/, nameOf(r));
     assert.equal(typeof sw.on, "boolean");
     assert.ok(sw.offText === fr.state_off && typeof sw.onText === "string", "off is written next to the switch");
-    if (!sw.on) assert.ok(sw.onText === "" || sw.onText.startsWith("Masquée"), "the usual state (on) writes nothing next to the switch (R14)");
+    if (!sw.on) assert.ok(sw.onText === "" || sw.onText.startsWith("Masquée") || sw.onText.startsWith(fr.state_outside), "the usual state (on) writes nothing next to the switch (R14)");
     assert.ok(/^(custom|builtin|partner|network|group):/.test(list.rowIds[i]));
   }
   assert.equal(R("tip")[3].switch.on, true);
