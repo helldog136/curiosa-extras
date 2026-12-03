@@ -8,8 +8,8 @@
   "version": "0.1.0",
   "minCore": "0.53.0",
   "description": {
-    "en": "A résumé page: your name and job, contact details you choose to show, experience, education, skills, languages, links, and a print or PDF button.",
-    "fr": "Une page de CV : votre nom et votre métier, les coordonnées que vous choisissez d'afficher, expérience, formation, compétences, langues, liens, et un bouton pour l'imprimer ou l'enregistrer en PDF."
+    "en": "A résumé page with your name, job, chosen contact details, experience, education, skills, and a PDF button.",
+    "fr": "Une page de CV : nom, métier, coordonnées au choix, expérience, formation, compétences, et un bouton PDF."
   },
   "author": "Helldog136",
   "license": "MIT",
