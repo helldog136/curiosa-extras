@@ -649,7 +649,7 @@ test("en-tête : le lieu est sur la page et dans le PDF ; une coordonnée « Sur
   assert.doesNotMatch(decoded(out), /camille-exemple/, "profil masqué : son adresse n'est pas dans le code");
   const css = out.slice(out.indexOf("</style>") - 200, out.indexOf("</style>"));
   assert.match(css, /@media print\{\.cv-noprint\{display:none!important\}\}/, "la feuille d'impression cache la classe");
-  assert.ok(out.indexOf('class="cv-id"') > out.indexOf("data-cv-print") && out.indexOf('class="cv-id"') < out.indexOf("<section"), "l'en-tête est entre le bouton et la première liste");
+  assert.ok(out.indexOf('class="cv-id"') < out.indexOf("data-cv-print hidden") && out.indexOf("data-cv-print hidden") < out.indexOf("<section"), "l'en-tête suit le titre du cœur, puis le bouton, puis la première liste");
   assert.doesNotMatch(out, /<h1|<title/i, "le titre reste celui du cœur");
 });
 

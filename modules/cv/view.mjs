@@ -132,7 +132,7 @@ export function identityHtml(ctx, identity) {
 
 /** Ajoutée à la feuille seulement quand l'en-tête existe (sinon le code de la page reste celui de la version 0.1.0). */
 const ID_CSS = `
-.cv-id{display:flex;flex-wrap:wrap;gap:.25rem 1.5rem;margin:0 0 1.5rem;padding:0;list-style:none;color:var(--v-muted)}
+.cv-id{display:flex;flex-wrap:wrap;gap:.25rem 1.5rem;margin:0 0 1rem;padding:0;list-style:none;color:var(--v-muted)}
 @media print{.cv-noprint{display:none!important}}
 `;
 
@@ -146,5 +146,5 @@ export async function renderPage(ctx) {
   const bar = `<div class="cv-bar"><button type="button" class="cv-print" data-cv-print hidden>${esc(ctx.t("pdfButton"))}</button></div>`;
   // The print title: the script of the page gives it to the document while printing (the browser proposes it as the name of the file).
   const printTitle = title ? ` data-cv-print-title="${esc(title)}"` : "";
-  return { empty: false, title, html: `<style>${CSS}${header ? ID_CSS : ""}</style><div class="cv" data-cv${printTitle}>${bar}${header}${shown.map((s) => sectionHtml(ctx, s)).join("")}</div>` };
+  return { empty: false, title, html: `<style>${CSS}${header ? ID_CSS : ""}</style><div class="cv" data-cv${printTitle}>${header}${bar}${shown.map((s) => sectionHtml(ctx, s)).join("")}</div>` };
 }
