@@ -575,6 +575,10 @@ test("trop long : une erreur sous le champ avec le nombre (jamais une coupe sile
   const fine = await act(ctx, "save", { s: "links", title_fr: "Mon site", url: exact });
   assert.equal(fine.errors, undefined, "la limite exacte est acceptée");
   assert.equal(rows(ctx, "cv_links")[0].url, exact, "l'adresse est enregistrée entière");
+  const accents = `https://www.example.org/${"é".repeat(150)}`;   // 150 typed characters, 300 once encoded (%C3%A9 = 6 each): too long as written
+  const encoded = await act(ctx, "save", { s: "links", title_fr: "Autre site", url: accents });
+  assert.match(encoded.errors.url, /300 caractères au plus.*Vous en avez écrit \d{3}/, "la longueur qui compte est celle de l'adresse écrite, encodée");
+  assert.equal(rows(ctx, "cv_links").length, 1, "rien n'est enregistré coupé");
 });
 
 test("textes de la page : courts, sans réassurance, FR et EN à parité", () => {
