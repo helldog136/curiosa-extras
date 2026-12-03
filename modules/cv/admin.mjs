@@ -1,11 +1,12 @@
-// Curriculum vitae : l'administration. Une liste à la fois (Expérience, Formation, Compétences, Langues, Liens) ; « Ajouter » s'ouvre en fenêtre avec deux champs,
+// Curriculum vitae : l'administration. En haut, la carte « Identité » (nom, métier visé ; lieu et coordonnées repliés, chacune avec son état) : une ligne de résumé et un seul bouton « Modifier ».
+// Dessous, une liste à la fois (Expérience, Formation, Compétences, Langues, Liens) ; « Ajouter » s'ouvre en fenêtre avec deux champs,
 // le reste est replié sous « Plus d'options ». L'ordre se change par « Monter / Descendre » (au clavier comme à la souris), jamais par glisser-déposer obligatoire.
 
 // Chaque fichier voisin est importé AVEC la version du fichier principal : sinon une mise à jour à chaud garderait l'ancien (voir docs/HOT-UPDATE.md).
 const v = new URL(import.meta.url).search;
-const { LIMITS, clean, isLocale, safeUrl, hrefOf, parsePeriod, periodText, periodLabel } = await import(`./text.mjs${v}`);
+const { LIMITS, clean, isLocale, safeUrl, hrefOf, parsePeriod, periodText, periodLabel, emailOf, phoneOf, stateOf } = await import(`./text.mjs${v}`);
 const { SECTIONS, LEVEL_KEY, sectionOf } = await import(`./sections.mjs${v}`);
-const { loadRows, addRow, updateRow, removeRow, moveRow, setShown, countAll } = await import(`./data.mjs${v}`);
+const { loadRows, addRow, updateRow, removeRow, moveRow, setShown, countAll, loadIdentity, saveIdentity, identityEmpty } = await import(`./data.mjs${v}`);
 const { exampleRows } = await import(`./example.mjs${v}`);
 
 /** Les langues du site, la langue par défaut d'abord. */
@@ -46,6 +47,46 @@ function rowForm(ctx, section, row) {
   };
 }
 
+// ── La carte « Identité » ────────────────────────────────────────────────────────────────
+
+const STATE_KEY = { both: "stateBoth", page: "statePage", hidden: "stateHidden" };
+const lower = (t) => t.charAt(0).toLowerCase() + t.slice(1);
+/** Échappe ce qui aurait un sens en Markdown : la ligne de résumé montre du texte écrit par la personne. */
+const mdText = (t) => String(t ?? "").replace(/[\\`*_{}\[\]()<>#+!|~&]/g, "\\$&").replace(/^-/, "\\-");
+
+function identityForm(ctx, identity, sectionId) {
+  const langs = localesOf(ctx);
+  const [main, ...others] = langs;
+  const options = ["both", "page", "hidden"].map((o) => ({ value: o, label: ctx.t(STATE_KEY[o]) }));
+  const fields = [
+    { name: "s", kind: "hidden", label: "s", value: sectionId },
+    { name: "name", label: ctx.t("fieldName"), value: identity.name, example: ctx.t("exampleName") },
+    { name: `title_${main}`, label: ctx.t("fieldHeadline"), value: identity.tr[main]?.title ?? "", example: ctx.t("exampleHeadline") },
+  ];
+  // Plus d'options : le lieu, les autres langues, les coordonnées ; chacune avec son état (« Masqué » au départ).
+  for (const l of others) fields.push({ name: `title_${l}`, label: ctx.t("fieldTitleIn", { label: ctx.t("fieldHeadline"), lang: langName(l, ctx.locale) }), value: identity.tr[l]?.title ?? "", folded: true });
+  fields.push({ name: "place", label: ctx.t("fieldPlace"), value: identity.place, folded: true, example: ctx.t("examplePlace") });
+  fields.push({ name: "email", kind: "email", label: ctx.t("fieldEmail"), value: identity.email, folded: true, example: ctx.t("exampleEmail") });
+  fields.push({ name: "emailState", kind: "segmented", label: ctx.t("stateEmail"), value: identity.emailState, options, folded: true });
+  fields.push({ name: "phone", label: ctx.t("fieldPhone"), value: identity.phone, folded: true, example: ctx.t("examplePhone") });
+  fields.push({ name: "phoneState", kind: "segmented", label: ctx.t("statePhone"), value: identity.phoneState, options, folded: true });
+  fields.push({ name: "profile", kind: "url", label: ctx.t("fieldProfile"), value: identity.profile, folded: true, example: "https://www.example.org/camille-exemple" });
+  fields.push({ name: "profileState", kind: "segmented", label: ctx.t("stateProfile"), value: identity.profileState, options, folded: true });
+  return {
+    type: "adminForm", presentation: "dialog", action: "saveIdentity", title: ctx.t("identityTitle"),
+    submitLabel: ctx.t("identitySave"), cancelHref: `?s=${sectionId}`, fields,
+  };
+}
+
+/** La ligne de résumé : qui, où, et pour chaque coordonnée écrite où elle apparaît. Rien n'est dit quand rien n'est écrit. */
+function identitySummary(ctx, identity) {
+  const [main] = localesOf(ctx);
+  const headline = [ctx.locale, ctx.defaultLocale, main, ...Object.keys(identity.tr)].map((l) => identity.tr[l]?.title).find(Boolean) ?? "";
+  const who = [identity.name, headline].filter(Boolean).join(", ");
+  const contact = (label, value, state) => (value ? `${ctx.t(label)} (${lower(ctx.t(STATE_KEY[state]))})` : "");
+  return [who, identity.place, contact("fieldEmail", identity.email, identity.emailState), contact("fieldPhone", identity.phone, identity.phoneState), contact("fieldProfile", identity.profile, identity.profileState)].filter(Boolean).map(mdText).join(" · ");
+}
+
 // ── Le panneau ───────────────────────────────────────────────────────────────────────────
 
 const levelText = (ctx, section, row) => (row.level ? ctx.t(LEVEL_KEY[row.level]) : "");
@@ -53,6 +94,7 @@ const levelText = (ctx, section, row) => (row.level ? ctx.t(LEVEL_KEY[row.level]
 export async function adminPanel(ctx, { query } = {}) {
   const q = query ?? {};
   const blocks = [];
+  const identity = await loadIdentity(ctx);
   const counts = {};
   for (const s of SECTIONS) counts[s.id] = await ctx.api.store.count(s.collection);
   if (Object.values(counts).every((n) => n === 0)) {
@@ -61,6 +103,11 @@ export async function adminPanel(ctx, { query } = {}) {
   }
   const section = sectionOf(typeof q.s === "string" ? q.s : "") ?? SECTIONS[0];
   const rows = await loadRows(ctx, section);
+
+  // The identity card: one line and one button; the fields live in the window.
+  if (!identityEmpty(identity)) blocks.push({ type: "markdown", text: identitySummary(ctx, identity) });
+  blocks.push({ type: "links", items: [{ label: ctx.t(identityEmpty(identity) ? "identityAdd" : "identityEdit"), href: `?s=${section.id}&identity=1`, presentation: "dialog" }] });
+  if (q.identity === "1" || q.identity === 1) blocks.push(identityForm(ctx, identity, section.id));
 
   blocks.push({ type: "links", items: SECTIONS.map((s) => ({ label: `${ctx.t(s.t.tab)} (${counts[s.id]})`, href: `?s=${s.id}` })) });
   blocks.push({ type: "heading", text: ctx.t(section.t.tab) });
@@ -140,6 +187,34 @@ export function readForm(ctx, section, values) {
   return { row: { tr, org: section.org ? clean(values.org, LIMITS.org) : "", place: section.place ? clean(values.place, LIMITS.place) : "", period: parsed, level, url } };
 }
 
+/** Lit le formulaire d'identité : renvoie { identity } ou { errors } (une erreur par champ, avec ce qu'il faut faire). */
+export function readIdentity(ctx, values) {
+  const langs = localesOf(ctx);
+  const errors = {};
+  const tooLong = (name, max) => { const n = String(values[name] ?? "").trim().length; if (n > max) errors[name] = ctx.t("errTooLong", { max, count: n }); };
+  tooLong("name", LIMITS.name);
+  tooLong("place", LIMITS.place);
+  const tr = {};
+  for (const l of langs) { tooLong(`title_${l}`, LIMITS.headline); const title = clean(values[`title_${l}`], LIMITS.headline); if (title) tr[l] = { title }; }
+  const email = String(values.email ?? "").trim();
+  if (email && !emailOf(email) && !errors.email) errors.email = ctx.t("errEmail");
+  const phone = String(values.phone ?? "").trim();
+  if (phone && !phoneOf(phone) && !errors.phone) errors.phone = ctx.t("errPhone");
+  const profileRaw = clean(values.profile, 1200);
+  const href = profileRaw ? hrefOf(profileRaw) : "";
+  if (profileRaw && !href) errors.profile = ctx.t("errUrl");
+  else if (href.length > LIMITS.url) errors.profile = ctx.t("errTooLong", { max: LIMITS.url, count: href.length });
+  if (Object.keys(errors).length) return { errors };
+  return {
+    identity: {
+      name: clean(values.name, LIMITS.name), tr, place: clean(values.place, LIMITS.place),
+      email: emailOf(email), emailState: stateOf(values.emailState),
+      phone: phoneOf(phone), phoneState: stateOf(values.phoneState),
+      profile: href, profileState: stateOf(values.profileState),
+    },
+  };
+}
+
 /** La liste d'une ligne, retrouvée par ce qu'elle porte (`s`) : un enregistrement ne dit pas sa collection. */
 export const sectionOfRecord = (rec) => (rec && typeof rec.data?.s === "string" ? sectionOf(rec.data.s) : null);
 
@@ -155,6 +230,13 @@ export const adminActions = {
     }
     const id = await addRow(ctx, section, read.row);
     return id ? ok(ctx, section.id, "added") : { error: ctx.t("errFull", { max: LIMITS.rows }) };
+  },
+  /** L'identité et les coordonnées : jamais lues ni écrites par les outils de l'assistant IA. */
+  async saveIdentity(ctx, values) {
+    const read = readIdentity(ctx, values);
+    if (read.errors) return { errors: read.errors };
+    await saveIdentity(ctx, read.identity);
+    return { ok: ctx.t("saved"), redirect: `?s=${sectionOf(values.s)?.id ?? SECTIONS[0].id}` };
   },
   async remove(ctx, values) {
     const rec = await ctx.api.store.get(values.id);
