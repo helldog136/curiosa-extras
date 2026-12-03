@@ -2,7 +2,7 @@
 //   cv_experience / cv_education / cv_skills / cv_languages / cv_links
 //   { s, pos, tr: { fr: { title, text }, en: { … } }, org?, place?, period?: "AAAA-MM-JJ/AAAA-MM-JJ" ou "AAAA-MM-JJ/" (en cours), level?, url?, shown?: false }
 // `shown: false` = la ligne est masquée du CV (une ligne ajoutée ou modifiée par une IA l'est tant que la personne ne l'a pas affichée). Absent = affichée : les lignes de l'éditeur n'écrivent rien.
-// Et une sixième collection, `cv_identity` : UNE fiche { name, tr: { fr: { title } }, place, email, emailState, phone, phoneState, profile, profileState } (voir `shapeIdentity`).
+// Et une sixième collection, `cv_identity` : UNE fiche { name, tr: { fr: { title } }, summary: { fr: "…" }, place, email, emailState, phone, phoneState, profile, profileState } (voir `shapeIdentity`).
 // Chaque ligne lue est remise en forme : une sauvegarde ancienne ou abîmée ne fait jamais planter une page.
 
 // Chaque fichier voisin est importé AVEC la version du fichier principal : sinon une mise à jour à chaud garderait l'ancien (voir docs/HOT-UPDATE.md).
@@ -106,9 +106,17 @@ export function shapeIdentity(d) {
     const title = clean(t?.title, LIMITS.headline);
     if (title) tr[l] = { title };
   }
+  // The summary (the hook under the header): one short text per language of the site, kept apart from `tr` (a summary alone is not an identity).
+  const summary = {};
+  for (const [l, s] of Object.entries(d?.summary ?? {}).slice(0, 12)) {
+    if (!isLocale(l)) continue;
+    const text = clean(s, LIMITS.summary);
+    if (text) summary[l] = text;
+  }
   return {
     name: clean(d?.name, LIMITS.name),
     tr,
+    summary,
     place: clean(d?.place, LIMITS.place),
     email: emailOf(d?.email), emailState: stateOf(d?.emailState),
     phone: phoneOf(d?.phone), phoneState: stateOf(d?.phoneState),
@@ -116,6 +124,7 @@ export function shapeIdentity(d) {
   };
 }
 export const identityEmpty = (i) => !i.name && !Object.keys(i.tr).length && !i.place && !i.email && !i.phone && !i.profile;
+export const summaryEmpty = (i) => !Object.keys(i.summary ?? {}).length;
 
 export async function loadIdentity(ctx) {
   const [rec] = await ctx.api.store.list(IDENTITY, { limit: 1 });
@@ -126,7 +135,7 @@ export async function loadIdentity(ctx) {
 export async function saveIdentity(ctx, identity) {
   const data = shapeIdentity(identity);
   const [rec] = await ctx.api.store.list(IDENTITY, { limit: 1 });
-  if (identityEmpty(data)) { if (rec) await ctx.api.store.remove(rec.id); return; }
+  if (identityEmpty(data) && summaryEmpty(data)) { if (rec) await ctx.api.store.remove(rec.id); return; }
   if (rec) await ctx.api.store.update(rec.id, data);
   else await ctx.api.store.add(IDENTITY, data);
 }

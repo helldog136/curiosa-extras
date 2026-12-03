@@ -130,10 +130,21 @@ export function identityHtml(ctx, identity) {
   return items.length ? `<ul class="cv-id">${items.join("")}</ul>` : "";
 }
 
+/** The summary: a short text under the header, with no section title (it is the hook, not a list). The language of the visitor first, then the site's, then any; empty when nothing is written. */
+export function summaryHtml(ctx, identity) {
+  const { value, lang } = pick(ctx, { tr: Object.fromEntries(Object.entries(identity.summary ?? {}).map(([l, s]) => [l, { summary: s }])) }, "summary");
+  return value ? `<p class="cv-summary"${langAttr(ctx, lang)}>${esc(value)}</p>` : "";
+}
+
 /** Ajoutée à la feuille seulement quand l'en-tête existe (sinon le code de la page reste celui de la version 0.1.0). */
 const ID_CSS = `
 .cv-id{display:flex;flex-wrap:wrap;gap:.25rem 1.5rem;margin:0 0 1rem;padding:0;list-style:none;color:var(--v-muted)}
 @media print{.cv-noprint{display:none!important}}
+`;
+
+/** Added only when a summary is written (so a résumé without one keeps the 0.1.0 markup byte for byte). */
+const SUMMARY_CSS = `
+.cv-summary{margin:0 0 1.75rem;font-size:1.05rem;line-height:1.6;break-inside:avoid}
 `;
 
 /** Le contenu de la page : le bloc `html` (feuille + CV), le titre (identité) et `empty` : aucune ligne affichée. */
@@ -143,8 +154,9 @@ export async function renderPage(ctx) {
   const identity = await loadIdentity(ctx);
   const title = identityTitle(ctx, identity);
   const header = identityHtml(ctx, identity);
+  const summary = summaryHtml(ctx, identity);
   const bar = `<div class="cv-bar"><button type="button" class="cv-print" data-cv-print hidden>${esc(ctx.t("pdfButton"))}</button></div>`;
   // The print title: the script of the page gives it to the document while printing (the browser proposes it as the name of the file).
   const printTitle = title ? ` data-cv-print-title="${esc(title)}"` : "";
-  return { empty: false, title, html: `<style>${CSS}${header ? ID_CSS : ""}</style><div class="cv" data-cv${printTitle}>${header}${bar}${shown.map((s) => sectionHtml(ctx, s)).join("")}</div>` };
+  return { empty: false, title, html: `<style>${CSS}${header ? ID_CSS : ""}${summary ? SUMMARY_CSS : ""}</style><div class="cv" data-cv${printTitle}>${header}${bar}${summary}${shown.map((s) => sectionHtml(ctx, s)).join("")}</div>` };
 }
