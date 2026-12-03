@@ -4,6 +4,31 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.117.0 — 2026-12-03
+
+*In short: two new modules. Curriculum vitae (first version) keeps your résumé, lets an AI assistant fill it in, and offers a public page with a print view. "Curiosa" adds a button to another Curiosa site. Your settings are kept and nothing changes until you add them.*
+
+### New
+
+- **Curriculum vitae 0.1.0 (new): a résumé that is easy to keep.** Add a job, an education, a skill, a language or a link with two fields; dates, place and description are under "More options". Texts exist in each language of the site. One click adds an example.
+- **Curriculum vitae: an AI assistant can fill it in.** Five tools: read the résumé, add, change, move or delete a row. Writing is never granted by default. A row an assistant adds or changes stays hidden until you turn on "Show in the résumé" on its line. Contact details never go through the tools.
+- **Curriculum vitae: a public page and a print view.** The page `/cv` shows only the rows you chose to show. "Print or save as PDF" opens the print dialog on an A4 view with the fonts and accent colour of your skin. There are no contact details yet.
+- **Curriculum vitae: what is not checked yet.** The page was looked at with one skin only, and its light theme was not checked. If something looks wrong with your skin, tell us.
+- **Curiosa 1.0.0 (new network): a button to another Curiosa site.** Paste the address of the site, for example `https://mysite.example`, and a "Curiosa · mysite.example" button appears in the header, with a "C" icon. Only the full address of a site is accepted (https, no page, no account name).
+
+### For developers
+
+- New module `cv` 0.1.0: `module.json` (`page`, `basePath: "cv"`, permission `pages`), `index.mjs`, `text.mjs`, `sections.mjs`, `data.mjs`, `example.mjs`, `admin.mjs`, `locales/`. Five store collections (`cv_experience`, `cv_education`, `cv_skills`, `cv_languages`, `cv_links`); each row carries its list (`s`) because a store record does not say its collection.
+- Admin: `table` with `rowActions` in a dialog, up/down actions (no drag and drop), `period` field with `openEnded` (a start date alone = ongoing), `folded` fields.
+- MCP: block `mcp` (5 tools, `right: "open"`, `i18n.fr` descriptions), `mcp.mjs`; the tools reuse `readForm` and `data.mjs`. New data field `shown` (`false` = hidden, absent = shown) and `setShown` admin action behind the row switch (`switch` cell, R37). `contact` filter in `text.mjs` (`hasContact`, `maskContact`). The readable backup has a `shown` column.
+- Tests: `tests/cv.test.mjs` (34), helper `tests/helpers/cvKit.mjs`; catalogue index entry added.
+- Public page: `page()` in `index.mjs`, `view.mjs` (one `html` block: stylesheet with `@media print`, A4 `@page`, regions `header`/`footer`/`banner`/`backdrop`/`tray` hidden by `data-skin-region`), `scripts/cv.js` loaded by `page.scripts` (same origin, no inline script; the button is `hidden` until the script shows it). Title through the core (`title`). Only rows with `shown` are written. Tests added to `tests/cv.test.mjs`.
+- New module `curiosa` 1.0.0, generated like the other network modules: one entry in `scripts/social-networks.mjs` (`template: null`, `hosts: null`, one shape that reads the host name; `icon: "curiosa"`), `node scripts/gen-social.mjs`, showcase entry, catalogue index.
+- The table now accepts four optional fields per network: `minCore` (this network's own minimum core version, default `0.6.0`), `detect`, `describe` and `readme` (texts for a network whose address is not a profile).
+- `minCore` is the core version that contains the `curiosa` icon (`resolveIcon`, core PR #371): an older core would show the word "curiosa" instead of the C.
+- `detect: false` in the `social` block of the network (core PR #372) and, for older cores, the block is **not copied into the catalogue index** (`build-index.mjs` skips a `social` block with `detect: false`): the paste box of the Social page never proposes "Curiosa" for a bare site address (a blog or shop link would otherwise become a false Curiosa button). Cores older than the one that has the key ignore it, and are the reason the entry needs `minCore`.
+- Tests: `tests/social-curiosa.test.mjs` (new); counts updated in `social-generated`, `social-block`, `content` and `places`.
+
 ## 1.116.0 — 2026-12-03
 
 *In short: a new Streamer.bot connector (first version) lets your channel rewards run your Streamer.bot actions, and lets Streamer.bot tell your site the scene, the game or an event. Streamer.bot is an independent program, not made by or affiliated with Curiosa. Your settings are kept. The Twitch bot gets one new reward type.*
