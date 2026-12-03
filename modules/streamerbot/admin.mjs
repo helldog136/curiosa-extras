@@ -141,11 +141,11 @@ function allowBlocks(ctx, o, botPath) {
   const manage = can(ctx, "sb.manage");
   // Only the exception is written (R14): a name that comes from the Twitch bot, with a link to where it is set (R30). A name added here says nothing.
   const origin = (a) => a.from === "bot" ? { text: t("from_bot"), badge: "info", ...(botPath ? { href: `${botPath}${BOT_TAB}`, title: t("from_bot_tip") } : {}) } : "";
-  const mixed = new Set(o.allowed.map((a) => a.from)).size > 1;
+  const mixed = new Set(o.allowed.map((a) => a.from)).size > 1, fromBot = o.allowed.some((a) => a.from === "bot");   // no origin column when every name was added here
   return [
     { type: "heading", text: t("allow_title") },
-    { type: "table", columns: [t("allow_col_name"), t("allow_col_from")], searchable: true, ...(mixed ? { filters: [{ column: 1 }] } : {}), truncate: [0], empty: t("allow_empty"),
-      rowIds: o.allowed.map((a) => a.name), rows: o.allowed.map((a) => [a.name, origin(a)]),
+    { type: "table", columns: [t("allow_col_name"), ...(fromBot ? [t("allow_col_from")] : [])], searchable: true, ...(mixed ? { filters: [{ column: 1 }] } : {}), truncate: [0], empty: t("allow_empty"),
+      rowIds: o.allowed.map((a) => a.name), rows: o.allowed.map((a) => [a.name, ...(fromBot ? [origin(a)] : [])]),
       ...(manage ? { rowActions: [{ label: t("allow_remove"), action: "allowRemove", danger: true, confirm: t("allow_remove_confirm") }] } : {}) },
     ...(manage ? [{ type: "adminForm", action: "allowAdd", submitLabel: t("allow_add_btn"), fields: [{ name: "name", label: t("allow_f_name"), required: true, help: t("allow_f_help"), example: t("allow_f_example") }] }] : []),
   ];
