@@ -34,11 +34,35 @@ export async function shownSections(ctx) {
   return out;
 }
 
+/** A bullet line: « - text » or « • text » (a dash needs a space after it, so « -5 % » stays a sentence). */
+const BULLET = /^ {0,3}(?:-[ \t]+|•[ \t]*)(\S.*)$/;
+
+/**
+ * The text of a row. Without any bullet line it is the 0.1.0 markup, byte for byte (paragraphs split on blank lines, one line break inside).
+ * With bullet lines, each run of them is a <ul class="cv-bullets">, every other run of lines stays a paragraph; a blank line between two bullets keeps one list.
+ * Every text goes through `esc`: a bullet is text, never markup.
+ */
+export function textHtml(value) {
+  const lines = value.split("\n");
+  if (!lines.some((l) => BULLET.test(l))) return value.split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+  const out = [];
+  let para = [], list = null;
+  const flushPara = () => { if (para.length) out.push(`<p>${para.map(esc).join("<br>")}</p>`); para = []; };
+  const flushList = () => { if (list) out.push(`<ul class="cv-bullets">${list.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`); list = null; };
+  for (const line of lines) {
+    const m = BULLET.exec(line);
+    if (m) { flushPara(); (list ??= []).push(m[1].trim()); }
+    else if (!line.trim()) flushPara();   // a blank line ends a paragraph, not a list (the next bullet continues it)
+    else { flushList(); para.push(line); }
+  }
+  flushPara(); flushList();
+  return out.join("");
+}
+
 function paragraphs(ctx, row) {
   const { value, lang } = pick(ctx, row, "text");
   if (!value) return "";
-  const body = value.split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
-  return `<div class="cv-text"${langAttr(ctx, lang)}>${body}</div>`;
+  return `<div class="cv-text"${langAttr(ctx, lang)}>${textHtml(value)}</div>`;
 }
 
 function itemHtml(ctx, section, row) {
@@ -147,6 +171,13 @@ const SUMMARY_CSS = `
 .cv-summary{margin:0 0 1.75rem;font-size:1.05rem;line-height:1.6;break-inside:avoid}
 `;
 
+/** Added only when a row has bullets (a résumé without any keeps the 0.1.0 markup byte for byte). One bullet is never split across two pages. */
+const BULLETS_CSS = `
+.cv-bullets{margin:.1rem 0 .5rem;padding-inline-start:1.3rem;list-style:disc}
+.cv-bullets li{margin:0 0 .3rem;padding-inline-start:.2rem;break-inside:avoid}
+@media print{.cv-bullets{margin-inline-start:.2rem}}
+`;
+
 /** Le contenu de la page : le bloc `html` (feuille + CV), le titre (identité) et `empty` : aucune ligne affichée. */
 export async function renderPage(ctx) {
   const shown = await shownSections(ctx);
@@ -155,8 +186,9 @@ export async function renderPage(ctx) {
   const title = identityTitle(ctx, identity);
   const header = identityHtml(ctx, identity);
   const summary = summaryHtml(ctx, identity);
+  const body = shown.map((s) => sectionHtml(ctx, s)).join("");
   const bar = `<div class="cv-bar"><button type="button" class="cv-print" data-cv-print hidden>${esc(ctx.t("pdfButton"))}</button></div>`;
   // The print title: the script of the page gives it to the document while printing (the browser proposes it as the name of the file).
   const printTitle = title ? ` data-cv-print-title="${esc(title)}"` : "";
-  return { empty: false, title, html: `<style>${CSS}${header ? ID_CSS : ""}${summary ? SUMMARY_CSS : ""}</style><div class="cv" data-cv${printTitle}>${header}${bar}${summary}${shown.map((s) => sectionHtml(ctx, s)).join("")}</div>` };
+  return { empty: false, title, html: `<style>${CSS}${header ? ID_CSS : ""}${summary ? SUMMARY_CSS : ""}${body.includes('class="cv-bullets"') ? BULLETS_CSS : ""}</style><div class="cv" data-cv${printTitle}>${header}${bar}${summary}${body}</div>` };
 }

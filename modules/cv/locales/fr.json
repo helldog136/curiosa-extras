@@ -27,6 +27,8 @@
   "fieldUrl": "Adresse",
   "fieldText": "Description",
   "fieldTextIn": "Description ({lang})",
+  "exampleText": "- Refonte de 12 pages d'un site d'association : temps de chargement divisé par deux en 3 mois.",
+  "helpText": "Une réalisation par ligne, commencez par « - ». Verbe, ce que vous avez fait, un chiffre, la période.",
   "fieldTitleIn": "{label} ({lang})",
   "colPeriod": "Période",
   "colLevel": "Niveau",
