@@ -866,7 +866,15 @@ test("résumé : écrit sous l'en-tête, sans titre de section, sur la page ET d
   const h = await html(ctx);
   assert.match(h, new RegExp(`<p class="cv-summary">${SUMMARY_FR.replace(/[.]/g, "\\.")}</p>`));
   assert.ok(h.indexOf('<ul class="cv-id">') < h.indexOf('<p class="cv-summary"') && h.indexOf('<p class="cv-summary"') < h.indexOf('<section class="cv-section"'), "après l'en-tête, avant la première liste");
-  assert.doesNotMatch(h, /<h2[^>]*>(Résumé|Summary|Profil)/, "aucun titre de section");
+  assert.match(h, /<h2 class="cv-sr">Résumé<\/h2><p class="cv-summary">/, "un titre « Résumé » réservé aux lecteurs d'écran et aux logiciels de tri, juste avant");
+  assert.ok(h.indexOf('<h2 class="cv-sr">') < h.indexOf('<section class="cv-section"'), "hiérarchie continue : h1 du cœur, puis h2");
+  const hidden = h.match(/<style>([\s\S]*?)<\/style>/)[1].match(/\.cv-sr\{([^}]*)\}/)[1];
+  assert.match(hidden, /clip/);
+  assert.doesNotMatch(hidden, /display:none|visibility:hidden/, "masqué à l'œil, pas au lecteur d'écran");
+  assert.doesNotMatch(h.match(/<style>([\s\S]*?)<\/style>/)[1].slice(h.indexOf("@media print")), /cv-sr[^}]*(display|position:static)/, "l'impression ne le fait pas apparaître");
+  const enSeed = ctxFor({ locale: "en" });
+  await act(enSeed, "seedExample");
+  assert.match(await html(enSeed), /<h2 class="cv-sr">Summary<\/h2>/);
   // La feuille d'impression ne masque pas le résumé : aucune règle d'impression ne le cache, et il garde son bloc entier.
   const sheet = h.match(/<style>([\s\S]*?)<\/style>/)[1];
   assert.match(sheet, /\.cv-summary\{[^}]*break-inside:avoid/);
@@ -1037,7 +1045,7 @@ test("puces : l'éditeur donne l'aide (bulle) et un exemple concret sous le cham
     const f = form.fields.find((x) => x.name === name);
     assert.equal(f.folded, true);
     assert.equal(f.help, "Une réalisation par ligne, commencez par « - ». Verbe, ce que vous avez fait, un chiffre, la période.");
-    assert.match(f.example, /^- Refonte de 12 pages d'un site d'association : temps de chargement divisé par deux en 3 mois\.$/);
+    assert.match(f.example, /^- Refondu 12 pages d'un site d'association : temps de chargement divisé par deux en 3 mois\.$/);
   }
   const long = await act(ctx, "save", { s: "experience", title_fr: "Poste", text_fr: `- ${"y".repeat(1500)}` });
   assert.match(long.errors.text_fr, /1500 caractères au plus.*Vous en avez écrit 1502/);
@@ -1078,7 +1086,9 @@ test("exemple : le premier poste a des puces avec un verbe d'action, un chiffre 
     assert.ok(bullets.length >= 2 && bullets.length <= 3, `${lang} : 2 ou 3 puces`);
     for (const b of bullets) assert.match(b, /\d/, `${lang} : un chiffre dans « ${b} »`);
     assert.ok(bullets.some((b) => /\b\d+ (mois|semaines|ateliers|months|weeks|workshops)\b/.test(b)), `${lang} : une période`);
-    assert.match(bullets[0], lang === "fr" ? /^Refonte de 12 pages d&#39;un site d&#39;association : temps de chargement divisé par deux en 3 mois\.$/ : /^Rebuilt 12 pages/);
+    assert.match(bullets[0], lang === "fr" ? /^Refondu 12 pages d&#39;un site d&#39;association : temps de chargement divisé par deux en 3 mois\.$/ : /^Rebuilt 12 pages/);
+    assert.deepEqual(bullets.map((b) => b.split(" ")[0]), lang === "fr" ? ["Refondu", "Corrigé", "Formé"] : ["Rebuilt", "Fixed", "Trained"], "chaque puce commence par un verbe conjugué");
+    assert.doesNotMatch(h.match(/<p class="cv-summary">(.*?)<\/p>/)[1], /^(Développeuse|Web developer)/i, "le résumé ne répète pas le métier du titre");
     assert.match(h, /<p class="cv-summary">/);
     const summary = h.match(/<p class="cv-summary">(.*?)<\/p>/)[1];
     assert.ok(summary.length <= 400);
@@ -1124,6 +1134,6 @@ test("exemple : l'assistant lit le résumé et les puces de l'exemple sans coord
   const ctx = mcpCtx();
   await act(ctx, "seedExample");
   const read = await tool(ctx, "cv_read");
-  assert.match(read.summary.fr, /^Développeuse web/);
-  assert.match(read.sections[0].rows[0].texts.fr.text, /^- Refonte de 12 pages/);
+  assert.match(read.summary.fr, /^Je conçois des sites/);
+  assert.match(read.sections[0].rows[0].texts.fr.text, /^- Refondu 12 pages/);
 });
