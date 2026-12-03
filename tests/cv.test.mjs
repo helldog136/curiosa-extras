@@ -3,7 +3,7 @@
 import test from "node:test";
 import fs from "node:fs";
 import assert from "node:assert/strict";
-import { DIR, def, ctxFor, mcpCtx, tool, ALL, rows, act, panel, manifest, messages, text, sections, example } from "./helpers/cvKit.mjs";
+import { DIR, def, ctxFor, mcpCtx, tool, ALL, rows, act, panel, manifest, messages, text, sections, example, data } from "./helpers/cvKit.mjs";
 
 const exp = (ctx) => rows(ctx, "cv_experience");
 const tables = (blocks) => blocks.filter((b) => b.type === "table");
@@ -597,6 +597,22 @@ import vm from "node:vm";
 const golden = (lang) => JSON.parse(fs.readFileSync(new URL(`./fixtures/cv/page-0.1.0.${lang}.json`, import.meta.url), "utf8"));
 /** Ce que lit le navigateur : les références de caractères (&#x63;) sont décodées, comme il le fait. */
 const decoded = (h) => h.replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)));
+/** The 0.1.0 example (before bullets and summary), written by hand: the reference of the byte-for-byte test is built from it, not from the current example. */
+const legacyExample = async (ctx) => {
+  const rowsOf = {
+    experience: [{ fr: ["Développeuse web", "Création et entretien de sites accessibles."], en: ["Web developer", "Building and maintaining accessible websites."], org: "Atelier Exemple", period: "2019-03-01/" }, { fr: ["Stagiaire", "Première expérience en équipe."], en: ["Intern", "First experience in a team."], org: "Studio Lune", period: "2018-06-01/2018-12-31" }],
+    education: [{ fr: ["Licence en informatique", ""], en: ["Bachelor in computer science", ""], org: "Université Exemple", period: "2015-09-01/2018-06-30" }],
+    skills: [{ fr: ["Accessibilité", ""], en: ["Accessibility", ""], level: "advanced" }, { fr: ["Conception de pages", ""], en: ["Page design", ""], level: "intermediate" }],
+    languages: [{ fr: ["Français", ""], en: ["French", ""], level: "native" }, { fr: ["Anglais", ""], en: ["English", ""], level: "fluent" }],
+    links: [{ fr: ["Mon site", ""], en: ["My website", ""], url: "https://www.example.org" }],
+  };
+  for (const [id, list] of Object.entries(rowsOf)) {
+    for (const r of list) {
+      const [from, to = ""] = (r.period ?? "").split("/");
+      await data.addRow(ctx, sections.sectionOf(id), { tr: { fr: { title: r.fr[0], text: r.fr[1] }, en: { title: r.en[0], text: r.en[1] } }, org: r.org ?? "", place: "", period: r.period ? { from, to } : null, level: r.level ?? "", url: r.url ?? "" });
+    }
+  }
+};
 const ME = { name: "Camille Exemple", title_fr: "Développeuse web", place: "Bruxelles", email: "camille@example.test", phone: "+44 7700 900123", profile: "https://www.example.org/camille-exemple" };
 const withIdentity = async (extra = {}, opts = {}) => {
   const ctx = ctxFor(opts);
@@ -609,7 +625,7 @@ const withIdentity = async (extra = {}, opts = {}) => {
 test("rétrocompatibilité : un CV rempli sans identité s'affiche exactement comme en 0.1.0 (même code, même titre, même script)", async () => {
   for (const lang of ["fr", "en"]) {
     const ctx = ctxFor({ locale: lang });
-    await act(ctx, "seedExample");
+    await legacyExample(ctx);
     const r = await page(ctx);
     const old = golden(lang);
     assert.equal(r.title, old.title);
@@ -618,7 +634,7 @@ test("rétrocompatibilité : un CV rempli sans identité s'affiche exactement co
   }
   // Des coordonnées écrites mais « Masquées » (le départ), sans nom ni métier ni lieu : toujours le même code.
   const ctx = ctxFor();
-  await act(ctx, "seedExample");
+  await legacyExample(ctx);
   await act(ctx, "saveIdentity", { s: "experience", email: "camille@example.test", phone: "+44 7700 900123" });
   assert.equal((await page(ctx)).blocks[0].html, golden("fr").html);
 });
@@ -754,13 +770,13 @@ test("carte « Identité » : un seul bouton, le chemin court est de deux champs
   const form = (await panel(ctx, { s: "experience", identity: "1" })).find((b) => b.type === "adminForm" && b.action === "saveIdentity");
   assert.equal(form.presentation, "dialog");
   assert.equal(form.submitLabel, "Enregistrer mon identité");
-  assert.deepEqual(form.fields.filter((f) => f.kind !== "hidden" && !f.folded).map((f) => f.name), ["name", "title_fr"], "tâche principale : 2 champs visibles");
-  assert.deepEqual(form.fields.filter((f) => f.folded).map((f) => f.name), ["title_en", "place", "email", "emailState", "phone", "phoneState", "profile", "profileState"]);
+  assert.deepEqual(form.fields.filter((f) => f.kind !== "hidden" && !f.folded).map((f) => f.name), ["name", "title_fr", "summary_fr"], "nom, métier, résumé : 3 champs visibles (5 au plus)");
+  assert.deepEqual(form.fields.filter((f) => f.folded).map((f) => f.name), ["title_en", "summary_en", "place", "email", "emailState", "phone", "phoneState", "profile", "profileState"]);
   for (const f of form.fields.filter((x) => x.kind === "segmented")) {
     assert.deepEqual(f.options.map((o) => o.label), ["Sur la page et le PDF", "Sur la page seulement", "Masqué"]);
     assert.equal(f.value, "hidden", "« Masqué » au départ");
   }
-  for (const f of form.fields.filter((x) => x.kind !== "hidden" && x.kind !== "segmented" && !x.name.startsWith("title_en"))) assert.ok(f.example, `${f.name} a un exemple`);
+  for (const f of form.fields.filter((x) => x.kind !== "hidden" && x.kind !== "segmented" && !x.name.endsWith("_en"))) assert.ok(f.example, `${f.name} a un exemple`);
   assert.equal(form.fields.some((f) => f.kind === "secret" || f.kind === "password"), false);
   // Une fois remplie : une ligne de résumé et un seul bouton « Modifier ».
   await act(ctx, "save", { s: "experience", title_fr: "Poste", org: "Atelier Exemple" });
@@ -815,8 +831,8 @@ test("sauvegarde lisible : l'identité y est, coordonnées et états compris (c'
   const csv = (await def.backup.readable(ctx)).find((f) => f.path === "identity.csv").content;
   assert.ok(csv.startsWith("﻿"));
   const [head, line] = csv.slice(1).split("\r\n");
-  assert.equal(head, "name,title_fr,title_en,place,email,email_state,phone,phone_state,profile,profile_state");
-  assert.equal(line, `Camille Exemple,Développeuse web,Web developer,Bruxelles,camille@example.test,both,'+44 7700 900123,page,https://www.example.org/camille-exemple,hidden`);
+  assert.equal(head, "name,title_fr,title_en,place,email,email_state,phone,phone_state,profile,profile_state,summary_fr,summary_en");
+  assert.equal(line, `Camille Exemple,Développeuse web,Web developer,Bruxelles,camille@example.test,both,'+44 7700 900123,page,https://www.example.org/camille-exemple,hidden,,`);
 });
 
 test("textes de l'identité : FR et EN, courts, sans deux-points ni point d'exclamation, états dits comme demandé", () => {
@@ -827,4 +843,126 @@ test("textes de l'identité : FR et EN, courts, sans deux-points ni point d'excl
   }
   assert.deepEqual(["stateBoth", "statePage", "stateHidden"].map((k) => messages("fr")[k]), ["Sur la page et le PDF", "Sur la page seulement", "Masqué"]);
   assert.deepEqual(["stateBoth", "statePage", "stateHidden"].map((k) => messages("en")[k]), ["On the page and the PDF", "On the page only", "Hidden"]);
+});
+
+// ── Le résumé (l'accroche sous l'en-tête) ────────────────────────────────────────────────
+
+const SUMMARY_FR = "Développeuse web, je conçois des sites rapides et accessibles pour des associations.";
+
+test("résumé : un champ de texte visible à côté du nom et du métier, avec exemple et aide ; une langue de plus est repliée", async () => {
+  const ctx = ctxFor();
+  const form = (await panel(ctx, { s: "experience", identity: "1" })).find((b) => b.action === "saveIdentity");
+  const field = form.fields.find((f) => f.name === "summary_fr");
+  assert.equal(field.kind, "textarea");
+  assert.equal(field.label, "Résumé");
+  assert.ok(!field.folded, "visible : c'est l'accroche");
+  assert.ok(field.example && field.help, "un exemple concret et une aide");
+  assert.equal(form.fields.find((f) => f.name === "summary_en").folded, true);
+  assert.equal(form.fields.filter((f) => f.kind !== "hidden" && !f.folded).length <= 5, true, "R4");
+});
+
+test("résumé : écrit sous l'en-tête, sans titre de section, sur la page ET dans la vue d'impression", async () => {
+  const ctx = await withIdentity({ summary_fr: SUMMARY_FR, summary_en: "Web developer.", emailState: "both" });
+  const h = await html(ctx);
+  assert.match(h, new RegExp(`<p class="cv-summary">${SUMMARY_FR.replace(/[.]/g, "\\.")}</p>`));
+  assert.ok(h.indexOf('<ul class="cv-id">') < h.indexOf('<p class="cv-summary"') && h.indexOf('<p class="cv-summary"') < h.indexOf('<section class="cv-section"'), "après l'en-tête, avant la première liste");
+  assert.doesNotMatch(h, /<h2[^>]*>(Résumé|Summary|Profil)/, "aucun titre de section");
+  // La feuille d'impression ne masque pas le résumé : aucune règle d'impression ne le cache, et il garde son bloc entier.
+  const sheet = h.match(/<style>([\s\S]*?)<\/style>/)[1];
+  assert.match(sheet, /\.cv-summary\{[^}]*break-inside:avoid/);
+  assert.doesNotMatch(sheet.slice(sheet.indexOf("@media print")), /cv-summary\{[^}]*display:none/);
+  assert.doesNotMatch(h, /cv-noprint[^>]*>\s*<p class="cv-summary"/);
+  // La langue de la personne qui visite d'abord, puis celle du site.
+  const en = ctxFor({ locale: "en" });
+  await act(en, "seedExample");
+  await act(en, "saveIdentity", { s: "experience", summary_fr: SUMMARY_FR, summary_en: "Web developer." });
+  assert.match(await html(en), /<p class="cv-summary">Web developer\.<\/p>/);
+  const fallback = ctxFor({ locale: "en" });
+  await act(fallback, "seedExample");
+  await act(fallback, "saveIdentity", { s: "experience", summary_fr: SUMMARY_FR });
+  assert.match(await html(fallback), /<p class="cv-summary" lang="fr">Développeuse/, "repli dans une autre langue : `lang` le dit");
+  // Un résumé sans nom ni métier s'écrit quand même ; le titre ne change pas.
+  const alone = ctxFor();
+  await act(alone, "seedExample");
+  await act(alone, "saveIdentity", { s: "experience", summary_fr: SUMMARY_FR });
+  assert.match(await html(alone), /class="cv-summary"/);
+  assert.equal((await page(alone)).title, "CV", "le titre reste celui du site");
+});
+
+test("résumé vide : rien n'est écrit, le CV s'affiche exactement comme en 0.1.0", async () => {
+  const ctx = await withIdentity({ summary_fr: "   ", summary_en: "" });
+  assert.doesNotMatch(await html(ctx), /cv-summary/);
+  const plain = ctxFor();
+  await legacyExample(plain);
+  await act(plain, "saveIdentity", { s: "experience", summary_fr: "" });
+  assert.equal(rows(plain, "cv_identity").length, 0, "rien à garder : la fiche est retirée");
+  assert.equal((await page(plain)).blocks[0].html, golden("fr").html);
+});
+
+test("résumé : 400 caractères au plus, l'erreur est sous le champ avec le nombre, la saisie est gardée", async () => {
+  const ctx = ctxFor();
+  const ok = await act(ctx, "saveIdentity", { s: "experience", summary_fr: "y".repeat(400) });
+  assert.equal(ok.errors, undefined, "la limite exacte est acceptée");
+  const r = await act(ctx, "saveIdentity", { s: "experience", name: "Camille", summary_fr: "z".repeat(401), summary_en: "w".repeat(450) });
+  assert.deepEqual(Object.keys(r.errors).sort(), ["summary_en", "summary_fr"]);
+  assert.equal(r.errors.summary_fr, "Écrivez 400 caractères au plus. Vous en avez écrit 401.");
+  assert.match(r.errors.summary_en, /Vous en avez écrit 450/);
+  assert.equal(rows(ctx, "cv_identity")[0].summary.fr, "y".repeat(400), "rien n'est enregistré par erreur");
+});
+
+test("résumé : un texte hostile reste du texte ; un saut de ligne devient une espace", async () => {
+  const ctx = await withIdentity({ summary_fr: `<img src=x onerror=alert(1)> "a" & <script>x</script>\n\n- puce` });
+  const h = await html(ctx);
+  assert.doesNotMatch(h, /<img|<script/i);
+  assert.match(h, /<p class="cv-summary">&lt;img src=x onerror=alert\(1\)&gt; &quot;a&quot; &amp; &lt;script&gt;x&lt;\/script&gt; - puce<\/p>/);
+  const broken = ctxFor();
+  await act(broken, "seedExample");
+  await broken.api.store.add("cv_identity", { summary: { fr: "<b>ok</b>", "<x>": "non", en: 12, de: "x".repeat(900) } });
+  const h2 = await html(broken);
+  assert.match(h2, /<p class="cv-summary">&lt;b&gt;ok&lt;\/b&gt;<\/p>/);
+  assert.doesNotMatch(h2, /cv-summary">[^<]*(non|xxxx)/);
+});
+
+test("résumé : l'assistant IA le lit (courriels et numéros masqués), il n'a aucun moyen de l'écrire", async () => {
+  const ctx = mcpCtx();
+  assert.equal("summary" in (await tool(ctx, "cv_read")), false, "sans résumé : aucune clé");
+  await act(ctx, "saveIdentity", { s: "experience", name: "Camille", summary_fr: `${SUMMARY_FR} Écrivez à camille@example.test ou au +44 7700 900123.` });
+  const read = await tool(ctx, "cv_read");
+  assert.match(read.summary.fr, /^Développeuse web, je conçois/);
+  assert.doesNotMatch(JSON.stringify(read), /example\.test|7700|Camille/);
+  assert.deepEqual(Object.keys(await tool(ctx, "cv_read", { section: "skills" })).sort(), ["languages", "sections", "summary"]);
+  const before = JSON.stringify(rows(ctx, "cv_identity"));
+  await tool(ctx, "cv_row_add", { section: "skills", title: "Accessibilité" }, ALL);
+  assert.equal(JSON.stringify(rows(ctx, "cv_identity")), before, "une écriture d'assistant ne touche pas au résumé");
+  assert.equal(manifest.mcp.some((t) => /summary/.test(JSON.stringify(t.input))), false, "aucun argument de résumé");
+});
+
+test("résumé : la ligne de la carte le mentionne, la sauvegarde lisible le garde par langue", async () => {
+  const ctx = ctxFor();
+  await act(ctx, "saveIdentity", { s: "experience", summary_fr: SUMMARY_FR });
+  const blocks = await panel(ctx, { s: "experience" });
+  assert.equal(blocks.filter((b) => b.type === "markdown").at(-1).text, "Résumé");
+  const link = blocks.find((b) => b.type === "links" && b.items[0].href.includes("identity=1"));
+  assert.equal(link.items[0].label, "Modifier mon identité");
+  await act(ctx, "saveIdentity", { s: "experience", name: "Camille", summary_fr: SUMMARY_FR, summary_en: "Web, \"developer\"" });
+  const csv = (await def.backup.readable(ctx)).find((f) => f.path === "identity.csv").content;
+  const [head, line] = csv.slice(1).split("\r\n");
+  assert.ok(head.endsWith(",summary_fr,summary_en"));
+  assert.ok(line.endsWith(`,hidden,"${SUMMARY_FR}","Web, ""developer"""`), line);
+  // Seul un résumé : la fiche existe, la sauvegarde la contient.
+  const alone = ctxFor();
+  await act(alone, "saveIdentity", { s: "experience", summary_fr: SUMMARY_FR });
+  assert.equal(rows(alone, "cv_identity").length, 1);
+  assert.match((await def.backup.readable(alone)).find((f) => f.path === "identity.csv").content, /Développeuse web, je conçois/);
+});
+
+test("textes du résumé : FR et EN, courts, sans deux-points dans les libellés ni point d'exclamation", () => {
+  for (const k of ["fieldSummary", "exampleSummary", "helpSummary"]) {
+    for (const lang of ["fr", "en"]) {
+      const t = messages(lang)[k];
+      assert.ok(t && !/!/.test(t) && t.split(/\s+/).length <= 20, `${lang} ${k}`);
+      if (k === "fieldSummary") assert.ok(t.length <= 60 && !/:/.test(t), `${lang} ${k}`);
+    }
+  }
+  assert.deepEqual([messages("fr").fieldSummary, messages("en").fieldSummary], ["Résumé", "Summary"]);
 });

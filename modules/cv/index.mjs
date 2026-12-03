@@ -11,7 +11,7 @@ const v = new URL(import.meta.url).search;
 const { adminActions, adminPanel } = await import(`./admin.mjs${v}`);
 const { mcp } = await import(`./mcp.mjs${v}`);
 const { SECTIONS } = await import(`./sections.mjs${v}`);
-const { loadRows, loadIdentity, identityEmpty } = await import(`./data.mjs${v}`);
+const { loadRows, loadIdentity, identityEmpty, summaryEmpty } = await import(`./data.mjs${v}`);
 const { periodText } = await import(`./text.mjs${v}`);
 const { renderPage } = await import(`./view.mjs${v}`);
 
@@ -41,10 +41,10 @@ export default {
         const lines = rows.map((r) => [r.id, r.pos, ...langs.map((l) => r.tr[l]?.title ?? ""), ...langs.map((l) => r.tr[l]?.text ?? ""), r.org, r.place, periodText(r.period), r.level, r.url, r.shown ? "1" : "0"].map(cell).join(","));
         files.push({ path: `${section.id}.csv`, content: `﻿${[head, ...lines].join("\r\n")}\r\n` });
       }
-      // The identity (name, job, place, contact details and where each shows): it is the person's own backup, nothing is masked.
+      // The identity (name, job, place, contact details and where each shows, then the summary per language): it is the person's own backup, nothing is masked.
       const id = await loadIdentity(ctx);
-      const head = ["name", ...langs.map((l) => `title_${l}`), "place", "email", "email_state", "phone", "phone_state", "profile", "profile_state"].map(cell).join(",");
-      const line = identityEmpty(id) ? [] : [[id.name, ...langs.map((l) => id.tr[l]?.title ?? ""), id.place, id.email, id.emailState, id.phone, id.phoneState, id.profile, id.profileState].map(cell).join(",")];
+      const head = ["name", ...langs.map((l) => `title_${l}`), "place", "email", "email_state", "phone", "phone_state", "profile", "profile_state", ...langs.map((l) => `summary_${l}`)].map(cell).join(",");
+      const line = identityEmpty(id) && summaryEmpty(id) ? [] : [[id.name, ...langs.map((l) => id.tr[l]?.title ?? ""), id.place, id.email, id.emailState, id.phone, id.phoneState, id.profile, id.profileState, ...langs.map((l) => id.summary[l] ?? "")].map(cell).join(",")];
       files.push({ path: "identity.csv", content: `﻿${[head, ...line].join("\r\n")}\r\n` });
       return files;
     },
