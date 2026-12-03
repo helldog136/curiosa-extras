@@ -341,6 +341,8 @@ test("aucune coordonnée par les outils : refusée à l'écriture, jamais renvoy
   const id = rows(ctx, "cv_experience").find((r) => r.tr.fr.title.startsWith("Écrire")).id;
   await refused(tool(ctx, "cv_row_update", { id, text: "camille@example.org" }, ALL), /Contact details/);
   assert.equal(text.hasContact("camille@example.org"), true);
+  assert.equal(text.emailOf("camille@example.test?subject=Hi"), "", "a mailto carries the address only");
+  assert.equal(text.emailOf("camille@example.test&cc=x@y.test"), "");
   assert.equal(text.hasContact("2019-03-01/2020-05-01 et 2019 2020"), false);
   assert.equal(text.maskContact("a@b.example et +32 471 23 45 67"), "… et …");
 });
@@ -595,7 +597,7 @@ import vm from "node:vm";
 const golden = (lang) => JSON.parse(fs.readFileSync(new URL(`./fixtures/cv/page-0.1.0.${lang}.json`, import.meta.url), "utf8"));
 /** Ce que lit le navigateur : les références de caractères (&#x63;) sont décodées, comme il le fait. */
 const decoded = (h) => h.replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)));
-const ME = { name: "Camille Exemple", title_fr: "Développeuse web", place: "Bruxelles", email: "camille@example.test", phone: "+32 470 00 00 00", profile: "https://www.example.org/camille-exemple" };
+const ME = { name: "Camille Exemple", title_fr: "Développeuse web", place: "Bruxelles", email: "camille@example.test", phone: "+44 7700 900123", profile: "https://www.example.org/camille-exemple" };
 const withIdentity = async (extra = {}, opts = {}) => {
   const ctx = ctxFor(opts);
   await act(ctx, "seedExample");
@@ -617,7 +619,7 @@ test("rétrocompatibilité : un CV rempli sans identité s'affiche exactement co
   // Des coordonnées écrites mais « Masquées » (le départ), sans nom ni métier ni lieu : toujours le même code.
   const ctx = ctxFor();
   await act(ctx, "seedExample");
-  await act(ctx, "saveIdentity", { s: "experience", email: "camille@example.test", phone: "+32 470 00 00 00" });
+  await act(ctx, "saveIdentity", { s: "experience", email: "camille@example.test", phone: "+44 7700 900123" });
   assert.equal((await page(ctx)).blocks[0].html, golden("fr").html);
 });
 
@@ -645,7 +647,7 @@ test("en-tête : le lieu est sur la page et dans le PDF ; une coordonnée « Sur
   assert.deepEqual(items.map((i) => i.cls), ["", "", "cv-noprint"], "lieu et courriel imprimés, téléphone non imprimé, profil absent");
   assert.match(items[0].text, /^Bruxelles$/);
   assert.match(items[1].text, /^<a href="mailto:camille@example\.test">camille@example\.test<\/a>$/);
-  assert.match(items[2].text, /^<a href="tel:\+32470000000">\+32 470 00 00 00<\/a>$/);
+  assert.match(items[2].text, /^<a href="tel:\+447700900123">\+44 7700 900123<\/a>$/);
   assert.doesNotMatch(decoded(out), /camille-exemple/, "profil masqué : son adresse n'est pas dans le code");
   const css = out.slice(out.indexOf("</style>") - 200, out.indexOf("</style>"));
   assert.match(css, /@media print\{\.cv-noprint\{display:none!important\}\}/, "la feuille d'impression cache la classe");
@@ -659,7 +661,7 @@ test("coordonnées : « Masqué » est le départ ; masquées, elles ne sont éc
   assert.deepEqual([stored.emailState, stored.phoneState, stored.profileState], ["hidden", "hidden", "hidden"]);
   const r = await page(ctx);
   const everything = JSON.stringify({ ...r, blocks: r.blocks.map((b) => ({ ...b, html: b.html.slice(b.html.indexOf("</style>")) })) });   // the stylesheet has its own « @media »
-  for (const secret of ["camille@example.test", "example.test", "0470", "470 00", "camille-exemple", "mailto", "tel:", "@"]) {
+  for (const secret of ["camille@example.test", "example.test", "7700", "7700 900", "camille-exemple", "mailto", "tel:", "@"]) {
     assert.ok(!everything.includes(secret) && !decoded(everything).includes(secret), `« ${secret} » n'apparaît pas`);
   }
   assert.match(decoded(r.blocks[0].html), /<ul class="cv-id"><li class="cv-id-item">Bruxelles<\/li><\/ul>/, "seul le lieu est écrit");
@@ -685,8 +687,9 @@ test("coordonnées : une valeur hostile ou mal formée est refusée sous son cha
   const evil = `<img src=x onerror=alert(1)>"'<script>alert(2)</script>`;
   let r = await act(ctx, "saveIdentity", { s: "experience", name: "Camille", email: `x@y.test"><script>`, phone: "12", profile: "javascript:alert(3)" });
   assert.deepEqual(Object.keys(r.errors).sort(), ["email", "phone", "profile"]);
+  assert.match(r.errors.phone, /6 à 15 chiffres/);
   assert.match(r.errors.email, /camille@example\.test/);
-  assert.match(r.errors.phone, /\+32 470 00 00 00/);
+  assert.match(r.errors.phone, /\+44 7700 900123/);
   assert.match(r.errors.profile, /https:\/\/www\.exemple\.org/);
   r = await act(ctx, "saveIdentity", { s: "experience", name: "x".repeat(81), title_fr: "y".repeat(81), place: "z".repeat(121) });
   assert.deepEqual(Object.keys(r.errors).sort(), ["name", "place", "title_fr"]);
@@ -750,7 +753,7 @@ test("carte « Identité » : un seul bouton, le chemin court est de deux champs
   assert.equal(link.items[0].presentation, "dialog");
   const form = (await panel(ctx, { s: "experience", identity: "1" })).find((b) => b.type === "adminForm" && b.action === "saveIdentity");
   assert.equal(form.presentation, "dialog");
-  assert.equal(form.submitLabel, "Enregistrer l'identité");
+  assert.equal(form.submitLabel, "Enregistrer mon identité");
   assert.deepEqual(form.fields.filter((f) => f.kind !== "hidden" && !f.folded).map((f) => f.name), ["name", "title_fr"], "tâche principale : 2 champs visibles");
   assert.deepEqual(form.fields.filter((f) => f.folded).map((f) => f.name), ["title_en", "place", "email", "emailState", "phone", "phoneState", "profile", "profileState"]);
   for (const f of form.fields.filter((x) => x.kind === "segmented")) {
@@ -765,11 +768,11 @@ test("carte « Identité » : un seul bouton, le chemin court est de deux champs
   blocks = await panel(ctx, { s: "experience" });
   const md = blocks.filter((b) => b.type === "markdown");
   assert.equal(md.length, 1);
-  assert.equal(md[0].text, "Camille Exemple, Développeuse web · Bruxelles · Courriel \\(sur la page et le PDF\\) · Téléphone \\(sur la page seulement\\) · Profil professionnel \\(masqué\\)");
+  assert.equal(md[0].text, "Camille Exemple, Développeuse web · Bruxelles · Courriel \\(sur la page et le PDF\\) · Téléphone \\(sur la page seulement\\) · Profil en ligne \\(masqué\\)");
   link = blocks.filter((b) => b.type === "links" && b.items[0].href.includes("identity=1"));
   assert.equal(link.length, 1);
-  assert.equal(link[0].items[0].label, "Modifier l'identité");
-  assert.doesNotMatch(JSON.stringify(blocks.filter((b) => b.type === "markdown" || b.type === "links")), /example\.test|470/, "le résumé ne répète pas les coordonnées");
+  assert.equal(link[0].items[0].label, "Modifier mon identité");
+  assert.doesNotMatch(JSON.stringify(blocks.filter((b) => b.type === "markdown" || b.type === "links")), /example\.test|7700/, "le résumé ne répète pas les coordonnées");
   // Le formulaire rouvert montre ce qui est enregistré ; vider tous les champs revient à « aucune identité ».
   const reopened = (await panel(ctx, { s: "experience", identity: "1" })).find((b) => b.action === "saveIdentity");
   assert.equal(reopened.fields.find((f) => f.name === "email").value, "camille@example.test");
@@ -792,7 +795,7 @@ test("assistant IA : l'identité et les coordonnées ne passent jamais par les o
   await act(ctx, "saveIdentity", { s: "experience", ...ME, emailState: "both", phoneState: "both", profileState: "both" });
   await act(ctx, "save", { s: "experience", title_fr: "Poste", org: "Atelier Exemple" });
   const read = JSON.stringify(await tool(ctx, "cv_read"));
-  for (const secret of ["Camille", "Exemple", "Développeuse", "Bruxelles", "camille@", "example.test", "470", "camille-exemple", "identity"]) {
+  for (const secret of ["Camille", "Exemple", "Développeuse", "Bruxelles", "camille@", "example.test", "7700", "camille-exemple", "identity"]) {
     if (secret === "Exemple") continue;   // « Atelier Exemple » est une entreprise du CV, pas l'identité
     assert.ok(!read.includes(secret), `cv_read ne renvoie pas « ${secret} »`);
   }
@@ -813,14 +816,14 @@ test("sauvegarde lisible : l'identité y est, coordonnées et états compris (c'
   assert.ok(csv.startsWith("﻿"));
   const [head, line] = csv.slice(1).split("\r\n");
   assert.equal(head, "name,title_fr,title_en,place,email,email_state,phone,phone_state,profile,profile_state");
-  assert.equal(line, `Camille Exemple,Développeuse web,Web developer,Bruxelles,camille@example.test,both,'+32 470 00 00 00,page,https://www.example.org/camille-exemple,hidden`);
+  assert.equal(line, `Camille Exemple,Développeuse web,Web developer,Bruxelles,camille@example.test,both,'+44 7700 900123,page,https://www.example.org/camille-exemple,hidden`);
 });
 
 test("textes de l'identité : FR et EN, courts, sans deux-points ni point d'exclamation, états dits comme demandé", () => {
-  const keys = ["identityTitle", "identityAdd", "identityEdit", "identitySave", "fieldName", "exampleName", "fieldHeadline", "exampleHeadline", "fieldEmail", "exampleEmail", "fieldPhone", "examplePhone", "fieldProfile", "profileLabel", "stateEmail", "statePhone", "stateProfile", "stateBoth", "statePage", "stateHidden", "errEmail", "errPhone"];
+  const keys = ["helpIdentity", "helpState", "identityTitle", "identityAdd", "identityEdit", "identitySave", "fieldName", "exampleName", "fieldHeadline", "exampleHeadline", "fieldEmail", "exampleEmail", "fieldPhone", "examplePhone", "fieldProfile", "profileLabel", "stateEmail", "statePhone", "stateProfile", "stateBoth", "statePage", "stateHidden", "errEmail", "errPhone"];
   for (const k of keys) {
     assert.ok(messages("fr")[k] && messages("en")[k], k);
-    for (const lang of ["fr", "en"]) { const t = messages(lang)[k]; assert.ok((k.startsWith("err") || t.length <= 60) && !/!/.test(t) && t.split(/\s+/).length <= 20, `${lang} ${k}`); if (!k.startsWith("example")) assert.ok(!/:/.test(t), `${lang} ${k}: pas de deux-points`); }
+    for (const lang of ["fr", "en"]) { const t = messages(lang)[k]; assert.ok((k.startsWith("err") || k.startsWith("help") || t.length <= 60) && !/!/.test(t) && t.split(/\s+/).length <= 20, `${lang} ${k}`); if (!k.startsWith("example")) assert.ok(!/:/.test(t), `${lang} ${k}: pas de deux-points`); }
   }
   assert.deepEqual(["stateBoth", "statePage", "stateHidden"].map((k) => messages("fr")[k]), ["Sur la page et le PDF", "Sur la page seulement", "Masqué"]);
   assert.deepEqual(["stateBoth", "statePage", "stateHidden"].map((k) => messages("en")[k]), ["On the page and the PDF", "On the page only", "Hidden"]);

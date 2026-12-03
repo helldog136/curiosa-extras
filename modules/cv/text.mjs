@@ -66,7 +66,7 @@ export const maskContact = (value) => String(value ?? "").replace(EMAIL, "…").
 export const STATES = ["both", "page", "hidden"];
 export const stateOf = (value) => (STATES.includes(value) ? value : "hidden");
 
-const EMAIL_OK = /^[^\s@<>()"',;:\\]+@[^\s@<>()"',;:\\]+\.[^\s@<>()"',;:\\]{2,}$/;
+const EMAIL_OK = /^[^\s@<>()"',;:\\?#&=%]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;   // no query (« ?subject= »): the mailto link carries the address only
 /** Un courriel complet (un seul, sans espace ni guillemet) ; sinon chaîne vide. */
 export function emailOf(value) {
   const text = clean(value, LIMITS.email + 1);

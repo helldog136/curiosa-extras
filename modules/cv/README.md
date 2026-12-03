@@ -33,7 +33,7 @@ The card at the top of the administration ("Add my name and job", then one line 
 |---|---|---|
 | Name and target job | The page title: "Name, job" (the tab and the heading of the page, set by the core). Only the name, or only the job, if the other is empty. | page and PDF |
 | Place | A line under the title | page and PDF |
-| E-mail, phone, professional profile | Each one has a state, **Hidden by default** | see below |
+| E-mail, phone, online profile | Each one has a state, **Hidden by default** | see below |
 
 The three states of a contact detail:
 
@@ -43,9 +43,11 @@ The three states of a contact detail:
 | **On the page only** | yes | no (class `cv-noprint`, hidden by the print sheet) | written |
 | **Hidden** (default) | no | no | **not written at all** (not even the domain or a `mailto:`) |
 
-- A detail you wrote but left hidden stays in the administration and in the readable backup (`identity.csv`: name, job per language, place, e-mail, phone, profile and the state of each); it is never sent to the browser.
+- A detail you wrote but left hidden stays in the administration and in the readable backup (`identity.csv`: name, job per language, place, e-mail, phone, online profile and the state of each); it is never sent to the browser. In `identity.csv` an apostrophe is added in front of any value that starts with `=`, `+`, `-` or `@` (protection against formula injection in a spreadsheet): a phone number written `+44 …` is saved as `'+44 …`.
+- The e-mail must be a plain address: a query such as `?subject=…` is refused, the `mailto:` link carries the address only.
+- The page is public: the name and job are in the title of the tab and can be indexed by search engines, and everything that is not "Hidden" can be read by everyone. The window says so in help bubbles.
 - The e-mail address and the phone number are written as character references (`&#x63;…`): the browser shows them and the `mailto:` / `tel:` links work, but a program that looks for `…@…` in the code of the page finds nothing. This slows down simple harvesting; it does not stop a program that reads the page like a browser. The address is written twice (in the link and in its text) and nowhere else: no data attribute, no structured data.
-- The profile is a link written as "Professional profile"; the print sheet writes its address after it, like every link.
+- The profile is a link written as "Online profile"; the print sheet writes its address after it, like every link.
 - Nothing is mandatory: a résumé without identity renders exactly as in 0.1.0.
 
 **Title of the printed document.** When the person gave a name or a job, the page carries `data-cv-print-title="Name, job"` and `scripts/cv.js` sets `document.title` to it on `beforeprint` and puts the previous title back on `afterprint`. Browsers propose the document title as the name of the saved file, so the PDF is named after the person and not after the site. The page itself has no inline script.

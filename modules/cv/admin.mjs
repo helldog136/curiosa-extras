@@ -60,18 +60,18 @@ function identityForm(ctx, identity, sectionId) {
   const options = ["both", "page", "hidden"].map((o) => ({ value: o, label: ctx.t(STATE_KEY[o]) }));
   const fields = [
     { name: "s", kind: "hidden", label: "s", value: sectionId },
-    { name: "name", label: ctx.t("fieldName"), value: identity.name, example: ctx.t("exampleName") },
+    { name: "name", label: ctx.t("fieldName"), value: identity.name, example: ctx.t("exampleName"), help: ctx.t("helpIdentity") },
     { name: `title_${main}`, label: ctx.t("fieldHeadline"), value: identity.tr[main]?.title ?? "", example: ctx.t("exampleHeadline") },
   ];
   // Plus d'options : le lieu, les autres langues, les coordonnées ; chacune avec son état (« Masqué » au départ).
   for (const l of others) fields.push({ name: `title_${l}`, label: ctx.t("fieldTitleIn", { label: ctx.t("fieldHeadline"), lang: langName(l, ctx.locale) }), value: identity.tr[l]?.title ?? "", folded: true });
   fields.push({ name: "place", label: ctx.t("fieldPlace"), value: identity.place, folded: true, example: ctx.t("examplePlace") });
   fields.push({ name: "email", kind: "email", label: ctx.t("fieldEmail"), value: identity.email, folded: true, example: ctx.t("exampleEmail") });
-  fields.push({ name: "emailState", kind: "segmented", label: ctx.t("stateEmail"), value: identity.emailState, options, folded: true });
+  fields.push({ name: "emailState", kind: "segmented", label: ctx.t("stateEmail"), value: identity.emailState, options, folded: true, help: ctx.t("helpState") });
   fields.push({ name: "phone", label: ctx.t("fieldPhone"), value: identity.phone, folded: true, example: ctx.t("examplePhone") });
-  fields.push({ name: "phoneState", kind: "segmented", label: ctx.t("statePhone"), value: identity.phoneState, options, folded: true });
+  fields.push({ name: "phoneState", kind: "segmented", label: ctx.t("statePhone"), value: identity.phoneState, options, folded: true, help: ctx.t("helpState") });
   fields.push({ name: "profile", kind: "url", label: ctx.t("fieldProfile"), value: identity.profile, folded: true, example: "https://www.example.org/camille-exemple" });
-  fields.push({ name: "profileState", kind: "segmented", label: ctx.t("stateProfile"), value: identity.profileState, options, folded: true });
+  fields.push({ name: "profileState", kind: "segmented", label: ctx.t("stateProfile"), value: identity.profileState, options, folded: true, help: ctx.t("helpState") });
   return {
     type: "adminForm", presentation: "dialog", action: "saveIdentity", title: ctx.t("identityTitle"),
     submitLabel: ctx.t("identitySave"), cancelHref: `?s=${sectionId}`, fields,
