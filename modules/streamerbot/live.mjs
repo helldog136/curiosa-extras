@@ -34,13 +34,13 @@ async function ask(ctx, service, method, args, read) {
 const readTwitch = (v) => (v.known === true ? (v.live === true ? "live" : "off") : "unknown");
 const readYoutube = (v) => (v.ok === true && typeof v.live === "boolean" ? (v.live ? "live" : "off") : "unknown");
 
-async function cached(ctx, source, now, fetch, ttlOf, { passive = false } = {}) {
+async function cached(ctx, source, now, load, ttlOf, { passive = false } = {}) {
   const key = `${ctx.instance.key}|${source}`;
   const hit = cache.get(key);
   if (hit && hit.until > now) return hit.value;
   // Passive: no new network call, take the last answer (up to 10 minutes) if any, otherwise unknown ("skipped").
   if (passive) return hit && now - hit.at >= 0 && now - hit.at < timing.youtubeStaleMs ? hit.value : { state: "skipped" };
-  const value = await fetch();
+  const value = await load();
   cache.set(key, { until: now + ttlOf(value), at: now, value });
   if (cache.size > 400) for (const [k, c] of cache) if (c.until < now) cache.delete(k);
   return value;
