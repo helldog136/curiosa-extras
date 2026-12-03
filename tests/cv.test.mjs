@@ -1,8 +1,9 @@
 // Curriculum vitae (0.1.0) : les cinq listes et leur éditeur : ajouter en deux champs, modifier, ordre sans glisser-déposer, supprimer, l'exemple, les langues, la sauvegarde lisible ;
 // et le côté assistant IA : outils MCP, même validation que l'éditeur, lignes d'IA masquées jusqu'à ce que la personne les affiche, aucune coordonnée.
 import test from "node:test";
+import fs from "node:fs";
 import assert from "node:assert/strict";
-import { def, ctxFor, mcpCtx, tool, ALL, rows, act, panel, manifest, messages, text, sections, example } from "./helpers/cvKit.mjs";
+import { DIR, def, ctxFor, mcpCtx, tool, ALL, rows, act, panel, manifest, messages, text, sections, example } from "./helpers/cvKit.mjs";
 
 const exp = (ctx) => rows(ctx, "cv_experience");
 const tables = (blocks) => blocks.filter((b) => b.type === "table");
@@ -180,15 +181,6 @@ test("sauvegarde lisible : un tableau par liste, lisible sans le site, aucune fo
   assert.match(csv, /"'=SOMME\(A1\)"|'=SOMME\(A1\)/, "une cellule qui commence par = est neutralisée");
   assert.match(csv, /"Atelier, Exemple"/);
   assert.match(csv, /2019-03-01\//);
-});
-
-test("pas de page publique encore : le module n'en déclare pas et n'en a pas (rien n'est promis avant l'étape suivante)", () => {
-  assert.equal(def.page, undefined);
-  assert.equal(manifest.page, undefined);
-  assert.equal(manifest.basePath, undefined);
-  for (const lang of ["fr", "en"]) assert.doesNotMatch(manifest.description[lang], /facile et belle|easy and beautiful|bouton|button/i);
-  assert.match(manifest.description.fr, /ne sont pas encore disponibles/);
-  assert.match(manifest.description.en, /not available yet/);
 });
 
 test("textes : les erreurs disent quoi faire (R22), « supprimer » partout (R12), l'exemple ajouté ne dit que l'essentiel", () => {
@@ -418,4 +410,142 @@ test("textes de l'interrupteur : courts, sans réassurance, FR et EN à parité"
     for (const lang of ["fr", "en"]) { const t = messages(lang)[k]; assert.ok(t.length <= 60 && !/[:!]/.test(t), `${lang} ${k}`); }
   }
   assert.equal(messages("fr").colShown, "Afficher dans le CV");
+});
+
+// ── La page publique et la vue d'impression ───────────────────────────────────────────
+
+const page = (ctx) => def.page(ctx, { segments: [] });
+const html = async (ctx) => (await page(ctx)).blocks[0].html;
+const first = (ctx, collection) => rows(ctx, collection)[0];
+
+test("manifeste : la page est déclarée sur son chemin, le script du bouton existe, petit et sans rien d'extérieur", () => {
+  assert.equal(manifest.page, true);
+  assert.equal(manifest.basePath, "cv");
+  assert.ok(manifest.permissions.includes("pages"));
+  const js = fs.readFileSync(`${DIR}/scripts/cv.js`, "utf8");
+  assert.ok(js.length < 32 * 1024);
+  assert.match(js, /window\.print\(\)/);
+  assert.doesNotMatch(js, /eval|new Function|https?:\/\/|fetch\(|XMLHttpRequest/);
+});
+
+test("page : seules les lignes affichées apparaissent ; une liste sans ligne affichée n'existe pas", async () => {
+  const ctx = ctxFor();
+  await act(ctx, "save", { s: "experience", title_fr: "Poste visible", org: "Atelier Exemple" });
+  await act(ctx, "save", { s: "experience", title_fr: "Poste masqué", org: "Studio Secret" });
+  await act(ctx, "save", { s: "skills", title_fr: "Compétence masquée" });
+  const [, hiddenJob] = rows(ctx, "cv_experience");
+  await act(ctx, "setShown", { id: hiddenJob.id, enabled: "0" });
+  await act(ctx, "setShown", { id: first(ctx, "cv_skills").id, enabled: "0" });
+  const out = await html(ctx);
+  assert.match(out, /Poste visible/);
+  assert.match(out, /Atelier Exemple/);
+  assert.doesNotMatch(out, /Poste masqué|Studio Secret|Compétence masquée/);
+  assert.match(out, /<h2 id="cv-h-experience">Expérience<\/h2>/);
+  for (const absent of ["skills", "education", "languages", "links"]) assert.doesNotMatch(out, new RegExp(`cv-h-${absent}`), `liste vide = section absente (${absent})`);
+});
+
+test("page : un CV sans aucune ligne affichée n'existe pas pour un visiteur (introuvable), sans bouton ni script ni phrase sans action", async () => {
+  const ctx = ctxFor();
+  let r = await page(ctx);
+  assert.equal(r.notFound, true);
+  assert.deepEqual(r.blocks, []);
+  assert.equal(r.scripts, undefined);
+  await act(ctx, "save", { s: "links", title_fr: "Mon site", url: "https://www.example.org" });
+  await act(ctx, "setShown", { id: first(ctx, "cv_links").id, enabled: "0" });
+  r = await page(ctx);
+  assert.equal(r.notFound, true, "toutes les lignes masquées = page introuvable");
+  assert.equal(r.blocks.length, 0);
+  await act(ctx, "setShown", { id: first(ctx, "cv_links").id, enabled: "1" });
+  r = await page(ctx);
+  assert.notEqual(r.notFound, true, "dès qu'une ligne est affichée, la page existe");
+});
+
+test("page : un texte hostile est échappé partout, une adresse dangereuse n'est jamais un lien", async () => {
+  const ctx = ctxFor();
+  const evil = `<img src=x onerror=alert(1)>"'<script>alert(2)</script>`;
+  await act(ctx, "save", { s: "experience", title_fr: evil, org: evil, place: evil, text_fr: evil, url: "javascript:alert(3)" });
+  await act(ctx, "save", { s: "links", title_fr: evil, url: "https://www.example.org/?a=1&b=\"2\"" });
+  await act(ctx, "save", { s: "skills", title_fr: evil });
+  const out = await html(ctx);
+  assert.doesNotMatch(out, /<img|<script|javascript:/i);
+  assert.doesNotMatch(out, /<[^>]*\sonerror=/i, "aucun attribut dangereux");
+  assert.match(out, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.match(out, /href="https:\/\/www\.example\.org\/\?a=1&amp;b=%22?2%22?"|href="https:\/\/www\.example\.org\/\?a=1&amp;b=&quot;2&quot;"/);
+  assert.equal([...out.matchAll(/<a /g)].length, 1, "seule l'adresse sûre devient un lien");
+});
+
+test("page : le bouton « Imprimer ou enregistrer en PDF » est en haut, caché sans JavaScript, et le script vient du module (aucun script en ligne)", async () => {
+  const ctx = ctxFor();
+  await act(ctx, "seedExample");
+  const r = await page(ctx);
+  const out = r.blocks[0].html;
+  assert.deepEqual(r.scripts, ["cv.js"]);
+  assert.doesNotMatch(out, /<script/i, "aucun script en ligne");
+  assert.doesNotMatch(out, /\son[a-z]+=/i, "aucun gestionnaire en ligne");
+  assert.match(out, /<button type="button" class="cv-print" data-cv-print hidden>Imprimer ou enregistrer en PDF<\/button>/);
+  assert.ok(out.indexOf("data-cv-print") < out.indexOf("<section"), "le bouton précède le CV");
+  assert.equal([...out.matchAll(/<button/g)].length, 1, "un seul bouton");
+});
+
+test("page : le titre vient du cœur (un seul h1 : celui du cœur), les listes ont un h2 chacune, l'ordre est celui des listes", async () => {
+  const ctx = ctxFor();
+  await act(ctx, "seedExample");
+  const r = await page(ctx);
+  assert.equal(r.title, "CV");
+  assert.equal(r.description, undefined, "no list enumerated in the description: only shown rows are drawn");
+  const out = r.blocks[0].html;
+  assert.doesNotMatch(out, /<h1|<title/i);
+  const order = [...out.matchAll(/<h2 id="cv-h-(\w+)">/g)].map((m) => m[1]);
+  assert.deepEqual(order, ["experience", "education", "skills", "languages", "links"]);
+  assert.deepEqual(await def.page(ctx, { segments: ["autre"] }), { notFound: true, blocks: [] });
+});
+
+test("page : périodes lisibles, niveaux en mots, liens, repli de langue signalé, aucune coordonnée", async () => {
+  const fr = ctxFor();
+  await act(fr, "seedExample");
+  const out = await html(fr);
+  assert.match(out, /<span class="cv-period">Depuis mars 2019<\/span>/);
+  assert.match(out, /<span class="cv-period">juin 2018 – décembre 2018<\/span>/);
+  assert.match(out, /<span class="cv-period">septembre 2015 – juin 2018<\/span>/);
+  assert.match(out, /<span>Accessibilité<\/span> <span class="cv-level">Avancé<\/span>/);
+  assert.match(out, /<span>Français<\/span> <span class="cv-level">Langue maternelle<\/span>/);
+  assert.match(out, /<a href="https:\/\/www\.example\.org\/" rel="noopener noreferrer">Mon site<\/a>/);
+  assert.doesNotMatch(out.slice(out.indexOf("</style>")), /@|mailto:|tel:/);
+  // Une ligne écrite seulement en anglais, vue en français : le texte de repli porte sa langue.
+  const mixed = ctxFor({ locales: ["fr", "en"] });
+  await act(mixed, "save", { s: "skills", title_fr: "", title_en: "Page design" });
+  const out2 = await html(mixed);
+  assert.match(out2, /<span lang="en">Page design<\/span>/);
+  const en = ctxFor({ locale: "en" });
+  await act(en, "seedExample");
+  const outEn = await html(en);
+  assert.match(outEn, /Since March 2019/);
+  assert.match(outEn, /Print or save as PDF/);
+  assert.match(outEn, /<h2 id="cv-h-experience">Experience<\/h2>/);
+});
+
+test("vue d'impression : A4, en-tête, pied et navigation du site cachés, fond blanc, texte sombre, couleurs gardées, liens écrits, pas de poste coupé", async () => {
+  const ctx = ctxFor();
+  await act(ctx, "seedExample");
+  const out = await html(ctx);
+  const print = out.slice(out.indexOf("@media print"), out.indexOf("</style>"));
+  assert.match(print, /@page\{size:A4;margin:/);
+  for (const region of ["header", "footer", "banner", "backdrop", "tray"]) assert.match(print, new RegExp(`\\[data-skin-region="${region}"\\]`), `${region} caché`);
+  assert.match(print, /\.cv-bar\{display:none|,\.cv-bar\{display:none/, "le bouton n'est pas imprimé");
+  assert.match(print, /background:#fff!important/);
+  assert.match(print, /color:#111!important/);
+  assert.match(print, /print-color-adjust:exact/);
+  assert.match(out, /\.cv-item\{[^}]*break-inside:avoid/);
+  assert.match(out, /\.cv-section>h2\{[^}]*break-after:avoid/);
+  assert.match(print, /\.cv a\[href\^="http"\]::after\{content:" \(" attr\(href\) "\)"/, "les adresses sont écrites en toutes lettres");
+  assert.match(out, /border-bottom:2px solid var\(--v-accent\)/, "la couleur d'accent du skin est gardée");
+  assert.doesNotMatch(print, /font-family/, "les polices sont celles du skin");
+});
+
+test("textes de la page : courts, sans réassurance, FR et EN à parité", () => {
+  for (const k of ["pageTitle", "pdfButton"]) {
+    assert.ok(messages("fr")[k] && messages("en")[k], k);
+    for (const lang of ["fr", "en"]) { const t = messages(lang)[k]; assert.ok(t.length <= 60 && !/[:!]/.test(t) && t.split(/\s+/).length <= 20, `${lang} ${k}`); }
+  }
+  assert.equal(messages("fr").pdfButton, "Imprimer ou enregistrer en PDF");
 });

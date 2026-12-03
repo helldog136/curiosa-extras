@@ -595,15 +595,15 @@
     {
       "id": "cv",
       "name": "Curriculum vitae",
-      "description": "A résumé editor: jobs, education, skills, languages and links. The public page and the PDF are not available yet.",
+      "description": "A résumé page: jobs, education, skills, languages, links, and a print or PDF button.",
       "i18n": {
         "en": {
           "name": "Curriculum vitae",
-          "description": "A résumé editor: jobs, education, skills, languages and links. The public page and the PDF are not available yet."
+          "description": "A résumé page: jobs, education, skills, languages, links, and a print or PDF button."
         },
         "fr": {
           "name": "Curriculum vitae",
-          "description": "Éditeur de CV : postes, formations, compétences, langues et liens. La page publique et le PDF ne sont pas encore disponibles."
+          "description": "Une page de CV : postes, formations, compétences, langues, liens, et un bouton pour l'imprimer ou l'enregistrer en PDF."
         }
       },
       "repo": "https://github.com/helldog136/curiosa-extras",

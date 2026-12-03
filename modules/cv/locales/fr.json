@@ -103,5 +103,7 @@
   "links.saveButton": "Enregistrer le lien",
   "links.removeButton": "Supprimer le lien",
   "links.confirmRemove": "Ce lien sera supprimé du CV. Cette action est définitive.",
-  "links.errTitle": "Écrivez le nom du lien, par exemple Mon site."
+  "links.errTitle": "Écrivez le nom du lien, par exemple Mon site.",
+  "pageTitle": "Curriculum vitae",
+  "pdfButton": "Imprimer ou enregistrer en PDF"
 }
