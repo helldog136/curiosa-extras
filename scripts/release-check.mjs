@@ -4,6 +4,7 @@
 // la version de package.json n'a pas sa section dans CHANGELOG.md, ou l'index est périmé.
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { readUnpublished } from "./unpublished.mjs";
 import { dataVersionProblems, manifestsAt, optionalNeedsProblems, previousTag, readManifests } from "./rules.mjs";
 
 const sh = (c) => execSync(c, { encoding: "utf8" }).trim();
@@ -23,7 +24,9 @@ try { sh("node scripts/i18n-baseline.mjs --check"); } catch (error) { problems.p
 
 // Règles de kit : `requires[].optional` transporté par l'index, et dataVersion qui ne baisse jamais depuis l'étiquette précédente.
 const manifests = readManifests(".");
-problems.push(...optionalNeedsProblems(Object.entries(manifests).map(([id, m]) => ({ id, requires: m.requires })), JSON.parse(readFileSync("catalogue/index.json", "utf8"))));
+const unpublished = readUnpublished(".");
+console.log(`${unpublished.length} module(s) not yet published${unpublished.length ? ` (${unpublished.join(", ")})` : ""}: left out of the catalogue and the showcase.`);
+problems.push(...optionalNeedsProblems(Object.entries(manifests).filter(([id]) => !unpublished.includes(id)).map(([id, m]) => ({ id, requires: m.requires })), JSON.parse(readFileSync("catalogue/index.json", "utf8"))));
 try { sh("git fetch -q --tags origin"); } catch { /* hors ligne : on se contente des étiquettes locales */ }
 const before = previousTag(".", version);
 if (before) problems.push(...dataVersionProblems(manifests, manifestsAt(".", before)));

@@ -562,62 +562,6 @@
       ]
     },
     {
-      "id": "curiosa",
-      "name": "Curiosa",
-      "description": "Shows a button to a Curiosa site in the site header.",
-      "i18n": {
-        "en": {
-          "name": "Curiosa",
-          "description": "Shows a button to a Curiosa site in the site header."
-        },
-        "fr": {
-          "name": "Curiosa",
-          "description": "Affiche dans l'en-tête un bouton vers un site Curiosa."
-        }
-      },
-      "repo": "https://github.com/helldog136/curiosa-extras",
-      "subdir": "modules/curiosa",
-      "ref": "v1.115.1",
-      "version": "1.0.0",
-      "apiVersion": 2,
-      "author": "Helldog136",
-      "icon": "🔭",
-      "provides": [
-        "social.link"
-      ],
-      "requires": {
-        "core": "0.53.0"
-      },
-      "places": [
-        "networks.accounts"
-      ]
-    },
-    {
-      "id": "cv",
-      "name": "Curriculum vitae",
-      "description": "A résumé page: jobs, education, skills, languages, links, and a print or PDF button.",
-      "i18n": {
-        "en": {
-          "name": "Curriculum vitae",
-          "description": "A résumé page: jobs, education, skills, languages, links, and a print or PDF button."
-        },
-        "fr": {
-          "name": "Curriculum vitae",
-          "description": "Une page de CV : postes, formations, compétences, langues, liens, et un bouton pour l'imprimer ou l'enregistrer en PDF."
-        }
-      },
-      "repo": "https://github.com/helldog136/curiosa-extras",
-      "subdir": "modules/cv",
-      "ref": "v1.115.1",
-      "version": "0.1.0",
-      "apiVersion": 2,
-      "author": "Helldog136",
-      "icon": "📄",
-      "requires": {
-        "core": "0.53.0"
-      }
-    },
-    {
       "id": "daily-game",
       "name": "Daily game",
       "description": "A small game once a day to make people want to come back. One question, a few answers, an explanation, then “come back tomorrow”. The streak of days is kept in each visitor's browser, with no account. Weekly ranking as an option.",

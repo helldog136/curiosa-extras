@@ -9,13 +9,14 @@
 //   (a screenshot with `shared: true` lives in showcase/shared/, for pictures several entries show)
 //   - a screenshot is not a WebP, is over 80 KB, or is not 1280 px wide (390 px for a mobile shot), or a file of shots/ is not listed;
 //   - the `since` version is newer than the module's version, or `requires` does not match the module's own requirements;
-//   - showcase/index.json is not what the entries produce.
+//   - showcase/index.json is not what the entries produce (entries of modules listed in catalogue/unpublished.json are checked but left out of it).
 // `screenshots` may be an empty list (an entry can wait for its pictures); every listed picture is checked.
 //   node scripts/showcase-check.mjs            check (exit 1 on any problem)
 //   node scripts/showcase-check.mjs --write    rewrite showcase/index.json from the entries, then check
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { readUnpublished } from "./unpublished.mjs";
 import { FORBIDDEN_WORDS, SENTENCE_MAX_WORDS } from "../tests/helpers/ergonomics.mjs";
 
 export const LIMITS = { summary: 160, alt: 125, shotBytes: 80 * 1024, desktopWidth: 1280, mobileWidth: 390, sentenceWords: SENTENCE_MAX_WORDS };
@@ -69,6 +70,8 @@ export function shape(md) {
 /** @returns {{ problems: string[], warnings: string[], entries: string[], index: object }} */
 export function checkShowcase(root, { write = false } = {}) {
   const problems = [], warnings = [];
+  let unpublished = [];
+  try { unpublished = readUnpublished(root); } catch (e) { problems.push(`catalogue: ${e.message}`); }
   const bad = (id, msg) => problems.push(`${id}: ${msg}`);
   const dir = path.join(root, "showcase");
   const modDir = path.join(root, "modules");
@@ -182,12 +185,12 @@ export function checkShowcase(root, { write = false } = {}) {
 
   const index = {
     categories: categories.map((c) => ({ id: c.id, name: c.name, blurb: c.blurb })),
-    modules: entries.slice().sort((x, y) => catIds.indexOf(x.category) - catIds.indexOf(y.category) || x.order - y.order || x.id.localeCompare(y.id)).map((e) => ({ id: e.id, category: e.category, order: e.order, title: e.title, pitch: e.pitch, tags: e.tags, shots: (e.screenshots ?? []).length })),
+    modules: entries.filter((e) => !unpublished.includes(e.id)).sort((x, y) => catIds.indexOf(x.category) - catIds.indexOf(y.category) || x.order - y.order || x.id.localeCompare(y.id)).map((e) => ({ id: e.id, category: e.category, order: e.order, title: e.title, pitch: e.pitch, tags: e.tags, shots: (e.screenshots ?? []).length })),
   };
   const json = JSON.stringify(index, null, 2) + "\n";
   if (write) fs.writeFileSync(indexFile, json);
   else if (!fs.existsSync(indexFile) || fs.readFileSync(indexFile, "utf8") !== json) bad("showcase", "index.json is not up to date: run node scripts/showcase-check.mjs --write");
-  return { problems, warnings, entries: entries.map((e) => e.id), index };
+  return { problems, warnings, entries: entries.map((e) => e.id), unpublished, index };
 }
 
 export const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
@@ -197,5 +200,5 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const r = checkShowcase(root, { write: process.argv.includes("--write") });
   for (const w of r.warnings) console.warn(`warning: ${w}`);
   if (r.problems.length) { for (const p of r.problems) console.error(`✖ ${p}`); console.error(`\n${r.problems.length} problem(s) in the showcase.`); process.exit(1); }
-  console.log(`Showcase: ${r.entries.length} entries, all good${r.warnings.length ? ` (${r.warnings.length} warning(s))` : ""}.`);
+  console.log(`Showcase: ${r.entries.length} entries (${r.index.modules.length} published, ${r.unpublished.length} not yet published), all good${r.warnings.length ? ` (${r.warnings.length} warning(s))` : ""}.`);
 }

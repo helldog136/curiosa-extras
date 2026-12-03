@@ -335,24 +335,6 @@
       "shots": 3
     },
     {
-      "id": "cv",
-      "category": "content",
-      "order": 230,
-      "title": {
-        "en": "Curriculum vitae",
-        "fr": "Curriculum vitae"
-      },
-      "pitch": {
-        "en": "A résumé you keep up to date: jobs, education, skills, languages and links.",
-        "fr": "Un CV que vous tenez à jour : postes, formations, compétences, langues et liens."
-      },
-      "tags": [
-        "resume",
-        "cv"
-      ],
-      "shots": 0
-    },
-    {
       "id": "twitch-connector",
       "category": "streaming",
       "order": 5,
@@ -1430,24 +1412,6 @@
         "button"
       ],
       "shots": 1
-    },
-    {
-      "id": "curiosa",
-      "category": "social",
-      "order": 210,
-      "title": {
-        "en": "Curiosa",
-        "fr": "Curiosa"
-      },
-      "pitch": {
-        "en": "A button to another Curiosa site, in your site header.",
-        "fr": "Un bouton vers un autre site Curiosa, dans l'en-tête de votre site."
-      },
-      "tags": [
-        "curiosa",
-        "button"
-      ],
-      "shots": 0
     },
     {
       "id": "contacts",

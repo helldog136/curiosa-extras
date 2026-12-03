@@ -26,6 +26,19 @@ Every module with settings or an admin panel says where they live in the admin, 
 - Content-only modules (Blog, Pages, Links, Codes, Collection) have no settings and declare no place.
 - `tests/places.test.mjs` checks all of it: the vocabulary, the table of sections per module, the real previous manifests (an older core sees the same module), the kits `places.valid` and `places.budget`, and the sidebar of the four live sites (`tests/fixtures/places-menus.json`; `PLACES_MENUS_WRITE=1 npm test -- tests/places.test.mjs` rewrites it, read the diff).
 
+## Not yet published modules
+
+A module can live in the repository (with its tests and its showcase entry) without being offered to anyone. List its id in `catalogue/unpublished.json`:
+
+```json
+["my-module"]
+```
+
+- `scripts/build-index.mjs` leaves it out of `catalogue/index.json`, and the showcase (`showcase/index.json`, the release bundle) leaves it out too. `showcase/modules/<id>/` stays in the repository and is still checked.
+- An id that is not a module of `modules/` or `examples/` is an error. A module that is not listed stays published.
+- `build-index` and `showcase-check` print how many modules are not yet published.
+- To publish it, remove its id from the list in the release where the owner allows it, then run `node scripts/build-index.mjs` and `node scripts/showcase-check.mjs --write` and commit the result.
+
 ## Removing an old data conversion
 
 A module keeps its own data and converts it when its shape changes; the core has a support floor for itself, not for module data. Before you delete a `migrations` entry,
