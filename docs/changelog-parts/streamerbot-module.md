@@ -7,10 +7,10 @@
 
 - **EN: your rewards run your Streamer.bot actions.** Pair Streamer.bot in three steps (a C# code to paste, a timer every 3 seconds). Choose the actions your site may run, or create a reward "Run a Streamer.bot action" in the Twitch bot. Streamer.bot comes to fetch the orders: nothing is opened on your computer, and the site only sends the name of an allowed action, never code.
 - **FR : vos récompenses lancent vos actions Streamer.bot.** Associez Streamer.bot en trois étapes (un code C# à coller, un minuteur toutes les 3 secondes). Choisissez les actions que votre site peut lancer, ou créez une récompense « Lancer une action Streamer.bot » dans le Bot Twitch. Streamer.bot vient chercher les ordres : rien n'est ouvert sur votre ordinateur, et le site n'envoie que le nom d'une action permise, jamais de code.
-- **EN: Streamer.bot tells your site the scene, the game or an event**, through a secret address (Fetch URL). Other modules can read it.
-- **FR : Streamer.bot dit à votre site la scène, le jeu ou un événement**, par une adresse secrète (Fetch URL). Les autres modules peuvent la lire.
-- **EN: safe by default.** Only while you are live, an action not run within 60 seconds is given up and refunded, "Cut everything", a log of the last 50 actions. Windows; Linux and macOS only through Wine, without official support.
-- **FR : sûr par défaut.** Seulement en direct, une action non lancée en 60 secondes est abandonnée et remboursée, « Tout couper », un journal des 50 dernières actions. Windows ; Linux et macOS seulement avec Wine, sans aide officielle.
+- **EN: Streamer.bot tells your site the scene, the game or an event**, through a secret address: a short C# code to paste for the scene and the game, Fetch URL for a named event. Other modules can read it.
+- **FR : Streamer.bot dit à votre site la scène, le jeu ou un événement**, par une adresse secrète : un court code C# à coller pour la scène et le jeu, « Fetch URL » pour un événement nommé. Les autres modules peuvent la lire.
+- **EN: safe by default.** Only while you are live, an action not run within 60 seconds is given up and refunded, "Stop everything", a log of the last 50 actions. Windows; Linux and macOS: experimental, not officially supported.
+- **FR : sûr par défaut.** Seulement en direct, une action non lancée en 60 secondes est abandonnée et remboursée, « Tout couper », un journal des 50 dernières actions. Windows ; Linux et macOS : expérimental, sans prise en charge officielle.
 - **EN: not in this version:** an OBS overlay talking to Streamer.bot's WebSocket server, and an import code for Streamer.bot.
 - **FR : pas dans cette version :** un overlay OBS qui parle au serveur WebSocket de Streamer.bot, et un code d'import pour Streamer.bot.
 
