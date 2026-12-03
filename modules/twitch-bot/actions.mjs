@@ -25,7 +25,13 @@ export const needsInputFor = (key) => key === VOICE_ACTION;
 
 /** Les actions nommées : 50 au plus (c'est aussi la taille du sujet `home.actions`), un nom de 60 caractères au plus, une clé fabriquée sur le modèle `perso:<nom>`. */
 export const MAX_ACTIONS = 50, MAX_LABEL = 60, PREFIX = "perso:", MAX_LINKS = 50;
-const COL = "homeAction";   // un document par action nommée : { key, label, at }
+const COL = "homeAction";   // un document par action nommée : { key, label, at, target? }
+/** (1.25.0) Target of a named action: absent = the home (Home Assistant connector); "streamerbot" = a Streamer.bot action run BY ITS NAME (the label), through the
+ * optional service `streamerbot.bridge`. The key keeps the same stable form `perso:<name>`; only the target says where it goes. */
+export const SB_TARGET = "streamerbot";
+const targetOf = (d) => (d?.target === SB_TARGET ? SB_TARGET : undefined);
+/** Is `key` a named Streamer.bot action of `namedList`? */
+export const isStreamerbot = (namedList, key) => (namedList ?? []).some((a) => a.key === key && a.target === SB_TARGET);
 
 const rec = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
 
@@ -69,14 +75,14 @@ export function keyFor(label, taken) {
 /* ───────────── Les actions nommées ───────────── */
 
 const byAge = (a, b) => (new Date(a.createdAt) - new Date(b.createdAt)) || String(a.id).localeCompare(String(b.id));
-/** Les actions nommées enregistrées : [{ id, key, label }], les plus anciennes d'abord, 50 au plus. */
+/** Les actions nommées enregistrées : [{ id, key, label, target? }], les plus anciennes d'abord, 50 au plus. */
 export async function list(ctx) {
   const rows = (await ctx.api.store.list(COL, { limit: MAX_ACTIONS + 10 })).slice().sort(byAge);
   const seen = new Set(), out = [];
   for (const r of rows) {
     const d = rec(r.data), key = String(d.key ?? ""), label = safeLabel(d.label) || key;
     if (!ACTION_RE.test(key) || seen.has(key) || KNOWN.some((k) => k.key === key)) continue;
-    seen.add(key); out.push({ id: r.id, key, label });
+    seen.add(key); out.push({ id: r.id, key, label, ...(targetOf(d) ? { target: SB_TARGET } : {}) });
   }
   return out.slice(0, MAX_ACTIONS);
 }
@@ -106,28 +112,31 @@ export function labelOf(t, map, key, { advanced = false } = {}) {
  * `rewardKeys` : les clés déjà portées par des récompenses (pour ne jamais en réutiliser une par hasard).
  * Rend { ok: true, action: { key, label }, isNew } ou { ok: false, code: "empty" | "long" | "too_many" | "key" | "key_taken" }.
  */
-export async function plan(ctx, s, name, { wantedKey = "", rewardKeys = [] } = {}) {
+export async function plan(ctx, s, name, { wantedKey = "", rewardKeys = [], target } = {}) {
   const n = cleanName(name);
   if (!n.ok) return { ok: false, code: n.code };
   const all = await named(ctx, s);
-  const hit = all.find((a) => sameName(a.label, n.text));
-  if (hit) return { ok: true, action: { key: hit.key, label: hit.label }, isNew: false };
+  const t = target === SB_TARGET ? SB_TARGET : undefined;
+  const extra = t ? { target: t } : {};
+  // A name is "the same action" only for the same target: a Streamer.bot action named like a home action is another action (another key).
+  const hit = all.find((a) => sameName(a.label, n.text) && a.target === t);
+  if (hit) return { ok: true, action: { key: hit.key, label: hit.label, ...extra }, isNew: false };
   if (all.length >= MAX_ACTIONS) return { ok: false, code: "too_many" };
   const taken = new Set([...KNOWN.map((k) => k.key), ...all.map((a) => a.key), ...rewardKeys]);
   const want = String(wantedKey ?? "").trim();
   if (want) {
     if (!ACTION_RE.test(want)) return { ok: false, code: "key" };
     if (taken.has(want)) return { ok: false, code: "key_taken" };
-    return { ok: true, action: { key: want, label: n.text }, isNew: true };
+    return { ok: true, action: { key: want, label: n.text, ...extra }, isNew: true };
   }
-  return { ok: true, action: { key: keyFor(n.text, taken), label: n.text }, isNew: true };
+  return { ok: true, action: { key: keyFor(n.text, taken), label: n.text, ...extra }, isNew: true };
 }
 /** Enregistre l'action prévue par `plan` si elle est nouvelle (sans doublon, même appelée deux fois). */
 export function commit(ctx, p) {
   if (!p?.isNew) return Promise.resolve();
   return st.serial(ctx, "actions", async () => {
     if ((await list(ctx)).some((a) => a.key === p.action.key)) return;
-    await ctx.api.store.add(COL, { key: p.action.key, label: p.action.label, at: Date.now() });
+    await ctx.api.store.add(COL, { key: p.action.key, label: p.action.label, at: Date.now(), ...(p.action.target === SB_TARGET ? { target: SB_TARGET } : {}) });
   });
 }
 /** Défait `commit` d'une action NOUVELLE (la création de la récompense a échoué chez Twitch). */
@@ -146,13 +155,13 @@ export function rename(ctx, s, key, name, { newKey = "", rewardKeys = [] } = {})
     if (!n.ok) return { ok: false, code: n.code };
     const all = await named(ctx, s), cur = all.find((a) => a.key === key);
     if (!cur) return { ok: false, code: "unknown" };
-    if (all.some((a) => a.key !== key && sameName(a.label, n.text))) return { ok: false, code: "dup" };
+    if (all.some((a) => a.key !== key && sameName(a.label, n.text) && a.target === cur.target)) return { ok: false, code: "dup" };
     const to = String(newKey ?? "").trim() || key;
     if (to !== key) {
       if (!ACTION_RE.test(to)) return { ok: false, code: "key" };
       if (KNOWN.some((k) => k.key === to) || all.some((a) => a.key === to) || rewardKeys.includes(to)) return { ok: false, code: "key_taken" };
     }
-    if (cur.id) await ctx.api.store.update(cur.id, { key: to, label: n.text, at: Date.now() });
+    if (cur.id) await ctx.api.store.update(cur.id, { key: to, label: n.text, at: Date.now(), ...(cur.target === SB_TARGET ? { target: SB_TARGET } : {}) });
     else await ctx.api.store.add(COL, { key: to, label: n.text, at: Date.now() });   // un mot de l'ancien réglage qu'on nomme enfin : il rejoint la liste
     return { ok: true, from: key, to, label: n.text };
   });
@@ -217,9 +226,20 @@ export async function catalog(ctx, s, t, rewardActions) {
   const used = new Set(rewardActions);
   const items = [];
   for (const k of KNOWN) if (k.home && used.has(k.key)) items.push({ key: k.key, label: t(labelKey(k.key)) });
-  for (const a of await named(ctx, s)) items.push({ key: a.key, label: a.label });
+  for (const a of await named(ctx, s)) if (a.target !== SB_TARGET) items.push({ key: a.key, label: a.label });   // a Streamer.bot action is not for the home
   const seen = new Set();
   return items.map((i) => ({ key: i.key, label: safeLabel(i.label) || i.key }))
     .filter((i) => ACTION_RE.test(i.key) && !seen.has(i.key) && seen.add(i.key))
     .slice(0, MAX_ACTIONS);
+}
+
+/* ───────────── The topic `streamerbot.actions` (1.25.0) ───────────── */
+
+/**
+ * What the Twitch bot publishes for the Streamer.bot connector: the NAMES of the Streamer.bot actions of its rewards, [{ name }], 50 at most, 60 characters, cleaned.
+ * The connector adds them to its allow list: the owner created them here. No key, no reward, no viewer.
+ */
+export async function streamerbotCatalog(ctx, s) {
+  const seen = new Set();
+  return (await named(ctx, s)).filter((a) => a.target === SB_TARGET).map((a) => ({ name: safeLabel(a.label) })).filter((i) => i.name && !seen.has(nameKey(i.name)) && seen.add(nameKey(i.name))).slice(0, MAX_ACTIONS);
 }

@@ -1,0 +1,34 @@
+{
+  "id": "streamerbot",
+  "category": "streaming",
+  "tags": [
+    "streamer.bot",
+    "automation",
+    "channel points"
+  ],
+  "order": 95,
+  "title": {
+    "en": "Streamer.bot connector",
+    "fr": "Connecteur Streamer.bot"
+  },
+  "summary": {
+    "en": "Your rewards run your Streamer.bot actions, and Streamer.bot sends the scene, the game and your events to your site.",
+    "fr": "Vos récompenses lancent vos actions Streamer.bot, et Streamer.bot envoie la scène, le jeu et vos événements à votre site."
+  },
+  "pitch": {
+    "en": "Link Streamer.bot to your site in three steps, choose what viewers may run, and stop everything in one click.",
+    "fr": "Reliez Streamer.bot en trois étapes, choisissez ce que votre public peut lancer, et coupez tout en un clic."
+  },
+  "since": "0.1.0",
+  "moduleVersion": "0.1.0",
+  "requires": [],
+  "worksWith": [
+    "twitch-bot"
+  ],
+  "status": "beta",
+  "screenshots": [],
+  "sources": [
+    "modules/streamerbot/module.json",
+    "modules/streamerbot/README.md"
+  ]
+}

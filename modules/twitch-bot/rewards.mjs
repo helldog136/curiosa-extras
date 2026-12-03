@@ -84,6 +84,8 @@ export async function call(ctx, acc, req) {
 /* ───────────── Créer, modifier, supprimer, mettre en pause ───────────── */
 
 const guard = (ctx, fn) => st.serial(ctx, "rewards", fn);
+/** The keys of the named Streamer.bot actions (1.25.0): they follow the Streamer.bot connector, never the state of the home. */
+const sbKeys = async (ctx) => new Set((await A.list(ctx).catch(() => [])).filter((a) => a.target === A.SB_TARGET).map((a) => a.key));
 
 export function create(ctx, s, value) {
   return guard(ctx, async () => {
@@ -98,8 +100,8 @@ export function create(ctx, s, value) {
     const doc = { tid, ...value, pause: null, gone: false, refused: null };
     const id = await ctx.api.store.add(COL, doc);
     const created = { id, ...doc };
-    // Les récompenses de la maison naissent en pause tant que la maison est coupée ou hors direct : jamais d'échange qui ne pourrait pas être joué.
-    if (isHome(value.action) && (await st.readState(ctx)).applied === "paused") await pauseOne(ctx, acc, created, true, "auto");
+    // Home rewards are born paused while the home is cut or not live: never a redemption that could not be played. A Streamer.bot action is not for the home (1.25.0).
+    if (isHome(value.action) && !(await sbKeys(ctx)).has(value.action) && (await st.readState(ctx)).applied === "paused") await pauseOne(ctx, acc, created, true, "auto");
     return { ok: true, id };
   });
 }
@@ -208,8 +210,8 @@ export function applyHouseState(ctx, s, state, { now = Date.now() } = {}) {
     const want = ready ? "run" : "paused";
     if (d.applied === want) return { ok: true, same: true };
     if ((lastApply.get(k) ?? 0) > now - 30_000) return { ok: true, skipped: true };   // seulement après un échec : on ne harcèle pas Twitch
-    const rows = await list(ctx);
-    const todo = rows.filter((r) => !r.gone && (ready ? r.pause === "auto" : isHome(r.action) && !r.pause));
+    const rows = await list(ctx), sb = await sbKeys(ctx);
+    const todo = rows.filter((r) => !r.gone && !sb.has(r.action) && (ready ? r.pause === "auto" : isHome(r.action) && !r.pause));
     let done = true;
     if (todo.length) {
       const acc = await access(ctx, s);
