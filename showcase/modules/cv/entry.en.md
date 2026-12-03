@@ -14,7 +14,9 @@ A résumé you keep up to date: jobs, education, skills, languages and links.
 
 ## Good to know
 
-- The public page and the PDF are not ready yet: this version is the editor.
+- The page shows only the items you turned on.
+- "Download as PDF" opens the print dialog of your browser.
+- There are no contact details on the page yet.
 
 ## Since version 0.1.0
 
