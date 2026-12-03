@@ -1,8 +1,8 @@
 // Curriculum vitae : les outils de l'assistant IA.
 // Il peut LIRE tout le CV, puis AJOUTER, MODIFIER, DÉPLACER et RETIRER une ligne de chacune des cinq listes. Il n'a aucune règle à lui : chaque écriture passe par la MÊME
 // fonction de validation que l'éditeur (`readForm` de admin.mjs), puis par les mêmes fonctions de données (data.mjs).
-// Garde-fous : une ligne ajoutée ou modifiée par une IA est MASQUÉE jusqu'à ce que la personne l'affiche (interrupteur « Afficher dans le CV ») ; aucune coordonnée
-// (courriel, téléphone) ne passe dans un sens ni dans l'autre ; les écritures ne sont jamais accordées d'office (manifeste) ; le retrait est marqué destructif.
+// Garde-fous : une ligne ajoutée ou modifiée par une IA est MASQUÉE jusqu'à ce que la personne l'affiche (interrupteur « Afficher dans le CV ») ; ni l'identité (nom, métier,
+// lieu) ni les coordonnées (courriel, téléphone, profil) ne passent dans un sens ni dans l'autre (la fiche d'identité n'a aucun outil, `cv_read` ne la renvoie pas) ; les écritures ne sont jamais accordées d'office (manifeste) ; le retrait est marqué destructif.
 
 // Chaque fichier voisin est importé AVEC la version du fichier principal : sinon une mise à jour à chaud garderait l'ancien (voir docs/HOT-UPDATE.md).
 const v = new URL(import.meta.url).search;

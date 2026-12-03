@@ -1,13 +1,14 @@
 // Curriculum vitae : la page publique. Elle n'affiche que les lignes que la personne a choisi d'afficher (`shown`) ;
-// une liste sans ligne affichée n'existe pas sur la page. Aucune coordonnée (courriel, téléphone, adresse) : elles viendront avec les réglages de vie privée.
+// une liste sans ligne affichée n'existe pas sur la page. L'identité (nom, métier visé) fait le titre de la page ; une ligne d'en-tête dit le lieu et les coordonnées choisies :
+// chaque coordonnée a trois états (« sur la page et le PDF », « sur la page seulement » = classe `cv-noprint`, « masquée » = absente du code de la page, le départ).
 // La vue d'impression est la page elle-même : une feuille `@media print` (A4, fond blanc, texte sombre, polices et couleur d'accent du skin, liens écrits en toutes lettres)
 // masque l'en-tête, le pied et la navigation du site. Le bouton « Imprimer ou enregistrer en PDF » appelle l'impression par scripts/cv.js (même origine, aucun script en ligne).
 
 // Chaque fichier voisin est importé AVEC la version du fichier principal : sinon une mise à jour à chaud garderait l'ancien (voir docs/HOT-UPDATE.md).
 const v = new URL(import.meta.url).search;
-const { periodLabel } = await import(`./text.mjs${v}`);
+const { periodLabel, encodeChars, phoneHref } = await import(`./text.mjs${v}`);
 const { SECTIONS, LEVEL_KEY } = await import(`./sections.mjs${v}`);
-const { loadRows } = await import(`./data.mjs${v}`);
+const { loadRows, loadIdentity } = await import(`./data.mjs${v}`);
 
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 export const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
@@ -107,10 +108,43 @@ html,body,[data-skin-root],[data-skin-region="shell"],[data-skin-region="main"],
 }
 `;
 
-/** Le contenu de la page : le bloc `html` (feuille + CV) et ce qui sert au titre. `empty` : aucune ligne affichée. */
+// ── L'en-tête d'identité ──────────────────────────────────────────────────────────────
+
+/** Le titre de la page et du document imprimé : « Nom, métier » (la langue de la personne qui visite d'abord) ; seulement le nom, ou seulement le métier, s'il manque l'autre ; vide sans identité. */
+export function identityTitle(ctx, identity) {
+  return [identity.name, pick(ctx, { tr: identity.tr }, "title").value].filter(Boolean).join(", ");
+}
+
+/**
+ * La ligne sous le titre : le lieu, puis chaque coordonnée dont l'état n'est pas « masquée ». Le courriel et le téléphone sont écrits en références de caractères
+ * (le navigateur les lit comme du texte, un programme qui cherche « …@… » dans le code de la page ne les trouve pas) et ne sont répétés nulle part ailleurs.
+ * Vide (rien n'est écrit) quand il n'y a rien à dire : un CV sans identité garde exactement son ancien code.
+ */
+export function identityHtml(ctx, identity) {
+  const item = (state, inner) => `<li class="cv-id-item${state === "page" ? " cv-noprint" : ""}">${inner}</li>`;
+  const items = [];
+  if (identity.place) items.push(item("both", esc(identity.place)));
+  if (identity.email && identity.emailState !== "hidden") items.push(item(identity.emailState, `<a href="${encodeChars(`mailto:${identity.email}`)}">${encodeChars(identity.email)}</a>`));
+  if (identity.phone && identity.phoneState !== "hidden") items.push(item(identity.phoneState, `<a href="${encodeChars(phoneHref(identity.phone))}">${encodeChars(identity.phone)}</a>`));
+  if (identity.profile && identity.profileState !== "hidden") items.push(item(identity.profileState, `<a href="${esc(identity.profile)}" rel="noopener noreferrer">${esc(ctx.t("profileLabel"))}</a>`));
+  return items.length ? `<ul class="cv-id">${items.join("")}</ul>` : "";
+}
+
+/** Ajoutée à la feuille seulement quand l'en-tête existe (sinon le code de la page reste celui de la version 0.1.0). */
+const ID_CSS = `
+.cv-id{display:flex;flex-wrap:wrap;gap:.25rem 1.5rem;margin:0 0 1rem;padding:0;list-style:none;color:var(--v-muted)}
+@media print{.cv-noprint{display:none!important}}
+`;
+
+/** Le contenu de la page : le bloc `html` (feuille + CV), le titre (identité) et `empty` : aucune ligne affichée. */
 export async function renderPage(ctx) {
   const shown = await shownSections(ctx);
-  if (!shown.length) return { empty: true, html: "" };   // nothing shown: the page does not exist for a visitor (404), no sentence without an action
+  if (!shown.length) return { empty: true, html: "", title: "" };   // nothing shown: the page does not exist for a visitor (404), no sentence without an action
+  const identity = await loadIdentity(ctx);
+  const title = identityTitle(ctx, identity);
+  const header = identityHtml(ctx, identity);
   const bar = `<div class="cv-bar"><button type="button" class="cv-print" data-cv-print hidden>${esc(ctx.t("pdfButton"))}</button></div>`;
-  return { empty: false, html: `<style>${CSS}</style><div class="cv" data-cv>${bar}${shown.map((s) => sectionHtml(ctx, s)).join("")}</div>` };
+  // The print title: the script of the page gives it to the document while printing (the browser proposes it as the name of the file).
+  const printTitle = title ? ` data-cv-print-title="${esc(title)}"` : "";
+  return { empty: false, title, html: `<style>${CSS}${header ? ID_CSS : ""}</style><div class="cv" data-cv${printTitle}>${header}${bar}${shown.map((s) => sectionHtml(ctx, s)).join("")}</div>` };
 }

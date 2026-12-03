@@ -2,11 +2,12 @@
 //   cv_experience / cv_education / cv_skills / cv_languages / cv_links
 //   { s, pos, tr: { fr: { title, text }, en: { … } }, org?, place?, period?: "AAAA-MM-JJ/AAAA-MM-JJ" ou "AAAA-MM-JJ/" (en cours), level?, url?, shown?: false }
 // `shown: false` = la ligne est masquée du CV (une ligne ajoutée ou modifiée par une IA l'est tant que la personne ne l'a pas affichée). Absent = affichée : les lignes de l'éditeur n'écrivent rien.
+// Et une sixième collection, `cv_identity` : UNE fiche { name, tr: { fr: { title } }, place, email, emailState, phone, phoneState, profile, profileState } (voir `shapeIdentity`).
 // Chaque ligne lue est remise en forme : une sauvegarde ancienne ou abîmée ne fait jamais planter une page.
 
 // Chaque fichier voisin est importé AVEC la version du fichier principal : sinon une mise à jour à chaud garderait l'ancien (voir docs/HOT-UPDATE.md).
 const v = new URL(import.meta.url).search;
-const { LIMITS, clean, isLocale, safeUrl, parsePeriod, periodText } = await import(`./text.mjs${v}`);
+const { LIMITS, clean, isLocale, safeUrl, parsePeriod, periodText, emailOf, phoneOf, stateOf } = await import(`./text.mjs${v}`);
 const { SECTIONS } = await import(`./sections.mjs${v}`);
 
 /** Une ligne remise en forme. */
@@ -91,4 +92,41 @@ export async function countAll(ctx) {
   let n = 0;
   for (const s of SECTIONS) n += await ctx.api.store.count(s.collection);
   return n;
+}
+
+// ── L'identité : une seule fiche, remise en forme à chaque lecture ───────────────────────
+
+export const IDENTITY = "cv_identity";
+
+/** La fiche d'identité remise en forme (jamais une valeur non nettoyée) ; une coordonnée est « masquée » tant qu'on ne lui a pas donné un autre état. */
+export function shapeIdentity(d) {
+  const tr = {};
+  for (const [l, t] of Object.entries(d?.tr ?? {}).slice(0, 12)) {
+    if (!isLocale(l)) continue;
+    const title = clean(t?.title, LIMITS.headline);
+    if (title) tr[l] = { title };
+  }
+  return {
+    name: clean(d?.name, LIMITS.name),
+    tr,
+    place: clean(d?.place, LIMITS.place),
+    email: emailOf(d?.email), emailState: stateOf(d?.emailState),
+    phone: phoneOf(d?.phone), phoneState: stateOf(d?.phoneState),
+    profile: safeUrl(d?.profile), profileState: stateOf(d?.profileState),
+  };
+}
+export const identityEmpty = (i) => !i.name && !Object.keys(i.tr).length && !i.place && !i.email && !i.phone && !i.profile;
+
+export async function loadIdentity(ctx) {
+  const [rec] = await ctx.api.store.list(IDENTITY, { limit: 1 });
+  return shapeIdentity(rec?.data);
+}
+
+/** Écrit la fiche ; une fiche vide est retirée (on revient à « aucune identité »). */
+export async function saveIdentity(ctx, identity) {
+  const data = shapeIdentity(identity);
+  const [rec] = await ctx.api.store.list(IDENTITY, { limit: 1 });
+  if (identityEmpty(data)) { if (rec) await ctx.api.store.remove(rec.id); return; }
+  if (rec) await ctx.api.store.update(rec.id, data);
+  else await ctx.api.store.add(IDENTITY, data);
 }
