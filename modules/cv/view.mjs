@@ -157,7 +157,8 @@ export function identityHtml(ctx, identity) {
 /** The summary: a short text under the header, with no section title (it is the hook, not a list). The language of the visitor first, then the site's, then any; empty when nothing is written. */
 export function summaryHtml(ctx, identity) {
   const { value, lang } = pick(ctx, { tr: Object.fromEntries(Object.entries(identity.summary ?? {}).map(([l, s]) => [l, { summary: s }])) }, "summary");
-  return value ? `<p class="cv-summary"${langAttr(ctx, lang)}>${esc(value)}</p>` : "";
+  // A visually hidden « Summary » heading (read by screen readers and résumé parsers, never drawn: not display:none): the plain section names, a continuous h1 > h2 outline.
+  return value ? `<h2 class="cv-sr">${esc(ctx.t("fieldSummary"))}</h2><p class="cv-summary"${langAttr(ctx, lang)}>${esc(value)}</p>` : "";
 }
 
 /** Ajoutée à la feuille seulement quand l'en-tête existe (sinon le code de la page reste celui de la version 0.1.0). */
@@ -168,6 +169,7 @@ const ID_CSS = `
 
 /** Added only when a summary is written (so a résumé without one keeps the 0.1.0 markup byte for byte). */
 const SUMMARY_CSS = `
+.cv-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
 .cv-summary{margin:0 0 1.75rem;font-size:1.05rem;line-height:1.6;break-inside:avoid}
 `;
 
