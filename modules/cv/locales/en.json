@@ -36,6 +36,7 @@
   "errUnknown": "This list does not exist. Reload the page.",
   "errGone": "This row no longer exists. Reload the page.",
   "errFull": "This list is full ({max} rows at most). Delete a row to add one.",
+  "errTooLong": "Write {max} characters at most. You wrote {count}.",
   "errNotEmpty": "The résumé is not empty: the example was not added.",
   "colShown": "Show in the résumé",
   "hiddenState": "Hidden",

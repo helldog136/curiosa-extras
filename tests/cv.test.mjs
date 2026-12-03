@@ -542,6 +542,45 @@ test("vue d'impression : A4, en-tête, pied et navigation du site cachés, fond 
   assert.doesNotMatch(print, /font-family/, "les polices sont celles du skin");
 });
 
+test("vue d'impression et petits écrans, après le test sur six skins : mots longs coupés, titre lisible, marges blanches, cadres du skin neutralisés, colonne du skin supprimée, adresses sans la casse du lien", async () => {
+  const ctx = ctxFor();
+  await act(ctx, "seedExample");
+  const out = await html(ctx);
+  const print = out.slice(out.indexOf("@media print"), out.indexOf("</style>"));
+  assert.match(out, /\.cv,\.cv \*\{overflow-wrap:anywhere\}/, "M1 : un mot sans espace ne fait plus déborder la page à 390 px");
+  assert.match(print, /(^|\n)h1\{color:#111!important;text-shadow:none!important\}/, "M2 : le titre de la page se lit sur le papier");
+  assert.match(print, /html\{color-scheme:light!important\}/, "M3 : pas de marges noires");
+  assert.match(print, /\.cv-section\{[^}]*border:0!important;box-shadow:none!important/, "M4 : le cadre posé par le skin autour d'une section est retiré");
+  assert.match(print, /\.cv a\[href\^="http"\]::after\{[^}]*text-transform:none;font-weight:400;letter-spacing:normal/, "M5 : l'adresse écrite n'hérite ni de la casse ni de la graisse du lien");
+  assert.match(print, /\[data-skin-region="shell"\]\{display:block!important\}/, "M6 : plus de colonne vide à gauche");
+  assert.match(print, /\.cv-tags\{break-inside:avoid\}/, "M7 : une liste de pastilles n'est pas coupée entre deux pages");
+  assert.match(out, /\.cv-section\{[^}]*padding:\.1rem 0/, "M8 : le texte n'est pas au ras du cadre d'une section");
+});
+
+test("trop long : une erreur sous le champ avec le nombre (jamais une coupe silencieuse), la saisie est gardée", async () => {
+  const ctx = ctxFor();
+  const long = "x".repeat(121);
+  const res = await act(ctx, "save", { s: "experience", title_fr: long });
+  assert.match(res.errors.title_fr, /120 caractères au plus.*121/, "l'erreur dit la limite et le nombre");
+  assert.equal(rows(ctx, "cv_experience").length, 0, "rien n'est enregistré");
+  const text = await act(ctx, "save", { s: "experience", title_fr: "Poste", text_fr: "y".repeat(1501) });
+  assert.match(text.errors.text_fr, /1500 caractères au plus/);
+  const ok = await act(ctx, "save", { s: "experience", title_fr: "x".repeat(120), text_fr: "y".repeat(1500) });
+  assert.equal(ok.errors, undefined, "la limite exacte est acceptée");
+  assert.equal(rows(ctx, "cv_experience").length, 1);
+  const longUrl = `https://www.example.org/${"a".repeat(300)}`;
+  const bad = await act(ctx, "save", { s: "links", title_fr: "Mon site", url: longUrl });
+  assert.match(bad.errors.url, /300 caractères au plus/, "une adresse trop longue est refusée, pas enregistrée coupée donc cassée");
+  const exact = `https://www.example.org/${"a".repeat(300 - "https://www.example.org/".length)}`;
+  const fine = await act(ctx, "save", { s: "links", title_fr: "Mon site", url: exact });
+  assert.equal(fine.errors, undefined, "la limite exacte est acceptée");
+  assert.equal(rows(ctx, "cv_links")[0].url, exact, "l'adresse est enregistrée entière");
+  const accents = `https://www.example.org/${"é".repeat(150)}`;   // 150 typed characters, 300 once encoded (%C3%A9 = 6 each): too long as written
+  const encoded = await act(ctx, "save", { s: "links", title_fr: "Autre site", url: accents });
+  assert.match(encoded.errors.url, /300 caractères au plus.*Vous en avez écrit \d{3}/, "la longueur qui compte est celle de l'adresse écrite, encodée");
+  assert.equal(rows(ctx, "cv_links").length, 1, "rien n'est enregistré coupé");
+});
+
 test("textes de la page : courts, sans réassurance, FR et EN à parité", () => {
   for (const k of ["pageTitle", "pdfButton"]) {
     assert.ok(messages("fr")[k] && messages("en")[k], k);
