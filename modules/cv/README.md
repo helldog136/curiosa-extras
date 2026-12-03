@@ -1,6 +1,6 @@
 # Curriculum vitae
 
-A résumé editor: a job, an education, a skill, a language or a link takes **two fields**; the rest (dates, place, description, other languages) is folded under "More options". Texts exist per site language; dates, company and addresses are shared by all languages. Add the example (Camille Exemple, an invented name) in one click.
+A résumé editor: your name and job, then a job, an education, a skill, a language or a link takes **two fields**; the rest (dates, place, description, other languages) is folded under "More options". Texts exist per site language; dates, company and addresses are shared by all languages. Add the example (Camille Exemple, an invented name) in one click.
 
 ## For an AI assistant
 
@@ -16,7 +16,7 @@ An assistant can fill in the résumé. Five tools, granted one by one by the sit
 
 - **Same rules as the editor.** The tools call the editor's own validation (`readForm` in `admin.mjs`) and its data functions (`data.mjs`): same errors, same cleaning, same limits.
 - **Hidden until the person shows it.** A row added or changed by an assistant is stored with `shown: false`. The administration table has a switch "Show in the résumé" on every row; only the person turns it on. A row edited by hand never changes its state.
-- **No contact details.** An e-mail address or a phone number in a text is refused when written, and replaced by "…" when read. The module has no field for them.
+- **No identity, no contact details.** Your name, job, place, e-mail, phone and profile never go through the tools: there is no tool for them and `cv_read` does not return them. An e-mail address or a phone number in a text is refused when written, and replaced by "…" when read.
 - Every tool needs the `open` right of the module (what the editor needs), and the core refuses any tool the access was not granted.
 
 ## The public page and the PDF
@@ -25,8 +25,33 @@ The page is at `/cv` and shows only the rows you turned on with "Show in the ré
 
 **Print or save as PDF** (top of the page) opens the print dialog of the browser: choose "Save as PDF". The print view is A4, on a white background with dark text; the site header, footer and menu are not printed, and every link is written out in full. Accent colour and fonts stay those of the skin. The button needs JavaScript; without it the button is not drawn (Ctrl+P still prints the page).
 
-There are no contact details (e-mail, phone, address) on the page yet.
+## Identity and contact details
 
-Status: 0.1.0, not published yet.
+The card at the top of the administration ("Add my name and job", then one line and an "Edit my identity" button) opens a window. **Name** and **target job** are the two fields of the short path; place, the other languages of the job and the contact details are under "More options".
 
-Files: `text.mjs` (text and date tools) · `sections.mjs` (the five lists) · `data.mjs` (storage) · `example.mjs` · `admin.mjs` (administration) · `view.mjs` (public page and print sheet) · `scripts/cv.js` (the PDF button) · `mcp.mjs` (assistant tools).
+| Information | What it writes | Where |
+|---|---|---|
+| Name and target job | The page title: "Name, job" (the tab and the heading of the page, set by the core). Only the name, or only the job, if the other is empty. | page and PDF |
+| Place | A line under the title | page and PDF |
+| E-mail, phone, professional profile | Each one has a state, **Hidden by default** | see below |
+
+The three states of a contact detail:
+
+| State | On the page | In the PDF | In the code of the page |
+|---|---|---|---|
+| **On the page and the PDF** | yes | yes | written |
+| **On the page only** | yes | no (class `cv-noprint`, hidden by the print sheet) | written |
+| **Hidden** (default) | no | no | **not written at all** (not even the domain or a `mailto:`) |
+
+- A detail you wrote but left hidden stays in the administration and in the readable backup (`identity.csv`: name, job per language, place, e-mail, phone, profile and the state of each); it is never sent to the browser.
+- The e-mail address and the phone number are written as character references (`&#x63;…`): the browser shows them and the `mailto:` / `tel:` links work, but a program that looks for `…@…` in the code of the page finds nothing. This slows down simple harvesting; it does not stop a program that reads the page like a browser. The address is written twice (in the link and in its text) and nowhere else: no data attribute, no structured data.
+- The profile is a link written as "Professional profile"; the print sheet writes its address after it, like every link.
+- Nothing is mandatory: a résumé without identity renders exactly as in 0.1.0.
+
+**Title of the printed document.** When the person gave a name or a job, the page carries `data-cv-print-title="Name, job"` and `scripts/cv.js` sets `document.title` to it on `beforeprint` and puts the previous title back on `afterprint`. Browsers propose the document title as the name of the saved file, so the PDF is named after the person and not after the site. The page itself has no inline script.
+
+## Status
+
+0.1.0, not published yet.
+
+Files: `text.mjs` (text and date tools) · `sections.mjs` (the five lists) · `data.mjs` (storage, identity card) · `example.mjs` · `admin.mjs` (administration) · `view.mjs` (public page and print sheet) · `scripts/cv.js` (the PDF button and the title of the printed document) · `mcp.mjs` (assistant tools).
