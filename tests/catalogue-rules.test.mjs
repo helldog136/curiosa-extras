@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { dataVersionProblems, manifestsAt, optionalNeedsProblems, previousTag, readManifests, serviceList } from "../scripts/rules.mjs";
+import { readUnpublished } from "../scripts/unpublished.mjs";
 import { makeTempDir } from "./helpers/tmp.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -32,7 +33,8 @@ test("règle needs.optional : facultatif dans le manifeste ⇔ facultatif dans l
 });
 
 test("catalogue/index.json de ce dépôt respecte la règle needs.optional", () => {
-  const manifests = Object.entries(readManifests(root)).map(([id, m]) => ({ id, requires: m.requires }));
+  const unpublished = readUnpublished(root);
+  const manifests = Object.entries(readManifests(root)).filter(([id]) => !unpublished.includes(id)).map(([id, m]) => ({ id, requires: m.requires }));
   assert.ok(manifests.length > 10);
   assert.deepEqual(optionalNeedsProblems(manifests, JSON.parse(fs.readFileSync(path.join(root, "catalogue/index.json"), "utf8"))), []);
 });

@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { readUnpublished } from "../scripts/unpublished.mjs";
 import { NETWORKS } from "../scripts/social-networks.mjs";
 
 const root = new URL("../", import.meta.url).pathname;
@@ -36,8 +37,11 @@ test("curiosa : le réglage dit « Adresse du site Curiosa », avec un exemple f
   assert.ok(n.minCore !== "0.6.0" && /^\d+\.\d+\.\d+$/.test(n.minCore), "une version précise du cœur, pas le gabarit commun");
   assert.equal(manifest.platform, undefined, "ce n'est pas une plateforme de diffusion");
   const index = JSON.parse(fs.readFileSync(`${root}catalogue/index.json`, "utf8")).modules.find((m) => m.id === "curiosa");
-  assert.equal(index.requires.core, n.minCore, "le catalogue recopie le minimum du cœur");
-  assert.equal(index.social, undefined, "le bloc reste dans le module, pas dans l'index : un cœur plus ancien ne le devine pas");
+  if (readUnpublished(root).includes("curiosa")) assert.equal(index, undefined, "not yet published: the catalogue does not offer it");
+  else {
+    assert.equal(index.requires.core, n.minCore, "le catalogue recopie le minimum du cœur");
+    assert.equal(index.social, undefined, "le bloc reste dans le module, pas dans l'index : un cœur plus ancien ne le devine pas");
+  }
 });
 
 const core = path.resolve(process.env.CURIOSA_DIR ?? process.cwd());

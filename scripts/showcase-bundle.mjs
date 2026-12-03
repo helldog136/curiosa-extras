@@ -16,6 +16,8 @@ export function buildBundle(root, version) {
   if (r.problems.length) throw new Error(`the showcase has ${r.problems.length} problem(s); run node scripts/showcase-check.mjs\n${r.problems.slice(0, 10).join("\n")}`);
   const dir = path.join(root, "showcase");
   const index = JSON.parse(fs.readFileSync(path.join(dir, "index.json"), "utf8"));
+  // The bundle only offers published modules: the index already leaves the unpublished ones out, this keeps the bundle safe on its own.
+  index.modules = index.modules.filter((m) => !r.unpublished.includes(m.id));
   const modules = index.modules.map((m) => {
     const base = path.join(dir, "modules", m.id);
     const entry = JSON.parse(fs.readFileSync(path.join(base, "entry.json"), "utf8"));
