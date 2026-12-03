@@ -3,7 +3,7 @@
 
 // Chaque fichier voisin est importé AVEC la version du fichier principal : sinon une mise à jour à chaud garderait l'ancien (voir docs/HOT-UPDATE.md).
 const v = new URL(import.meta.url).search;
-const { LIMITS, clean, isLocale, safeUrl, parsePeriod, periodText, periodLabel } = await import(`./text.mjs${v}`);
+const { LIMITS, clean, isLocale, safeUrl, hrefOf, parsePeriod, periodText, periodLabel } = await import(`./text.mjs${v}`);
 const { SECTIONS, LEVEL_KEY, sectionOf } = await import(`./sections.mjs${v}`);
 const { loadRows, addRow, updateRow, removeRow, moveRow, setShown, countAll } = await import(`./data.mjs${v}`);
 const { exampleRows } = await import(`./example.mjs${v}`);
@@ -115,14 +115,22 @@ export function readForm(ctx, section, values) {
     if (title || text) tr[l] = { title, text };
   }
   const errors = {};
-  if (!Object.values(tr).some((t) => t.title)) errors[`title_${langs[0]}`] = ctx.t(section.t.errTitle);
+  // Too long: an error under the field with the number, never a silent cut (the text kept is what the person typed).
+  const tooLong = (name, max) => { const n = String(values[name] ?? "").trim().length; if (n > max) errors[name] = ctx.t("errTooLong", { max, count: n }); };
+  for (const l of langs) { tooLong(`title_${l}`, section.title.max); if (section.text) tooLong(`text_${l}`, LIMITS.text); }
+  if (section.org) tooLong("org", LIMITS.org);
+  if (section.place) tooLong("place", LIMITS.place);
+  if (!Object.values(tr).some((t) => t.title) && !Object.keys(errors).length) errors[`title_${langs[0]}`] = ctx.t(section.t.errTitle);
   const period = section.period ? String(values.period ?? "").trim() : "";
   const parsed = period ? parsePeriod(period) : null;
   if (period && !parsed) errors.period = ctx.t("errPeriod");
-  const urlRaw = section.url ? clean(values.url, 400) : "";
-  const url = urlRaw ? safeUrl(urlRaw) : "";
-  if (urlRaw && !url) errors.url = ctx.t("errUrl");
-  else if (section.urlRequired && !url) errors.url = ctx.t("errUrl");
+  const urlRaw = section.url ? clean(values.url, 1200) : "";
+  const href = urlRaw ? hrefOf(urlRaw) : "";
+  // The address as it will be written (normalised, accents encoded): it is its length that counts, and it is never cut.
+  if (href && href.length > LIMITS.url) errors.url = ctx.t("errTooLong", { max: LIMITS.url, count: href.length });
+  const url = urlRaw && !errors.url ? safeUrl(urlRaw) : "";
+  if (urlRaw && !url && !errors.url) errors.url = ctx.t("errUrl");
+  else if (section.urlRequired && !url && !errors.url) errors.url = ctx.t("errUrl");
   let level = "";
   if (section.level) {
     level = String(values.level ?? "");

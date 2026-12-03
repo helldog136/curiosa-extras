@@ -16,10 +16,15 @@ const LOCALE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/;
 export const isLocale = (l) => typeof l === "string" && LOCALE.test(l);
 
 /** Une adresse de lien : http ou https seulement, sans espace ; sinon chaîne vide. */
-export function safeUrl(value) {
-  const text = clean(value, 400);
+export function hrefOf(value) {
+  const text = clean(value, 1200);
   if (!text || /\s/.test(text)) return "";
-  try { const u = new URL(text); return u.protocol === "https:" || u.protocol === "http:" ? u.href.slice(0, LIMITS.url) : ""; } catch { return ""; }
+  try { const u = new URL(text); return u.protocol === "https:" || u.protocol === "http:" ? u.href : ""; } catch { return ""; }
+}
+/** The same address, only when it fits (an address is never cut: a cut address is a broken one). */
+export function safeUrl(value) {
+  const href = hrefOf(value);
+  return href && href.length <= LIMITS.url ? href : "";
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;

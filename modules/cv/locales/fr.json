@@ -36,6 +36,7 @@
   "errUnknown": "Cette liste n'existe pas. Rechargez la page.",
   "errGone": "Cette ligne n'existe plus. Rechargez la page.",
   "errFull": "Cette liste est pleine ({max} lignes au plus). Supprimez une ligne pour en ajouter une.",
+  "errTooLong": "Écrivez {max} caractères au plus. Vous en avez écrit {count}.",
   "errNotEmpty": "Le CV n'est pas vide : l'exemple n'a pas été ajouté.",
   "colShown": "Afficher dans le CV",
   "hiddenState": "Masquée",
