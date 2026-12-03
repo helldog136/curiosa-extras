@@ -84,7 +84,7 @@
           "text": {
             "type": "string",
             "maxLength": 1500,
-            "description": "Description (jobs and education only)."
+            "description": "Description (jobs and education only). A line starting with \"- \" is a bullet: one achievement per line, verb + what was done + a number + the period."
           },
           "org": {
             "type": "string",
@@ -150,7 +150,7 @@
           "text": {
             "type": "string",
             "maxLength": 1500,
-            "description": "Description (jobs and education only)."
+            "description": "Description (jobs and education only). A line starting with \"- \" is a bullet: one achievement per line, verb + what was done + a number + the period."
           },
           "org": {
             "type": "string",

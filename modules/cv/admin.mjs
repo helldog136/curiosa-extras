@@ -38,7 +38,7 @@ function rowForm(ctx, section, row) {
   if (section.period) fields.push({ name: "period", kind: "period", label: ctx.t("fieldPeriod"), value: row?.period ? periodText(row.period) : "", openEnded: true, folded: true, help: ctx.t("periodHelp") });
   if (section.place) fields.push({ name: "place", label: ctx.t("fieldPlace"), value: row?.place ?? "", folded: true, example: ctx.t("examplePlace") });
   if (section.level && !section.levelRequired) fields.push({ name: "level", kind: "select", label: ctx.t("fieldLevel"), value: row?.level ?? "", options: section.level.map((o) => ({ value: o, label: o ? ctx.t(LEVEL_KEY[o]) : ctx.t("levelNone") })), folded: true });
-  if (section.text) for (const l of langs) fields.push({ name: `text_${l}`, kind: "textarea", label: langs.length > 1 ? ctx.t("fieldTextIn", { lang: langName(l, ctx.locale) }) : ctx.t("fieldText"), value: row?.tr[l]?.text ?? "", folded: true });
+  if (section.text) for (const l of langs) fields.push({ name: `text_${l}`, kind: "textarea", label: langs.length > 1 ? ctx.t("fieldTextIn", { lang: langName(l, ctx.locale) }) : ctx.t("fieldText"), value: row?.tr[l]?.text ?? "", folded: true, example: ctx.t("exampleText"), help: ctx.t("helpText") });
   if (section.url && !section.urlRequired) fields.push({ name: "url", kind: "url", label: ctx.t("fieldUrl"), value: row?.url ?? "", folded: true, example: "https://www.exemple.org" });
   return {
     type: "adminForm", presentation: "dialog", action: "save", title: ctx.t(row ? section.t.editTitle : section.t.addTitle),

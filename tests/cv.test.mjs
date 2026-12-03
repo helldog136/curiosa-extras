@@ -966,3 +966,102 @@ test("textes du résumé : FR et EN, courts, sans deux-points dans les libellés
   }
   assert.deepEqual([messages("fr").fieldSummary, messages("en").fieldSummary], ["Résumé", "Summary"]);
 });
+
+// ── Les réalisations en puces (une ligne qui commence par « - ») ─────────────────────────
+
+/** A shown job with this text, then the markup of the page. */
+const pageWith = async (text, opts = {}) => {
+  const ctx = ctxFor(opts);
+  const r = await act(ctx, "save", { s: "experience", title_fr: "Poste", org: "Atelier Exemple", text_fr: text });
+  assert.equal(r.errors, undefined, JSON.stringify(r.errors));
+  return { ctx, h: await html(ctx) };
+};
+const textBlock = (h) => h.match(/<div class="cv-text"[^>]*>([\s\S]*?)<\/div>/)[1];
+
+test("puces : une ligne qui commence par « - » ou « • » devient un élément de liste", async () => {
+  const { h } = await pageWith("- Refonte de 12 pages : temps de chargement divisé par deux en 3 mois.\n• Formation de 8 bénévoles en 2 ateliers.\n-   Suivi de 40 tickets par mois.");
+  assert.equal(textBlock(h), '<ul class="cv-bullets"><li>Refonte de 12 pages : temps de chargement divisé par deux en 3 mois.</li><li>Formation de 8 bénévoles en 2 ateliers.</li><li>Suivi de 40 tickets par mois.</li></ul>');
+});
+
+test("puces : les autres lignes restent des paragraphes, avant, après et entre deux listes", async () => {
+  const { h } = await pageWith("Responsable du site.\nEn lien avec l'équipe.\n\n- Premier résultat : 20 % en 2 mois.\n\n- Deuxième résultat : 5 projets en 1 an.\nEt pour finir, un mot.\n\nDernier paragraphe.\n- Une puce de plus.");
+  assert.equal(textBlock(h),
+    "<p>Responsable du site.<br>En lien avec l&#39;équipe.</p>"
+    + '<ul class="cv-bullets"><li>Premier résultat : 20 % en 2 mois.</li><li>Deuxième résultat : 5 projets en 1 an.</li></ul>'
+    + "<p>Et pour finir, un mot.</p><p>Dernier paragraphe.</p>"
+    + '<ul class="cv-bullets"><li>Une puce de plus.</li></ul>');
+});
+
+test("puces : un texte sans « - » en début de ligne est rendu exactement comme avant (tirets au milieu, nombres négatifs, tiret collé)", async () => {
+  const same = (text) => text.split(/\n{2,}/).map((p) => `<p>${p.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>")}</p>`).join("");
+  for (const text of ["Création de sites - accessibles - rapides.", "Première ligne.\nSeconde ligne.\n\nTroisième.", "-5 % de coûts\n--- séparateur ---\n–  tiret demi-cadratin", "Une seule phrase.", "a & b < c"]) {
+    const { h } = await pageWith(text);
+    assert.equal(textBlock(h), same(text), text);
+    assert.doesNotMatch(h, /cv-bullets/, "ni liste, ni feuille de style de puces");
+  }
+});
+
+test("puces : le texte d'une puce est du texte, jamais du code (échappement)", async () => {
+  const evil = `<img src=x onerror=alert(1)>`;
+  const { h } = await pageWith(`- ${evil}\n- "a" & <script>x</script>\n• <b>gras</b>`);
+  assert.doesNotMatch(h, /<img|<script|<b>/i);
+  assert.match(textBlock(h), /<li>&lt;img src=x onerror=alert\(1\)&gt;<\/li><li>&quot;a&quot; &amp; &lt;script&gt;x&lt;\/script&gt;<\/li><li>&lt;b&gt;gras&lt;\/b&gt;<\/li>/);
+  // Une ligne abîmée venue du stockage (sauvegarde ancienne) passe par la même fonction.
+  const ctx = ctxFor();
+  await ctx.api.store.add("cv_experience", { s: "experience", pos: 1, tr: { fr: { title: "Poste", text: `- ${evil}` } } });
+  assert.doesNotMatch(await html(ctx), /<img/i);
+});
+
+test("puces : la feuille de style n'est ajoutée qu'avec des puces ; l'impression garde chaque puce entière", async () => {
+  const { h } = await pageWith("- Une puce : 3 résultats en 2 mois.");
+  const sheet = h.match(/<style>([\s\S]*?)<\/style>/)[1];
+  assert.match(sheet, /\.cv-bullets li\{[^}]*break-inside:avoid/);
+  assert.match(sheet, /\.cv-bullets\{[^}]*padding-inline-start:1\.3rem[^}]*list-style:disc/, "marge à gauche : le point n'est pas coupé");
+  assert.ok(sheet.indexOf(".cv-bullets") > sheet.indexOf("@media print"), "ajoutée après la feuille de base");
+  const plain = await pageWith("Sans puce.");
+  assert.doesNotMatch(plain.h, /cv-bullets/);
+  // La puce suit le texte de la ligne : lu dans l'ordre par un lecteur d'écran et par un logiciel de tri (une liste, pas un tableau).
+  assert.match(h, /<li class="cv-item">[\s\S]*<div class="cv-text"><ul class="cv-bullets"><li>Une puce/);
+});
+
+test("puces : la langue de la personne qui visite d'abord, les puces dans chaque langue", async () => {
+  const ctx = ctxFor({ locale: "en" });
+  await act(ctx, "save", { s: "experience", title_fr: "Poste", title_en: "Job", text_fr: "- Refonte de 12 pages en 3 mois.", text_en: "- Rebuilt 12 pages in 3 months." });
+  assert.match(await html(ctx), /<ul class="cv-bullets"><li>Rebuilt 12 pages in 3 months\.<\/li><\/ul>/);
+});
+
+test("puces : l'éditeur donne l'aide (bulle) et un exemple concret sous le champ de description, replié ; la limite reste 1500", async () => {
+  const ctx = ctxFor();
+  const form = (await panel(ctx, { s: "experience", new: "1" })).find((b) => b.action === "save");
+  for (const name of ["text_fr", "text_en"]) {
+    const f = form.fields.find((x) => x.name === name);
+    assert.equal(f.folded, true);
+    assert.equal(f.help, "Une réalisation par ligne, commencez par « - ». Verbe, ce que vous avez fait, un chiffre, la période.");
+    assert.match(f.example, /^- Refonte de 12 pages d'un site d'association : temps de chargement divisé par deux en 3 mois\.$/);
+  }
+  const long = await act(ctx, "save", { s: "experience", title_fr: "Poste", text_fr: `- ${"y".repeat(1500)}` });
+  assert.match(long.errors.text_fr, /1500 caractères au plus.*Vous en avez écrit 1502/);
+  // L'aide d'une formation est la même : les puces servent aussi à une formation.
+  const edu = (await panel(ctx, { s: "education", new: "1" })).find((b) => b.action === "save");
+  assert.ok(edu.fields.find((x) => x.name === "text_fr").help);
+});
+
+test("puces : l'assistant IA les écrit et les lit par les mêmes règles que l'éditeur ; la ligne reste masquée", async () => {
+  const ctx = mcpCtx();
+  const text = "- Refonte de 12 pages : chargement divisé par deux en 3 mois.\n- Formation de 8 bénévoles.";
+  const { id, shown } = await tool(ctx, "cv_row_add", { section: "experience", title: "Poste", text }, ALL);
+  assert.equal(shown, false);
+  assert.equal(rows(ctx, "cv_experience")[0].tr.fr.text, text);
+  assert.equal((await tool(ctx, "cv_read", { section: "experience" })).sections[0].rows[0].texts.fr.text, text);
+  await assert.rejects(tool(ctx, "cv_row_update", { id, text: "- Écrivez à camille@example.test" }, ALL), /e-mail address or a phone number/);
+  await assert.rejects(tool(ctx, "cv_row_update", { id, text: `- ${"y".repeat(1500)}` }, ALL), /bad text/, "le schéma de l'outil borne le texte à 1500 caractères, comme l'éditeur");
+  assert.match(manifest.mcp.find((t) => t.name === "cv_row_add").input.properties.text.description, /starting with "- " is a bullet/);
+});
+
+test("textes des puces : FR et EN à parité, phrases courtes", () => {
+  for (const k of ["exampleText", "helpText"]) for (const lang of ["fr", "en"]) {
+    const t = messages(lang)[k];
+    assert.ok(t && !/!/.test(t), `${lang} ${k}`);
+    for (const sentence of t.split(/(?<=\.)\s+/)) assert.ok(sentence.split(/\s+/).length <= 20, `${lang} ${k}: ${sentence}`);
+  }
+});
