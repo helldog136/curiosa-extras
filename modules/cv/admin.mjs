@@ -6,8 +6,8 @@
 const v = new URL(import.meta.url).search;
 const { LIMITS, clean, isLocale, safeUrl, hrefOf, parsePeriod, periodText, periodLabel, emailOf, phoneOf, stateOf } = await import(`./text.mjs${v}`);
 const { SECTIONS, LEVEL_KEY, sectionOf } = await import(`./sections.mjs${v}`);
-const { loadRows, addRow, updateRow, removeRow, moveRow, setShown, countAll, loadIdentity, saveIdentity, identityEmpty } = await import(`./data.mjs${v}`);
-const { exampleRows } = await import(`./example.mjs${v}`);
+const { loadRows, addRow, updateRow, removeRow, moveRow, setShown, countAll, loadIdentity, saveIdentity, identityEmpty, summaryEmpty } = await import(`./data.mjs${v}`);
+const { exampleRows, exampleSummary } = await import(`./example.mjs${v}`);
 
 /** Les langues du site, la langue par défaut d'abord. */
 export const localesOf = (ctx) => [ctx.defaultLocale, ...ctx.locales.filter((l) => l !== ctx.defaultLocale)].filter((l, i, a) => isLocale(l) && a.indexOf(l) === i);
@@ -38,7 +38,7 @@ function rowForm(ctx, section, row) {
   if (section.period) fields.push({ name: "period", kind: "period", label: ctx.t("fieldPeriod"), value: row?.period ? periodText(row.period) : "", openEnded: true, folded: true, help: ctx.t("periodHelp") });
   if (section.place) fields.push({ name: "place", label: ctx.t("fieldPlace"), value: row?.place ?? "", folded: true, example: ctx.t("examplePlace") });
   if (section.level && !section.levelRequired) fields.push({ name: "level", kind: "select", label: ctx.t("fieldLevel"), value: row?.level ?? "", options: section.level.map((o) => ({ value: o, label: o ? ctx.t(LEVEL_KEY[o]) : ctx.t("levelNone") })), folded: true });
-  if (section.text) for (const l of langs) fields.push({ name: `text_${l}`, kind: "textarea", label: langs.length > 1 ? ctx.t("fieldTextIn", { lang: langName(l, ctx.locale) }) : ctx.t("fieldText"), value: row?.tr[l]?.text ?? "", folded: true });
+  if (section.text) for (const l of langs) fields.push({ name: `text_${l}`, kind: "textarea", label: langs.length > 1 ? ctx.t("fieldTextIn", { lang: langName(l, ctx.locale) }) : ctx.t("fieldText"), value: row?.tr[l]?.text ?? "", folded: true, example: ctx.t("exampleText"), help: ctx.t("helpText") });
   if (section.url && !section.urlRequired) fields.push({ name: "url", kind: "url", label: ctx.t("fieldUrl"), value: row?.url ?? "", folded: true, example: "https://www.exemple.org" });
   return {
     type: "adminForm", presentation: "dialog", action: "save", title: ctx.t(row ? section.t.editTitle : section.t.addTitle),
@@ -62,9 +62,11 @@ function identityForm(ctx, identity, sectionId) {
     { name: "s", kind: "hidden", label: "s", value: sectionId },
     { name: "name", label: ctx.t("fieldName"), value: identity.name, example: ctx.t("exampleName"), help: ctx.t("helpIdentity") },
     { name: `title_${main}`, label: ctx.t("fieldHeadline"), value: identity.tr[main]?.title ?? "", example: ctx.t("exampleHeadline") },
+    { name: `summary_${main}`, kind: "textarea", label: ctx.t("fieldSummary"), value: identity.summary[main] ?? "", example: ctx.t("exampleSummary"), help: ctx.t("helpSummary") },
   ];
   // Plus d'options : le lieu, les autres langues, les coordonnées ; chacune avec son état (« Masqué » au départ).
   for (const l of others) fields.push({ name: `title_${l}`, label: ctx.t("fieldTitleIn", { label: ctx.t("fieldHeadline"), lang: langName(l, ctx.locale) }), value: identity.tr[l]?.title ?? "", folded: true });
+  for (const l of others) fields.push({ name: `summary_${l}`, kind: "textarea", label: ctx.t("fieldTitleIn", { label: ctx.t("fieldSummary"), lang: langName(l, ctx.locale) }), value: identity.summary[l] ?? "", folded: true });
   fields.push({ name: "place", label: ctx.t("fieldPlace"), value: identity.place, folded: true, example: ctx.t("examplePlace") });
   fields.push({ name: "email", kind: "email", label: ctx.t("fieldEmail"), value: identity.email, folded: true, example: ctx.t("exampleEmail") });
   fields.push({ name: "emailState", kind: "segmented", label: ctx.t("stateEmail"), value: identity.emailState, options, folded: true, help: ctx.t("helpState") });
@@ -84,7 +86,8 @@ function identitySummary(ctx, identity) {
   const headline = [ctx.locale, ctx.defaultLocale, main, ...Object.keys(identity.tr)].map((l) => identity.tr[l]?.title).find(Boolean) ?? "";
   const who = [identity.name, headline].filter(Boolean).join(", ");
   const contact = (label, value, state) => (value ? `${ctx.t(label)} (${lower(ctx.t(STATE_KEY[state]))})` : "");
-  return [who, identity.place, contact("fieldEmail", identity.email, identity.emailState), contact("fieldPhone", identity.phone, identity.phoneState), contact("fieldProfile", identity.profile, identity.profileState)].filter(Boolean).map(mdText).join(" · ");
+  const written = summaryEmpty(identity) ? "" : ctx.t("fieldSummary");
+  return [who, identity.place, written, contact("fieldEmail", identity.email, identity.emailState), contact("fieldPhone", identity.phone, identity.phoneState), contact("fieldProfile", identity.profile, identity.profileState)].filter(Boolean).map(mdText).join(" · ");
 }
 
 // ── Le panneau ───────────────────────────────────────────────────────────────────────────
@@ -105,8 +108,9 @@ export async function adminPanel(ctx, { query } = {}) {
   const rows = await loadRows(ctx, section);
 
   // The identity card: one line and one button; the fields live in the window.
-  if (!identityEmpty(identity)) blocks.push({ type: "markdown", text: identitySummary(ctx, identity) });
-  blocks.push({ type: "links", items: [{ label: ctx.t(identityEmpty(identity) ? "identityAdd" : "identityEdit"), href: `?s=${section.id}&identity=1`, presentation: "dialog" }] });
+  const blank = identityEmpty(identity) && summaryEmpty(identity);
+  if (!blank) blocks.push({ type: "markdown", text: identitySummary(ctx, identity) });
+  blocks.push({ type: "links", items: [{ label: ctx.t(blank ? "identityAdd" : "identityEdit"), href: `?s=${section.id}&identity=1`, presentation: "dialog" }] });
   if (q.identity === "1" || q.identity === 1) blocks.push(identityForm(ctx, identity, section.id));
 
   blocks.push({ type: "links", items: SECTIONS.map((s) => ({ label: `${ctx.t(s.t.tab)} (${counts[s.id]})`, href: `?s=${s.id}` })) });
@@ -195,7 +199,11 @@ export function readIdentity(ctx, values) {
   tooLong("name", LIMITS.name);
   tooLong("place", LIMITS.place);
   const tr = {};
-  for (const l of langs) { tooLong(`title_${l}`, LIMITS.headline); const title = clean(values[`title_${l}`], LIMITS.headline); if (title) tr[l] = { title }; }
+  const summary = {};
+  for (const l of langs) {
+    tooLong(`title_${l}`, LIMITS.headline); const title = clean(values[`title_${l}`], LIMITS.headline); if (title) tr[l] = { title };
+    tooLong(`summary_${l}`, LIMITS.summary); const text = clean(values[`summary_${l}`], LIMITS.summary); if (text) summary[l] = text;
+  }
   const email = String(values.email ?? "").trim();
   if (email && !emailOf(email) && !errors.email) errors.email = ctx.t("errEmail");
   const phone = String(values.phone ?? "").trim();
@@ -207,7 +215,7 @@ export function readIdentity(ctx, values) {
   if (Object.keys(errors).length) return { errors };
   return {
     identity: {
-      name: clean(values.name, LIMITS.name), tr, place: clean(values.place, LIMITS.place),
+      name: clean(values.name, LIMITS.name), tr, summary, place: clean(values.place, LIMITS.place),
       email: emailOf(email), emailState: stateOf(values.emailState),
       phone: phoneOf(phone), phoneState: stateOf(values.phoneState),
       profile: href, profileState: stateOf(values.profileState),
@@ -261,6 +269,9 @@ export const adminActions = {
       const section = sectionOf(id);
       for (const row of rows) await addRow(ctx, section, row);
     }
+    // The summary of the example: written only when the person has none (a summary already there is never replaced); the name and the job are left to the person.
+    const identity = await loadIdentity(ctx);
+    if (summaryEmpty(identity)) await saveIdentity(ctx, { ...identity, summary: exampleSummary(localesOf(ctx)) });
     return { ok: ctx.t("seeded"), redirect: "?s=experience" };
   },
 };

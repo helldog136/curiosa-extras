@@ -8,7 +8,7 @@
 const v = new URL(import.meta.url).search;
 const { hasContact, maskContact, periodText } = await import(`./text.mjs${v}`);
 const { SECTIONS, sectionOf } = await import(`./sections.mjs${v}`);
-const { loadRows, addRow, updateRow, removeRow, moveRow } = await import(`./data.mjs${v}`);
+const { loadIdentity, loadRows, addRow, updateRow, removeRow, moveRow } = await import(`./data.mjs${v}`);
 const { readForm, localesOf, sectionOfRecord } = await import(`./admin.mjs${v}`);
 
 const refuse = (message) => Object.assign(new Error(message), { expose: true }); // `expose` : ce message peut être lu par l'assistant
@@ -79,7 +79,9 @@ export const mcp = {
       const rows = await loadRows(ctx, section);
       sections.push({ id: section.id, fields: fieldsOf(section), ...(section.level ? { levels: section.level.filter(Boolean) } : {}), count: rows.length, rows: rows.map(outRow) });
     }
-    return { languages: localesOf(ctx), sections };
+    // The summary is the hook under the header: read-only for assistants (the person writes it), with any e-mail or phone masked. The name, job and contact details are never returned.
+    const { summary } = await loadIdentity(ctx);
+    return { languages: localesOf(ctx), ...(Object.keys(summary).length ? { summary: Object.fromEntries(Object.entries(summary).map(([l, s]) => [l, maskContact(s)])) } : {}), sections };
   },
 
   async cv_row_add(ctx, args) {
