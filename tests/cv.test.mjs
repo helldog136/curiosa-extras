@@ -665,7 +665,7 @@ test("en-tête : le lieu est sur la page et dans le PDF ; une coordonnée « Sur
   assert.match(items[1].text, /^<a href="mailto:camille@example\.test">camille@example\.test<\/a>$/);
   assert.match(items[2].text, /^<a href="tel:\+447700900123">\+44 7700 900123<\/a>$/);
   assert.doesNotMatch(decoded(out), /camille-exemple/, "profil masqué : son adresse n'est pas dans le code");
-  const css = out.slice(out.indexOf("</style>") - 200, out.indexOf("</style>"));
+  const css = out.match(/<style>([\s\S]*?)<\/style>/)[1];
   assert.match(css, /@media print\{\.cv-noprint\{display:none!important\}\}/, "la feuille d'impression cache la classe");
   assert.ok(out.indexOf('class="cv-id"') < out.indexOf("data-cv-print hidden") && out.indexOf("data-cv-print hidden") < out.indexOf("<section"), "l'en-tête suit le titre du cœur, puis le bouton, puis la première liste");
   assert.doesNotMatch(out, /<h1|<title/i, "le titre reste celui du cœur");
@@ -1064,4 +1064,66 @@ test("textes des puces : FR et EN à parité, phrases courtes", () => {
     assert.ok(t && !/!/.test(t), `${lang} ${k}`);
     for (const sentence of t.split(/(?<=\.)\s+/)) assert.ok(sentence.split(/\s+/).length <= 20, `${lang} ${k}: ${sentence}`);
   }
+});
+
+// ── L'exemple « Camille Exemple » : puces et résumé ──────────────────────────────────────
+
+test("exemple : le premier poste a des puces avec un verbe d'action, un chiffre et une période ; un résumé d'exemple est écrit", async () => {
+  for (const lang of ["fr", "en"]) {
+    const ctx = ctxFor({ locale: lang });
+    const r = await act(ctx, "seedExample");
+    assert.equal(r.ok, lang === "fr" ? "Exemple ajouté." : "Example added.");
+    const h = await html(ctx);
+    const bullets = [...textBlock(h).matchAll(/<li>(.*?)<\/li>/g)].map((m) => m[1]);
+    assert.ok(bullets.length >= 2 && bullets.length <= 3, `${lang} : 2 ou 3 puces`);
+    for (const b of bullets) assert.match(b, /\d/, `${lang} : un chiffre dans « ${b} »`);
+    assert.ok(bullets.some((b) => /\b\d+ (mois|semaines|ateliers|months|weeks|workshops)\b/.test(b)), `${lang} : une période`);
+    assert.match(bullets[0], lang === "fr" ? /^Refonte de 12 pages d&#39;un site d&#39;association : temps de chargement divisé par deux en 3 mois\.$/ : /^Rebuilt 12 pages/);
+    assert.match(h, /<p class="cv-summary">/);
+    const summary = h.match(/<p class="cv-summary">(.*?)<\/p>/)[1];
+    assert.ok(summary.length <= 400);
+    assert.doesNotMatch(summary, /Camille|@|\d{6}/, "le résumé d'exemple ne porte ni nom ni coordonnée");
+    assert.deepEqual(Object.keys(rows(ctx, "cv_identity")[0].summary), ["fr", "en"], "une langue du site, un résumé");
+    assert.equal(rows(ctx, "cv_identity")[0].name, "", "ni nom ni métier : à la personne de les écrire");
+  }
+  // Le deuxième poste reste un paragraphe : le mélange est dans l'exemple.
+  const ctx = ctxFor();
+  await act(ctx, "seedExample");
+  assert.match(await html(ctx), /<p>Première expérience en équipe\.<\/p>/);
+});
+
+test("exemple : jamais par-dessus un CV non vide, résumé compris", async () => {
+  // Une ligne écrite : refusé, le résumé n'est pas touché.
+  const ctx = ctxFor();
+  await act(ctx, "save", { s: "skills", title_fr: "Accessibilité" });
+  await act(ctx, "saveIdentity", { s: "experience", name: "Camille", summary_fr: "Mon résumé." });
+  assert.match((await act(ctx, "seedExample")).error, /n'est pas vide/);
+  assert.equal(rows(ctx, "cv_identity")[0].summary.fr, "Mon résumé.");
+  assert.equal(exp(ctx).length, 0);
+  // Listes vides mais un résumé déjà écrit : l'exemple s'ajoute, le résumé de la personne reste.
+  const mine = ctxFor();
+  await act(mine, "saveIdentity", { s: "experience", name: "Camille", title_fr: "Métier", summary_fr: "Mon résumé.", email: "camille@example.test", emailState: "both" });
+  await act(mine, "seedExample");
+  const [id] = rows(mine, "cv_identity");
+  assert.deepEqual(id.summary, { fr: "Mon résumé." });
+  assert.equal(id.name, "Camille");
+  assert.equal(id.email, "camille@example.test");
+  assert.equal(exp(mine).length, 2);
+  // Listes vides, nom écrit, pas de résumé : le résumé d'exemple s'ajoute sans toucher au nom ni aux coordonnées.
+  const named = ctxFor();
+  await act(named, "saveIdentity", { s: "experience", name: "Camille", phone: "+44 7700 900123", phoneState: "page" });
+  await act(named, "seedExample");
+  const [n] = rows(named, "cv_identity");
+  assert.equal(n.name, "Camille");
+  assert.equal(n.phone, "+44 7700 900123");
+  assert.equal(n.phoneState, "page");
+  assert.ok(n.summary.fr);
+});
+
+test("exemple : l'assistant lit le résumé et les puces de l'exemple sans coordonnées", async () => {
+  const ctx = mcpCtx();
+  await act(ctx, "seedExample");
+  const read = await tool(ctx, "cv_read");
+  assert.match(read.summary.fr, /^Développeuse web/);
+  assert.match(read.sections[0].rows[0].texts.fr.text, /^- Refonte de 12 pages/);
 });
