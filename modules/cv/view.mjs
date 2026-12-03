@@ -98,6 +98,7 @@ export function sectionHtml(ctx, { section, rows }) {
 export const CSS = `
 .cv{max-width:48rem;color:var(--v-fg);line-height:1.55;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .cv-bar{display:flex;justify-content:flex-end;margin:0 0 1.5rem}
+.cv[data-cv-axis=center]{margin-inline:auto}.cv[data-cv-axis=center] .cv-bar{justify-content:center}
 .cv-print{min-height:44px;padding:.5rem 1.25rem;border:2px solid var(--v-accent);border-radius:.5rem;background:var(--v-accent);color:var(--v-accent-fg);font:inherit;font-weight:600;cursor:pointer}
 .cv-print[hidden]{display:none}
 .cv-print:focus-visible,.cv a:focus-visible{outline:3px solid var(--v-fg);outline-offset:2px}
@@ -123,6 +124,7 @@ html{color-scheme:light!important}
 h1{color:#111!important;text-shadow:none!important}
 html,body,[data-skin-root],[data-skin-region="shell"],[data-skin-region="main"],[data-skin-region="content"]{background:#fff!important;background-image:none!important;color:#111!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 [data-skin-region="header"],[data-skin-region="footer"],[data-skin-region="banner"],[data-skin-region="backdrop"],[data-skin-region="tray"],[data-testid="sound-control"],.cv-bar{display:none!important}
+.cv[data-cv-axis=center]{margin-inline:0}
 .cv{--v-fg:#111;--v-muted:#444;--v-line:#aaa;--v-surface:#fff;max-width:none;color:#111;font-size:11pt;line-height:1.4}
 .cv-section{margin:0 0 1.2rem;border:0!important;box-shadow:none!important;background:none!important;padding:0}
 .cv-tags{break-inside:avoid}
