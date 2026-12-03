@@ -116,6 +116,7 @@ test("creating the reward: a stable key perso:<name>, the target, the name publi
   const after = await ACT.named(w.bot, settingsOf(w.bot));
   assert.deepEqual(after.map((a) => [a.key, a.target]), [["perso:confettis", "streamerbot"]]);
   // The connector page shows it, origin "Twitch bot".
+  await streamerbot(w, []);
   const allow = (await SA.panel(w.sb)).find((b) => b.type === "table" && b.columns[0] === sbFr.allow_col_name);
   assert.deepEqual(allow.rows.map((row) => [row[0], row[1].text]), [["Confettis dorés", sbFr.from_bot]]);
   done();

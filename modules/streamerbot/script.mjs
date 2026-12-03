@@ -7,14 +7,14 @@
 /** C# string literal content: only what the site itself writes (an https address, an 8-letter code); escaped anyway. */
 const lit = (s) => String(s ?? "").replace(/[\\"]/g, (c) => `\\${c}`).replace(/[\r\n]/g, "");
 
-/** The code to copy, with the address of this instance and the current pairing code. About 45 lines. */
+/** The code to copy, with the address of this instance and the current pairing code. About 45 lines, and still valid C# if the newlines are lost (no `//` comment). */
 export function csharp({ base, code }) {
   return `using System;
 using System.Net;
 using System.Text;
 using Newtonsoft.Json.Linq;
 
-// Curiosa: runs, by their name, the Streamer.bot actions your site allows. Nothing else.
+/* Curiosa: runs, by their name, the Streamer.bot actions your site allows. Nothing else. */
 public class CPHInline
 {
     const string Site = "${lit(base)}";

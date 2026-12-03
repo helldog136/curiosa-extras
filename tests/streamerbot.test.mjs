@@ -241,6 +241,7 @@ test("the C# code runs actions by name only and carries the address and the code
   assert.equal((code.match(/CPH\.RunAction\(/g) ?? []).length, 1);
   for (const risky of ["CSharpCodeProvider", "Assembly.Load", "Process.Start", "CompileAssembly", "Reflection"]) assert.ok(!code.includes(risky), risky);
   assert.ok(code.split("\n").length <= 60, "short enough to read before pasting");
+  assert.ok(!/(^|\s)\/\//m.test(code), "no line comment: the code stays valid if the newlines are lost when copied");
   assert.ok(!csharp({ base: 'x"; Evil(); "', code: "A" }).includes('x"; Evil'), "a quote cannot close the string");
 });
 
@@ -277,11 +278,14 @@ test("while not paired, the setup shows the code to paste, with a valid pairing 
 
 test("the allowed actions: one searchable table with the origin written and coloured; adding with one field", async () => {
   const w = world({ botNames: ["Lune douce"] });
+  assert.ok(!(await render(w)).some((b) => b.type === "table" && b.columns[0] === fr.allow_col_name), "not before Streamer.bot is paired");
+  await paired(w);
   await A.actions.allowAdd.run(w.ctx, { name: "Confettis" });
   const blocks = await render(w);
   const table = blocks.find((b) => b.type === "table" && b.columns[0] === fr.allow_col_name);
   assert.equal(table.searchable, true);
-  assert.deepEqual(table.rows.map((r) => [r[0], r[1].text, r[1].badge]), [["Confettis", fr.from_owner, "accent"], ["Lune douce", fr.from_bot, "info"]]);
+  assert.deepEqual(table.rows.map((r) => [r[0], r[1].text ?? r[1], r[1].badge ?? null]), [["Confettis", "", null], ["Lune douce", fr.from_bot, "info"]], "only the exception is written (R14)");
+  assert.deepEqual(table.filters, [{ column: 1 }], "a filter only when the origins are mixed");
   const form = blocks.find((b) => b.type === "adminForm" && b.action === "allowAdd");
   assert.equal(form.fields.length, 1);
   const dup = await A.actions.allowAdd.run(w.ctx, { name: "confettis" });

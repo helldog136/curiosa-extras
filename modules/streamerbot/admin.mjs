@@ -95,7 +95,9 @@ function wizardBlocks(ctx, o) {
 /** The state of the link, in the three words of the core (R33). */
 function connectionBlock(ctx, o, manage) {
   const t = ctx.t;
-  const base = { type: "connection", id: "sb", title: t("conn_title") };
+  // `summary: ""` while not configured: the core never shows it then, and the kit's R33c check (core 0.53.0) reads a missing summary as the text "undefined",
+  // so two cards not configured in a row would look like the same line twice.
+  const base = { type: "connection", id: "sb", title: t("conn_title"), summary: "" };
   if (!o.paired) return { ...base, state: "notConfigured", reason: t("conn_none"), setup: manage ? wizardBlocks(ctx, o) : [] };
   const summary = o.lastSeenAt ? t("conn_summary", { when: ago(ctx, o.lastSeenAt, o.now) }) : t("conn_summary_paired", { when: ago(ctx, o.paired.at, o.now) });
   const edit = manage ? { edit: { href: "?edit=sb", label: t("edit_btn") } } : {};
@@ -137,12 +139,12 @@ function liveBlocks(ctx, o) {
 function allowBlocks(ctx, o, botPath) {
   const t = ctx.t;
   const manage = can(ctx, "sb.manage");
-  const origin = (a) => a.from === "bot"
-    ? { text: t("from_bot"), badge: "info", ...(botPath ? { href: `${botPath}${BOT_TAB}`, title: t("from_bot_tip") } : {}) }
-    : { text: t("from_owner"), badge: "accent" };
+  // Only the exception is written (R14): a name that comes from the Twitch bot, with a link to where it is set (R30). A name added here says nothing.
+  const origin = (a) => a.from === "bot" ? { text: t("from_bot"), badge: "info", ...(botPath ? { href: `${botPath}${BOT_TAB}`, title: t("from_bot_tip") } : {}) } : "";
+  const mixed = new Set(o.allowed.map((a) => a.from)).size > 1;
   return [
     { type: "heading", text: t("allow_title") },
-    { type: "table", columns: [t("allow_col_name"), t("allow_col_from")], searchable: true, filters: [{ column: 1 }], truncate: [0], empty: t("allow_empty"),
+    { type: "table", columns: [t("allow_col_name"), t("allow_col_from")], searchable: true, ...(mixed ? { filters: [{ column: 1 }] } : {}), truncate: [0], empty: t("allow_empty"),
       rowIds: o.allowed.map((a) => a.name), rows: o.allowed.map((a) => [a.name, origin(a)]),
       ...(manage ? { rowActions: [{ label: t("allow_remove"), action: "allowRemove", danger: true, confirm: t("allow_remove_confirm") }] } : {}) },
     ...(manage ? [{ type: "adminForm", action: "allowAdd", submitLabel: t("allow_add_btn"), fields: [{ name: "name", label: t("allow_f_name"), required: true, help: t("allow_f_help"), example: t("allow_f_example") }] }] : []),
@@ -170,7 +172,7 @@ function testBlocks(ctx, o) {
 /** Signals from Streamer.bot (scene, game, events): one more connection card. Not configured until the first signal arrives (R33.6: exact). */
 function eventBlock(ctx, o, manage) {
   const t = ctx.t;
-  const base = { type: "connection", id: "events", title: t("ev_title") };
+  const base = { type: "connection", id: "events", title: t("ev_title"), summary: "" };   // see connectionBlock
   const since = o.signals.filter((s) => s.at >= o.eventAt);
   if (!o.eventOn) return { ...base, state: "notConfigured", reason: t("ev_none"), setup: manage ? [{ type: "adminForm", action: "eventOn", submitLabel: t("ev_make"), fields: [] }] : [] };
   if (!since.length) return { ...base, state: "notConfigured", reason: t("ev_waiting"), setup: manage ? o.eventSetup ?? [] : [] };
@@ -226,7 +228,7 @@ function journalBlocks(ctx, o) {
   const t = ctx.t;
   if (!o.lines.length) return [];
   const out = [{ type: "heading", text: t("jr_title") }, { type: "html", html: journalHtml(ctx, o) }];
-  if (can(ctx, "sb.manage")) out.push({ type: "table", columns: [t("jr_col")], pageSize: 0, rows: [[t("jr_count", { n: Math.min(50, o.lines.length) })]], rowIds: ["log"], rowActions: [{ label: t("jr_clear"), action: "clearLog", confirm: t("jr_clear_confirm", { n: o.lines.length }), danger: true }] });
+  if (can(ctx, "sb.manage")) out.push({ type: "table", columns: [t("jr_col")], pageSize: 0, rows: [[t("jr_keep")]], rowIds: ["log"], rowActions: [{ label: t("jr_clear"), action: "clearLog", confirm: t("jr_clear_confirm", { n: o.lines.length }), danger: true }] });
   return out;
 }
 
@@ -236,14 +238,13 @@ export async function panel(ctx, { query } = {}) {
   const botPath = await pathOf(ctx, "twitch-bot");
   if (o.eventOn && !o.signals.some((s) => s.at >= o.eventAt)) o.eventSetup = await eventSetup(ctx);
   return [
-    { type: "markdown", text: ctx.t("intro") },
     connectionBlock(ctx, o, manage),
     ...(o.paired && manage && query?.edit === "sb" ? [editDialog(ctx)] : []),
     ...(o.paired && manage ? codeBlocks(ctx, o) : []),
     ...bigButton(ctx, o),
     ...(o.paired ? liveBlocks(ctx, o) : []),
     ...unmappedBlocks(ctx, o),
-    ...allowBlocks(ctx, o, botPath),
+    ...(o.paired ? allowBlocks(ctx, o, botPath) : []),
     ...testBlocks(ctx, o),
     eventBlock(ctx, o, manage),
     ...(manage && query?.edit === "events" && o.eventOn ? [eventDialog(ctx)] : []),

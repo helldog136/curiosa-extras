@@ -1,5 +1,4 @@
 {
-  "intro": "Relie Streamer.bot à votre site : vos récompenses lancent vos actions Streamer.bot.",
   "conn_title": "Streamer.bot",
   "conn_none": "Aucun Streamer.bot n'est associé.",
   "conn_summary": "Vu {when}",
@@ -31,7 +30,6 @@
   "allow_col_name": "Action dans Streamer.bot",
   "allow_col_from": "Origine",
   "allow_empty": "Aucune action permise. Ajoutez le nom d'une action Streamer.bot ci-dessous.",
-  "from_owner": "Ajoutée ici",
   "from_bot": "Bot Twitch",
   "from_bot_tip": "Récompense du Bot Twitch : se règle dans le Bot Twitch",
   "allow_remove": "Retirer",
@@ -74,7 +72,6 @@
   "ev_off_confirm": "Supprimer l'adresse ? Les appels de Streamer.bot à cette adresse sont refusés.",
   "jr_title": "Dernières actions",
   "jr_col": "Journal",
-  "jr_count": "{n} lignes, gardées 7 jours",
   "jr_clear": "Vider le journal",
   "jr_clear_confirm": "Vider le journal ? Ses {n} lignes sont effacées.",
   "jr_test": "Test",
@@ -111,5 +108,6 @@
   "done_allow": "« {name} » est permise.",
   "done_allow_remove": "Action retirée.",
   "done_clear": "Journal vidé.",
-  "done_test": "Test envoyé : le résultat arrive dans le journal."
+  "done_test": "Test envoyé : le résultat arrive dans le journal.",
+  "jr_keep": "50 dernières lignes, gardées 7 jours"
 }
