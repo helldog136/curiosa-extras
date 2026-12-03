@@ -568,6 +568,13 @@ test("trop long : une erreur sous le champ avec le nombre (jamais une coupe sile
   const ok = await act(ctx, "save", { s: "experience", title_fr: "x".repeat(120), text_fr: "y".repeat(1500) });
   assert.equal(ok.errors, undefined, "la limite exacte est acceptée");
   assert.equal(rows(ctx, "cv_experience").length, 1);
+  const longUrl = `https://www.example.org/${"a".repeat(300)}`;
+  const bad = await act(ctx, "save", { s: "links", title_fr: "Mon site", url: longUrl });
+  assert.match(bad.errors.url, /300 caractères au plus/, "une adresse trop longue est refusée, pas enregistrée coupée donc cassée");
+  const exact = `https://www.example.org/${"a".repeat(300 - "https://www.example.org/".length)}`;
+  const fine = await act(ctx, "save", { s: "links", title_fr: "Mon site", url: exact });
+  assert.equal(fine.errors, undefined, "la limite exacte est acceptée");
+  assert.equal(rows(ctx, "cv_links")[0].url, exact, "l'adresse est enregistrée entière");
 });
 
 test("textes de la page : courts, sans réassurance, FR et EN à parité", () => {

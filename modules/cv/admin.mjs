@@ -120,6 +120,7 @@ export function readForm(ctx, section, values) {
   for (const l of langs) { tooLong(`title_${l}`, section.title.max); if (section.text) tooLong(`text_${l}`, LIMITS.text); }
   if (section.org) tooLong("org", LIMITS.org);
   if (section.place) tooLong("place", LIMITS.place);
+  if (section.url) tooLong("url", LIMITS.url);
   if (!Object.values(tr).some((t) => t.title) && !Object.keys(errors).length) errors[`title_${langs[0]}`] = ctx.t(section.t.errTitle);
   const period = section.period ? String(values.period ?? "").trim() : "";
   const parsed = period ? parsePeriod(period) : null;
