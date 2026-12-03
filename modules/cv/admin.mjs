@@ -115,7 +115,12 @@ export function readForm(ctx, section, values) {
     if (title || text) tr[l] = { title, text };
   }
   const errors = {};
-  if (!Object.values(tr).some((t) => t.title)) errors[`title_${langs[0]}`] = ctx.t(section.t.errTitle);
+  // Too long: an error under the field with the number, never a silent cut (the text kept is what the person typed).
+  const tooLong = (name, max) => { const n = String(values[name] ?? "").trim().length; if (n > max) errors[name] = ctx.t("errTooLong", { max, count: n }); };
+  for (const l of langs) { tooLong(`title_${l}`, section.title.max); if (section.text) tooLong(`text_${l}`, LIMITS.text); }
+  if (section.org) tooLong("org", LIMITS.org);
+  if (section.place) tooLong("place", LIMITS.place);
+  if (!Object.values(tr).some((t) => t.title) && !Object.keys(errors).length) errors[`title_${langs[0]}`] = ctx.t(section.t.errTitle);
   const period = section.period ? String(values.period ?? "").trim() : "";
   const parsed = period ? parsePeriod(period) : null;
   if (period && !parsed) errors.period = ctx.t("errPeriod");

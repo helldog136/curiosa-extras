@@ -10,9 +10,9 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 ### New
 
-- **Curriculum vitae 0.1.0 (new): a résumé that is easy to keep.** Add a job, an education, a skill, a language or a link with two fields; dates, place and description are under "More options". Texts exist in each language of the site. One click adds an example.
+- **Curriculum vitae 0.1.0 (new): a résumé that is easy to keep.** Add a job, an education, a skill, a language or a link with two fields; dates, place and description are under "More options". Texts exist in each language of the site. A text that is too long is refused with a message that gives the limit, never cut silently. One click adds an example.
 - **Curriculum vitae: an AI assistant can fill it in.** Five tools: read the résumé, add, change, move or delete a row. Writing is never granted by default. A row an assistant adds or changes stays hidden until you turn on "Show in the résumé" on its line. E-mail addresses and phone numbers are refused by the tools.
-- **Curriculum vitae: a public page and a print view.** The page `/cv` shows only the rows you chose to show. "Print or save as PDF" opens the print dialog on an A4 view with the fonts and accent colour of your skin. The page has no contact details. It was checked on six skins, in light and dark where the skin has both, at computer and phone width, and in print, in a Chrome-type browser only.
+- **Curriculum vitae: a public page and a print view.** The page `/cv` shows only the rows you chose to show. "Print or save as PDF" opens the print dialog on an A4 view with the fonts and accent colour of your skin. The page has no contact details. It was checked on six skins, in light and dark where the skin has both, at computer and phone width, and in print preview, in a Chrome-type browser only.
 - **Curiosa 1.0.0 (new network): a button to another Curiosa site.** Paste the address of the site, for example `https://mysite.example`, and a "Curiosa · mysite.example" button appears in the header, with a "C" icon. Only the full address of a site is accepted (https, no page, no account name).
 
 ### For developers

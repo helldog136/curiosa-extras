@@ -557,6 +557,19 @@ test("vue d'impression et petits écrans, après le test sur six skins : mots lo
   assert.match(out, /\.cv-section\{[^}]*padding:\.1rem 0/, "M8 : le texte n'est pas au ras du cadre d'une section");
 });
 
+test("trop long : une erreur sous le champ avec le nombre (jamais une coupe silencieuse), la saisie est gardée", async () => {
+  const ctx = ctxFor();
+  const long = "x".repeat(121);
+  const res = await act(ctx, "save", { s: "experience", title_fr: long });
+  assert.match(res.errors.title_fr, /120 caractères au plus.*121/, "l'erreur dit la limite et le nombre");
+  assert.equal(rows(ctx, "cv_experience").length, 0, "rien n'est enregistré");
+  const text = await act(ctx, "save", { s: "experience", title_fr: "Poste", text_fr: "y".repeat(1501) });
+  assert.match(text.errors.text_fr, /1500 caractères au plus/);
+  const ok = await act(ctx, "save", { s: "experience", title_fr: "x".repeat(120), text_fr: "y".repeat(1500) });
+  assert.equal(ok.errors, undefined, "la limite exacte est acceptée");
+  assert.equal(rows(ctx, "cv_experience").length, 1);
+});
+
 test("textes de la page : courts, sans réassurance, FR et EN à parité", () => {
   for (const k of ["pageTitle", "pdfButton"]) {
     assert.ok(messages("fr")[k] && messages("en")[k], k);
