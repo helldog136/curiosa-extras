@@ -56,7 +56,7 @@
   "ev_make": "Create the address",
   "ev_waiting": "Address created, nothing received from Streamer.bot.",
   "ev_lost": "This address can no longer be shown here. Create a new one.",
-  "ev_step_1": "**Scene and game.** Add this code in “Execute C# Code” to an action run by the triggers “OBS Scene Changed” and “Stream Update”. It reads “obs.sceneName” and “gameName”.",
+  "ev_step_1": "**Scene and game.** This code goes in “Execute C# Code”. Put it in an action run by the triggers “OBS Scene Changed” and “Stream Update”. It reads “obs.sceneName” and “gameName”.",
   "ev_copy_label": "Secret address to paste into “Fetch URL”",
   "ev_step_2": "**An event.** Add “Fetch URL” with this address, and replace raid with the name of your event.",
   "ev_sum_scene": "Scene “{value}”",

@@ -56,7 +56,7 @@
   "ev_make": "Créer l'adresse",
   "ev_waiting": "Adresse créée, rien reçu de Streamer.bot.",
   "ev_lost": "Cette adresse ne peut plus être affichée ici. Créez-en une nouvelle.",
-  "ev_step_1": "**Scène et jeu.** Ajoutez « Execute C# Code » avec ce code à une action lancée par les déclencheurs « OBS Scene Changed » et « Stream Update ». Il lit « obs.sceneName » et « gameName ».",
+  "ev_step_1": "**Scène et jeu.** Ce code va dans « Execute C# Code ». Mettez-le dans une action lancée par les déclencheurs « OBS Scene Changed » et « Stream Update ». Il lit « obs.sceneName » et « gameName ».",
   "ev_copy_label": "Adresse secrète à coller dans « Fetch URL »",
   "ev_step_2": "**Un événement.** Ajoutez « Fetch URL » avec cette adresse, et remplacez raid par le nom de votre événement.",
   "ev_sum_scene": "Scène « {value} »",
