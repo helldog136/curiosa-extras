@@ -6,7 +6,7 @@
     "en": "Twitch bot",
     "fr": "Bot Twitch"
   },
-  "version": "1.24.5",
+  "version": "1.25.0",
   "adminMenu": "Réseaux.Twitch",
   "adminMenuOrder": 60,
   "platform": "twitch",
@@ -31,6 +31,10 @@
     },
     {
       "service": "home-assistant.bridge",
+      "optional": true
+    },
+    {
+      "service": "streamerbot.bridge",
       "optional": true
     },
     {
@@ -114,6 +118,32 @@
         },
         {
           "key": "lastSeenAt",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "topic": "streamerbot.result",
+      "label": {
+        "en": "What Streamer.bot did with the rewards (from the Streamer.bot connector, if installed)",
+        "fr": "Ce que Streamer.bot a fait des récompenses (fourni par le Connecteur Streamer.bot, s'il est installé)"
+      },
+      "schema": [
+        {
+          "key": "ref",
+          "type": "string",
+          "required": true
+        },
+        {
+          "key": "id",
+          "type": "string"
+        },
+        {
+          "key": "status",
+          "type": "string"
+        },
+        {
+          "key": "code",
           "type": "string"
         }
       ]
@@ -214,6 +244,13 @@
       "label": {
         "en": "The names of the actions your rewards can start at home (for the Home Assistant connector)",
         "fr": "Les noms des actions que vos récompenses peuvent lancer chez vous (pour le Connecteur Home Assistant)"
+      }
+    },
+    {
+      "topic": "streamerbot.actions",
+      "label": {
+        "en": "The names of the Streamer.bot actions of your rewards",
+        "fr": "Les noms des actions Streamer.bot de vos récompenses"
       }
     }
   ],

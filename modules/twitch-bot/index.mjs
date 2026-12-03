@@ -69,8 +69,12 @@ export default {
   // On a place page shared with other modules the core reads each module's own namespace only, and does not rewrite the links inside html blocks: see placeLinks.mjs.
   adminPanel: async (ctx, o) => placeLinks.scopeHtmlLinks(await admin.panel(ctx, { ...o, query: placeLinks.unscopeQuery(o?.query, ctx.instance?.key) }), ctx.instance?.key),
   adminActions: admin.actions,
-  // Les NOMS des actions de la maison, pour le Connecteur Home Assistant (qui ne possède pas les récompenses) : [{ key, label }], 50 au plus, libellé ≤ 60 caractères, sans secret.
-  exports: { "home.actions": async (ctx) => actions.catalog(ctx, settingsOf(ctx), ctx.t, (await rewards.list(ctx)).map((r) => r.action)) },
+  // The NAMES of the home actions, for the Home Assistant connector (which does not own the rewards): [{ key, label }], 50 at most, label ≤ 60 characters, no secret.
+  exports: {
+    "home.actions": async (ctx) => actions.catalog(ctx, settingsOf(ctx), ctx.t, (await rewards.list(ctx)).map((r) => r.action)),
+    // (1.25.0) The NAMES of the Streamer.bot actions of the rewards, for the Streamer.bot connector's allow list: [{ name }], 50 at most, no key, no secret.
+    "streamerbot.actions": async (ctx) => actions.streamerbotCatalog(ctx, settingsOf(ctx)),
+  },
   // La commande d'un partenaire se règle dans SA fiche (section ajoutée à l'éditeur d'entrée de Sponsors par le cœur, seulement si le bot est installé).
   entryPanels: { "chat-command": entry.default },
   mcp: tools,

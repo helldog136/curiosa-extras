@@ -15,12 +15,16 @@ const { render, pseudo, clean } = await import(`./variables.mjs${v}`);
 
 const COL = "redeem";
 export const KEEP_RESOLVED = 50, MAX_WAITING = 100, SERVICE = "home-assistant.bridge";
+/** (1.25.0) The optional Streamer.bot connector: a named action with the target "streamerbot" is run there BY ITS NAME; its results come through `streamerbot.result`. */
+export const SB_SERVICE = "streamerbot.bridge";
+/** The connector's refusals, written `sb_<reason>` in the redemption so that the log says "Streamer.bot", never "the home". */
+export const SB_REASONS = { off: "sb_off", offline: "sb_offline", not_live: "not_live", busy: "busy", unknown_key: "sb_unknown", not_paired: "sb_not_paired" };
 /** Les raisons de refus du pont (liste fermée du contrat) ; toute autre valeur est une erreur. */
 export const REASONS = ["off", "offline", "not_live", "blocked", "busy", "unknown_key", "not_paired"];
 const BOUND_MS = 3000;
 /** Pourquoi la maison n'a pas joué l'action, d'après SON accusé : le code précis quand elle a « ignoré » (pas de script relié, interrupteur coupé…), sinon le statut. */
 const IGNORED = ["unmapped", "disabled", "expired"];   // (« ignored / error » reste « ignored » : Home Assistant l'a ignorée, sans plus de détail)
-const reasonOf = (res) => (res.status === "done" ? "ok" : res.status === "ignored" && IGNORED.includes(res.code) ? res.code : String(res.status ?? "failed").slice(0, 20));
+const reasonOf = (res, sb = false) => (res.status === "done" ? "ok" : sb ? (res.code === "unmapped" ? "sb_unmapped" : res.status === "expired" ? "expired" : "sb_failed") : res.status === "ignored" && IGNORED.includes(res.code) ? res.code : String(res.status ?? "failed").slice(0, 20));
 /** Ce que la maison dit d'une action : « pas encore de script » (à relier) ou « ça a marché ». Sert à l'écrire sur la récompense. Ne lève jamais. */
 async function noteLink(ctx, action, res, now) {
   try {
@@ -41,6 +45,24 @@ export async function bridge(ctx, method, args) {
 }
 export async function bridgeInstalled(ctx) {
   try { return (await within(ctx.api.services.providers(SERVICE), BOUND_MS, [])).length > 0; } catch { return false; }
+}
+/** Calls `streamerbot.bridge.<method>`: { ok: true, value } or { ok: false, reason }. Never throws, bounded. */
+export async function sbBridge(ctx, method, args) {
+  const r = await within(ctx.api.services.call(SB_SERVICE, method, args), BOUND_MS, { ok: false, reason: "unavailable" });
+  return r && typeof r === "object" ? r : { ok: false, reason: "unavailable" };
+}
+export async function sbInstalled(ctx) {
+  try { return (await within(ctx.api.services.providers(SB_SERVICE), BOUND_MS, [])).length > 0; } catch { return false; }
+}
+/** The connector this action needs and that is missing: "home" | "streamerbot" | null. */
+export async function missingBridge(ctx, key, namedList) {
+  if (A.isStreamerbot(namedList, key)) return (await sbInstalled(ctx)) ? null : "streamerbot";
+  return R.isHome(key) && !(await bridgeInstalled(ctx)) ? "home" : null;
+}
+/** The results of both connectors, by redemption reference (a reference is unique: a Twitch redemption id, or a test id). */
+async function resultsByRef(ctx) {
+  const [ha, sb] = await Promise.all([collect(ctx, "ha.result", 100), collect(ctx, "streamerbot.result", 100)]);
+  return new Map([...ha.map((x) => ({ ...x, sb: false })), ...sb.map((x) => ({ ...x, sb: true }))].filter((x) => typeof x.ref === "string").map((x) => [x.ref, x]));
 }
 /** Où ouvrir la page d'administration du premier module `module` installé (un chemin du site, « /admin/… »), ou null. Borné. */
 export async function adminPathOf(ctx, module) {
@@ -83,7 +105,7 @@ async function notice(ctx, s, text) {
 }
 
 /** Raisons de remboursement normales (maison coupée, pas en direct, trop de demandes, message refusé…) : elles restent dans le journal des échanges, pas dans l'Historique. */
-const BENIGN = new Set(["off", "not_live", "busy", "blocked", "no_text", "expired", "muted"]);
+const BENIGN = new Set(["off", "not_live", "busy", "blocked", "no_text", "expired", "muted", "sb_off"]);
 /** Journal du cœur (Historique) : un remboursement qui demande peut-être votre attention, ou un échange que Twitch n'a pas confirmé. Jamais le pseudo ni le message. Ne lève jamais. */
 const centralLog = (ctx, action, doc) => ctx.api.log?.write({ action, data: { title: clean(doc.title, 45), ...(action === "reward.refunded" ? { reason: ctx.t(`rw_reason_${doc.reason}`) } : {}) } });
 
@@ -132,14 +154,23 @@ export async function processRedemption(ctx, red, { now = Date.now() } = {}) {
     const acc = await accP;
     if (acc.ok && acc.broadcasterId !== red.broadcasterId) return { handled: false, why: "other_channel" };
     const waiting = (await rowsP).filter((r) => PENDING.has(r.status) && !r.test).length;
-    const an = (await namedP).find((a) => a.key === reward.action)?.label;   // the name of the action at the time of the redemption: the journal stays readable even if it disappears
+    const namedList = await namedP;
+    const an = namedList.find((a) => a.key === reward.action)?.label;   // the name of the action at the time of the redemption: the journal stays readable even if it disappears
+    const sb = A.isStreamerbot(namedList, reward.action);
     const doc0 = { rid: red.id, rewardTid: red.rewardId, title: reward.title, action: reward.action, ...(an ? { an } : {}), user: red.login, name: red.name, at: now, status: "new", todo: null, reason: null, attempts: 0 };
     const id = await ctx.api.store.add(COL, doc0, { key: red.id });
     let doc = { id, ...doc0 };
     if (reward.action === A.ALERT_ACTION) doc = verdict(doc, "FULFILLED", "ok");   // (1.22.0) the alert is the whole point: never refunded (normally it skips the queue and never comes here)
     else if (waiting >= MAX_WAITING) doc = verdict(doc, "CANCELED", "busy");
     else if (await st.isMuted(ctx)) doc = verdict(doc, "CANCELED", "muted");   // paused (emergency stop): no chat answer, no action at home; the points are given back
-    else if (R.isHome(reward.action)) {
+    else if (sb) {
+      // Streamer.bot: the NAME of the action, the viewer, the reward and the message (cleaned again by the connector). Never a key, never code.
+      const text = clean(red.input, 300);
+      const r = await sbBridge(ctx, "enqueue", { name: an, viewer: pseudo(red.name || red.login), reward: reward.title, ...(text ? { text } : {}), ref: red.id });
+      if (r.ok && r.value?.ok === true) doc = { ...doc, status: "waiting", sb: true, haId: String(r.value.id ?? "").slice(0, 80) };
+      else if (r.ok && r.value?.ok === false) doc = verdict(doc, "CANCELED", SB_REASONS[r.value.reason] ?? "error");
+      else doc = verdict(doc, "CANCELED", "sb_not_installed");
+    } else if (R.isHome(reward.action)) {
       const text = reward.action === "tts:lire" ? clean(red.input, 300) : undefined;
       if (reward.action === "tts:lire" && !text) doc = verdict(doc, "CANCELED", "no_text");
       else {
@@ -191,19 +222,19 @@ export async function reconcile(ctx, { now = Date.now(), force = false, house = 
     const out = await st.serial(ctx, "redeem", async () => {
       const pending = (await rows(ctx)).filter((r) => PENDING.has(r.status));
       if (!pending.length) return { n: 0, open: 0 };
-      const results = new Map((await collect(ctx, "ha.result", 100)).filter((x) => typeof x.ref === "string").map((x) => [x.ref, x]));
+      const results = await resultsByRef(ctx);
       const acc = await R.access(ctx, s);
       let calls = 0, n = 0, open = 0;
       for (const doc0 of pending) {
         let doc = doc0;
         const res = results.get(doc.rid);
         if (doc.test) {   // une simulation : jamais d'appel à Twitch, elle se termine toute seule
-          const end = res ? { ...doc, status: res.status === "done" ? "done" : "failed", reason: reasonOf(res) } : now - doc.at > s.rewardWaitSec * 1000 ? { ...doc, status: "failed", reason: "timeout" } : doc;
-          if (end !== doc) { await write(ctx, end); n++; if (res) await noteLink(ctx, doc.action, res, now); }
+          const end = res ? { ...doc, status: res.status === "done" ? "done" : "failed", reason: reasonOf(res, res.sb) } : now - doc.at > s.rewardWaitSec * 1000 ? { ...doc, status: "failed", reason: "timeout" } : doc;
+          if (end !== doc) { await write(ctx, end); n++; if (res && !res.sb) await noteLink(ctx, doc.action, res, now); }
           continue;
         }
         if (doc.status === "waiting") {
-          if (res) { doc = verdict(doc, res.status === "done" ? "FULFILLED" : "CANCELED", reasonOf(res)); await noteLink(ctx, doc.action, res, now); }
+          if (res) { doc = verdict(doc, res.status === "done" ? "FULFILLED" : "CANCELED", reasonOf(res, res.sb)); if (!res.sb) await noteLink(ctx, doc.action, res, now); }
           else if (now - doc.at > s.rewardWaitSec * 1000) doc = verdict(doc, "CANCELED", "timeout");
         } else if (doc.status === "new" && now - doc.at > 60_000) doc = verdict(doc, "CANCELED", "lost");   // interrompu en cours de route
         if (doc !== doc0) { await write(ctx, doc); n++; }
@@ -248,6 +279,25 @@ export function followUp(ctx, { now = Date.now() } = {}) {
 
 /* ───────────── Simulation (aucun appel à Twitch, aucun point) ───────────── */
 
+/** (1.25.0) The simulation of a Streamer.bot reward: the same path as a real redemption, marked as a test (it may run outside a live, never when cut). */
+async function simulateSb(ctx, reward, namedList, { ref, add, input, waitMs, pollMs }) {
+  const name = namedList.find((a) => a.key === reward.action)?.label;
+  const r = await sbBridge(ctx, "enqueue", { name, viewer: "Test", reward: reward.title, ...(input ? { text: input } : {}), ref, test: true });
+  if (!(r.ok && r.value?.ok !== undefined)) return { ok: false, code: "sb_not_installed" };
+  if (r.value.ok === false) { const reason = SB_REASONS[r.value.reason] ?? "error"; await add({ status: "failed", reason, sb: true }); return { ok: false, code: "refused", reason }; }
+  const doc = await add({ status: "waiting", sb: true, haId: String(r.value.id ?? "").slice(0, 80) });
+  for (let waited = 0; waited < waitMs; waited += pollMs) {
+    const res = (await collect(ctx, "streamerbot.result", 100)).find((x) => x.ref === ref);
+    if (res) {
+      const status = res.status === "done" ? "done" : "failed", reason = reasonOf(res, true);
+      await write(ctx, { ...doc, status, reason });
+      return { ok: true, mode: "result", status, reason };
+    }
+    await pause(pollMs);
+  }
+  return { ok: true, mode: "pending" };
+}
+
 const sims = new Map();
 export const resetSims = () => sims.clear();
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));   // borné par waitMs ; pas unref : la demande d'administration attend vraiment
@@ -276,6 +326,8 @@ export async function simulate(ctx, s, rewardId, { text = "", now = Date.now(), 
     return { ok: true, mode: "preview", text: out };
   }
   const input = clean(text, 300);
+  const namedList = await A.named(ctx, s).catch(() => []);
+  if (A.isStreamerbot(namedList, reward.action)) return simulateSb(ctx, reward, namedList, { ref, add, input, now, waitMs, pollMs });
   if (reward.action === "tts:lire" && !input) return { ok: false, code: "no_text" };
   const r = await bridge(ctx, "enqueue", { key: reward.action, ...(reward.action === "tts:lire" ? { text: input } : {}), viewer: "Test", ref, test: true });
   if (!(r.ok && r.value?.ok !== undefined)) { return { ok: false, code: "not_installed" }; }

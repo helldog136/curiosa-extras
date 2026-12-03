@@ -68,15 +68,16 @@ export function whatOf(action) {
   if (m && A.COLORS.includes(m[1])) return { what: "lights", color: m[1] };
   return { what: `named:${action}` };
 }
-function whatOptions(ctx, namedList, homeInstalled, current) {
-  const t = ctx.t, need = homeInstalled ? "" : ` (${t("rw_needs_home")})`;
+function whatOptions(ctx, namedList, homeInstalled, current, sbOn = false) {
+  const t = ctx.t, need = homeInstalled ? "" : ` (${t("rw_needs_home")})`, needSb = sbOn ? "" : ` (${t("rw_needs_sb")})`;
   const out = [
     { value: "chat", label: t("rw_w_chat") },
     { value: "lights", label: `${t("rw_w_lights")}${need}` },
     { value: "voice", label: `${t("rw_w_voice")}${need}` },
     { value: "custom", label: `${t("rw_w_custom")}${need}` },
     { value: "alert", label: t("rw_w_alert") },
-    ...namedList.map((a) => ({ value: `named:${a.key}`, label: `${t("rw_w_mine", { name: a.label })}${need}` })),
+    ...(sbOn ? [{ value: "streamerbot", label: t("rw_w_sb") }] : []),   // (1.25.0) a Streamer.bot action, run by its name: offered once the connector is installed
+    ...namedList.map((a) => (a.target === A.SB_TARGET ? { value: `named:${a.key}`, label: `${t("rw_w_sb_mine", { name: a.label })}${needSb}` } : { value: `named:${a.key}`, label: `${t("rw_w_mine", { name: a.label })}${need}` })),
   ];
   if (current?.startsWith("named:") && !out.some((o) => o.value === current)) out.push({ value: current, label: t("rw_action_unknown") });   // une action qui n'est plus dans la liste : on la garde visible plutôt que d'en choisir une autre sans le dire
   return out;
@@ -86,7 +87,7 @@ function whatOptions(ctx, namedList, homeInstalled, current) {
  * Le formulaire d'une récompense, dans une FENÊTRE au-dessus de la page (`presentation: "dialog"`, cœur 0.6.7). Visibles : Titre, Coût, Ce qui se passe (3). Sous « Plus d'options » :
  * la réponse du bot, la couleur, le nom d'une nouvelle action, le délai de recharge, le texte d'aide, le message du viewer. Tous les contrôles sont ceux du cœur 0.6.0.
  */
-function rewardForm(ctx, info, namedList, homeInstalled, doc) {
+function rewardForm(ctx, info, namedList, homeInstalled, doc, sbOn = false) {
   const t = ctx.t, s = info.s;
   const v = doc ?? { title: "", cost: "", cooldown: 0, prompt: "", needsInput: false, action: homeInstalled ? A.lightKey("rouge") : A.BOT_ACTION, reply: "" };
   const w = whatOf(v.action);
@@ -96,7 +97,7 @@ function rewardForm(ctx, info, namedList, homeInstalled, doc) {
       ...(doc ? [{ name: "id", kind: "hidden", value: doc.id }] : []),
       { name: "title", label: t("rw_f_title"), value: v.title, required: true, help: t("rw_f_title_help"), example: t("rw_ex_title") },
       { name: "cost", label: t("rw_f_cost"), kind: "number", value: v.cost, required: true, min: 1, max: es.LIMITS.maxCost, step: 1, unit: t("rw_unit_points"), example: "500" },
-      { name: "what", label: t("rw_f_what"), kind: "select", value: w.what, options: whatOptions(ctx, namedList, homeInstalled, w.what), help: t("rw_f_what_help") },
+      { name: "what", label: t("rw_f_what"), kind: "select", value: w.what, options: whatOptions(ctx, namedList, homeInstalled, w.what, sbOn), help: t("rw_f_what_help") },
       { name: "reply", label: t("rw_f_reply"), kind: "textarea", value: v.reply ?? "", placeholder: t("rw_reply_default"), help: t("rw_f_reply_help"), example: t("rw_ex_reply"), folded: true },
       { name: "color", label: t("rw_f_color"), kind: "select", value: w.color && w.color !== "rouge" ? w.color : "", options: A.COLORS.map((c) => ({ value: c === "rouge" ? "" : c, label: t(`rw_color_${c}`) })), help: t("rw_f_color_help"), folded: true },
       { name: "actionName", label: t("rw_f_an"), value: "", help: t("rw_f_an_help", { max: A.MAX_LABEL }), example: t("rw_ex_action"), folded: true },
@@ -115,6 +116,14 @@ async function connectButton(ctx, channel, { first = false, adminPath = "" } = {
   const url = r?.value?.url ?? (adminPath || null);
   const label = r?.value?.url ? ctx.t(first ? "rw_connect_btn" : "connect_again_btn") : ctx.t("connect_fallback");
   return url ? [{ type: "html", html: `<p><a data-twitch-connect href="${esc(url)}" title="${esc(ctx.t("rw_connect_tip"))}" style="display:inline-block;padding:.65rem 1.25rem;border-radius:.75rem;background:var(--v-accent);color:var(--v-accent-fg);font-weight:600;text-decoration:none">${esc(label)}</a></p>` }] : [];
+}
+
+/** (1.25.0) When rewards run Streamer.bot actions: a direct link to the Streamer.bot connector (R25), or the core's install suggestion when it is missing. */
+async function sbBlocks(ctx, namedList, sbOn) {
+  if (!namedList.some((a) => a.target === A.SB_TARGET)) return [];
+  if (!sbOn) return [{ type: "suggestInstall", service: J.SB_SERVICE, reason: ctx.t("rw_sb_suggest_reason") }];
+  const path = await J.adminPathOf(ctx, "streamerbot");
+  return path ? [{ type: "links", items: [{ label: ctx.t("rw_sb_link"), href: path }] }] : [];
 }
 
 /** L'état de la maison en une ligne (R25) : ce que dit le Connecteur Home Assistant. */
@@ -184,6 +193,7 @@ export async function blocks(ctx, info, query = {}) {
   const fresh = await st.readState(ctx);
   const rows = await R.list(ctx);
   const house = await houseInfo(ctx);
+  const sbOn = await J.sbInstalled(ctx);
 
   if (fresh.rewardsNA) out.push({ type: "banner", tone: "warning", text: t("rw_na") });
   const rs = fresh.redeemSub?.code;
@@ -193,6 +203,7 @@ export async function blocks(ctx, info, query = {}) {
   const bad = s.extraActions.filter((k) => !R.ACTION_RE.test(k));
   if (bad.length) out.push({ type: "banner", tone: "warning", text: t("rw_extra_bad", { list: bad.map((x) => cut(x, 30)).join(", ") }) });
   out.push(...houseBlocks(ctx, house));
+  out.push(...(await sbBlocks(ctx, namedList, sbOn)));
   out.push(...unmappedBlocks(ctx, fresh, names, new Set(rows.map((r) => r.action))));
 
   const writable = can(ctx);
@@ -223,8 +234,8 @@ export async function blocks(ctx, info, query = {}) {
     // Les fenêtres : seulement quand l'adresse les demande. La simulation reste dans la page : sa réponse (« Test réussi… ») doit rester lisible, ce qu'une fenêtre ne permet pas encore.
     const editing = typeof query.rewardEdit === "string" ? rows.find((r) => r.id === query.rewardEdit) : null;
     const testing = typeof query.rewardTest === "string" ? rows.find((r) => r.id === query.rewardTest) : null;
-    if (editing) out.push(rewardForm(ctx, info, namedList, house.installed, editing));
-    else if (query.rewardNew && rows.length < R.MAX_REWARDS) out.push(rewardForm(ctx, info, namedList, house.installed, null));
+    if (editing) out.push(rewardForm(ctx, info, namedList, house.installed, editing, sbOn));
+    else if (query.rewardNew && rows.length < R.MAX_REWARDS) out.push(rewardForm(ctx, info, namedList, house.installed, null, sbOn));
     if (testing) {
       out.push({ type: "html", html: '<div id="test" style="scroll-margin-top:5rem"></div>' }, { type: "heading", text: t("rw_sim_title") }, { type: "markdown", text: t("rw_sim_help") });
       out.push({ type: "adminForm", action: "rewardSimulate", submitLabel: t("rw_sim_row_btn"), title: testing.title, cancelHref: TAB, fields: [{ name: "id", kind: "hidden", value: testing.id }, ...(testing.needsInput ? [{ name: "text", label: t("rw_sim_f_text"), help: t("rw_sim_f_text_help"), example: t("rw_ex_sim") }] : [])] });
@@ -241,7 +252,7 @@ function actionsBlocks(ctx, info, namedList, rows, state, query, advanced) {
   if (!namedList.length) return [];
   const used = (key) => rows.filter((r) => r.action === key);
   // La colonne « Maison » ne dit que ce qui sort de l'ordinaire (R14) : reliée, ou à relier ; « pas encore essayée » est le cas normal et reste vide.
-  const house = (key) => { const l = A.linkOf(state, key); return l === "ok" ? { text: t("rw_link_ok"), badge: "ok" } : l === "unmapped" ? { text: t("rw_link_unmapped"), badge: "warn" } : ""; };
+  const house = (key) => { if (A.isStreamerbot(namedList, key)) return { text: "Streamer.bot", badge: "info" }; const l = A.linkOf(state, key); return l === "ok" ? { text: t("rw_link_ok"), badge: "ok" } : l === "unmapped" ? { text: t("rw_link_unmapped"), badge: "warn" } : ""; };
   const out = [{ type: "heading", text: t("rw_acts_title") }, { type: "markdown", text: t("rw_acts_help") }];
   out.push({ type: "table", columns: [t("rw_acts_col_name"), t("rw_acts_col_used"), t("rw_acts_col_house")], searchable: true, searchPlaceholder: t("rw_search_acts"), truncate: [0, 1],
     rows: namedList.map((a) => [advanced ? `${a.label} (${a.key})` : a.label, used(a.key).length ? cut(used(a.key).map((r) => r.title).join(", "), 60) : t("rw_acts_unused"), house(a.key)]), rowIds: namedList.map((a) => a.key),
@@ -291,6 +302,11 @@ async function validate(ctx, s, x, exceptId) {
     const p = await A.plan(ctx, s, x.actionName, { wantedKey: s.showKeys ? x.actionKey : "", rewardKeys: rewards.map((r) => r.action) });
     if (!p.ok) errors[p.code === "key" || p.code === "key_taken" ? "actionKey" : "actionName"] = NAME_ERRORS[p.code] ?? p.code;
     else { plan = p; raw.action = p.action.key; }
+  } else if (what === "streamerbot") {
+    // (1.25.0) "Run a Streamer.bot action": the name of the action in Streamer.bot; same stable key form `perso:<name>`, with the target "streamerbot".
+    const p = await A.plan(ctx, s, x.actionName, { wantedKey: s.showKeys ? x.actionKey : "", rewardKeys: rewards.map((r) => r.action), target: A.SB_TARGET });
+    if (!p.ok) errors[p.code === "key" || p.code === "key_taken" ? "actionKey" : "actionName"] = NAME_ERRORS[p.code] ?? p.code;
+    else { plan = p; raw.action = p.action.key; }
   } else if (what.startsWith("named:")) raw.action = what.slice("named:".length);
   else errors.what = "what";
   const c = R.check(raw, { s, others, prefix: s.prefix, named: [...namedList.map((a) => a.key), ...(plan ? [plan.action.key] : [])] });
@@ -300,11 +316,13 @@ async function validate(ctx, s, x, exceptId) {
     if (action && !errors.what && !errors.color && !errors.actionName && !errors.actionKey) errors[what ? "what" : "action"] = what ? "what" : "action";
   }
   if (Object.keys(errors).length) return { fail: { errors: fieldErrors(ctx, { ...errors, ...(c.ok ? {} : { vars: c.errors.vars }) }) } };
-  if (R.isHome(c.value.action) && !(await J.bridgeInstalled(ctx))) return { fail: { errors: { [what ? "what" : "action"]: ctx.t("rw_err_action_home") } } };
+  const missing = await J.missingBridge(ctx, c.value.action, plan ? [...namedList, plan.action] : namedList);
+  if (missing) return { fail: { errors: { [what ? "what" : "action"]: ctx.t(missing === "streamerbot" ? "rw_err_action_sb" : "rw_err_action_home") } } };
   return { value: c.value, plan };
 }
 /** Le message de réussite d'une création : si l'action est nouvelle et vient de la maison, on dit tout de suite quoi faire ensuite (la relier dans Home Assistant). */
-const createdText = (ctx, value, plan) => (plan?.isNew && R.isHome(value.action) ? ctx.t("rw_created_link", { title: value.title, action: plan.action.label }) : ctx.t("rw_created", { title: value.title }));
+const createdText = (ctx, value, plan) => (plan?.isNew && plan.action.target === A.SB_TARGET ? ctx.t("rw_created_sb", { title: value.title, action: plan.action.label })
+  : plan?.isNew && R.isHome(value.action) ? ctx.t("rw_created_link", { title: value.title, action: plan.action.label }) : ctx.t("rw_created", { title: value.title }));
 /** Le résultat d'une simulation en mots simples. */
 export function simResult(ctx, r) {
   const t = ctx.t;
@@ -312,6 +330,7 @@ export function simResult(ctx, r) {
     if (r.code === "refused") return { error: r.reason === "off" ? t("rw_sim_off") : t("rw_sim_refused", { why: t(`rw_reason_${r.reason}`) }) };
     if (r.code === "no_text") return { errors: { text: t("rw_sim_no_text") } };
     if (r.code === "not_installed") return { error: t("rw_err_action_home") };
+    if (r.code === "sb_not_installed") return { error: t("rw_err_action_sb") };
     if (r.code === "too_fast") return { error: t("rw_sim_too_fast") };
     if (r.code === "too_many") return { error: t("rw_sim_too_many") };
     return { error: t("err_unknown") };
