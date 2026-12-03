@@ -9,7 +9,7 @@ const cut = (s, n) => [...s].slice(0, n).join("").trim();
 export function line(raw, max = 60) {
   if (typeof raw !== "string" && typeof raw !== "number") return "";
   let s = String(raw).slice(0, 2000).normalize("NFKC");
-  s = s.replace(/[\t\n\r\u000b\u000c\u0085  ]+/gu, " ").replace(/[\p{Cc}\p{Co}\p{Cs}\p{Cn}\p{Cf}]/gu, "");
+  s = s.replace(/[\t\n\r\u000b\u000c\u0085\u2028\u2029]+/gu, " ").replace(/[\p{Cc}\p{Co}\p{Cs}\p{Cn}\p{Cf}]/gu, "");
   s = s.replace(/<[^<>]*>/gu, " ").replace(/[<>{}`\\]/gu, " ");
   s = s.replace(RE_LINK, " ");
   return cut(s.replace(/\s+/gu, " ").trim(), max);

@@ -100,7 +100,7 @@ function connectionBlock(ctx, o, manage) {
   const summary = o.lastSeenAt ? t("conn_summary", { when: ago(ctx, o.lastSeenAt, o.now) }) : t("conn_summary_paired", { when: ago(ctx, o.paired.at, o.now) });
   const edit = manage ? { edit: { href: "?edit=sb", label: t("edit_btn") } } : {};
   if (!o.enabled) return { ...base, state: "degraded", summary, reason: t("conn_cut"), ...(o.stoppedAt ? { since: new Date(o.stoppedAt).toISOString() } : {}), ...(manage ? { primary: { label: t("big_start"), action: "start" } } : {}), ...edit };
-  if (!o.online) return { ...base, state: "degraded", summary, reason: t(o.lastSeenAt ? "conn_lost" : "conn_never"), ...edit };
+  if (!o.online) return { ...base, state: "degraded", summary, reason: t(o.lastSeenAt ? "conn_lost" : "conn_never"), ...(manage ? { primary: { label: t("wiz_again"), action: "pair" } } : {}), ...edit };
   return { ...base, state: "configured", summary, ...edit };
 }
 

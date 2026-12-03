@@ -143,8 +143,8 @@
     }
   ],
   "privacy": {
-    "fr": "Quand un viewer échange des points de chaîne pour une action Streamer.bot, le module garde son pseudo Twitch, l'action demandée et le résultat dans un journal visible de la seule équipe d'administration (100 lignes, 7 jours) ; son pseudo, le nom de la récompense et son message (200 caractères, nettoyé) sont transmis à Streamer.bot, sur votre ordinateur. « Vider le journal » efface tout. Les incidents vont aussi à l'Historique du module, sans pseudo ni message (90 jours). Les infos envoyées par Streamer.bot (scène, jeu, événement nommé) : les 20 dernières.",
-    "en": "When a viewer spends channel points on a Streamer.bot action, the module keeps their Twitch username, the requested action and the result in a log visible only to the administration team (100 lines, 7 days); their username, the name of the reward and their message (200 characters, cleaned) are passed to Streamer.bot, on your computer. “Clear the log” erases everything. Incidents also go to the module's History, without username or message (90 days). Information sent by Streamer.bot (scene, game, named event): the latest 20."
+    "fr": "Pour une action Streamer.bot prise avec des points de chaîne : pseudo Twitch, action et résultat dans un journal réservé à l'administration (100 lignes, 7 jours) ; pseudo, récompense et message (200 caractères, nettoyé) sont transmis à Streamer.bot, sur votre ordinateur. L'Historique du module garde les incidents sans pseudo ni message (90 jours). Infos de Streamer.bot (scène, jeu, événement) : les 20 dernières.",
+    "en": "For a Streamer.bot action taken with channel points: Twitch username, action and result in a log for the administration only (100 lines, 7 days); username, reward and message (200 characters, cleaned) are passed to Streamer.bot, on your computer. The module's History keeps incidents without username or message (90 days). Information from Streamer.bot (scene, game, event): the latest 20."
   },
   "settings": [
     {
