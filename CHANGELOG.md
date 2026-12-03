@@ -4,6 +4,23 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.116.0 — 2026-12-03
+
+*In short: a new Streamer.bot connector (first version) lets your channel rewards run your Streamer.bot actions, and lets Streamer.bot tell your site the scene, the game or an event. Streamer.bot is an independent program, not made by or affiliated with Curiosa. Your settings are kept. The Twitch bot gets one new reward type.*
+
+### New
+
+- **Streamer.bot connector 0.1.0: your rewards run your Streamer.bot actions.** Pair Streamer.bot in three steps: an action, the code to paste, a timer. Choose the actions your site may run, or create a reward "Run a Streamer.bot action" in the Twitch bot. Streamer.bot comes to fetch the orders: nothing is opened on your computer. The site sends the name of an allowed action with the viewer's name, the reward and the message, never code. Streamer.bot runs on Windows; on Linux and macOS it is experimental and not officially supported by Streamer.bot.
+- **Streamer.bot connector: Streamer.bot tells your site the scene, the game or an event.** It uses a secret address: a short C# code to paste for the scene and the game, "Fetch URL" for a named event. Other modules can read it.
+- **Streamer.bot connector: you stay in control.** Actions run only while you are live, and for 5 minutes after. One not run within 60 seconds is given up and the points are given back. "Stop everything" cuts everything. A log (100 lines, 7 days) shows the latest actions.
+- **Twitch bot 1.25.0: a reward can run a Streamer.bot action.** Choose "Run a Streamer.bot action" when you create a reward. The Twitch bot works without the connector.
+
+### For developers
+
+- New module `streamerbot` 0.1.0 (`minCore` 0.53.0, permissions `routes`, `storage`, `admin`, `topics`, `secrets`): service `streamerbot.bridge` v1 (`enqueue({ name, viewer?, reward?, text?, ref, test? })`, `status`, `stop`, `start`), topics provided `streamerbot.result`, `streamerbot.state`, `streamerbot.signal`, topic consumed `streamerbot.actions`. Routes `pair`, `pull`, `ack`, `event/:slug`. Token kept as a SHA-256 hash; the event address secret sealed with `ctx.api.secrets`.
+- Twitch bot 1.25.0: a named action may carry `target: "streamerbot"` (key unchanged, `perso:<name>`); redemptions go to `streamerbot.bridge`, results read from `streamerbot.result` (reasons `sb_*`); new export `streamerbot.actions`; optional requirement `streamerbot.bridge`. Home pausing (`applyHouseState`) and `home.actions` leave Streamer.bot actions out. Commands engine untouched.
+- Tests: `tests/streamerbot.test.mjs` (21), `tests/twitch-bot-streamerbot.test.mjs` (7, both real modules wired); version, topics and module count updated in the existing tests.
+
 ## 1.115.1 — 2026-11-30
 
 *In short: the Partnerships page has shorter texts. Your settings are kept and there is nothing to set up.*
