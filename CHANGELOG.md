@@ -10,10 +10,9 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 ### New
 
-- **Streamer.bot connector 0.1.0: your rewards run your Streamer.bot actions.** Pair Streamer.bot in three steps: an action, the code to paste, a timer. Choose the actions your site may run, or create a reward "Run a Streamer.bot action" in the Twitch bot. Streamer.bot comes to fetch the orders: nothing is opened on your computer. The site sends the name of an allowed action with the viewer's name, the reward and the message, never code.
+- **Streamer.bot connector 0.1.0: your rewards run your Streamer.bot actions.** Pair Streamer.bot in three steps: an action, the code to paste, a timer. Choose the actions your site may run, or create a reward "Run a Streamer.bot action" in the Twitch bot. Streamer.bot comes to fetch the orders: nothing is opened on your computer. The site sends the name of an allowed action with the viewer's name, the reward and the message, never code. Streamer.bot runs on Windows; on Linux and macOS it is experimental and not officially supported by Streamer.bot.
 - **Streamer.bot connector: Streamer.bot tells your site the scene, the game or an event.** It uses a secret address: a short C# code to paste for the scene and the game, "Fetch URL" for a named event. Other modules can read it.
-- **Streamer.bot connector: you stay in control.** Actions run only while you are live. One not run within 60 seconds is given up and the points are given back. "Stop everything" cuts everything. A log (100 lines, 7 days) shows the latest actions.
-- **Streamer.bot runs on Windows; on Linux and macOS it is experimental and not officially supported by Streamer.bot.**
+- **Streamer.bot connector: you stay in control.** Actions run only while you are live, and for 5 minutes after. One not run within 60 seconds is given up and the points are given back. "Stop everything" cuts everything. A log (100 lines, 7 days) shows the latest actions.
 - **Twitch bot 1.25.0: a reward can run a Streamer.bot action.** Choose "Run a Streamer.bot action" when you create a reward. The Twitch bot works without the connector.
 
 ### For developers
