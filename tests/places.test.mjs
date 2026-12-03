@@ -116,6 +116,7 @@ const NOT_PLACED = {
   blog: "content only: entries, no settings", codes: "content only: entries, no settings", collection: "content only: entries, no settings", links: "content only: entries, no settings", pages: "content only: entries, no settings",
   mascot: "five tabs with their own blocks: the core allows 3 sections of one module per page",
   cv: "one page of its own: the résumé editor (five lists in dialogs) is the whole module, nothing to share with another page",
+  streamerbot: "MVP: one page of its own (link, allowed actions, signals) until it is tried with a real Streamer.bot; it joins Live › Rewards after that",
 };
 
 const L = (t, lang) => t[lang];

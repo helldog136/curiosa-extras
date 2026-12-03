@@ -2616,6 +2616,49 @@
       ]
     },
     {
+      "id": "streamerbot",
+      "name": "Streamer.bot connector",
+      "description": "MVP: links Streamer.bot to your site. Your rewards run your Streamer.bot actions by name, and Streamer.bot tells the scene and the game. With “Cut everything”.",
+      "i18n": {
+        "en": {
+          "name": "Streamer.bot connector",
+          "description": "MVP: links Streamer.bot to your site. Your rewards run your Streamer.bot actions by name, and Streamer.bot tells the scene and the game. With “Cut everything”."
+        },
+        "fr": {
+          "name": "Connecteur Streamer.bot",
+          "description": "MVP : relie Streamer.bot à votre site. Vos récompenses lancent vos actions Streamer.bot par leur nom, et Streamer.bot dit la scène et le jeu. Avec « Tout couper »."
+        }
+      },
+      "repo": "https://github.com/helldog136/curiosa-extras",
+      "subdir": "modules/streamerbot",
+      "ref": "v1.115.1",
+      "version": "0.1.0",
+      "apiVersion": 2,
+      "author": "Helldog136",
+      "icon": "🤖",
+      "provides": [
+        "streamerbot.result",
+        "streamerbot.state",
+        "streamerbot.signal"
+      ],
+      "requires": {
+        "core": "0.53.0"
+      },
+      "offers": [
+        "streamerbot.bridge"
+      ],
+      "needs": [
+        {
+          "service": "twitch.live",
+          "optional": true
+        },
+        {
+          "service": "youtube.live",
+          "optional": true
+        }
+      ]
+    },
+    {
       "id": "supporters",
       "name": "Supporters",
       "description": "Thank your supporters from a patronage platform. The public page only shows the nicknames they accepted.",
@@ -2960,13 +3003,14 @@
       "repo": "https://github.com/helldog136/curiosa-extras",
       "subdir": "modules/twitch-bot",
       "ref": "v1.115.1",
-      "version": "1.24.5",
+      "version": "1.25.0",
       "platform": "twitch",
       "apiVersion": 2,
       "author": "Helldog136",
       "icon": "🤖",
       "provides": [
-        "home.actions"
+        "home.actions",
+        "streamerbot.actions"
       ],
       "requires": {
         "core": "0.36.0"
@@ -2986,6 +3030,10 @@
         "twitch.live",
         {
           "service": "home-assistant.bridge",
+          "optional": true
+        },
+        {
+          "service": "streamerbot.bridge",
           "optional": true
         },
         {
