@@ -594,6 +594,10 @@ test("textes de la page : courts, sans réassurance, FR et EN à parité", () =>
 // ── L'identité et les coordonnées ────────────────────────────────────────────────────────
 
 import vm from "node:vm";
+// 0.2.0 adds ONE thing to the stylesheet of the page of 0.1.0: the axis rules (the column follows a centred title). Taking exactly those two lines out gives the page of 0.1.0 again.
+const AXIS_SCREEN = ".cv[data-cv-axis=center]{margin-inline:auto}.cv[data-cv-axis=center] .cv-bar{justify-content:center}\n";
+const AXIS_PRINT = ".cv[data-cv-axis=center]{margin-inline:0}\n";
+const as010 = (h) => { assert.ok(h.includes(AXIS_SCREEN) && h.includes(AXIS_PRINT), "the axis rules are there"); return h.replace(AXIS_SCREEN, "").replace(AXIS_PRINT, ""); };
 const golden = (lang) => JSON.parse(fs.readFileSync(new URL(`./fixtures/cv/page-0.1.0.${lang}.json`, import.meta.url), "utf8"));
 /** Ce que lit le navigateur : les références de caractères (&#x63;) sont décodées, comme il le fait. */
 const decoded = (h) => h.replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)));
@@ -630,13 +634,13 @@ test("rétrocompatibilité : un CV rempli sans identité s'affiche exactement co
     const old = golden(lang);
     assert.equal(r.title, old.title);
     assert.deepEqual(r.scripts, old.scripts);
-    assert.equal(r.blocks[0].html, old.html, `${lang} : le code de la page n'a pas bougé`);
+    assert.equal(as010(r.blocks[0].html), old.html, `${lang} : le code de la page n'a pas bougé`);
   }
   // Des coordonnées écrites mais « Masquées » (le départ), sans nom ni métier ni lieu : toujours le même code.
   const ctx = ctxFor();
   await legacyExample(ctx);
   await act(ctx, "saveIdentity", { s: "experience", email: "camille@example.test", phone: "+44 7700 900123" });
-  assert.equal((await page(ctx)).blocks[0].html, golden("fr").html);
+  assert.equal(as010((await page(ctx)).blocks[0].html), golden("fr").html);
 });
 
 test("identité : « Nom, métier » fait le titre de la page ; le nom seul, le métier seul ; la langue de la personne qui visite d'abord", async () => {
@@ -904,7 +908,7 @@ test("résumé vide : rien n'est écrit, le CV s'affiche exactement comme en 0.1
   await legacyExample(plain);
   await act(plain, "saveIdentity", { s: "experience", summary_fr: "" });
   assert.equal(rows(plain, "cv_identity").length, 0, "rien à garder : la fiche est retirée");
-  assert.equal((await page(plain)).blocks[0].html, golden("fr").html);
+  assert.equal(as010((await page(plain)).blocks[0].html), golden("fr").html);
 });
 
 test("résumé : 400 caractères au plus, l'erreur est sous le champ avec le nombre, la saisie est gardée", async () => {
@@ -1136,4 +1140,18 @@ test("exemple : l'assistant lit le résumé et les puces de l'exemple sans coord
   const read = await tool(ctx, "cv_read");
   assert.match(read.summary.fr, /^Je conçois des sites/);
   assert.match(read.sections[0].rows[0].texts.fr.text, /^- Refondu 12 pages/);
+});
+
+test("un seul axe : quand le skin centre le titre de la page, la colonne et le bouton se centrent aussi ; sinon rien ne change ; l'impression garde la pleine largeur", async () => {
+  const ctx = ctxFor();
+  await act(ctx, "seedExample");
+  const out = await html(ctx);
+  const screen = out.slice(0, out.indexOf("@media print"));
+  assert.match(screen, /\.cv\[data-cv-axis=center\]\{margin-inline:auto\}/);
+  assert.match(screen, /\.cv\[data-cv-axis=center\] \.cv-bar\{justify-content:center\}/);
+  assert.match(screen, /\.cv-bar\{display:flex;justify-content:flex-end;/, "sans titre centré, le bouton reste où il était");
+  assert.match(out.slice(out.indexOf("@media print"), out.indexOf("</style>")), /\.cv\[data-cv-axis=center\]\{margin-inline:0\}/, "impression : pas de marge automatique");
+  assert.doesNotMatch(out, /data-skin-part/, "aucune pièce de skin n'est utilisée ou réécrite");
+  const js = fs.readFileSync(`${DIR}/scripts/cv.js`, "utf8");
+  assert.match(js, /textAlign === "center"[^;]*setAttribute\("data-cv-axis", "center"\)/);
 });
