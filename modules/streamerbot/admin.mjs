@@ -15,7 +15,8 @@ const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === 
 
 export function ago(ctx, ms, now = Date.now()) {
   const s = Math.max(0, Math.round((now - ms) / 1000));
-  const rtf = new Intl.RelativeTimeFormat(ctx.locale === "en" ? "en" : "fr", { numeric: "auto" });
+  let rtf;
+  try { rtf = new Intl.RelativeTimeFormat(typeof ctx.locale === "string" && ctx.locale ? ctx.locale : "en", { numeric: "auto" }); } catch { rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" }); }   // the person's language, whatever it is
   if (s < 45) return rtf.format(-s, "second");
   if (s < 3600) return rtf.format(-Math.round(s / 60), "minute");
   if (s < 86400) return rtf.format(-Math.round(s / 3600), "hour");

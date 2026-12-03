@@ -279,6 +279,7 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     if (id === "contacts") { delete rest.consumes; rest.permissions = rest.permissions.filter((x) => x !== "topics"); } // 2.8.0: the optional topic core.user (linked cards for the login accounts) and the permission to read it
     if (id === "partnerships") rest.settings = rest.settings.filter((s) => s.key !== "articlesKey"); // 2.6.0: the module that holds the public articles (advanced setting, works with no setup)
     if (id === "discord") delete rest.requires; // 1.5.0: the optional service of the Discord bot (member count); a core that does not know the connector ignores it
+    if (id === "twitch-bot") { rest.requires = rest.requires.filter((r) => r.service !== "streamerbot.bridge"); rest.consumes = rest.consumes.filter((c) => c.topic !== "streamerbot.result"); rest.provides = rest.provides.filter((p) => p.topic !== "streamerbot.actions"); } // 1.25.0: the optional Streamer.bot connector
     if (id === "contacts") delete rest.imageHosts; // 2.7.0: the list shows the photos of the people (avatar hosts of Twitch, YouTube, Bluesky)
     assert.deepEqual(noTexts(rest), noTexts(oldRest), `${id}: nothing else changed (an older core drops « places », the top-level object is not strict)`);
     assert.ok(version.localeCompare(oldVersion, "en", { numeric: true }) > 0, `${id}: ${oldVersion} → ${version}`);
