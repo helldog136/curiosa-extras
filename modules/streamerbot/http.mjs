@@ -122,6 +122,24 @@ async function signal(raw, ctx, now) {
   return out.ok ? json(200, { ok: true }) : json(400, { ok: false, error: out.error });
 }
 
+/**
+ * The fields of a GET signal. `value`, when it comes last, is read up to the end of the address: a value Streamer.bot did not encode ("Jeu & Chat")
+ * is kept whole instead of being cut at "&". A "#" never reaches the site (the browser part of an address): use the C# code for such names.
+ */
+export function queryOf(href) {
+  const url = new URL(href);
+  const out = { kind: url.searchParams.get("kind") ?? "", name: url.searchParams.get("name") ?? "", value: url.searchParams.get("value") ?? "" };
+  const query = url.search.slice(1), at = query.search(/(^|&)value=/);
+  if (at >= 0) {
+    const tail = query.slice(query.indexOf("value=", at) + "value=".length);
+    const others = tail.split("&").slice(1);
+    if (others.length && !others.some((p) => /^(kind|name)=/.test(p))) {   // only when value is the last field: otherwise the usual reading is right
+      try { out.value = decodeURIComponent(tail.replace(/\+/g, " ")); } catch { out.value = tail; }
+    }
+  }
+  return out;
+}
+
 /** Fetch URL (GET, `?kind=scene&value=…`) or a POST JSON, on the secret event address. */
 export async function eventBySecret(request, ctx, now = Date.now()) {
   if (request.method !== "GET" && request.method !== "POST") return notAllowed("GET, POST");
@@ -135,8 +153,7 @@ export async function eventBySecret(request, ctx, now = Date.now()) {
     }
     let raw;
     if (request.method === "GET") {
-      const url = new URL(request.url);
-      raw = { kind: url.searchParams.get("kind") ?? "", name: url.searchParams.get("name") ?? "", value: url.searchParams.get("value") ?? "" };
+      raw = queryOf(request.url);
     } else {
       const r = await readJson(request);
       if (!r.body) return badBody(r);

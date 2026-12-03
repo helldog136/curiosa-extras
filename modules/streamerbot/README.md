@@ -1,13 +1,13 @@
-# Streamer.bot connector (MVP)
+# Streamer.bot connector (MVP, version 0.1.0)
 
 Links [Streamer.bot](https://streamer.bot) — the stream automation software you run on your computer — to your Curiosa site, in both directions:
 
 - **Your rewards run your Streamer.bot actions.** In the Twitch bot, a reward can "Run a Streamer.bot action": you give the name of the action, and when a viewer spends channel points, Streamer.bot runs that action. The viewer's name, the reward and their message come along.
 - **Streamer.bot tells your site the scene, the game, or an event** you name ("raid", "goal reached"), through a secret address. Other modules can read it.
 
-A big **"Cut everything"** button stops what viewers can run, at once.
+A big **"Stop everything"** button stops what viewers can run, at once.
 
-Streamer.bot is an independent program, not made by Curiosa and not affiliated with it. It runs on **Windows**; on Linux or macOS only through Wine, which Streamer.bot does not officially support.
+Streamer.bot is an independent program, not made by Curiosa and not affiliated with it. It runs on **Windows**. Linux and macOS: experimental, not officially supported by Streamer.bot.
 
 This is a **first version (MVP)**: see "Not in this version" below.
 
@@ -15,11 +15,11 @@ This is a **first version (MVP)**: see "Not in this version" below.
 
 1. **In Streamer.bot**, create an action named "Curiosa" with the sub-action *Core › C# › Execute C# Code*.
 2. **Pair**: click "Get the code" on the page, copy the code shown (about 45 lines of C#, with your site's address and an 8-character pairing code valid 10 minutes) into *Execute C# Code*, then save.
-3. **Run it every 3 seconds**: in Streamer.bot, create a timer (*Timers*) of 3 seconds with *Repeat*, linked to the "Curiosa" action.
+3. **A timer**: in Streamer.bot, create a timer (*Timers*) with *Repeat*, linked to the "Curiosa" action, every 3 seconds (the page shows the interval of the advanced setting).
 
 The page then says "Configured". Add the names of the Streamer.bot actions the site may run (**Allowed actions**), or create a reward "Run a Streamer.bot action" in the Twitch bot: its action is allowed automatically. Check with **Test**.
 
-To send the scene or the game: in the events card, "Create the address", then add a *Core › Network › Fetch URL* sub-action with the address shown (`…?kind=scene&value=…`, `kind=game`, or `kind=event&name=raid`). From C#, a `POST` to the same address works too (see "For developers").
+To send the scene or the game: in the events card, "Create the address", then paste the short C# code shown into *Execute C# Code* in the actions triggered by *OBS Scene Changed* and *Stream Update*: it reads `obs.sceneName` and `gameName` and sends them to the site, so a scene named "Jeu & Chat" arrives whole. For a named event, a *Fetch URL* with a fixed address (`…?kind=event&name=raid`) is enough. A variable written into a Fetch URL address is not recommended: the Streamer.bot docs do not say whether it is replaced and encoded; the site keeps an unencoded `value` whole when it comes last, but a `#` is lost.
 
 ## What it protects
 
@@ -27,7 +27,7 @@ To send the scene or the game: in the events card, "Create the address", then ad
 - **No code ever leaves the site.** The site only sends the **name** of an action from your allow list, and three short cleaned words (`curiosa_user`, `curiosa_reward`, `curiosa_message` arguments). The copied C# only calls `CPH.RunAction(name)`.
 - **Allow list.** A name that is not allowed (on the page, or by a reward of the Twitch bot) is refused, and the points are given back.
 - **Only while you are live** (with 5 minutes of grace after the end), known from "My Twitch channel" or "YouTube channel". An action not fetched within 60 seconds (adjustable) is given up and the points are given back. Your own test works outside a live.
-- **"Cut everything"**, on the page, or from another module. A moderator can cut, only a person who manages the module can resume.
+- **"Stop everything"** ("Tout couper"), on the page, or from another module. A moderator can cut, only a person who manages the module can resume.
 - **A log** of the last 50 actions with their result. Incidents (an action Streamer.bot could not run, an action given up, Streamer.bot not answering) also go to the module's **History**, never with a username or a message.
 - **The pairing secret** is given to Streamer.bot once and only its fingerprint is kept. The secret event address is sealed (it cannot be read from a copy of the database).
 
@@ -44,7 +44,7 @@ Time before giving up on an action (rare). In advanced mode: the interval advise
 ## What was checked, what was not
 
 Checked in the official documentation (docs.streamer.bot, 2026-12-03): Fetch URL does `GET` only and can add headers; `CPH.RunAction(name, runImmediately)` runs an action by its name and returns whether it worked; `CPH.SetArgument`, `CPH.GetGlobalVar` / `SetGlobalVar` with a persisted flag; timers with an interval in seconds and Repeat; Linux is experimental, through Wine.
-Not checked yet on a real Streamer.bot: that `WebClient` needs no extra reference, that the `curiosa_…` arguments reach the action run by `RunAction`, the smallest timer interval, and how Fetch URL encodes a variable in the address (a scene name with `&` should go through C#).
+Not checked yet on a real Streamer.bot: that `WebClient` needs no extra reference, that the `curiosa_…` arguments reach the action run by `RunAction`, the smallest timer interval, and whether Fetch URL replaces and encodes a variable in the address (the page uses C# for the scene and the game).
 
 ## For developers
 

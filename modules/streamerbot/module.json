@@ -8,8 +8,8 @@
   },
   "version": "0.1.0",
   "description": {
-    "fr": "MVP : relie Streamer.bot à votre site. Vos récompenses lancent vos actions Streamer.bot par leur nom, et Streamer.bot dit la scène et le jeu. Avec « Tout couper ».",
-    "en": "MVP: links Streamer.bot to your site. Your rewards run your Streamer.bot actions by name, and Streamer.bot tells the scene and the game. With “Cut everything”."
+    "fr": "Relie Streamer.bot à votre site. Vos récompenses lancent vos actions Streamer.bot, et Streamer.bot envoie la scène, le jeu et vos événements.",
+    "en": "Links Streamer.bot to your site. Your rewards run your Streamer.bot actions, and Streamer.bot sends the scene, the game and your events."
   },
   "author": "Helldog136",
   "license": "MIT",
@@ -103,7 +103,7 @@
       },
       "help": {
         "fr": "Associer ou dissocier Streamer.bot, choisir les actions permises, reprendre après « Tout couper ».",
-        "en": "Pair or unpair Streamer.bot, choose the allowed actions, resume after “Cut everything”."
+        "en": "Pair or unpair Streamer.bot, choose the allowed actions, resume after “Stop everything”."
       },
       "sensitive": true,
       "default": {
@@ -115,11 +115,11 @@
       "id": "sb.stop",
       "label": {
         "fr": "« Tout couper » (arrêt d'urgence)",
-        "en": "“Cut everything” (emergency stop)"
+        "en": "“Stop everything” (emergency stop)"
       },
       "help": {
         "fr": "Couper tout de suite ce que les viewers peuvent lancer dans Streamer.bot. Reprendre demande le droit de gérer.",
-        "en": "Immediately cut everything viewers can run in Streamer.bot. Resuming needs the right to manage."
+        "en": "Immediately stop everything viewers can run in Streamer.bot. Resuming needs the right to manage."
       },
       "default": {
         "admin": true,
@@ -218,7 +218,7 @@
       "key": "circuit.cut",
       "label": {
         "fr": "« Tout couper » demandé depuis un autre module",
-        "en": "“Cut everything” asked from another module"
+        "en": "“Stop everything” asked from another module"
       },
       "level": "warn"
     },

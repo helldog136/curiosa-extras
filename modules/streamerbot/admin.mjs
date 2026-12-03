@@ -4,7 +4,8 @@ const v = new URL(import.meta.url).search; // the module version is passed on to
 const B = await import(`./bridge.mjs${v}`);
 const S = await import(`./store.mjs${v}`);
 const { liveNow, GRACE_MS } = await import(`./live.mjs${v}`);
-const { csharp, baseOf } = await import(`./script.mjs${v}`);
+const { csharp, signalCsharp, baseOf } = await import(`./script.mjs${v}`);
+const { settingsOf } = await import(`./settings.mjs${v}`);
 const { allowList } = await import(`./allow.mjs${v}`);
 
 export const BOT_TAB = "?tab=rewards";
@@ -12,6 +13,12 @@ export const DOCS_URL = "https://docs.streamer.bot/api/sub-actions/core/network/
 
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
+
+/** A precision kept out of the page (R32): a "?" reachable with the keyboard, read by screen readers (aria-label) and shown on hover (title). */
+const TIP_CSS = `<style>.sb-tip{display:inline-flex;align-items:center;justify-content:center;width:1.25rem;height:1.25rem;margin-left:.35rem;border-radius:999px;border:1px solid currentColor;font-size:.75rem;font-weight:700;opacity:.75;cursor:help;vertical-align:middle}.sb-tip:focus-visible{outline:2px solid currentColor;outline-offset:2px;opacity:1}</style>`;
+const tip = (text) => `<span class="sb-tip" tabindex="0" role="img" title="${esc(text)}" aria-label="${esc(text)}">?</span>`;
+/** **bold** in a short sentence of ours (no other markup): escaped first. */
+const bold = (text) => esc(text).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
 
 export function ago(ctx, ms, now = Date.now()) {
   const s = Math.max(0, Math.round((now - ms) / 1000));
@@ -50,7 +57,7 @@ export async function overview(ctx, now = Date.now()) {
 
 // Every key written in full (the conformance kit reads the keys as strings in the code).
 const REFUSED = { off: "res_refused_off", offline: "res_refused_offline", not_live: "res_refused_not_live", busy: "res_refused_busy", unknown_key: "res_refused_unknown_key", not_paired: "res_refused_not_paired" };
-const TEST_REFUSED = { off: "test_off", offline: "test_offline", not_live: "test_not_live", busy: "test_busy", unknown_key: "test_unknown_key", not_paired: "test_not_paired" };
+const TEST_REFUSED = { off: "test_off", offline: "test_offline", busy: "test_busy", unknown_key: "test_unknown_key", not_paired: "test_not_paired" };   // a test is never refused for not being live
 const SYSTEM = { pair_code: "ev_pair_code", paired: "ev_paired", repaired: "ev_repaired", unpaired: "ev_unpaired", pair_locked: "ev_pair_locked", stop: "ev_stop", start: "ev_start", event_on: "ev_event_on", event_new: "ev_event_new", event_off: "ev_event_off" };
 function resultText(ctx, l) {
   const t = ctx.t;
@@ -85,11 +92,11 @@ function codeBlocks(ctx, o) {
 function wizardBlocks(ctx, o) {
   const t = ctx.t;
   return [
-    { type: "markdown", text: t("wiz_1") },
+    { type: "html", html: `${TIP_CSS}<p>${bold(t("wiz_1"))}${tip(t("wiz_1_tip"))}</p>` },
     { type: "markdown", text: t("wiz_2") },
     ...codeBlocks(ctx, o),
     { type: "adminForm", action: "pair", submitLabel: t(o.pending ? "wiz_again" : "wiz_make"), fields: [] },
-    { type: "markdown", text: t("wiz_3") },
+    { type: "markdown", text: t("wiz_3", { seconds: settingsOf(ctx).pollSeconds }) },
   ];
 }
 
@@ -99,13 +106,15 @@ function connectionBlock(ctx, o, manage) {
   // `summary: ""` while not configured: the core never shows it then, and the kit's R33c check (core 0.53.0) reads a missing summary as the text "undefined",
   // so two cards not configured in a row would look like the same line twice.
   const base = { type: "connection", id: "sb", title: t("conn_title"), summary: "" };
-  if (!o.paired) return { ...base, state: "notConfigured", reason: t("conn_none"), setup: manage ? wizardBlocks(ctx, o) : [] };
+  // The core kit (R33a) asks for a reason when not configured: it says WHAT is missing, never "not paired" again (the chip says that).
+  if (!o.paired) return { ...base, state: "notConfigured", reason: t("conn_missing"), setup: manage ? wizardBlocks(ctx, o) : [] };
   const summary = o.lastSeenAt ? t("conn_summary", { when: ago(ctx, o.lastSeenAt, o.now) }) : t("conn_summary_paired", { when: ago(ctx, o.paired.at, o.now) });
   const edit = manage ? { edit: { href: "?edit=sb", label: t("edit_btn") } } : {};
   if (!o.enabled) return { ...base, state: "degraded", summary, reason: t("conn_cut"), ...(o.stoppedAt ? { since: new Date(o.stoppedAt).toISOString() } : {}), ...(manage ? { primary: { label: t("big_start"), action: "start" } } : {}), ...edit };
   if (!o.online) return { ...base, state: "degraded", summary, reason: t(o.lastSeenAt ? "conn_lost" : "conn_never"), ...(manage ? { primary: { label: t("wiz_again"), action: "pair" } } : {}), ...edit };
-  return { ...base, state: "configured", summary, ...edit };
+  return { ...base, state: "configured", summary, ...edit, ...(manage && o.lines.length ? { menu: [clearMenu(ctx, o)] } : {}) };
 }
+const clearMenu = (ctx, o) => ({ label: ctx.t("jr_clear"), action: "clearLog", confirm: ctx.t("jr_clear_confirm", { n: o.lines.length }), danger: true });
 
 function editDialog(ctx) {
   const t = ctx.t;
@@ -175,7 +184,7 @@ function eventBlock(ctx, o, manage) {
   const t = ctx.t;
   const base = { type: "connection", id: "events", title: t("ev_title"), summary: "" };   // see connectionBlock
   const since = o.signals.filter((s) => s.at >= o.eventAt);
-  if (!o.eventOn) return { ...base, state: "notConfigured", reason: t("ev_none"), setup: manage ? [{ type: "adminForm", action: "eventOn", submitLabel: t("ev_make"), fields: [] }] : [] };
+  if (!o.eventOn) return { ...base, state: "notConfigured", reason: t("ev_missing"), setup: manage ? [{ type: "adminForm", action: "eventOn", submitLabel: t("ev_make"), fields: [] }] : [] };
   if (!since.length) return { ...base, state: "notConfigured", reason: t("ev_waiting"), setup: manage ? o.eventSetup ?? [] : [] };
   const scene = since.find((s) => s.kind === "scene"), game = since.find((s) => s.kind === "game"), last = since[0];
   const parts = [scene && t("ev_sum_scene", { value: scene.value }), game && t("ev_sum_game", { value: game.value })].filter(Boolean);
@@ -187,10 +196,12 @@ async function eventSetup(ctx) {
   const core = await S.peek(ctx, "core");
   const address = await B.eventAddress(ctx, core);
   if (!address) return [{ type: "markdown", text: t("ev_lost") }, { type: "adminForm", action: "eventOn", submitLabel: t("ev_make"), fields: [] }];
+  // Scene and game: a C# POST (JSON), never a variable put into an address (a scene "Jeu & Chat" would be cut). A named event: Fetch URL with a fixed name.
   return [
     { type: "markdown", text: t("ev_step_1") },
-    { type: "copy", text: `${address}?kind=scene&value=${t("ev_example_scene")}`, label: t("ev_copy_label") },
+    { type: "copy", text: signalCsharp({ address }), label: t("ev_code_label") },
     { type: "markdown", text: t("ev_step_2") },
+    { type: "copy", text: `${address}?kind=event&name=raid`, label: t("ev_copy_label") },
   ];
 }
 function eventDialog(ctx) {
@@ -228,9 +239,8 @@ function journalHtml(ctx, o) {
 function journalBlocks(ctx, o) {
   const t = ctx.t;
   if (!o.lines.length) return [];
-  const out = [{ type: "heading", text: t("jr_title") }, { type: "html", html: journalHtml(ctx, o) }];
-  if (can(ctx, "sb.manage")) out.push({ type: "table", columns: [t("jr_col")], pageSize: 0, rows: [[t("jr_keep")]], rowIds: ["log"], rowActions: [{ label: t("jr_clear"), action: "clearLog", confirm: t("jr_clear_confirm", { n: o.lines.length }), danger: true }] });
-  return out;
+  // How long the lines are kept is a precision (tip); "Clear the log" is in the menu of the Streamer.bot card.
+  return [{ type: "html", html: `${TIP_CSS}<h2 class="mt-6 text-xl font-semibold">${esc(t("jr_title"))}${tip(t("jr_keep"))}</h2>${journalHtml(ctx, o)}` }];
 }
 
 export async function panel(ctx, { query } = {}) {
@@ -270,27 +280,27 @@ export const badge = async (ctx) => (await S.peek(ctx, "core")).enabled === fals
 const ALLOW_ERRORS = { empty: "allow_e_empty", long: "allow_e_long", dup: "allow_e_dup", too_many: "allow_e_many" };
 
 export const actions = {
-  stop: { right: "sb.stop", run: async (ctx) => { await B.stop(ctx, { by: "admin" }); return { ok: ctx.t("done_stop") }; } },
-  start: { right: "sb.manage", run: async (ctx) => { await B.start(ctx, { by: "admin" }); return { ok: ctx.t("done_start") }; } },
+  stop: { right: "sb.stop", run: async (ctx) => { await B.stop(ctx, { by: "admin" }); return {}; } },   // the page shows the new state: no sentence repeats it
+  start: { right: "sb.manage", run: async (ctx) => { await B.start(ctx, { by: "admin" }); return {}; } },   // the page shows the new state: no sentence repeats it
   pair: { right: "sb.manage", run: async (ctx) => { await B.createPairing(ctx); return { ok: ctx.t("done_pair") }; } },
-  unpair: { right: "sb.manage", run: async (ctx) => { await B.unpair(ctx); return { ok: ctx.t("done_unpair") }; } },
+  unpair: { right: "sb.manage", run: async (ctx) => { await B.unpair(ctx); return {}; } },   // the page shows the new state: no sentence repeats it
   eventOn: { right: "sb.manage", run: async (ctx) => { const r = await B.createEventAddress(ctx); return r.ok ? { ok: ctx.t("done_event_on") } : { error: ctx.t("err_event") }; } },
-  eventOff: { right: "sb.manage", run: async (ctx) => { await B.removeEventAddress(ctx); return { ok: ctx.t("done_event_off") }; } },
+  eventOff: { right: "sb.manage", run: async (ctx) => { await B.removeEventAddress(ctx); return {}; } },   // the page shows the new state: no sentence repeats it
   allowAdd: {
     right: "sb.manage",
     run: async (ctx, values) => {
       const r = await B.allowAdd(ctx, values.name);
-      return r.ok ? { ok: ctx.t("done_allow", { name: r.name }) } : { errors: { name: ctx.t(ALLOW_ERRORS[r.code] ?? "allow_e_empty", { max: 60, limit: S.LIMITS.allowed }) } };
+      return r.ok ? {} : { errors: { name: ctx.t(ALLOW_ERRORS[r.code] ?? "allow_e_empty", { max: 60, limit: S.LIMITS.allowed }) } };
     },
   },
   allowRemove: {
     right: "sb.manage",
     run: async (ctx, values) => {
       const r = await B.allowRemove(ctx, String(values.id ?? ""));
-      return r.ok ? { ok: ctx.t("done_allow_remove") } : { error: ctx.t("allow_e_from_bot") };
+      return r.ok ? {} : { error: ctx.t("allow_e_from_bot") };
     },
   },
-  clearLog: { right: "sb.manage", run: async (ctx) => { await S.transact(ctx, async (db) => { (await db.log()).lines = []; }); return { ok: ctx.t("done_clear") }; } },
+  clearLog: { right: "sb.manage", run: async (ctx) => { await S.transact(ctx, async (db) => { (await db.log()).lines = []; }); return {}; } },   // the page shows the new state: no sentence repeats it
   test: {
     right: "sb.test",
     run: async (ctx, values) => {

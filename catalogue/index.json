@@ -2618,15 +2618,15 @@
     {
       "id": "streamerbot",
       "name": "Streamer.bot connector",
-      "description": "MVP: links Streamer.bot to your site. Your rewards run your Streamer.bot actions by name, and Streamer.bot tells the scene and the game. With “Cut everything”.",
+      "description": "Links Streamer.bot to your site. Your rewards run your Streamer.bot actions, and Streamer.bot sends the scene, the game and your events.",
       "i18n": {
         "en": {
           "name": "Streamer.bot connector",
-          "description": "MVP: links Streamer.bot to your site. Your rewards run your Streamer.bot actions by name, and Streamer.bot tells the scene and the game. With “Cut everything”."
+          "description": "Links Streamer.bot to your site. Your rewards run your Streamer.bot actions, and Streamer.bot sends the scene, the game and your events."
         },
         "fr": {
           "name": "Connecteur Streamer.bot",
-          "description": "MVP : relie Streamer.bot à votre site. Vos récompenses lancent vos actions Streamer.bot par leur nom, et Streamer.bot dit la scène et le jeu. Avec « Tout couper »."
+          "description": "Relie Streamer.bot à votre site. Vos récompenses lancent vos actions Streamer.bot, et Streamer.bot envoie la scène, le jeu et vos événements."
         }
       },
       "repo": "https://github.com/helldog136/curiosa-extras",

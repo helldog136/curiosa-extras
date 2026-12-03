@@ -1,12 +1,12 @@
 ## What it does
 
-First version. Your rewards run your Streamer.bot actions by name, and Streamer.bot tells your site the scene and the game.
+Your rewards run your Streamer.bot actions, and Streamer.bot sends the scene, the game and your events to your site.
 
 - Pair Streamer.bot with a code to paste, then a timer every 3 seconds.
 - Choose the Streamer.bot actions your site may run.
 - In the Twitch bot, create a reward that runs one of them.
-- Let Streamer.bot send the scene, the game or an event you name.
-- Stop everything at once with "Cut everything".
+- Let Streamer.bot send the scene, the game or an event you name, with a code to paste.
+- Stop everything at once with "Stop everything".
 
 ## Why you will like it
 
@@ -21,7 +21,7 @@ First version. Your rewards run your Streamer.bot actions by name, and Streamer.
 ## Good to know
 
 - Streamer.bot is an independent program, with no link to Curiosa.
-- Streamer.bot runs on Windows; on Linux or macOS only with Wine, without official support.
+- Streamer.bot runs on Windows. Linux and macOS: experimental, not officially supported.
 - Not in this version: an overlay that talks to Streamer.bot directly, and an import code for Streamer.bot.
 
 ## Since version 0.1.0

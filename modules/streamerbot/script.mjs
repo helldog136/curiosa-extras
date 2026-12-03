@@ -67,3 +67,40 @@ public class CPHInline
 
 /** The address the code talks to: `<site>/m/<instance key>`. */
 export const baseOf = (ctx) => `${String(ctx.api.siteUrl ?? "").replace(/\/+$/, "")}/m/${ctx.instance.key}`;
+
+/**
+ * The C# code that sends the scene or the game (one code for both triggers): it reads `obs.sceneName` (trigger "OBS Scene Changed") or `gameName`
+ * (trigger "Stream Update"), both named in docs.streamer.bot (2026-12-03), and POSTs them as JSON to the secret address: any character goes through,
+ * "Jeu & Chat" included, unlike a variable written into a Fetch URL address (whose replacement and encoding the docs do not describe).
+ */
+export function signalCsharp({ address }) {
+  return `using System.Net;
+using System.Text;
+using Newtonsoft.Json.Linq;
+
+/* Curiosa: sends the scene or the game to your site. */
+public class CPHInline
+{
+    const string Address = "${lit(address)}";
+
+    public bool Execute()
+    {
+        var body = new JObject();
+        if (CPH.TryGetArg("obs.sceneName", out string scene)) { body["kind"] = "scene"; body["value"] = scene; }
+        else if (CPH.TryGetArg("gameName", out string game)) { body["kind"] = "game"; body["value"] = game; }
+        else return true;
+        try
+        {
+            using (var web = new WebClient())
+            {
+                web.Encoding = Encoding.UTF8;
+                web.Headers[HttpRequestHeader.ContentType] = "application/json";
+                web.UploadString(Address, body.ToString());
+            }
+        }
+        catch (WebException e) { CPH.LogWarn("Curiosa: " + e.Message); }
+        return true;
+    }
+}
+`;
+}

@@ -1,11 +1,11 @@
 ## Ce que ça fait
 
-Première version. Vos récompenses lancent vos actions Streamer.bot par leur nom, et Streamer.bot dit la scène et le jeu.
+Vos récompenses lancent vos actions Streamer.bot, et Streamer.bot envoie la scène, le jeu et vos événements à votre site.
 
 - Associez Streamer.bot avec un code à coller, puis un minuteur toutes les 3 secondes.
 - Choisissez les actions Streamer.bot que votre site peut lancer.
 - Dans le Bot Twitch, créez une récompense qui en lance une.
-- Laissez Streamer.bot envoyer la scène, le jeu ou un événement que vous nommez.
+- Laissez Streamer.bot envoyer la scène, le jeu ou un événement que vous nommez, avec un code à coller.
 - Arrêtez tout d'un coup avec « Tout couper ».
 
 ## Pourquoi vous allez l'aimer
@@ -21,7 +21,7 @@ Première version. Vos récompenses lancent vos actions Streamer.bot par leur no
 ## Bon à savoir
 
 - Streamer.bot est un logiciel indépendant, sans lien avec Curiosa.
-- Streamer.bot tourne sous Windows ; sous Linux ou macOS, seulement avec Wine, sans aide officielle.
+- Streamer.bot tourne sous Windows. Linux et macOS : expérimental, sans prise en charge officielle.
 - Pas dans cette version : un overlay qui parle directement à Streamer.bot, et un code d'import pour Streamer.bot.
 
 ## Depuis la version 0.1.0

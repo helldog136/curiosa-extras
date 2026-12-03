@@ -12,12 +12,12 @@
     "fr": "Connecteur Streamer.bot"
   },
   "summary": {
-    "en": "First version. Your rewards run your Streamer.bot actions by name, and Streamer.bot tells your site the scene and the game.",
-    "fr": "Première version. Vos récompenses lancent vos actions Streamer.bot par leur nom, et Streamer.bot dit la scène et le jeu."
+    "en": "Your rewards run your Streamer.bot actions, and Streamer.bot sends the scene, the game and your events to your site.",
+    "fr": "Vos récompenses lancent vos actions Streamer.bot, et Streamer.bot envoie la scène, le jeu et vos événements à votre site."
   },
   "pitch": {
-    "en": "First version. Your rewards run your Streamer.bot actions by name, and Streamer.bot tells your site the scene and the game.",
-    "fr": "Première version. Vos récompenses lancent vos actions Streamer.bot par leur nom, et Streamer.bot dit la scène et le jeu."
+    "en": "Link Streamer.bot to your site in three steps, choose what viewers may run, and stop everything in one click.",
+    "fr": "Reliez Streamer.bot en trois étapes, choisissez ce que les viewers peuvent lancer, et coupez tout en un clic."
   },
   "since": "0.1.0",
   "moduleVersion": "0.1.0",

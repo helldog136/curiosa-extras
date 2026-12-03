@@ -16,7 +16,7 @@ const B = await import("../modules/streamerbot/bridge.mjs");
 const S = await import("../modules/streamerbot/store.mjs");
 const L = await import("../modules/streamerbot/live.mjs");
 const A = await import("../modules/streamerbot/admin.mjs");
-const { csharp } = await import("../modules/streamerbot/script.mjs");
+const { csharp, signalCsharp } = await import("../modules/streamerbot/script.mjs");
 
 const T0 = Date.parse("2026-12-03T20:00:00Z");
 const sha = (s) => createHash("sha256").update(s).digest("hex");
@@ -85,11 +85,10 @@ async function paired(w, actions = { Confettis: () => {} }) {
 
 /* ───────────── Manifest, languages ───────────── */
 
-test("the manifest is valid, says MVP, and declares the exact contract", () => {
+test("the manifest is valid and declares the exact contract", () => {
   const r = parseManifest(manifest);
   assert.ok(r.ok, r.ok ? "" : r.error);
   assert.equal(manifest.minCore, "0.53.0");
-  assert.match(manifest.description.fr, /^MVP/); assert.match(manifest.description.en, /^MVP/);
   assert.deepEqual(manifest.offers.map((o) => [o.service, o.version]), [["streamerbot.bridge", 1]]);
   assert.deepEqual(manifest.consumes.map((c) => c.topic), ["streamerbot.actions"]);
   assert.deepEqual(Object.keys(def.exports).sort(), manifest.provides.map((p) => p.topic).sort());
@@ -224,6 +223,18 @@ test("the secret event address records a scene (Fetch URL, GET) and an event (PO
   w.done();
 });
 
+test("a scene name Streamer.bot did not encode (« Jeu & Chat ») arrives whole when value comes last; the C# POST carries any name", async () => {
+  const w = world();
+  const r = await B.createEventAddress(w.ctx);
+  assert.equal((await send(w, "event/s?kind=scene&value=Jeu & Chat", { slug: r.secret })).status, 200);
+  assert.equal((await def.exports["streamerbot.state"](w.ctx, {}))[0].scene, "Jeu & Chat");
+  assert.equal((await send(w, "event/s?kind=game&value=Tetris&name=x", { slug: r.secret })).status, 200, "value not last: the usual reading");
+  assert.equal((await def.exports["streamerbot.state"](w.ctx, {}))[0].game, "Tetris");
+  assert.equal((await send(w, "event/s", { method: "POST", slug: r.secret, body: { kind: "scene", value: "Rock & Roll #2" } })).status, 200);
+  assert.equal((await def.exports["streamerbot.state"](w.ctx, {}))[0].scene, "Rock & Roll #2");
+  w.done();
+});
+
 test("a new event address replaces the previous one", async () => {
   const w = world();
   const a = await B.createEventAddress(w.ctx), b = await B.createEventAddress(w.ctx);
@@ -243,6 +254,16 @@ test("the C# code runs actions by name only and carries the address and the code
   assert.ok(code.split("\n").length <= 60, "short enough to read before pasting");
   assert.ok(!/(^|\s)\/\//m.test(code), "no line comment: the code stays valid if the newlines are lost when copied");
   assert.ok(!csharp({ base: 'x"; Evil(); "', code: "A" }).includes('x"; Evil'), "a quote cannot close the string");
+  const signal = signalCsharp({ address: `${BASE}/event/abc` });
+  assert.ok(!/(^|\s)\/\//m.test(signal) && !signal.includes("RunAction"), "the signal code only sends, and survives lost newlines");
+});
+
+test("the timer step follows the advised interval setting", async () => {
+  const w = world({ settings: { pollSeconds: 10 } });
+  await A.actions.pair.run(w.ctx, {});
+  const setup = conn(await render(w), "sb").setup;
+  assert.ok(setup.some((b) => b.type === "markdown" && b.text.includes(" 10 secondes")));
+  w.done();
 });
 
 /* ───────────── Admin page (rendered blocks) ───────────── */
@@ -269,7 +290,10 @@ test("while not paired, the setup shows the code to paste, with a valid pairing 
   const w = world();
   await A.actions.pair.run(w.ctx, {});
   const blocks = await render(w);
-  const copy = conn(blocks, "sb").setup.find((b) => b.type === "copy");
+  const setup = conn(blocks, "sb").setup;
+  assert.ok(setup.some((b) => b.type === "markdown" && b.text.includes(" 3 secondes")), "the timer step says the interval of the setting");
+  assert.ok(setup.some((b) => b.type === "html" && b.html.includes('class="sb-tip"') && b.html.includes("expérimental")), "Windows, Linux and macOS: in a tip of step 1");
+  const copy = setup.find((b) => b.type === "copy");
   const code = /const string Code = "([A-Z0-9]{8})";/.exec(copy.text)[1];
   const sb = new FakeStreamerbot(w, code, {});
   assert.equal((await sb.step()).status, 200, "the code shown is the one the site accepts");
@@ -293,14 +317,17 @@ test("the allowed actions: one searchable table with the origin written and colo
   w.done();
 });
 
-test("the events card: no address, waiting with the address to paste, configured with the scene", async () => {
+test("the events card: no address, waiting with the codes to paste, configured with the scene", async () => {
   const w = world();
   assert.equal(conn(await render(w), "events").state, "notConfigured");
   await A.actions.eventOn.run(w.ctx, {});
   const waiting = conn(await render(w), "events");
   assert.equal(waiting.state, "notConfigured");
-  const copy = waiting.setup.find((b) => b.type === "copy");
-  const secret = /\/m\/sb\/event\/([A-Za-z0-9_-]+)\?/.exec(copy.text)[1];
+  const [code, fetchUrl] = waiting.setup.filter((b) => b.type === "copy");
+  assert.ok(code.text.includes('TryGetArg("obs.sceneName"') && code.text.includes('TryGetArg("gameName"'), "the C# code reads the variables the step names");
+  assert.match(fetchUrl.text, /\?kind=event&name=raid$/, "Fetch URL only with a fixed name, never a variable in the address");
+  const secret = /\/m\/sb\/event\/([A-Za-z0-9_-]+)\?/.exec(fetchUrl.text)[1];
+  assert.ok(code.text.includes(`/m/sb/event/${secret}"`));
   assert.equal((await send(w, "event/s?kind=scene&value=Jeu", { slug: secret })).status, 200);
   const done = conn(await render(w), "events");
   assert.equal(done.state, "configured");
@@ -318,6 +345,7 @@ test("each page passes the core's admin ergonomics check, in French and English"
     const blocks = await render(w);
     const problems = adminPageErgonomicsProblems ? adminPageErgonomicsProblems(blocks, { locale }) : [];
     assert.deepEqual(problems, [], `${locale}: ${JSON.stringify(problems)}`);
+    assert.ok(!blocks.some((b) => b.type === "table" && b.columns[0] === (locale === "en" ? en : fr).jr_col), "the log has no list line of its own");
     w.done();
   }
 });
