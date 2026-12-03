@@ -7,7 +7,7 @@ const v = new URL(import.meta.url).search;
 const { LIMITS, clean, isLocale, safeUrl, hrefOf, parsePeriod, periodText, periodLabel, emailOf, phoneOf, stateOf } = await import(`./text.mjs${v}`);
 const { SECTIONS, LEVEL_KEY, sectionOf } = await import(`./sections.mjs${v}`);
 const { loadRows, addRow, updateRow, removeRow, moveRow, setShown, countAll, loadIdentity, saveIdentity, identityEmpty, summaryEmpty } = await import(`./data.mjs${v}`);
-const { exampleRows } = await import(`./example.mjs${v}`);
+const { exampleRows, exampleSummary } = await import(`./example.mjs${v}`);
 
 /** Les langues du site, la langue par défaut d'abord. */
 export const localesOf = (ctx) => [ctx.defaultLocale, ...ctx.locales.filter((l) => l !== ctx.defaultLocale)].filter((l, i, a) => isLocale(l) && a.indexOf(l) === i);
@@ -269,6 +269,9 @@ export const adminActions = {
       const section = sectionOf(id);
       for (const row of rows) await addRow(ctx, section, row);
     }
+    // The summary of the example: written only when the person has none (a summary already there is never replaced); the name and the job are left to the person.
+    const identity = await loadIdentity(ctx);
+    if (summaryEmpty(identity)) await saveIdentity(ctx, { ...identity, summary: exampleSummary(localesOf(ctx)) });
     return { ok: ctx.t("seeded"), redirect: "?s=experience" };
   },
 };
