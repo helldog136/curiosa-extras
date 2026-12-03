@@ -1,0 +1,301 @@
+{
+  "apiVersion": 2,
+  "minCore": "0.53.0",
+  "id": "streamerbot",
+  "name": {
+    "fr": "Connecteur Streamer.bot",
+    "en": "Streamer.bot connector"
+  },
+  "version": "0.1.0",
+  "description": {
+    "fr": "Relie Streamer.bot à votre site. Vos récompenses lancent vos actions Streamer.bot, et Streamer.bot envoie la scène, le jeu et vos événements.",
+    "en": "Links Streamer.bot to your site. Your rewards run your Streamer.bot actions, and Streamer.bot sends the scene, the game and your events."
+  },
+  "author": "Helldog136",
+  "license": "MIT",
+  "homepage": "https://github.com/helldog136/curiosa-extras",
+  "icon": "🤖",
+  "main": "index.mjs",
+  "type": "integration",
+  "instances": "single",
+  "page": false,
+  "permissions": [
+    "routes",
+    "storage",
+    "admin",
+    "topics",
+    "secrets"
+  ],
+  "dataVersion": 1,
+  "offers": [
+    {
+      "service": "streamerbot.bridge",
+      "version": 1,
+      "label": {
+        "fr": "Lancer une action Streamer.bot par son nom",
+        "en": "Run a Streamer.bot action by its name"
+      }
+    }
+  ],
+  "requires": [
+    {
+      "service": "twitch.live",
+      "optional": true,
+      "label": {
+        "fr": "Savoir si votre chaîne Twitch est en direct",
+        "en": "Know whether your Twitch channel is live"
+      }
+    },
+    {
+      "service": "youtube.live",
+      "optional": true,
+      "label": {
+        "fr": "Savoir si votre chaîne YouTube est en direct",
+        "en": "Know whether your YouTube channel is live"
+      }
+    }
+  ],
+  "consumes": [
+    {
+      "topic": "streamerbot.actions",
+      "label": {
+        "fr": "Les noms des actions Streamer.bot de vos récompenses (fournis par le Bot Twitch, s'il est installé)",
+        "en": "The names of the Streamer.bot actions of your rewards (from the Twitch bot, if installed)"
+      },
+      "schema": [
+        {
+          "key": "name",
+          "type": "string",
+          "required": true
+        }
+      ]
+    }
+  ],
+  "provides": [
+    {
+      "topic": "streamerbot.result",
+      "label": {
+        "fr": "Ce qui est arrivé aux actions envoyées à Streamer.bot",
+        "en": "What happened to the actions sent to Streamer.bot"
+      }
+    },
+    {
+      "topic": "streamerbot.state",
+      "label": {
+        "fr": "État du lien avec Streamer.bot, scène et jeu du moment",
+        "en": "State of the link with Streamer.bot, current scene and game"
+      }
+    },
+    {
+      "topic": "streamerbot.signal",
+      "label": {
+        "fr": "Les dernières infos envoyées par Streamer.bot (scène, jeu, événements)",
+        "en": "The latest information sent by Streamer.bot (scene, game, events)"
+      }
+    }
+  ],
+  "rights": [
+    {
+      "id": "sb.manage",
+      "label": {
+        "fr": "associer Streamer.bot et choisir les actions permises",
+        "en": "pair Streamer.bot and choose the allowed actions"
+      },
+      "help": {
+        "fr": "Associer ou dissocier Streamer.bot, choisir les actions permises, reprendre après « Tout couper ».",
+        "en": "Pair or unpair Streamer.bot, choose the allowed actions, resume after “Stop everything”."
+      },
+      "sensitive": true,
+      "default": {
+        "admin": true,
+        "editor": false
+      }
+    },
+    {
+      "id": "sb.stop",
+      "label": {
+        "fr": "« Tout couper » (arrêt d'urgence)",
+        "en": "“Stop everything” (emergency stop)"
+      },
+      "help": {
+        "fr": "Couper tout de suite ce que les viewers peuvent lancer dans Streamer.bot. Reprendre demande le droit de gérer.",
+        "en": "Immediately stop everything viewers can run in Streamer.bot. Resuming needs the right to manage."
+      },
+      "default": {
+        "admin": true,
+        "editor": false
+      }
+    },
+    {
+      "id": "sb.test",
+      "label": {
+        "fr": "lancer un test dans Streamer.bot",
+        "en": "run a test in Streamer.bot"
+      },
+      "help": {
+        "fr": "Lancer une action permise sans attendre un viewer, même hors direct.",
+        "en": "Run an allowed action without waiting for a viewer, even outside a live."
+      },
+      "default": {
+        "admin": true,
+        "editor": false
+      }
+    }
+  ],
+  "privacy": {
+    "fr": "Pour une action Streamer.bot prise avec des points de chaîne : pseudo Twitch, action et résultat dans un journal réservé à l'administration (100 lignes, 7 jours) ; pseudo, récompense et message (200 caractères, nettoyé) sont transmis à Streamer.bot, sur votre ordinateur. L'Historique du module garde les incidents sans pseudo ni message (90 jours). Infos de Streamer.bot (scène, jeu, événement) : les 20 dernières.",
+    "en": "For a Streamer.bot action taken with channel points: Twitch username, action and result in a log for the administration only (100 lines, 7 days); username, reward and message (200 characters, cleaned) are passed to Streamer.bot, on your computer. The module's History keeps incidents without username or message (90 days). Information from Streamer.bot (scene, game, event): the latest 20."
+  },
+  "settings": [
+    {
+      "key": "expirySeconds",
+      "rare": true,
+      "type": "number",
+      "default": 60,
+      "min": 15,
+      "max": 300,
+      "step": 1,
+      "unit": {
+        "fr": "secondes",
+        "en": "seconds"
+      },
+      "label": {
+        "fr": "Délai avant d'abandonner une action",
+        "en": "Time before giving up on an action"
+      },
+      "help": {
+        "fr": "Les points sont alors rendus. Entre 15 et 300.",
+        "en": "The points are then given back. Between 15 and 300."
+      },
+      "example": "60"
+    },
+    {
+      "key": "pollSeconds",
+      "advanced": true,
+      "type": "number",
+      "default": 3,
+      "min": 2,
+      "max": 30,
+      "step": 1,
+      "unit": {
+        "fr": "secondes",
+        "en": "seconds"
+      },
+      "label": {
+        "fr": "Intervalle conseillé à Streamer.bot",
+        "en": "Interval advised to Streamer.bot"
+      },
+      "help": {
+        "fr": "Celui du minuteur dans Streamer.bot. Entre 2 et 30.",
+        "en": "The one of the timer in Streamer.bot. Between 2 and 30."
+      },
+      "example": "3"
+    }
+  ],
+  "logEvents": [
+    {
+      "key": "device.paired",
+      "label": {
+        "fr": "Streamer.bot associé",
+        "en": "Streamer.bot paired"
+      },
+      "fields": [
+        {
+          "key": "replaced",
+          "type": "boolean"
+        }
+      ]
+    },
+    {
+      "key": "pairing.locked",
+      "label": {
+        "fr": "Code d'association annulé après plusieurs essais ratés",
+        "en": "Pairing code cancelled after several wrong tries"
+      },
+      "level": "warn"
+    },
+    {
+      "key": "circuit.cut",
+      "label": {
+        "fr": "« Tout couper » demandé depuis un autre module",
+        "en": "“Stop everything” asked from another module"
+      },
+      "level": "warn"
+    },
+    {
+      "key": "circuit.resumed",
+      "label": {
+        "fr": "Remise en marche demandée depuis un autre module",
+        "en": "Restart asked from another module"
+      }
+    },
+    {
+      "key": "action.failed",
+      "label": {
+        "fr": "L'action {action} a échoué dans Streamer.bot",
+        "en": "The action {action} failed in Streamer.bot"
+      },
+      "level": "error",
+      "frequent": true,
+      "fields": [
+        {
+          "key": "action"
+        }
+      ]
+    },
+    {
+      "key": "action.unknown",
+      "label": {
+        "fr": "Streamer.bot n'a pas pu lancer l'action {action}",
+        "en": "Streamer.bot could not run the action {action}"
+      },
+      "level": "warn",
+      "frequent": true,
+      "fields": [
+        {
+          "key": "action"
+        }
+      ]
+    },
+    {
+      "key": "action.expired",
+      "label": {
+        "fr": "L'action {action} n'a pas été lancée à temps",
+        "en": "The action {action} was not run in time"
+      },
+      "level": "warn",
+      "frequent": true,
+      "fields": [
+        {
+          "key": "action"
+        }
+      ]
+    },
+    {
+      "key": "link.offline",
+      "label": {
+        "fr": "Action {action} non envoyée : Streamer.bot ne répond plus",
+        "en": "Action {action} not sent: Streamer.bot is not answering"
+      },
+      "level": "warn",
+      "frequent": true,
+      "fields": [
+        {
+          "key": "action"
+        }
+      ]
+    }
+  ],
+  "siteAddressUses": [
+    {
+      "label": {
+        "fr": "Streamer.bot",
+        "en": "Streamer.bot"
+      },
+      "where": {
+        "fr": "Sur la page du Connecteur Streamer.bot : obtenir un nouveau code, recopier le code dans Streamer.bot, puis créer une nouvelle adresse d'infos",
+        "en": "On the page of the Streamer.bot connector: get a new code, copy the code into Streamer.bot again, then create a new information address"
+      }
+    }
+  ]
+}

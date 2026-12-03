@@ -1,0 +1,31 @@
+{
+  "id": "curiosa",
+  "category": "social",
+  "tags": [
+    "curiosa",
+    "button"
+  ],
+  "order": 210,
+  "title": {
+    "en": "Curiosa",
+    "fr": "Curiosa"
+  },
+  "summary": {
+    "en": "A button to another Curiosa site, in your site header.",
+    "fr": "Un bouton vers un autre site Curiosa, dans l'en-tête de votre site."
+  },
+  "pitch": {
+    "en": "A button to another Curiosa site, in your site header.",
+    "fr": "Un bouton vers un autre site Curiosa, dans l'en-tête de votre site."
+  },
+  "since": "1.0.0",
+  "moduleVersion": "1.0.0",
+  "requires": [],
+  "worksWith": [],
+  "status": "stable",
+  "screenshots": [],
+  "sources": [
+    "modules/curiosa/module.json",
+    "modules/curiosa/README.md"
+  ]
+}

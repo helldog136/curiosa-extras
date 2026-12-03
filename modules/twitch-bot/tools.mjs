@@ -220,11 +220,12 @@ export default {
     return { rewards: (await R.list(ctx)).map((r) => rewardView(r, names)), maximum: R.MAX_REWARDS, allowedActions: R.allowedKeys(s, namedList.map((a) => a.key)), actions: [...R.allowedKeys(s, namedList.map((a) => a.key))].map((key) => ({ key, name: names.get(key) ?? null })) };
   },
   async reward_create(ctx, args) {
-    const s = settingsOf(ctx), namedKeys = (await A.named(ctx, s)).map((a) => a.key);
+    const s = settingsOf(ctx), namedList = await A.named(ctx, s), namedKeys = namedList.map((a) => a.key);
     const w = await withName(ctx, s, args, fieldsOf(args));
     const c = R.check(w.fields, { s, others: await R.list(ctx), prefix: s.prefix, named: [...namedKeys, ...(w.plan ? [w.plan.action.key] : [])] });
     if (!c.ok) throw expose(Object.values(RA.fieldErrors(ctx, c.errors)).join(" "));
-    if (R.isHome(c.value.action) && !(await J.bridgeInstalled(ctx))) throw expose(ctx.t("rw_err_action_home"));
+    const missing = await J.missingBridge(ctx, c.value.action, namedList);   // (1.25.0) a Streamer.bot action needs the Streamer.bot connector, not the home
+    if (missing) throw expose(ctx.t(missing === "streamerbot" ? "rw_err_action_sb" : "rw_err_action_home"));
     await A.commit(ctx, w.plan);
     const r = await R.create(ctx, s, c.value);
     if (!r.ok) { await A.discard(ctx, w.plan).catch(() => {}); refuse(ctx, r); }
@@ -234,11 +235,12 @@ export default {
     const s = settingsOf(ctx), all = await R.list(ctx);
     const cur = all.find((r) => r.title.toLowerCase() === String(args.name).toLowerCase());
     if (!cur) throw expose(`no reward named "${args.name}"`);
-    const namedKeys = (await A.named(ctx, s)).map((a) => a.key);
+    const namedList = await A.named(ctx, s), namedKeys = namedList.map((a) => a.key);
     const w = await withName(ctx, s, args, fieldsOf({ ...args, name: args.newName ?? cur.title }, cur));
     const c = R.check(w.fields, { s, others: all.filter((r) => r.id !== cur.id), prefix: s.prefix, named: [...namedKeys, ...(w.plan ? [w.plan.action.key] : [])] });
     if (!c.ok) throw expose(Object.values(RA.fieldErrors(ctx, c.errors)).join(" "));
-    if (R.isHome(c.value.action) && !(await J.bridgeInstalled(ctx))) throw expose(ctx.t("rw_err_action_home"));
+    const missing = await J.missingBridge(ctx, c.value.action, namedList);   // (1.25.0) a Streamer.bot action needs the Streamer.bot connector, not the home
+    if (missing) throw expose(ctx.t(missing === "streamerbot" ? "rw_err_action_sb" : "rw_err_action_home"));
     await A.commit(ctx, w.plan);
     const r = await R.update(ctx, s, cur.id, c.value);
     if (!r.ok) { await A.discard(ctx, w.plan).catch(() => {}); refuse(ctx, r); }

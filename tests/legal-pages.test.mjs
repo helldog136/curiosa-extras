@@ -495,7 +495,7 @@ test("parcours complet : répondre, voir l'aperçu, publier, lire les pages, ret
   const notice = await def.page(ctx, { segments: ["notice"] });
   assert.equal(notice.title, "Mentions légales");
   assert.match(notice.blocks[0].text, /Jeanne Martin/);
-  assert.match(notice.blocks[1].text, /Dernière mise à jour : \d+ \w+ \d{4}\./);
+  assert.match(notice.blocks[1].text, /Dernière mise à jour : \d+ \p{L}+ \d{4}\./u);
   assert.ok(notice.blocks[2].items.every((i) => i.href.startsWith("/legal/")));
   const priv = await def.page(ctx, { segments: ["privacy"] });
   assert.match(priv.blocks[0].text, /\]\(\/privacy\)/, "le lien vers la page du cœur est résolu");

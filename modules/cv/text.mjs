@@ -1,0 +1,56 @@
+// Curriculum vitae : petits outils de texte et de dates, sans état. Tout ce qui vient d'un formulaire ou d'une sauvegarde est traité comme non fiable.
+
+export const LIMITS = { rows: 200, title: 120, org: 120, place: 120, text: 1500, level: 40, url: 300, label: 80 };
+
+/** Nettoie un texte venu de l'extérieur : retire les caractères de contrôle (et ceux qui inversent le sens de lecture), borne la taille. */
+export function clean(value, max, multiline = false) {
+  let text = String(value ?? "")
+    .normalize("NFC")
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, "");
+  text = multiline ? text.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n") : text.replace(/\s+/g, " ");
+  return text.trim().slice(0, max);
+}
+
+const LOCALE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/;
+export const isLocale = (l) => typeof l === "string" && LOCALE.test(l);
+
+/** Une adresse de lien : http ou https seulement, sans espace ; sinon chaîne vide. */
+export function safeUrl(value) {
+  const text = clean(value, 400);
+  if (!text || /\s/.test(text)) return "";
+  try { const u = new URL(text); return u.protocol === "https:" || u.protocol === "http:" ? u.href.slice(0, LIMITS.url) : ""; } catch { return ""; }
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const real = (s) => DAY.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
+
+/**
+ * Une période de CV : « début/fin » ou « début/ » (sans fin : emploi ou formation en cours). Renvoie { from, to } ou null.
+ * Refuse la fin seule, la période « chaque année » (« MM-JJ/MM-JJ ») et une fin avant le début.
+ */
+export function parsePeriod(value) {
+  const text = String(value ?? "").trim();
+  const m = /^(\d{4}-\d{2}-\d{2})\/(\d{4}-\d{2}-\d{2})?$/.exec(text);
+  if (!m) return null;
+  const [, from, to = ""] = m;
+  if (!real(from) || (to && (!real(to) || to < from))) return null;
+  return { from, to };
+}
+export const periodText = (p) => (p ? `${p.from}/${p.to}` : "");
+
+/** « mars 2019 – août 2022 » ou « Depuis mars 2019 » : le mois et l'année, jamais le jour. */
+export function periodLabel(p, locale, since) {
+  if (!p) return "";
+  const fmt = new Intl.DateTimeFormat(locale || "fr", { month: "long", year: "numeric", timeZone: "UTC" });
+  const at = (s) => fmt.format(new Date(`${s}T00:00:00Z`));
+  return p.to ? `${at(p.from)} – ${at(p.to)}` : `${since} ${at(p.from)}`;
+}
+
+// ── Coordonnées : elles ne passent jamais par les outils des assistants IA ───────────────
+const EMAIL = /[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[^\s@<>()"',;:]+/g;
+const PHONE = /(?:\+\d|\b0\d)[\d\s().-]{7,}\d/g;
+/** Le texte contient-il un courriel ou un numéro de téléphone ? */
+export const hasContact = (value) => { const t = String(value ?? ""); return new RegExp(EMAIL.source).test(t) || new RegExp(PHONE.source).test(t); };
+/** Le même texte sans courriel ni numéro de téléphone (remplacés par « … »). */
+export const maskContact = (value) => String(value ?? "").replace(EMAIL, "…").replace(PHONE, "…");

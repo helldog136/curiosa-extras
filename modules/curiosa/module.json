@@ -1,0 +1,72 @@
+{
+  "apiVersion": 2,
+  "id": "curiosa",
+  "name": {
+    "en": "Curiosa",
+    "fr": "Curiosa"
+  },
+  "version": "1.0.0",
+  "description": {
+    "en": "Shows a button to a Curiosa site in the site header.",
+    "fr": "Affiche dans l'en-tête un bouton vers un site Curiosa."
+  },
+  "author": "Helldog136",
+  "license": "MIT",
+  "icon": "🔭",
+  "main": "index.mjs",
+  "type": "social",
+  "instances": "multiple",
+  "page": false,
+  "provides": [
+    {
+      "topic": "social.link",
+      "label": {
+        "en": "Curiosa button in the header",
+        "fr": "Bouton Curiosa dans l'en-tête"
+      }
+    }
+  ],
+  "permissions": [],
+  "places": [
+    {
+      "id": "main",
+      "place": "networks.accounts",
+      "order": 200,
+      "fromTab": "settings"
+    }
+  ],
+  "settings": [
+    {
+      "key": "profile",
+      "type": "text",
+      "label": {
+        "en": "Curiosa site address",
+        "fr": "Adresse du site Curiosa"
+      },
+      "example": {
+        "en": "https://mysite.example",
+        "fr": "https://monsite.example"
+      }
+    }
+  ],
+  "minCore": "0.53.0",
+  "social": {
+    "name": "Curiosa",
+    "icon": "curiosa",
+    "hosts": null,
+    "template": null,
+    "example": {
+      "en": "https://mysite.example",
+      "fr": "https://monsite.example"
+    },
+    "shapes": [
+      {
+        "host": "^(?=[a-z0-9.-]{3,100}$)(?=.*\\.[a-z][a-z0-9-]*$)(?!.*\\.\\.)([a-z0-9][a-z0-9.-]*)$",
+        "fromHost": true,
+        "re": "^/?$",
+        "handle": true
+      }
+    ],
+    "detect": false
+  }
+}

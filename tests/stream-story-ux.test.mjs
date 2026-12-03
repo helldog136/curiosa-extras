@@ -537,8 +537,9 @@ test("show the day: a tick box on step 2 (ticked = as before), unticking shows t
   const day = (e) => drawn(e).some((t) => new RegExp(fr.ui_style_neon && "(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)", "i").test(t));
   assert.equal(day(els), true);
   els.get("preview").getContext().log.length = 0;   // the log keeps every drawing since the start: begin a new one
-  els.get("show-day").checked = false; els.get("show-day").fire("change"); await wait(400);
-  assert.equal(day(els), false, "the day is gone from the preview"); assert.ok(drawn(els).some((t) => /\d[ :h]\d\d|\d{1,2}:\d\d|\d h \d\d/.test(t)), "the time stays");
+  els.get("show-day").checked = false; els.get("show-day").fire("change");
+  for (let i = 0; i < 40 && !drawn(els).length; i++) await wait(100);   // the drawing is redone after the change: wait for it, not a fixed delay (slow runners)
+  assert.equal(day(els), false, "the day is gone from the preview"); assert.ok(drawn(els).some((t) => /\d[ :h]\d\d|\d{1,2}:\d\d|\d h \d\d/.test(t)), `the time stays; drawn: ${JSON.stringify(drawn(els))}`);   // the texts are in the message: a flaky run says what was drawn
   await go(els, "step-next"); await go(els, "step-next"); await wait(200);
   els.get("model-name").value = "Same day"; els.get("model-name").fire("input"); await go(els, "model-save"); await wait(300);
   assert.equal((await data.readModels(ctx))[0].config.showDay, false, "the model remembers it");
@@ -547,6 +548,7 @@ test("show the day: a tick box on step 2 (ticked = as before), unticking shows t
   current = await boot(off); els = current.els;
   assert.equal(els.get("show-day").checked, false, "the module setting is the starting value");
   els.get("preview").getContext().log.length = 0;
-  els.get("show-day").checked = true; els.get("show-day").fire("change"); await wait(400);
+  els.get("show-day").checked = true; els.get("show-day").fire("change");
+  for (let i = 0; i < 40 && !drawn(els).length; i++) await wait(100);
   assert.equal(day(els), true, "this video asks for the day: it wins over the setting");
 });

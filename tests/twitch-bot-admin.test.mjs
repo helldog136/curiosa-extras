@@ -80,7 +80,7 @@ test("interrupteur : un vrai interrupteur du cœur dans chaque ligne (état cour
     assert.match(sw.label, /^Activer la commande !/, nameOf(r));
     assert.equal(typeof sw.on, "boolean");
     assert.ok(sw.offText === fr.state_off && typeof sw.onText === "string", "off is written next to the switch");
-    if (!sw.on) assert.ok(sw.onText === "" || sw.onText.startsWith("Masquée"), "the usual state (on) writes nothing next to the switch (R14)");
+    if (!sw.on) assert.ok(sw.onText === "" || sw.onText.startsWith("Masquée") || sw.onText.startsWith(fr.state_outside), "the usual state (on) writes nothing next to the switch (R14)");
     assert.ok(/^(custom|builtin|partner|network|group):/.test(list.rowIds[i]));
   }
   assert.equal(R("tip")[3].switch.on, true);
@@ -458,7 +458,7 @@ test("le script de la page : sert par la route du module, sans réseau ni eval, 
   assert.match(boot, /\/m\/bot\/kit\?v=[0-9a-f]{10}/);
   assert.match(boot, /onload="/);
   assert.ok(!/<script/i.test(boot), "le cœur n'exécute pas les balises script d'un bloc : une image démarre le script");
-  assert.ok(Object.keys(manifest).includes("version") && manifest.version === "1.24.5");
+  assert.ok(Object.keys(manifest).includes("version") && manifest.version === "1.25.0");
 });
 
 /* ───────────── "Started by": the timer and the chat | the timer only ───────────── */

@@ -344,7 +344,7 @@ test("sujet `home.actions` : { key, label }, les actions de base seulement si un
 
 test("manifestes : le Bot Twitch publie `home.actions`, le Connecteur le consomme en option (aucun nouveau besoin dur)", () => {
   assert.ok(parseManifest(botManifest).ok && parseManifest(haManifest).ok);
-  assert.deepEqual(botManifest.provides.map((p) => p.topic), ["home.actions"]);
+  assert.deepEqual(botManifest.provides.map((p) => p.topic), ["home.actions", "streamerbot.actions"], "(1.25.0) the names of the Streamer.bot actions, for the Streamer.bot connector");
   assert.deepEqual(haManifest.consumes.map((c) => c.topic), ["home.actions", "home.info"]);
   assert.deepEqual(haManifest.consumes[0].schema.map((x) => x.key), ["key", "label"]);
   assert.deepEqual(haManifest.requires.map((r) => r.optional), [true, true], "le connecteur ne dépend de personne en dur");

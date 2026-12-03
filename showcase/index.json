@@ -628,6 +628,25 @@
       "shots": 1
     },
     {
+      "id": "streamerbot",
+      "category": "streaming",
+      "order": 95,
+      "title": {
+        "en": "Streamer.bot connector",
+        "fr": "Connecteur Streamer.bot"
+      },
+      "pitch": {
+        "en": "Link Streamer.bot to your site in three steps, choose what viewers may run, and stop everything in one click.",
+        "fr": "Reliez Streamer.bot en trois étapes, choisissez ce que votre public peut lancer, et coupez tout en un clic."
+      },
+      "tags": [
+        "streamer.bot",
+        "automation",
+        "channel points"
+      ],
+      "shots": 0
+    },
+    {
       "id": "youtube-live-actions",
       "category": "streaming",
       "order": 95,

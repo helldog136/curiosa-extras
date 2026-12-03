@@ -10,6 +10,7 @@ import { makeTempDir } from "./helpers/tmp.mjs";
 import * as A from "../scripts/i18n-audit.mjs";
 import { readModules } from "../scripts/ergonomics-baseline.mjs";
 import { COUNTERS, baselineGrowth, currentStatus, formatReport, moduleStatus, phaseTwoPlan, ratchetProblems, readBaseline, reportRows, staleModules, toBaseline } from "../scripts/i18n-baseline.mjs";
+import { readUnpublished } from "../scripts/unpublished.mjs";
 import { entryTexts } from "../scripts/rules.mjs";
 
 const root = path.resolve(new URL("..", import.meta.url).pathname);
@@ -147,7 +148,9 @@ test("skeleton and translation: the add-language script writes a skeleton, and t
 
 test("catalogue index: the plain name and description are ENGLISH, and every language is published (never one flattened language)", () => {
   const byId = Object.fromEntries(modules.map((m) => [m.manifest.id, m]));
-  assert.equal(index.modules.length, modules.length);
+  const unpublished = readUnpublished(root);
+  assert.equal(index.modules.length, modules.length - unpublished.length, "the index has every module of the repository except the not yet published ones");
+  assert.ok(!index.modules.some((e) => unpublished.includes(e.id)));
   for (const e of index.modules) {
     const m = byId[e.id];
     assert.ok(m, e.id);
