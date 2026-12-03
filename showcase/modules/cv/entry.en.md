@@ -15,7 +15,7 @@ A résumé you keep up to date: jobs, education, skills, languages and links.
 ## Good to know
 
 - The page shows only the items you turned on.
-- "Download as PDF" opens the print dialog of your browser.
+- "Print or save as PDF" opens the print dialog of your browser.
 - There are no contact details on the page yet.
 
 ## Since version 0.1.0

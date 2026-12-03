@@ -595,15 +595,15 @@
     {
       "id": "cv",
       "name": "Curriculum vitae",
-      "description": "A résumé page with jobs, education, skills, languages and links, and a button to download it as a PDF.",
+      "description": "A résumé page: jobs, education, skills, languages, links, and a print or PDF button.",
       "i18n": {
         "en": {
           "name": "Curriculum vitae",
-          "description": "A résumé page with jobs, education, skills, languages and links, and a button to download it as a PDF."
+          "description": "A résumé page: jobs, education, skills, languages, links, and a print or PDF button."
         },
         "fr": {
           "name": "Curriculum vitae",
-          "description": "Une page de CV : postes, formations, compétences, langues, liens, et un bouton pour la télécharger en PDF."
+          "description": "Une page de CV : postes, formations, compétences, langues, liens, et un bouton pour l'imprimer ou l'enregistrer en PDF."
         }
       },
       "repo": "https://github.com/helldog136/curiosa-extras",

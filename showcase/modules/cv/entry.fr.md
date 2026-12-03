@@ -15,7 +15,7 @@ Un CV que vous tenez à jour : postes, formations, compétences, langues et lien
 ## Bon à savoir
 
 - La page n'affiche que les éléments que vous avez activés.
-- « Télécharger en PDF » ouvre l'impression de votre navigateur.
+- « Imprimer ou enregistrer en PDF » ouvre l'impression de votre navigateur.
 - La page n'a pas encore de coordonnées.
 
 ## Depuis la version 0.1.0

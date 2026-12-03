@@ -23,7 +23,7 @@ An assistant can fill in the résumé. Five tools, granted one by one by the sit
 
 The page is at `/cv` and shows only the rows you turned on with "Show in the résumé". A list with no shown row is not on the page. The page uses the fonts and colours of the site skin.
 
-**Download as PDF** (top of the page) opens the print dialog of the browser: choose "Save as PDF". The print view is A4, on a white background with dark text; the site header, footer and menu are not printed, and every link is written out in full. Accent colour and fonts stay those of the skin. The button needs JavaScript; without it the button is not drawn (Ctrl+P still prints the page).
+**Print or save as PDF** (top of the page) opens the print dialog of the browser: choose "Save as PDF". The print view is A4, on a white background with dark text; the site header, footer and menu are not printed, and every link is written out in full. Accent colour and fonts stay those of the skin. The button needs JavaScript; without it the button is not drawn (Ctrl+P still prints the page).
 
 There are no contact details (e-mail, phone, address) on the page yet.
 

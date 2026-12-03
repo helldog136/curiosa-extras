@@ -4,7 +4,7 @@
 // Les textes existent par langue du site ; les dates, l'entreprise et les adresses sont communes.
 // La page publique montre seulement les lignes que la personne a choisi d'afficher ; sa vue d'impression (A4) donne le PDF par l'impression du navigateur : zéro dépendance, polices et couleurs du skin.
 //
-// Fichiers : text.mjs (outils de texte et de dates) · sections.mjs (les cinq listes) · data.mjs (données) · example.mjs (l'exemple) · admin.mjs (administration) · view.mjs (page publique et feuille d'impression) · scripts/cv.js (bouton « Télécharger en PDF ») · mcp.mjs (outils de l'assistant IA)
+// Fichiers : text.mjs (outils de texte et de dates) · sections.mjs (les cinq listes) · data.mjs (données) · example.mjs (l'exemple) · admin.mjs (administration) · view.mjs (page publique et feuille d'impression) · scripts/cv.js (bouton « Imprimer ou enregistrer en PDF ») · mcp.mjs (outils de l'assistant IA)
 
 // Chaque fichier voisin est importé AVEC la version du fichier principal : sinon une mise à jour à chaud garderait l'ancien (voir docs/HOT-UPDATE.md).
 const v = new URL(import.meta.url).search;
@@ -22,16 +22,12 @@ export default {
   adminActions,
   mcp,
 
-  // PAGE PUBLIQUE : le CV (lignes affichées seulement) et sa vue d'impression. Le titre (onglet et h1) vient du cœur : `title`. Le script du bouton « Télécharger en PDF » ne se charge que sur cette page.
+  // PAGE PUBLIQUE : le CV (lignes affichées seulement) et sa vue d'impression. Le titre (onglet et h1) vient du cœur : `title`. Le script du bouton « Imprimer ou enregistrer en PDF » ne se charge que sur cette page.
   async page(ctx, { segments }) {
     if (segments.length > 0) return { notFound: true, blocks: [] };
     const { html, empty } = await renderPage(ctx);
-    return {
-      title: ctx.instance.name || ctx.t("pageTitle"),
-      ...(empty ? {} : { description: ctx.t("pageDescription") }),
-      blocks: [{ type: "html", html }],
-      ...(empty ? {} : { scripts: ["cv.js"] }),
-    };
+    if (empty) return { notFound: true, blocks: [] };
+    return { title: ctx.instance.name || ctx.t("pageTitle"), blocks: [{ type: "html", html }], scripts: ["cv.js"] };
   },
 
   // SAUVEGARDE LISIBLE : un tableau par liste, lisible dans n'importe quel tableur même si le site n'existe plus.

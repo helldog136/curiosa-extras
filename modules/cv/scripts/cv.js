@@ -1,4 +1,4 @@
-// Curriculum vitae: the "Download as PDF" button opens the browser's print dialog (the print view of the page is the PDF).
+// Curriculum vitae: the "Print or save as PDF" button opens the browser's print dialog (the print view of the page is the PDF).
 // The button is hidden in the markup and shown here, so that without JavaScript no dead button is drawn.
 (function cvPrint() {
   "use strict";

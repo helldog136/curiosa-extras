@@ -1,7 +1,7 @@
 // Curriculum vitae : la page publique. Elle n'affiche que les lignes que la personne a choisi d'afficher (`shown`) ;
 // une liste sans ligne affichée n'existe pas sur la page. Aucune coordonnée (courriel, téléphone, adresse) : elles viendront avec les réglages de vie privée.
 // La vue d'impression est la page elle-même : une feuille `@media print` (A4, fond blanc, texte sombre, polices et couleur d'accent du skin, liens écrits en toutes lettres)
-// masque l'en-tête, le pied et la navigation du site. Le bouton « Télécharger en PDF » appelle l'impression par scripts/cv.js (même origine, aucun script en ligne).
+// masque l'en-tête, le pied et la navigation du site. Le bouton « Imprimer ou enregistrer en PDF » appelle l'impression par scripts/cv.js (même origine, aucun script en ligne).
 
 // Chaque fichier voisin est importé AVEC la version du fichier principal : sinon une mise à jour à chaud garderait l'ancien (voir docs/HOT-UPDATE.md).
 const v = new URL(import.meta.url).search;
@@ -90,7 +90,6 @@ export const CSS = `
 .cv-tag{padding:.3rem .8rem;border:1px solid var(--v-line);border-radius:999px;background:var(--v-surface);break-inside:avoid}
 .cv-level{margin-inline-start:.35rem;color:var(--v-muted);font-size:.9em}
 .cv a{color:inherit;text-decoration:underline;text-decoration-color:var(--v-accent);text-decoration-thickness:2px;text-underline-offset:3px}
-.cv-empty{margin:0;color:var(--v-muted)}
 @media print{
 @page{size:A4;margin:16mm}
 html,body,[data-skin-root],[data-skin-region="shell"],[data-skin-region="main"],[data-skin-region="content"]{background:#fff!important;background-image:none!important;color:#111!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -106,7 +105,7 @@ html,body,[data-skin-root],[data-skin-region="shell"],[data-skin-region="main"],
 /** Le contenu de la page : le bloc `html` (feuille + CV) et ce qui sert au titre. `empty` : aucune ligne affichée. */
 export async function renderPage(ctx) {
   const shown = await shownSections(ctx);
-  if (!shown.length) return { empty: true, html: `<style>${CSS}</style><div class="cv"><p class="cv-empty">${esc(ctx.t("pageEmpty"))}</p></div>` };
+  if (!shown.length) return { empty: true, html: "" };   // nothing shown: the page does not exist for a visitor (404), no sentence without an action
   const bar = `<div class="cv-bar"><button type="button" class="cv-print" data-cv-print hidden>${esc(ctx.t("pdfButton"))}</button></div>`;
   return { empty: false, html: `<style>${CSS}</style><div class="cv" data-cv>${bar}${shown.map((s) => sectionHtml(ctx, s)).join("")}</div>` };
 }

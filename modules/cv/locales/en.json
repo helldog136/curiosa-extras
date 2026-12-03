@@ -105,7 +105,5 @@
   "links.confirmRemove": "This link will be deleted from the résumé. This cannot be undone.",
   "links.errTitle": "Write the link name, for example My website.",
   "pageTitle": "Curriculum vitae",
-  "pageEmpty": "This résumé is empty.",
-  "pageDescription": "Experience, education, skills, languages and links.",
-  "pdfButton": "Download as PDF"
+  "pdfButton": "Print or save as PDF"
 }

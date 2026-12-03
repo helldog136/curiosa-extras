@@ -444,18 +444,20 @@ test("page : seules les lignes affichées apparaissent ; une liste sans ligne af
   for (const absent of ["skills", "education", "languages", "links"]) assert.doesNotMatch(out, new RegExp(`cv-h-${absent}`), `liste vide = section absente (${absent})`);
 });
 
-test("page : un CV sans aucune ligne affichée dit simplement qu'il est vide, sans bouton ni script", async () => {
+test("page : un CV sans aucune ligne affichée n'existe pas pour un visiteur (introuvable), sans bouton ni script ni phrase sans action", async () => {
   const ctx = ctxFor();
   let r = await page(ctx);
-  assert.match(r.blocks[0].html, /Ce CV est vide\./);
-  assert.doesNotMatch(r.blocks[0].html, /data-cv-print|<h2/);
+  assert.equal(r.notFound, true);
+  assert.deepEqual(r.blocks, []);
   assert.equal(r.scripts, undefined);
-  assert.equal(r.description, undefined);
   await act(ctx, "save", { s: "links", title_fr: "Mon site", url: "https://www.example.org" });
   await act(ctx, "setShown", { id: first(ctx, "cv_links").id, enabled: "0" });
   r = await page(ctx);
-  assert.match(r.blocks[0].html, /Ce CV est vide\./, "toutes les lignes masquées = page vide");
-  assert.doesNotMatch(r.blocks[0].html, /Mon site/);
+  assert.equal(r.notFound, true, "toutes les lignes masquées = page introuvable");
+  assert.equal(r.blocks.length, 0);
+  await act(ctx, "setShown", { id: first(ctx, "cv_links").id, enabled: "1" });
+  r = await page(ctx);
+  assert.notEqual(r.notFound, true, "dès qu'une ligne est affichée, la page existe");
 });
 
 test("page : un texte hostile est échappé partout, une adresse dangereuse n'est jamais un lien", async () => {
@@ -472,7 +474,7 @@ test("page : un texte hostile est échappé partout, une adresse dangereuse n'es
   assert.equal([...out.matchAll(/<a /g)].length, 1, "seule l'adresse sûre devient un lien");
 });
 
-test("page : le bouton « Télécharger en PDF » est en haut, caché sans JavaScript, et le script vient du module (aucun script en ligne)", async () => {
+test("page : le bouton « Imprimer ou enregistrer en PDF » est en haut, caché sans JavaScript, et le script vient du module (aucun script en ligne)", async () => {
   const ctx = ctxFor();
   await act(ctx, "seedExample");
   const r = await page(ctx);
@@ -480,11 +482,9 @@ test("page : le bouton « Télécharger en PDF » est en haut, caché sans JavaS
   assert.deepEqual(r.scripts, ["cv.js"]);
   assert.doesNotMatch(out, /<script/i, "aucun script en ligne");
   assert.doesNotMatch(out, /\son[a-z]+=/i, "aucun gestionnaire en ligne");
-  assert.match(out, /<button type="button" class="cv-print" data-cv-print hidden>Télécharger en PDF<\/button>/);
+  assert.match(out, /<button type="button" class="cv-print" data-cv-print hidden>Imprimer ou enregistrer en PDF<\/button>/);
   assert.ok(out.indexOf("data-cv-print") < out.indexOf("<section"), "le bouton précède le CV");
   assert.equal([...out.matchAll(/<button/g)].length, 1, "un seul bouton");
-  const en = await html(ctxFor({ locale: "en" }));
-  assert.match(en, /This résumé is empty\./);
 });
 
 test("page : le titre vient du cœur (un seul h1 : celui du cœur), les listes ont un h2 chacune, l'ordre est celui des listes", async () => {
@@ -492,7 +492,7 @@ test("page : le titre vient du cœur (un seul h1 : celui du cœur), les listes o
   await act(ctx, "seedExample");
   const r = await page(ctx);
   assert.equal(r.title, "CV");
-  assert.match(r.description, /compétences/);
+  assert.equal(r.description, undefined, "no list enumerated in the description: only shown rows are drawn");
   const out = r.blocks[0].html;
   assert.doesNotMatch(out, /<h1|<title/i);
   const order = [...out.matchAll(/<h2 id="cv-h-(\w+)">/g)].map((m) => m[1]);
@@ -520,7 +520,7 @@ test("page : périodes lisibles, niveaux en mots, liens, repli de langue signal�
   await act(en, "seedExample");
   const outEn = await html(en);
   assert.match(outEn, /Since March 2019/);
-  assert.match(outEn, /Download as PDF/);
+  assert.match(outEn, /Print or save as PDF/);
   assert.match(outEn, /<h2 id="cv-h-experience">Experience<\/h2>/);
 });
 
@@ -543,9 +543,9 @@ test("vue d'impression : A4, en-tête, pied et navigation du site cachés, fond 
 });
 
 test("textes de la page : courts, sans réassurance, FR et EN à parité", () => {
-  for (const k of ["pageTitle", "pageEmpty", "pageDescription", "pdfButton"]) {
+  for (const k of ["pageTitle", "pdfButton"]) {
     assert.ok(messages("fr")[k] && messages("en")[k], k);
     for (const lang of ["fr", "en"]) { const t = messages(lang)[k]; assert.ok(t.length <= 60 && !/[:!]/.test(t) && t.split(/\s+/).length <= 20, `${lang} ${k}`); }
   }
-  assert.equal(messages("fr").pdfButton, "Télécharger en PDF");
+  assert.equal(messages("fr").pdfButton, "Imprimer ou enregistrer en PDF");
 });
