@@ -16,6 +16,9 @@ const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === 
 
 /** A precision kept out of the page (R32): a "?" reachable with the keyboard, read by screen readers (aria-label) and shown on hover (title). */
 const TIP_CSS = `<style>.sb-tip{display:inline-flex;align-items:center;justify-content:center;width:1.25rem;height:1.25rem;margin-left:.35rem;border-radius:999px;border:1px solid currentColor;font-size:.75rem;font-weight:700;opacity:.75;cursor:help;vertical-align:middle}.sb-tip:focus-visible{outline:2px solid currentColor;outline-offset:2px;opacity:1}</style>`;
+/** In a connection card, the core renders a `copy` block as a plain paragraph (core 0.53.0): a long secret address has no break and would widen the page on a phone (R27).
+ * This rule, scoped to the cards that carry the marker, lets it wrap anywhere. */
+const WRAP = `<style>section:has(.sb-wrap) p,section:has(.sb-wrap) pre{overflow-wrap:anywhere;word-break:break-word}</style><span class="sb-wrap" hidden></span>`;
 const tip = (text) => `<span class="sb-tip" tabindex="0" role="img" title="${esc(text)}" aria-label="${esc(text)}">?</span>`;
 /** **bold** in a short sentence of ours (no other markup): escaped first. */
 const bold = (text) => esc(text).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
@@ -92,7 +95,7 @@ function codeBlocks(ctx, o) {
 function wizardBlocks(ctx, o) {
   const t = ctx.t;
   return [
-    { type: "html", html: `${TIP_CSS}<p>${bold(t("wiz_1"))}${tip(t("wiz_1_tip"))}</p>` },
+    { type: "html", html: `${TIP_CSS}${WRAP}<p>${bold(t("wiz_1"))}${tip(t("wiz_1_tip"))}</p>` },
     { type: "markdown", text: t("wiz_2") },
     ...codeBlocks(ctx, o),
     { type: "adminForm", action: "pair", submitLabel: t(o.pending ? "wiz_again" : "wiz_make"), fields: [] },
@@ -198,6 +201,7 @@ async function eventSetup(ctx) {
   if (!address) return [{ type: "markdown", text: t("ev_lost") }, { type: "adminForm", action: "eventOn", submitLabel: t("ev_make"), fields: [] }];
   // Scene and game: a C# POST (JSON), never a variable put into an address (a scene "Jeu & Chat" would be cut). A named event: Fetch URL with a fixed name.
   return [
+    { type: "html", html: WRAP },
     { type: "markdown", text: t("ev_step_1") },
     { type: "copy", text: signalCsharp({ address }), label: t("ev_code_label") },
     { type: "markdown", text: t("ev_step_2") },
