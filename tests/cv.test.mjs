@@ -542,6 +542,21 @@ test("vue d'impression : A4, en-tête, pied et navigation du site cachés, fond 
   assert.doesNotMatch(print, /font-family/, "les polices sont celles du skin");
 });
 
+test("vue d'impression et petits écrans, après le test sur six skins : mots longs coupés, titre lisible, marges blanches, cadres du skin neutralisés, colonne du skin supprimée, adresses sans la casse du lien", async () => {
+  const ctx = ctxFor();
+  await act(ctx, "seedExample");
+  const out = await html(ctx);
+  const print = out.slice(out.indexOf("@media print"), out.indexOf("</style>"));
+  assert.match(out, /\.cv,\.cv \*\{overflow-wrap:anywhere\}/, "M1 : un mot sans espace ne fait plus déborder la page à 390 px");
+  assert.match(print, /(^|\n)h1\{color:#111!important;text-shadow:none!important\}/, "M2 : le titre de la page se lit sur le papier");
+  assert.match(print, /html\{color-scheme:light!important\}/, "M3 : pas de marges noires");
+  assert.match(print, /\.cv-section\{[^}]*border:0!important;box-shadow:none!important/, "M4 : le cadre posé par le skin autour d'une section est retiré");
+  assert.match(print, /\.cv a\[href\^="http"\]::after\{[^}]*text-transform:none;font-weight:400;letter-spacing:normal/, "M5 : l'adresse écrite n'hérite ni de la casse ni de la graisse du lien");
+  assert.match(print, /\[data-skin-region="shell"\]\{display:block!important\}/, "M6 : plus de colonne vide à gauche");
+  assert.match(print, /\.cv-tags\{break-inside:avoid\}/, "M7 : une liste de pastilles n'est pas coupée entre deux pages");
+  assert.match(out, /\.cv-section\{[^}]*padding:\.1rem 0/, "M8 : le texte n'est pas au ras du cadre d'une section");
+});
+
 test("textes de la page : courts, sans réassurance, FR et EN à parité", () => {
   for (const k of ["pageTitle", "pdfButton"]) {
     assert.ok(messages("fr")[k] && messages("en")[k], k);

@@ -76,7 +76,8 @@ export const CSS = `
 .cv-print{min-height:44px;padding:.5rem 1.25rem;border:2px solid var(--v-accent);border-radius:.5rem;background:var(--v-accent);color:var(--v-accent-fg);font:inherit;font-weight:600;cursor:pointer}
 .cv-print[hidden]{display:none}
 .cv-print:focus-visible,.cv a:focus-visible{outline:3px solid var(--v-fg);outline-offset:2px}
-.cv-section{margin:0 0 2rem}
+.cv,.cv *{overflow-wrap:anywhere}
+.cv-section{margin:0 0 2rem;padding:.1rem 0}
 .cv-section>h2{margin:0 0 .9rem;padding-bottom:.35rem;border-bottom:2px solid var(--v-accent);font-size:1.25rem;font-weight:700;line-height:1.3;break-after:avoid}
 .cv-list{margin:0;padding:0;list-style:none}
 .cv-item{margin:0 0 1.15rem;break-inside:avoid}
@@ -92,13 +93,17 @@ export const CSS = `
 .cv a{color:inherit;text-decoration:underline;text-decoration-color:var(--v-accent);text-decoration-thickness:2px;text-underline-offset:3px}
 @media print{
 @page{size:A4;margin:16mm}
+html{color-scheme:light!important}
+[data-skin-region="shell"]{display:block!important}
+h1{color:#111!important;text-shadow:none!important}
 html,body,[data-skin-root],[data-skin-region="shell"],[data-skin-region="main"],[data-skin-region="content"]{background:#fff!important;background-image:none!important;color:#111!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 [data-skin-region="header"],[data-skin-region="footer"],[data-skin-region="banner"],[data-skin-region="backdrop"],[data-skin-region="tray"],[data-testid="sound-control"],.cv-bar{display:none!important}
 .cv{--v-fg:#111;--v-muted:#444;--v-line:#aaa;--v-surface:#fff;max-width:none;color:#111;font-size:11pt;line-height:1.4}
-.cv-section{margin:0 0 1.2rem}
+.cv-section{margin:0 0 1.2rem;border:0!important;box-shadow:none!important;background:none!important;padding:0}
+.cv-tags{break-inside:avoid}
 .cv-tag{background:#fff}
 .cv a{text-decoration:underline}
-.cv a[href^="http"]::after{content:" (" attr(href) ")";color:#444;font-size:.85em;overflow-wrap:anywhere}
+.cv a[href^="http"]::after{content:" (" attr(href) ")";color:#444;font-size:.85em;text-transform:none;font-weight:400;letter-spacing:normal;overflow-wrap:anywhere}
 }
 `;
 
