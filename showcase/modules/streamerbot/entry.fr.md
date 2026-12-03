@@ -12,7 +12,7 @@ Vos récompenses lancent vos actions Streamer.bot, et Streamer.bot envoie la sc�
 
 - Rien n'est ouvert sur votre ordinateur : Streamer.bot vient chercher les ordres.
 - Votre site n'envoie que le nom d'une action permise, jamais de code.
-- Les actions des viewers ne se lancent que pendant votre direct.
+- Les actions de votre public ne se lancent que pendant votre direct.
 
 ## Ça marche bien avec
 

@@ -44,7 +44,7 @@ Time before giving up on an action (rare). In advanced mode: the interval advise
 ## What was checked, what was not
 
 Checked in the official documentation (docs.streamer.bot, 2026-12-03): Fetch URL does `GET` only and can add headers; `CPH.RunAction(name, runImmediately)` runs an action by its name and returns whether it worked; `CPH.SetArgument`, `CPH.GetGlobalVar` / `SetGlobalVar` with a persisted flag; timers with an interval in seconds and Repeat; Linux is experimental, through Wine.
-Not checked yet on a real Streamer.bot: that `WebClient` needs no extra reference, that the `curiosa_…` arguments reach the action run by `RunAction`, the smallest timer interval, and whether Fetch URL replaces and encodes a variable in the address (the page uses C# for the scene and the game).
+SUPPOSÉ, to check in a real Streamer.bot before publication: the C# argument keys read with `TryGetArg` for the scene and the game (`obs.sceneName`, `gameName`: the docs name the variables, not the key of the C# argument); `using Newtonsoft.Json.Linq` (the docs only show `Newtonsoft.Json`); `WebClient` with no reference to add. Also not checked yet: that `WebClient` needs no extra reference, that the `curiosa_…` arguments reach the action run by `RunAction`, the smallest timer interval, and whether Fetch URL replaces and encodes a variable in the address (the page uses C# for the scene and the game).
 
 ## For developers
 
