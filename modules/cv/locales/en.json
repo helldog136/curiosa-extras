@@ -66,7 +66,7 @@
   "stateHidden": "Hidden",
   "errEmail": "Write a full address, for example camille@example.test.",
   "errPhone": "Write a number of 6 to 15 digits, for example +44 7700 900123.",
-  "helpIdentity": "Name and job are visible to everyone, in the tab title. Search engines may index them.",
+  "helpIdentity": "Name and job are visible to everyone, on the /cv page and in the tab title. Search engines may index them.",
   "helpState": "Everything that is not hidden can be read by everyone, search engines included.",
   "experience.tab": "Experience",
   "experience.fieldTitle": "Job title",
