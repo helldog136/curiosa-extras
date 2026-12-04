@@ -18,7 +18,6 @@ export const MAX_DELAY = 3600;
 /** La répétition automatique d'une commande (l'ancien « timer ») : au plus 20 commandes, de 1 minute à 24 h, de 0 à 200 lignes de chat. */
 export const MAX_REPEATS = 20;
 export const REPEAT_LIMITS = { minutes: 1440, lines: 200 };
-export const REPEAT_WHEN = ["live", "always"];
 /** Mots réservés aux commandes d'arrêt de la maison (kill.mjs) : aucune autre commande ne peut les prendre. */
 export const RESERVED = ["stop", "start", "addcom", "editcom", "delcom", "commands"];
 export const GROUP_ID = "reseaux";
@@ -141,23 +140,21 @@ export async function migrateConfig(ctx) {
 export const stripScheme = (u) => String(u ?? "").replace(/^https?:\/\//i, "").replace(/\/+$/, "");
 
 const roleOf = (v) => (ROLES.includes(v) ? v : "everyone");
-/** Relit une répétition enregistrée : { minutes, lines, when, enabled } ou null (une forme inattendue ne casse rien). */
+/** Reads a saved repeat: { minutes, lines, enabled } or null (an unexpected shape breaks nothing). An old `when` ("live" / "always", before 1.27.0) is ignored and never rewritten: a repeat always runs. */
 export function readRepeat(r) {
   if (!r || typeof r !== "object" || Array.isArray(r)) return null;
   const minutes = Number(r.minutes), lines = r.lines === undefined ? 5 : Number(r.lines);
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > REPEAT_LIMITS.minutes || !Number.isInteger(lines) || lines < 0 || lines > REPEAT_LIMITS.lines) return null;
-  return { minutes, lines, when: r.when === "always" ? "always" : "live", enabled: r.enabled !== false };
+  return { minutes, lines, enabled: r.enabled !== false };
 }
-/** Vérifie les champs d'une répétition (`f` : { minutes?, lines?, when?, enabled? }) par-dessus l'actuelle. Rend { ok: true, value } ou { ok: false, code }. */
+/** Checks the fields of a repeat (`f`: { minutes?, lines?, enabled? }) over the current one; an old `when` is ignored. Returns { ok: true, value } or { ok: false, code }. */
 export function checkRepeat(f, current = null) {
   const err = (code) => ({ ok: false, code });
   const minutes = Number(f.minutes ?? current?.minutes ?? 15);
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > REPEAT_LIMITS.minutes) return err("timer_minutes");
   const lines = f.lines === undefined || f.lines === "" ? (current?.lines ?? 5) : Number(f.lines);
   if (!Number.isInteger(lines) || lines < 0 || lines > REPEAT_LIMITS.lines) return err("timer_lines");
-  const when = f.when ?? current?.when ?? "live";
-  if (!REPEAT_WHEN.includes(when)) return err("timer_when");
-  return { ok: true, value: { minutes, lines, when, enabled: f.enabled === undefined ? current?.enabled !== false : f.enabled === true } };
+  return { ok: true, value: { minutes, lines, enabled: f.enabled === undefined ? current?.enabled !== false : f.enabled === true } };
 }
 const small = (v) => (Number.isInteger(v) && v >= 0 && v <= MAX_DELAY ? v : null);
 const base = (o, extra) => ({ period: readPeriod(o.period), repeat: readRepeat(o.repeat), aliases: Array.isArray(o.aliases) ? o.aliases : [], role: roleOf(o.role), media: readMedia(o.media), cdGlobal: small(o.cdGlobal), cdUser: small(o.cdUser), ...extra });

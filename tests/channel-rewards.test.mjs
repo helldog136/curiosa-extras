@@ -86,7 +86,7 @@ const noise = async (w) => post(w, chatMsg("bonjour"));   // un évènement quel
 
 test("manifeste : valide, versions, onglet ajouté, besoin FACULTATIF du pont, droit, sujets, outils MCP ≤ 64 caractères et écritures non accordées d'office", () => {
   const r = parseManifest(manifest); assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.equal(manifest.version, "1.26.2");
+  assert.equal(manifest.version, "1.27.0");
   assert.equal(manifest.minCore, "0.36.0");
   assert.deepEqual(manifest.requires.find((x) => x.service === "home-assistant.bridge"), { service: "home-assistant.bridge", optional: true });
   assert.ok(manifest.requires.filter((x) => !x.optional).every((x) => x.service.startsWith("twitch.")), "seul Twitch est indispensable");
@@ -972,4 +972,20 @@ test("collaboration mode with the other automatic messages muted: a reward that 
   await CO.setOn(w.ctx, false, "admin");
   tick(); const c = await redeem(w, chat);
   assert.equal(w.tw.settled.get(c.id), "FULFILLED", "off: back to normal");
+});
+
+test("1.27.0 identity: commands answer offline, but a home reward still does not: offline, it is refused « not live » and refunded, with nothing started at home, whatever the old « onlyWhenLive » stored", async () => {
+  for (const onlyWhenLive of [true, false, undefined]) {
+    const w = await setup({ offline: true, ha: { live: false }, settings: { onlyWhenLive } });
+    const rw = await mk(w);
+    tick(); const { id } = await redeem(w, rw);
+    const e = await byRid(w, id);
+    assert.deepEqual([e.status, e.reason, w.tw.settled.get(id)], ["refunded", "not_live", "CANCELED"], `onlyWhenLive: ${onlyWhenLive}`);
+    assert.equal(w.ha.queue.length, 0, "nothing queued at home");
+    assert.equal(fr.rw_reason_not_live, "pas en direct", "the same words as before");
+    // live again: the same reward plays, as before
+    w.ha.state.live = true;
+    tick(); const ok = await redeem(w, rw);
+    assert.notEqual((await byRid(w, ok.id)).reason, "not_live");
+  }
 });

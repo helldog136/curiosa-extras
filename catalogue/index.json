@@ -3031,7 +3031,7 @@
       "repo": "https://github.com/helldog136/curiosa-extras",
       "subdir": "modules/twitch-bot",
       "ref": "v1.120.0",
-      "version": "1.26.2",
+      "version": "1.27.0",
       "platform": "twitch",
       "apiVersion": 2,
       "author": "Helldog136",
@@ -3107,12 +3107,12 @@
           "file": "previews/reglages.webp",
           "type": "admin",
           "caption": {
-            "fr": "Les réglages du bot tiennent en trois cases et champs. Le reste est déjà réglé pour vous.",
-            "en": "The bot settings fit in three fields. Everything else is already set for you."
+            "fr": "Les réglages du bot tiennent en quatre cases et champs. Le reste est déjà réglé pour vous.",
+            "en": "The bot settings fit in four fields. Everything else is already set for you."
           },
           "alt": {
-            "fr": "Onglet Réglages du bot avec trois réglages : répondre seulement en direct, gestion des commandes depuis le chat, fuseau horaire.",
-            "en": "Bot Settings tab with three settings: answer only when live, manage commands from the chat, time zone."
+            "fr": "Onglet Réglages du bot avec quatre réglages : gestion des commandes depuis le chat, chat disponible pour d'autres modules, signal à l'overlay sponsors, fuseau horaire.",
+            "en": "Bot Settings tab with four settings: manage commands from the chat, chat available to other modules, signal to the sponsors overlay, time zone."
           }
         }
       ],

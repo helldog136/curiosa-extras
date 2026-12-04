@@ -23,7 +23,6 @@ export function settingsOf(ctx) {
   if (tz && validZone(tz)) timeZone = tz;   // unknown time zone: UTC
   return {
     prefix: prefixOf(ctx),
-    onlyWhenLive: ctx.setting("onlyWhenLive") !== false,
     replyAs: ctx.setting("replyAs") === "bot" ? "bot" : "own",
     channel: String(ctx.setting("channel") ?? "").trim().slice(0, 200),   // l'id d'une instance de Ma Chaîne Twitch (ou un pseudo tapé avant le choix) : voir channel.mjs
     cdGlobal: int(ctx.setting("cooldownGlobal"), 0, 3600, 20),

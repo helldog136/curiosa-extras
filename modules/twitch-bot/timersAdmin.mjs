@@ -22,11 +22,10 @@ const TAB = "?tab=timers";
 /** Le lien « Modifier » : la commande, ouverte dans une fenêtre sur ses réglages « Répéter automatiquement ». */
 export const editHref = (key) => `${TAB}&edit=${encodeURIComponent(key)}&repeat=1`;
 
-/** Le rythme en mots (« toutes les 15 min ») et ce qui sort de l'ordinaire (R14) : hors direct aussi, ou un minimum de messages autre que 5. */
+/** The rhythm in words ("every 15 min") and what is out of the ordinary (R14): a minimum of messages other than 5. */
 function rhythm(t, r) {
   const every = r.minutes % 60 === 0 && r.minutes >= 60 ? t("rep_every_h", { h: r.minutes / 60 }) : t("rep_every_m", { min: r.minutes });
   const notes = [];
-  if (r.when === "always") notes.push(t("rep_note_always"));
   if (r.lines !== DEFAULT_LINES) notes.push(r.lines === 0 ? t("rep_note_nolines") : t("rep_note_lines", { n: r.lines }));
   return { every, note: notes.join(" · ") };
 }
@@ -47,7 +46,7 @@ async function stateOf(ctx, c) {
 const nameOf = (info, c) => c.title || `${info.s.prefix}${c.name}`;
 const FILTER = { on: "tm_filter_on", off: "tm_filter_off", outside: "tm_filter_outside" };
 
-/** UN tableau : nom, message, rythme (et ce qui sort de l'ordinaire : « Timer seulement », hors direct…), état avec son interrupteur. */
+/** UN tableau : nom, message, rythme (et ce qui sort de l'ordinaire : « Timer seulement », un minimum de messages autre que 5), état avec son interrupteur. */
 async function listBlock(ctx, info, rows, writable) {
   const t = ctx.t;
   const states = await Promise.all(rows.map((c) => stateOf(ctx, c)));
@@ -135,7 +134,7 @@ export const actions = {
     const raw = x.repeatEvery === undefined || x.repeatEvery === "" ? 900 : Number(x.repeatEvery);
     const minutes = raw / 60;
     if (!Number.isInteger(minutes)) return fail(ctx, { code: "timer_minutes" });
-    const r = await saveCommand(ctx, { kind: "custom" }, { name: x.name, text: x.text, role: "everyone", enabled: true, timerOnly: x.timerOnly === "on", repeat: { minutes, lines: DEFAULT_LINES, when: "live", enabled: true } }, envOf(ctx, info));
+    const r = await saveCommand(ctx, { kind: "custom" }, { name: x.name, text: x.text, role: "everyone", enabled: true, timerOnly: x.timerOnly === "on", repeat: { minutes, lines: DEFAULT_LINES, enabled: true } }, envOf(ctx, info));
     return r.ok === false ? fail(ctx, r) : { ok: ctx.t("tm_created") };
   }),
   /** L'interrupteur de la liste DIT l'état voulu (`enabled` : « 1 » ou « 0 »). Sans `enabled` (ancien appel), l'état est inversé. */

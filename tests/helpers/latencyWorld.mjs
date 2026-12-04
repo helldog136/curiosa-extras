@@ -50,7 +50,7 @@ export async function latencyWorld({ storeMs = 0, serviceMs = 0, topicMs = 0, he
   const spans = [];
   const lat = { storeMs, serviceMs, topicMs, helixMs, streamsMs: 0, logMs: 0 };   // can be changed while a test runs (a slow Twitch, a slow database…)
   const tw = fakeTwitch({ userId: BROADCASTER, login: "emma", streams: streams ?? [{ login: "emma", name: "emma", title: "Soiree detente", game: "Zelda", viewers: 12 }] });
-  const stamps = { chat: [], helix: 0, posting: 0, maxPosting: 0 };
+  const stamps = { chat: [], helix: 0, streams: 0, posting: 0, maxPosting: 0 };
   const real = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
     const u = new URL(String(url));
@@ -58,6 +58,7 @@ export async function latencyWorld({ storeMs = 0, serviceMs = 0, topicMs = 0, he
     const span = { label: `helix:${label}`, t0: now(), t1: 0 };
     spans.push(span);
     stamps.helix += 1;
+    if (label === "GET /helix/streams") stamps.streams += 1;   // the live state asked of Twitch
     const isPost = label === "POST /helix/chat/messages";
     if (isPost) { stamps.posting += 1; stamps.maxPosting = Math.max(stamps.maxPosting, stamps.posting); }
     try {
@@ -95,7 +96,7 @@ export async function latencyWorld({ storeMs = 0, serviceMs = 0, topicMs = 0, he
   const sponsors = [];
   const ctx = fakeCtx({
     key: "bot", moduleId: "twitch-bot", locale: "fr", defaultLocale: "fr", locales: ["fr", "en"], messages: fr, logEvents: manifest.logEvents ?? [], siteUrl: "https://site.example.org",
-    settings: { onlyWhenLive: true, timezone: "Europe/Paris", cooldownGlobal: 0, cooldownUser: 0, maxPer30s: 18, ...settings },
+    settings: { onlyWhenLive: true /* the old setting (before 1.27.0), still stored: inert */, timezone: "Europe/Paris", cooldownGlobal: 0, cooldownUser: 0, maxPer30s: 18, ...settings },
     topics: { "social.stat": [{ id: "x", platform: "twitch", account: "emma", metric: "followers", value: 1234 }], "planning.slot": [], "social.link": [], "ha.state": [], "ha.result": [] },
     instances: [{ key: "calendar", module: "calendar-manual", basePath: "calendar", name: "Calendar" }, { key: "sponsors", module: "sponsors", basePath: "sponsors", name: "Sponsors" }],
     services: {},

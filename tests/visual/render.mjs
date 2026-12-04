@@ -117,9 +117,9 @@ async function commandsWorld(locale) {
   await C.saveSourced(w.ctx, "partner", "p2", { enabled: true, name: "cafe-bellevue" }, env);
   await C.saveSourced(w.ctx, "partner", "p3", { enabled: false, name: "papeterie-lune" }, env);
   // trois timers, dont un réservé au timer
-  await C.saveCommand(w.ctx, { kind: "custom" }, { name: fr ? "rappel" : "reminder", text: fr ? "Pensez à boire de l'eau." : "Remember to drink water.", repeat: { minutes: 30, lines: 5, when: "live", enabled: true } }, env);
-  await C.saveCommand(w.ctx, { kind: "custom" }, { name: fr ? "pub" : "promo", text: fr ? "Rejoignez le Discord, lien en description." : "Join the Discord, link in the description.", timerOnly: true, repeat: { minutes: 20, lines: 3, when: "always", enabled: true } }, env);
-  await C.saveCommand(w.ctx, { kind: "custom" }, { name: fr ? "novembre" : "november", text: fr ? "La boutique de novembre est ouverte." : "The November shop is open.", repeat: { minutes: 45, lines: 5, when: "live", enabled: false } }, env);
+  await C.saveCommand(w.ctx, { kind: "custom" }, { name: fr ? "rappel" : "reminder", text: fr ? "Pensez à boire de l'eau." : "Remember to drink water.", repeat: { minutes: 30, lines: 5, enabled: true } }, env);
+  await C.saveCommand(w.ctx, { kind: "custom" }, { name: fr ? "pub" : "promo", text: fr ? "Rejoignez le Discord, lien en description." : "Join the Discord, link in the description.", timerOnly: true, repeat: { minutes: 20, lines: 3, enabled: true } }, env);
+  await C.saveCommand(w.ctx, { kind: "custom" }, { name: fr ? "novembre" : "november", text: fr ? "La boutique de novembre est ouverte." : "The November shop is open.", repeat: { minutes: 45, lines: 5, enabled: false } }, env);
   SRC.resetSources();
   await A.panel(w.ctx, { query: {} });
   for (const sub of w.tw.subs) sub.status = "enabled";
@@ -157,7 +157,7 @@ async function rewardsWorld(locale) {
   const now = Date.parse("2026-10-14T20:00:00Z");
   const ctx = fakeCtx({
     key: "bot", moduleId: "twitch-bot", locale, defaultLocale: "fr", locales: ["fr", "en"], messages: messages("twitch-bot", locale), siteUrl: "https://site.example.org",
-    settings: { onlyWhenLive: true, timezone: "Europe/Paris" }, topics: { "social.stat": [], "planning.slot": [], "social.link": [], ...ha.topics }, services: { "home-assistant.bridge": ha.methods },
+    settings: { timezone: "Europe/Paris" }, topics: { "social.stat": [], "planning.slot": [], "social.link": [], ...ha.topics }, services: { "home-assistant.bridge": ha.methods },
     serviceInstances: {
       "twitch.api": [{ instance: "chaine_demo", name: "chaine_demo", methods: { account: (a) => (a?.slot === "bot" ? { ...acct, status: "none", userId: null, scopes: [] } : acct), wantScopes: () => ({ ok: true }), connectLink: () => ({ ok: true, url: "https://id.twitch.example.org/main" }), disconnect: () => ({ ok: true }), request: (a) => tw.request(a) } }],
       "twitch.live": [{ instance: "chaine_demo", name: "chaine_demo", methods: { status: () => ({ channel: "chaine_demo", configured: true, known: true, live: true, title: "T", game: "G", startedAt: new Date(now - 3_600_000).toISOString() }) } }],
@@ -191,7 +191,7 @@ scene("cmd-edit-open", async (c) => ({ blocks: await A.panel(c.cmd.ctx, { query:
 scene("cmd-confirm", async (c) => ({ blocks: await A.panel(c.cmd.ctx, { query: {} }), tab: "use", script: `${ASK}\naskConfirm(${JSON.stringify(c.cmd.ctx.t("delete_row_confirm"))});` }));
 scene("cmd-error", async (c) => {
   const key = c.key("discord");
-  const res = await A.actions.save(c.cmd.ctx, { key, name: c.locale === "fr" ? "discord" : "discord", text: "Rejoignez-nous.", role: "everyone", repeatOn: "on", repeatEvery: "90", repeatLines: "", repeatWhen: "", timerOnly: "off" });
+  const res = await A.actions.save(c.cmd.ctx, { key, name: c.locale === "fr" ? "discord" : "discord", text: "Rejoignez-nous.", role: "everyone", repeatOn: "on", repeatEvery: "90", repeatLines: "", timerOnly: "off" });
   assert.ok(res.errors?.repeatEvery, JSON.stringify(res));
   return { blocks: await A.panel(c.cmd.ctx, { query: { edit: key } }), tab: "use", dialog: true, script: `${SHOW_ERRORS}\nshowErrors(${JSON.stringify(res.errors)});` };
 });
