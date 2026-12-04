@@ -148,7 +148,7 @@ test("filtres : jamais une commande (« ! » ou le signe du bot), un bot de la l
   assert.equal(await keep("salut du chat partagé", { foreign: true }), false, "un message d'une autre chaîne (chat partagé)");
   assert.equal(await keep("salut tout le monde"), true);
   const out = await read(ctx, "chat.message");
-  assert.deepEqual(out.map((m) => m.frags), [[{ t: "text", v: "salut tout le monde" }]]);
+  assert.deepEqual(out.map((m) => m.frags), [["t:salut tout le monde"]]);
   assert.equal(await F.onChat(ctx, { ...s, chatShare: false }, msg("x"), { now: NOW }), false, "réglage éteint : rien");
 });
 
@@ -203,13 +203,13 @@ test("chat.remove et chat.clear : par id, le message quitte le tampon ; par clé
   await F.onChat(ctx, s, msg("deux", { messageId: "a2", chatterId: "222" }), { now: NOW + 1 });
   await F.onChat(ctx, s, msg("trois", { messageId: "a3", chatterId: "111" }), { now: NOW + 2 });
   const [m1, , m3] = await read(ctx, "chat.message");
-  assert.equal(m1.user.key, m3.user.key, "la même personne a la même clé"); assert.match(m1.user.key, KEYRE);
+  assert.equal(m1.key, m3.key, "la même personne a la même clé"); assert.match(m1.key, KEYRE);
   await F.onRemove(ctx, s, { messageId: "a2", ts: NOW + 3 }, { now: NOW + 3 });
   assert.deepEqual((await read(ctx, "chat.message")).map((m) => m.id), ["a1", "a3"]);
-  assert.deepEqual(await read(ctx, "chat.remove"), [{ id: "a2", ts: new Date(NOW + 3).toISOString() }]);
+  assert.deepEqual(await read(ctx, "chat.remove"), [{ id: "a2", key: "", ts: new Date(NOW + 3).toISOString() }]);
   await F.onRemove(ctx, s, { targetId: "111", ts: NOW + 4 }, { now: NOW + 4 });
   assert.deepEqual(await read(ctx, "chat.message"), []);
-  assert.deepEqual((await read(ctx, "chat.remove")).at(-1), { key: m1.user.key, ts: new Date(NOW + 4).toISOString() }, "la clé publiée est celle des messages, jamais l'identifiant");
+  assert.deepEqual((await read(ctx, "chat.remove")).at(-1), { id: "", key: m1.key, ts: new Date(NOW + 4).toISOString() }, "la clé publiée est celle des messages, jamais l'identifiant");
   await F.onChat(ctx, s, msg("quatre", { messageId: "a4" }), { now: NOW + 5 });
   await F.onRemove(ctx, s, { all: true, ts: NOW + 6 }, { now: NOW + 6 });
   assert.deepEqual(await read(ctx, "chat.message"), []);
@@ -245,16 +245,16 @@ test("sortie : exactement les champs du contrat, jamais un identifiant interne, 
   assert.equal(m, undefined, "l'effacement a vidé le tampon");
   await F.onChat(ctx, s, msg("Salut Kappa", { messageId: "pub-2", chatterId: "98765", fragments: [{ type: "text", text: "Salut ", emoteId: "" }, { type: "emote", text: "Kappa", emoteId: "25" }] }), { now: NOW + 1 });
   const [n] = await read(ctx, "chat.message", {}, NOW + 1);
-  assert.deepEqual(Object.keys(n).sort(), ["frags", "id", "ts", "user"]);
-  assert.deepEqual(Object.keys(n.user).sort(), ["badges", "color", "display", "key", "login"]);
-  assert.deepEqual(n.user.badges, ["subscriber", "premium"]);
-  assert.equal(n.user.color, "#FF4500"); assert.equal(n.user.display, "Etoile_Nord"); assert.equal(n.user.login, "etoile_nord");
-  assert.match(n.user.key, KEYRE);
-  assert.deepEqual(n.frags, [{ t: "text", v: "Salut " }, { t: "emote", id: "25", name: "Kappa" }]);
+  assert.deepEqual(Object.keys(n).sort(), ["badges", "color", "display", "frags", "id", "key", "login", "ts"]);
+  assert.deepEqual(n.badges, ["subscriber", "premium"]);
+  assert.equal(n.color, "#FF4500"); assert.equal(n.display, "Etoile_Nord"); assert.equal(n.login, "etoile_nord");
+  assert.match(n.key, KEYRE);
+  assert.deepEqual(n.frags, ["t:Salut ", "e:25:Kappa"]);
+  assert.deepEqual(F.decodeFrags(n.frags), [{ t: "text", v: "Salut " }, { t: "emote", id: "25", name: "Kappa" }]);
   assert.equal(n.ts, new Date(NOW).toISOString(), "l'heure de réception");
   const none = await F.onChat(ctx, s, msg("sans couleur", { color: "", messageId: "pub-3" }), { now: NOW + 2 });
   assert.equal(none, true);
-  assert.ok(!("color" in (await read(ctx, "chat.message", {}, NOW + 2)).at(-1).user), "pas de couleur : pas de champ");
+  assert.equal((await read(ctx, "chat.message", {}, NOW + 2)).at(-1).color, "", "pas de couleur : chaîne vide, le champ reste");
   const everything = JSON.stringify([await read(ctx, "chat.message", {}, NOW + 2), await read(ctx, "chat.remove", {}, NOW + 2), await read(ctx, "chat.clear", {}, NOW + 2)]);
   for (const forbidden of ["98765", "chatterId", "broadcasterId", "chatter_user", "broadcaster_user", "target", "secret", "token", "access", "badgeIds", "foreign", "salt"]) assert.ok(!everything.includes(forbidden), `la sortie contient « ${forbidden} »`);
   const walk = (x, path = "") => { if (x && typeof x === "object") for (const [k, v] of Object.entries(x)) walk(v, `${path}.${k}`); else assert.ok(["string", "number", "boolean"].includes(typeof x), `${path} : ${typeof x}`); };
@@ -262,7 +262,7 @@ test("sortie : exactement les champs du contrat, jamais un identifiant interne, 
   const long = es.parseChat({ ...EVENT, chatter_user_name: "N".repeat(60), message: { text: "a", fragments: [{ type: "text", text: "z".repeat(1000) }] } }, NOW);
   await F.onChat(ctx, s, { ...long, messageId: "pub-4" }, { now: NOW + 3 });
   const last = (await read(ctx, "chat.message", {}, NOW + 3)).at(-1);
-  assert.equal(last.user.display.length, 40); assert.equal(last.frags.map((f) => f.v ?? f.name).join("").length, 300);
+  assert.equal(last.display.length, 40); assert.equal(F.decodeFrags(last.frags).map((f) => f.v ?? f.name).join("").length, 300);
 });
 
 /* ───────────── La porte d'entrée : réception signée ───────────── */
@@ -275,14 +275,14 @@ test("webhook : message, suppression, effacement d'une personne et du chat sign�
   const dup = await W.handle(post(secret, msgBody, { id: "e1" }), ctx, { now: NOW }); await dup.done;
   assert.equal((await W.handle(post("mauvais", msgBody, { id: "e2" }), ctx, { now: NOW })).response.status, 403);
   let out = await read(ctx, "chat.message");
-  assert.deepEqual(out.map((m) => [m.id, m.user.login, m.ts]), [["w1", "lune_douce", new Date(NOW).toISOString()]]);
-  const key = out[0].user.key;
+  assert.deepEqual(out.map((m) => [m.id, m.login, m.ts]), [["w1", "lune_douce", new Date(NOW).toISOString()]]);
+  const key = out[0].key;
   const b = await W.handle(post(secret, note(es.TYPE_DELETE, { broadcaster_user_id: "100", target_user_id: "98765", target_user_login: "lune_douce", message_id: "w1" }), { id: "e3" }), ctx, { now: NOW + 5 }); await b.done;
   assert.equal(b.response.status, 204);
   assert.deepEqual(await read(ctx, "chat.message"), []);
-  assert.deepEqual(await read(ctx, "chat.remove"), [{ id: "w1", ts: new Date(NOW + 5).toISOString() }]);
+  assert.deepEqual(await read(ctx, "chat.remove"), [{ id: "w1", key: "", ts: new Date(NOW + 5).toISOString() }]);
   const c = await W.handle(post(secret, note(es.TYPE_CLEAR, { broadcaster_user_id: "100", target_user_id: "98765", target_user_login: "Lune_Douce" }), { id: "e4" }), ctx, { now: NOW + 6 }); await c.done;
-  assert.deepEqual((await read(ctx, "chat.remove")).at(-1), { key, ts: new Date(NOW + 6).toISOString() }, "la même clé que les messages de cette personne");
+  assert.deepEqual((await read(ctx, "chat.remove")).at(-1), { id: "", key, ts: new Date(NOW + 6).toISOString() }, "la même clé que les messages de cette personne");
   const again = await W.handle(post(secret, note(es.TYPE_CLEAR, { target_user_id: "x" }), { id: "e4" }), ctx, { now: NOW + 7 }); await again.done;
   assert.equal((await read(ctx, "chat.remove")).length, 2, "même identifiant : une seule fois");
   const all = await W.handle(post(secret, note(es.TYPE_CLEAR_ALL, { broadcaster_user_id: "100" }), { id: "e7" }), ctx, { now: NOW + 8 }); await all.done;
@@ -492,4 +492,20 @@ test("page : abonnements en place mais aucun message depuis plus de 10 minutes e
   const off = await listeningFeed({ tw: { live: { channel: "emma", configured: true, known: true, live: false } } });
   await S.updateState(off.ctx, (d) => { d.feedSub = { code: "listening", since: Date.now() - 30 * 60_000, at: Date.now() }; d.lastMessageAt = Date.now() - 20 * 60_000; });
   assert.equal(connOf(await A.panel(off.ctx, { query: {} }), "share").state, "configured", "hors direct, le silence est normal");
+});
+
+test("frags : « t: » et « e: » se relisent sans perte ; un texte qui contient « e: » ou « : » reste intact ; une emote au nom piégé ne casse rien ; tout est de type simple", async () => {
+  const { ctx } = feedWorld(), s = settingsOf(ctx);
+  const tricky = ["e:1:Kappa", "t:x", "a:b:c", ":", "e:", "http://exemple.org:80/x"];
+  await F.onChat(ctx, s, msg("x", { messageId: "f1", fragments: [{ type: "text", text: tricky.join(" ") }, { type: "emote", text: "Ka:ppa", emoteId: "25" }, { type: "emote", text: "Bad", emoteId: "a:b" }, { type: "text", text: "fin" }] }), { now: NOW });
+  const [m] = await read(ctx, "chat.message");
+  assert.ok(m.frags.every((f) => typeof f === "string" && /^[te]:/.test(f)));
+  assert.deepEqual(m.frags, [`t:${tricky.join(" ")}`, "e:25:Kappa", "t:Bad", "t:fin"], "le nom sans « : » ; un identifiant avec « : » devient du texte");
+  assert.deepEqual(F.decodeFrags(m.frags), [{ t: "text", v: tricky.join(" ") }, { t: "emote", id: "25", name: "Kappa" }, { t: "text", v: "Bad" }, { t: "text", v: "fin" }]);
+  assert.deepEqual(F.decodeFrags(["t:", "e:7:N", "x:1", "e:nocolon", "e::n", 5, null, "t:<b>x</b>"]), [{ t: "text", v: "" }, { t: "emote", id: "7", name: "N" }, { t: "text", v: "<b>x</b>" }]);
+  assert.deepEqual(F.decodeFrags("nope"), []);
+  const types = (o) => (Array.isArray(o) ? o.every((x) => typeof x === "string") : ["string", "number", "boolean"].includes(typeof o));
+  for (const topic of ["chat.message", "chat.remove", "chat.clear"]) for (const r of await read(ctx, topic)) for (const [k, v] of Object.entries(r)) assert.ok(types(v), `${topic}.${k}`);
+  await F.onRemove(ctx, s, { all: true, ts: NOW }, { now: NOW }); await F.onRemove(ctx, s, { messageId: "f1", ts: NOW }, { now: NOW });
+  for (const topic of ["chat.remove", "chat.clear"]) for (const r of await read(ctx, topic)) for (const [k, v] of Object.entries(r)) assert.ok(types(v), `${topic}.${k}`);
 });

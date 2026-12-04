@@ -11,6 +11,20 @@ const { diagnoseFast } = await import(`./listen.mjs${v}`);
 export const KEEP = { message: 100, remove: 100, clear: 20, promo: 50, ageMs: 5 * 60_000 };
 const KINDS = ["message", "remove", "clear", "promo"];
 /** What a consumer reads of a person: display name 40 characters, login 40, badges 6. */
+/**
+ * `frags` as a list of strings (a consumer's schema holds strings only): "t:<text>" or "e:<emoteId>:<name>". Only the first two characters are a prefix, so a text that contains "e:" or ":" stays intact.
+ * A consumer copies this function to read them. Anything else is dropped.
+ */
+export function decodeFrags(frags) {
+  const out = [];
+  for (const f of Array.isArray(frags) ? frags : []) {
+    if (typeof f !== "string") continue;
+    if (f.startsWith("t:")) out.push({ t: "text", v: f.slice(2) });
+    else if (f.startsWith("e:")) { const rest = f.slice(2), i = rest.indexOf(":"); if (i > 0) out.push({ t: "emote", id: rest.slice(0, i), name: rest.slice(i + 1) }); }
+  }
+  return out;
+}
+export const encodeFrag = (f) => (f.t === "emote" ? `e:${f.id}:${f.name}` : `t:${f.v}`);
 export const BOUNDS = { display: 40, login: 40, badges: 6, frags: 60, text: 300, emoteName: 40 };
 
 const bufferOf = (ctx) => { const m = st.memoryOf(ctx); return (m.feed ??= { message: [], remove: [], clear: [], promo: [] }); };
@@ -64,7 +78,7 @@ export async function onChat(ctx, s, chat, { now = Date.now() } = {}) {
       const text = f.text.slice(0, BOUNDS.text - total);
       if (!text) continue;
       total += text.length;
-      frags.push(f.type === "emote" && f.emoteId ? { t: "emote", id: f.emoteId, name: text.slice(0, BOUNDS.emoteName) } : { t: "text", v: text });
+      frags.push(f.type === "emote" && f.emoteId && !f.emoteId.includes(":") ? { t: "emote", id: f.emoteId, name: text.replaceAll(":", "").slice(0, BOUNDS.emoteName) } : { t: "text", v: text });
     }
     if (!frags.length) return false;
     const badges = [...new Set((chat.badgeIds ?? []).map((b) => b.set_id))].slice(0, BOUNDS.badges);
@@ -114,9 +128,9 @@ const pick = (ctx, kind, { from, limit } = {}, now) => {
 export function records(ctx, s, topic, query = {}, now = Date.now()) {
   if (topic === "chat.message") {
     if (!s.chatShare) return [];
-    return pick(ctx, "message", query, now).map((m) => ({ id: m.id, ts: iso(m.ts), user: { key: m.key, login: m.login, display: m.display, ...(m.color ? { color: m.color } : {}), badges: [...m.badges] }, frags: m.frags.map((f) => ({ ...f })) }));
+    return pick(ctx, "message", query, now).map((m) => ({ id: m.id, ts: iso(m.ts), key: m.key, login: m.login, display: m.display, color: m.color, badges: [...m.badges], frags: m.frags.map(encodeFrag) }));
   }
-  if (topic === "chat.remove") return s.chatShare ? pick(ctx, "remove", query, now).map((r) => ({ ...(r.id ? { id: r.id } : { key: r.key }), ts: iso(r.ts) })) : [];
+  if (topic === "chat.remove") return s.chatShare ? pick(ctx, "remove", query, now).map((r) => ({ id: r.id ?? "", key: r.key ?? "", ts: iso(r.ts) })) : [];
   if (topic === "chat.clear") return s.chatShare ? pick(ctx, "clear", query, now).map((r) => ({ ts: iso(r.ts) })) : [];
   if (topic === "sponsor.promo") return s.sponsorPromo ? pick(ctx, "promo", query, now).map((p) => ({ sponsorId: p.sponsorId, ts: iso(p.ts) })) : [];
   return [];
