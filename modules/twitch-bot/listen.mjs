@@ -221,8 +221,8 @@ export async function ensureRedeemListening(ctx, s, { settle = false } = {}) {
 }
 
 /**
- * (1.26.0) The two subscriptions of the chat feed (a deleted message, the messages of one person removed): same address, same secret, same signature, same accounts as the chat itself.
- * Nothing is asked of Twitch while the setting "chatShare" is off; turned off after having been on, the two subscriptions are removed once. Rend { code } and notes it in `feedSub`:
+ * (1.26.0) The three subscriptions of the chat feed (a deleted message, the messages of one person removed, the chat cleared): same address, same secret, same signature, same accounts as the chat itself.
+ * Nothing is asked of Twitch while the setting "chatShare" is off; turned off after having been on, the three subscriptions are removed once. Rend { code } and notes it in `feedSub`:
  * off · need_chat (the chat itself is not ready) · need_scope · listening · pending · refused · twitch_down · twitch_busy. Safe to call often.
  */
 export async function ensureFeedListening(ctx, s, { settle = false } = {}) {
@@ -230,6 +230,7 @@ export async function ensureFeedListening(ctx, s, { settle = false } = {}) {
   const mark = async (code, extra = {}) => { await updateState(ctx, (d) => { d.feedSub = { code, at: Date.now(), ...extra }; }); return { code }; };
   const callback = callbackOf(ctx);
   if (s.chatShare !== true) {
+    (await import(`./chatfeed.mjs${v}`)).clearFeed(ctx, { chat: true, promo: false });   // nothing kept from the time sharing was on
     if (!before || before.code === "off") return { code: "off" };
     const acc = await accounts(ctx, s).catch(() => ({}));
     if (acc.main?.channel) for (const type of es.FEED_TYPES) {

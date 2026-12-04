@@ -509,3 +509,26 @@ test("frags : « t: » et « e: » se relisent sans perte ; un texte qui contien
   await F.onRemove(ctx, s, { all: true, ts: NOW }, { now: NOW }); await F.onRemove(ctx, s, { messageId: "f1", ts: NOW }, { now: NOW });
   for (const topic of ["chat.remove", "chat.clear"]) for (const r of await read(ctx, topic)) for (const [k, v] of Object.entries(r)) assert.ok(types(v), `${topic}.${k}`);
 });
+
+test("éteindre le partage vide le tampon : rallumé, rien ne reparaît ; la déclaration de vie privée dit ce qui est partagé", async () => {
+  const { ctx } = feedWorld(), s = settingsOf(ctx), off = { ...s, chatShare: false, sponsorPromo: false };
+  await F.onChat(ctx, s, msg("avant"), { now: NOW }); await F.onRemove(ctx, s, { messageId: "z", ts: NOW }, { now: NOW }); F.onPartnerPromo(ctx, { ...s, sponsorPromo: true }, "p1", { now: NOW });
+  assert.equal(F.counts(ctx).message, 1);
+  assert.deepEqual(F.records(ctx, off, "chat.message", {}, NOW), []);   // a read with the switch off forgets
+  assert.deepEqual(F.counts(ctx), { message: 0, remove: 0, clear: 0, promo: 1 });
+  assert.deepEqual(F.records(ctx, off, "sponsor.promo", {}, NOW), []);
+  assert.equal(F.counts(ctx).promo, 0);
+  await F.onChat(ctx, s, msg("pendant"), { now: NOW + 1 });
+  await F.onChat(ctx, off, msg("x"), { now: NOW + 2 });   // a message with the switch off forgets too
+  assert.equal(F.counts(ctx).message, 0);
+  await F.onChat(ctx, s, msg("encore"), { now: NOW + 3 });
+  await S.updateState(ctx, (d) => { d.feedSub = { code: "listening", at: NOW }; });
+  const real = ctx.setting; ctx.setting = (k) => (k === "chatShare" ? false : real(k));
+  await L.ensureFeedListening(ctx, settingsOf(ctx));   // the 10-minute check forgets as well
+  ctx.setting = real;
+  assert.equal(F.counts(ctx).message, 0);
+  assert.deepEqual(await read(ctx, "chat.message", {}, NOW + 4), [], "rallumé : rien ne reparaît");
+  for (const l of ["en", "fr"]) { const p = manifest.privacy[l]; assert.ok(p.length <= 500, `${l} : ${p.length}`); assert.match(p, l === "en" ? /display name, text and a code unique to the person/ : /nom affiché, texte et un code propre à la personne/); assert.ok(!/rien gardé/.test(p)); }
+  for (const k of ["chatShare", "sponsorPromo"]) for (const l of ["en", "fr"]) assert.ok(!/par défaut|by default|quelques minutes/i.test(manifest.settings.find((x) => x.key === k).help[l]));
+  assert.equal(manifest.settings.find((x) => x.key === "sponsorPromo").help.fr, "Envoyé quand la commande d'un partenaire est postée.");
+});

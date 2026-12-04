@@ -43,8 +43,8 @@ function put(ctx, kind, rec, now) {
   const b = bufferOf(ctx);
   b[kind] = fresh([...b[kind], rec], now).slice(-KEEP[kind]);
 }
-/** Forgets everything (tests; also when the setting is turned off). */
-export const clearFeed = (ctx) => { const m = st.memoryOf(ctx); m.feed = null; };
+/** Forgets what a switch shares: the chat (messages, removals, clears) and/or the promotions. Called as soon as a read, a message or the 10-minute check finds the switch off, so nothing comes back when it is turned on again. */
+export const clearFeed = (ctx, { chat = true, promo = true } = {}) => { const b = bufferOf(ctx); if (chat) { b.message = []; b.remove = []; b.clear = []; } if (promo) b.promo = []; };
 
 /* ───────────── What goes in ───────────── */
 
@@ -62,7 +62,8 @@ export function filteredOut(chat, s) {
  */
 export async function onChat(ctx, s, chat, { now = Date.now() } = {}) {
   try {
-    if (!s.chatShare || filteredOut(chat, s)) return false;
+    if (!s.chatShare) { clearFeed(ctx, { chat: true, promo: false }); return false; }
+    if (filteredOut(chat, s)) return false;
     if (st.isOwnMessage(ctx, chat.messageId) || st.saidRecently(ctx, chat.text, now)) return false;   // what the bot said itself
     const d = await diagnoseFast(ctx, s).catch(() => null);
     if (d?.code === "ready") {
@@ -126,6 +127,8 @@ const pick = (ctx, kind, { from, limit } = {}, now) => {
  * consumer drops what it already has by `id`). `chat.clear` has no field of its own: its records carry `ts` only, so that `from` can order them.
  */
 export function records(ctx, s, topic, query = {}, now = Date.now()) {
+  if (!s.chatShare && topic.startsWith("chat.")) clearFeed(ctx, { chat: true, promo: false });
+  if (!s.sponsorPromo && topic === "sponsor.promo") clearFeed(ctx, { chat: false, promo: true });
   if (topic === "chat.message") {
     if (!s.chatShare) return [];
     return pick(ctx, "message", query, now).map((m) => ({ id: m.id, ts: iso(m.ts), key: m.key, login: m.login, display: m.display, color: m.color, badges: [...m.badges], frags: m.frags.map(encodeFrag) }));

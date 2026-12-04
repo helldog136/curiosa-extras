@@ -341,8 +341,8 @@
     }
   ],
   "privacy": {
-    "en": "When someone types a command or a word, the bot keeps their Twitch username, what triggered and whether it answered in a short log (last 30 entries, administration team only); for rewards, the last 50 exchanges (username, reward, outcome, never the viewer's message). Repeating commands keep what you write and their last send time. Chat words, giveaway entries and the text of messages that contain a word are never kept. If chat sharing is on, messages stay in memory 5 minutes, never stored.",
-    "fr": "Quand une personne tape une commande ou un mot, le bot garde son pseudo Twitch, ce qui a déclenché et s'il a répondu, dans un court journal (30 lignes, équipe d'administration seule) ; récompenses : les 50 derniers échanges (pseudo, récompense, résultat, jamais le message). Les commandes répétées gardent leur texte et l'heure du dernier envoi. Jamais gardés : les mots tapés, les participations à un tirage, le texte des messages contenant un mot. Chat partagé : 5 minutes en mémoire, rien gardé."
+    "en": "Commands and words: the bot logs the username, what triggered and whether it answered (30 entries, administration team only). Rewards: last 50 exchanges (username, reward, outcome, never the message). Repeating commands keep their text and last send time. Never kept: typed words, giveaway entries, text of messages with a word. If chat sharing is on: username, display name, text and a code unique to the person go to this site's modules, 5 minutes at most, in memory, never saved.",
+    "fr": "Commandes et mots : le bot note le pseudo, ce qui a déclenché et s'il a répondu (30 lignes, administration seule). Récompenses : 50 derniers échanges (pseudo, récompense, résultat, jamais le message). Commandes répétées : texte et heure du dernier envoi gardés. Jamais gardés : mots tapés, tirages, texte des messages avec un mot. Partage du chat activé : pseudo, nom affiché, texte et un code propre à la personne vont aux modules du site, 5 minutes au plus, en mémoire, jamais enregistrés."
   },
   "tabs": [
     {
@@ -522,8 +522,8 @@
         "fr": "Rendre le chat disponible pour d'autres modules"
       },
       "help": {
-        "en": "Off by default. Kept a few minutes, in memory only.",
-        "fr": "Éteint par défaut. Gardé quelques minutes, en mémoire."
+        "en": "Kept 5 minutes at most, in memory only.",
+        "fr": "Gardé 5 minutes au plus, en mémoire seulement."
       }
     },
     {
@@ -535,8 +535,8 @@
         "fr": "Signaler à l'overlay sponsors une promotion de partenaire"
       },
       "help": {
-        "en": "Off by default. Sent when a partner command is posted.",
-        "fr": "Éteint par défaut. Envoyé à chaque commande partenaire."
+        "en": "Sent when a partner's command is posted.",
+        "fr": "Envoyé quand la commande d'un partenaire est postée."
       }
     },
     {

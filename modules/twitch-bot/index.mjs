@@ -120,7 +120,7 @@ export default {
           for (const x of ours) await twitch(ctx, d.main.channel, es.deleteRequest(x.id));
           const more = await twitch(ctx, d.main.channel, es.redeemListRequest());   // l'abonnement aux échanges de points aussi
           for (const x of more.ok ? (more.json?.data ?? []).filter((y) => y.transport?.callback === callback) : []) await twitch(ctx, d.main.channel, es.deleteRequest(x.id));
-          if (s.chatShare || (await st.readState(ctx).catch(() => ({}))).feedSub?.code) for (const type of es.FEED_TYPES) {   // (1.26.0) the two chat feed subscriptions, only when they could exist
+          if (s.chatShare || (await st.readState(ctx).catch(() => ({}))).feedSub?.code) for (const type of es.FEED_TYPES) {   // (1.26.0) the three chat feed subscriptions, only when they could exist
             const feedList = await twitch(ctx, d.main.channel, es.listRequest(type));
             for (const x of feedList.ok ? (feedList.json?.data ?? []).filter((y) => y.transport?.callback === callback) : []) await twitch(ctx, d.main.channel, es.deleteRequest(x.id));
           }

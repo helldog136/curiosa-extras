@@ -18,7 +18,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 export const TYPE = "channel.chat.message";
-/** (1.26.0) The two other chat events shared with other modules (same authorisations as TYPE, same transport; field names checked against Twitch's documentation: message_id, target_user_id, target_user_login, fragments[].emote.id): a deleted message and the removal of one person's messages (ban, timeout). */
+/** (1.26.0) The three other chat events shared with other modules (same authorisations as TYPE, same transport; field names checked against Twitch's documentation: message_id, target_user_id, target_user_login, fragments[].emote.id): a deleted message, the removal of one person's messages (ban, timeout) and the clearing of the whole chat. */
 export const TYPE_DELETE = "channel.chat.message_delete";
 export const TYPE_CLEAR = "channel.chat.clear_user_messages";
 /** (1.26.0) The whole chat was cleared (a moderator's "clear"). */

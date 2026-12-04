@@ -9,7 +9,7 @@
 - **FR : un interrupteur « Rendre le chat disponible pour d'autres modules » (éteint par défaut).** Activé, un futur overlay de chat pourra afficher votre chat. Les commandes, les bots connus et les messages du bot sont écartés. Les derniers messages restent dans la mémoire du site 5 minutes au plus, jamais dans le stockage ni dans le journal. Une carte sur la page du bot dit Configuré, Dégradé (avec la marche à suivre) ou Non configuré.
 - **EN: a second switch "Tell the sponsors overlay when a partner is promoted" (off by default).** It tells a future sponsors overlay that a partner's command was just posted in the chat.
 - **FR : un second interrupteur « Signaler à l'overlay sponsors une promotion de partenaire » (éteint par défaut).** Il dit à un futur overlay sponsors que la commande d'un partenaire vient d'être postée dans le chat.
-- **EN / FR: no new permission to give at Twitch.** The three new subscriptions need the same permissions as the chat. / **Aucune nouvelle autorisation à donner chez Twitch.** Les deux nouveaux abonnements demandent les mêmes autorisations que le chat.
+- **EN / FR: no new permission to give at Twitch.** The three new subscriptions need the same permissions as the chat. / **Aucune nouvelle autorisation à donner chez Twitch.** Les trois nouveaux abonnements demandent les mêmes autorisations que le chat.
 
 ### For developers / Pour les développeurs
 
