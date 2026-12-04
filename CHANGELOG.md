@@ -4,6 +4,19 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.118.1 — 2026-12-04
+
+*In short: one fix for the Curriculum vitae page. On many skins the text of each section touched the edge of its panel; it now has room, and the lines are easier to read. The PDF is unchanged.*
+
+### Fixes
+
+- **Curriculum vitae 0.2.1: the text no longer touches the edge of a panel.** Each section has its own space inside (32 px, 16 px on a phone), a panel you can see on every skin we checked, and lines that are not too long.
+- **Curriculum vitae: with a centred page title, the identity line and the summary are centred too.** The PDF (print view) keeps its page margins only, as before.
+
+### For developers
+
+- `modules/cv/view.mjs`: `.cv-section` padding 2rem (1rem under 40rem), surface background, 1px line, radius; `.cv-text` 52ch on screen, none in print; pills `color-mix`; `padding:0!important` and no frame in the print sheet. `tests/cv.test.mjs` locks the padding; the 0.1.0 golden pages are compared on their markup only. README of the module: "PDF style" wording made exact. Showcase entry of `cv` re-read for 0.2.1.
+
 ## 1.118.0 — 2026-12-04
 
 *In short: the Curriculum vitae module (0.2.0) is ready for a real résumé: your name and job, contact details you place where you choose, a summary and bullet achievements, skills by category, and a plain PDF that does not depend on the skin of your site. A résumé that is already filled in keeps its look.*
