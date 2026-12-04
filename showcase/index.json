@@ -692,8 +692,8 @@
         "fr": "Affichage du chat"
       },
       "pitch": {
-        "en": "Choose a ready size and copy the address and the size into OBS. Moderation shows in less than three seconds.",
-        "fr": "Choisissez une taille prête, puis copiez l'adresse et la taille dans OBS. La modération se voit en moins de trois secondes."
+        "en": "Choose the look, copy one link into OBS and set the size there. Two scenes, two links. Moderation shows in less than three seconds.",
+        "fr": "Choisissez l'apparence, copiez un lien dans OBS et réglez la taille là-bas. Deux scènes, deux liens. La modération se voit en moins de trois secondes."
       },
       "tags": [
         "chat",

@@ -4,6 +4,25 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.120.0 — 2026-12-04
+
+*In short: the On-screen chat no longer asks for a size or saves its look. You build a link (font, colours, direction, number of messages…), copy it into OBS, and set the size of the source in OBS; the chat follows it. One link per scene.*
+
+### Improvements
+
+- **On-screen chat 1.1.0: the page of the module is a link generator.** Choose the look, see the preview, copy one link into OBS. Nothing is saved: a second scene with another look (light, newest at the top; dark, newest at the bottom) is a second link of the same source. You can also edit the link by hand; the options are listed in the module's README and in the help of the page.
+- **On-screen chat: no more "OBS source size", no width and height to copy.** The chat follows the size of the source, live, and two sources of different sizes with the same link each draw their own size. The preview has its own size, which you can drag, and it is never saved.
+- **On-screen chat: if you used 1.0, the 11 saved settings are gone.** The saved look is not taken over: copy the new link. An old address still works, with the default look (display time 1 minute, number of messages from its old size).
+
+### Known limits
+
+- In the On-screen chat page, the "Copy" buttons and some buttons of the core's cards are smaller than the 44 px target; fix planned in core 0.58 (card T-042). The live link builder (preview and link updating while you click) is also planned for core 0.58 (card T-046): for now "Update the preview" reloads the page.
+- Not checked with a real Twitch bot (real Twitch traffic) nor in a real OBS.
+
+### For developers
+
+- `chat-overlay` 1.0.1 to 1.1.0: the look is read from the arguments of the address (`f`, `s`, `c`, `bg`, `d`, `n`, `t`, `a`, `b`, `nc`, `sh`), checked against a closed list with bounds on the server and again in the page; an unknown argument is ignored and never written back; `k` stays the only secret. The 11 settings of `module.json`, `PRESETS`, `FREE_BOUNDS` and the "size" section are removed; the old `size=` of an address only gives the default number of messages. The preview uses `demo=1` and its own arguments (`pv`, `pw`, `ph`, `pf`), never in the link. The phone page accepts the same arguments without `k`; colours, background and shadow follow the theme of the phone.
+
 ## 1.119.1 — 2026-12-04
 
 *In short: the Twitch bot and the On-screen chat now find each other. The bot offers to add the On-screen chat, and the On-screen chat says why there is no chat and what to do. Nothing else changes.*
