@@ -66,7 +66,7 @@ test("non-régression : l'adresse de l'overlay et ses réglages existants n'ont 
   assert.equal(typeof cd.overlay, "function");
   assert.equal(typeof tk.overlay, "function");
   assert.deepEqual(read("countdown", "module.json").settings.map((s) => s.key), ["timezone", "timezoneOther", "keep", "endMessage", "pageTitle", "showSeconds", "overlayLook", "overlayPosition", "overlaySize", "overlayAccent", "overlayEndMinutes"]);
-  assert.deepEqual(read("sponsor-ticker", "module.json").settings.map((s) => s.key), ["visual", "accentColor", "periodSeconds", "holdSeconds", "showQr", "transitionIn", "transitionOut", "transitionSeconds", "devMode"]);
+  assert.deepEqual(read("sponsor-ticker", "module.json").settings.map((s) => s.key), ["visual", "accentColor", "periodSeconds", "holdSeconds", "showQr", "promoChat", "promoSeconds", "transitionIn", "transitionOut", "transitionSeconds", "devMode"]);   // 1.8.0 (T-041): two rare settings, off by default, first in the "Advanced settings" fold (the switch, then its time); the existing ones are unchanged, in the same order
   assert.equal(read("countdown", "module.json").type, "widget");
   assert.equal(read("sponsor-ticker", "module.json").type, "overlay");
 });
