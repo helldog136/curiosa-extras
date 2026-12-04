@@ -238,6 +238,7 @@ html:has(.cv[data-print=sober]) h1{display:block!important;margin:0 0 .6rem!impo
 html:has(.cv[data-print=sober]) :is(h1,[data-skin-root],[data-skin-region="shell"],[data-skin-region="main"],[data-skin-region="content"])::before,html:has(.cv[data-print=sober]) :is(h1,[data-skin-root],[data-skin-region="shell"],[data-skin-region="main"],[data-skin-region="content"])::after{content:none!important;display:none!important}
 html:has(.cv[data-print=sober]) :is([data-skin-root],[data-skin-region="shell"],[data-skin-region="main"],[data-skin-region="content"]){border:0!important;border-radius:0!important;box-shadow:none!important;outline:0!important;filter:none!important}
 html:has(.cv[data-print=sober]),html:has(.cv[data-print=sober]) body{min-height:0!important;height:auto!important}
+html:has(.cv[data-print=sober]) next-route-announcer{display:none!important}
 html:has(.cv[data-print=sober]) :is([data-skin-root],[data-skin-region="shell"],[data-skin-region="main"],[data-skin-region="content"]){padding:0!important;margin:0!important;max-width:none!important;gap:0!important;column-gap:0!important;min-width:0!important}
 }
 `;
