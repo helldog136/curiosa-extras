@@ -4,7 +4,15 @@ Shows the chat of your Twitch channel in OBS, at any size, and, if you turn it o
 
 ## What you need
 
-The **Twitch bot** module (works with 1.26.0; 1.26.1 or later for the page to tell the state of the sharing), with « Make the chat available to other modules » ticked in its settings. That setting is off by default. Without it, this module shows an empty chat and its page says so: « Not configured », with a link to the bot. The state shown (configured, degraded with its reason, not configured) is the one the bot gives in `chat.status`.
+The **Twitch bot** module (works with 1.26.0; 1.26.1 or later for the page to tell the state of the sharing), with « Make the chat available to other modules » ticked in its settings. That setting is off by default. Without it the chat stays empty, and the page of this module says why, in one line with one link:
+
+- Bot not installed: « Not configured », with « Add the Twitch bot » (the module's page in the catalogue).
+- Bot installed, sharing off: « Not configured », with « Open the Twitch bot ».
+- Sharing on but a problem on the way (permission missing, Twitch not answering…): « Degraded », with the reason and the link to the bot.
+- Everything in place: « Configured », the pill, « Messages received from … » and a link « Open the Twitch bot ».
+- A Twitch bot module that is installed but has no active copy counts as not installed: the link then opens its page in the catalogue.
+
+The state is the one the bot gives in `chat.status`. If the list of installed modules cannot be read, the page does not claim the bot is missing: it shows what the bot says.
 
 ## How to use it
 
