@@ -19,3 +19,7 @@
 - Skills: `section.group`, the category lives in `tr[lang].text` (40 characters); plain print writes `.cv-pr` and the commas as real characters that the screen hides.
 - Known limits (Chromium only, six skins of the catalogue): not checked in Firefox, Safari, on a real printer or in an English PDF; the plain print needs `:has()` (Chrome 105, Firefox 121, Safari 15.4); "Verre doux" keeps 24 px of right margin in the plain print; "Globe-trotter" dark is at 4.54:1 on screen. See the README of the module.
 - Tests: `tests/cv.test.mjs` (73), golden pages of 0.1.0 (`tests/fixtures/cv/page-0.1.0.*.json`) compared minus the axis lines.
+
+## Curriculum vitae 0.2.1 / Curriculum vitae 0.2.1
+
+- **EN: the text no longer touches the edge of a panel.** Each section has its own space inside (32 px, 16 px on a phone), a visible panel and lines that are not too long; with a centred page title the identity line and the summary are centred too. The PDF is unchanged. **FR : le texte ne touche plus le bord d'un panneau.** Chaque section a son espace intérieur (32 px, 16 px sur téléphone), un panneau visible et des lignes pas trop longues ; avec un titre de page centré, la ligne d'identité et le résumé sont centrés aussi. Le PDF ne change pas.
