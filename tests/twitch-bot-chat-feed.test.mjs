@@ -605,7 +605,7 @@ test("découverte : partage allumé et chat-overlay absent : une seule ligne, av
   const w = await listeningFeed();
   const page = await A.panel(w.ctx, { query: {} });
   assert.equal(hintsOf(page).length, 1);
-  assert.equal(hintsOf(page)[0].text, "Affichage du chat · [Ajouter l'overlay du chat](/admin/extensions/add/details?id=chat-overlay)");
+  assert.equal(hintsOf(page)[0].text, "[Ajouter le module Affichage du chat](/admin/extensions/add/details?id=chat-overlay)");
   const i = page.findIndex((b) => b.type === "connection" && b.id === "share");
   assert.equal(page[i + 1], hintsOf(page)[0], "juste sous la carte du partage");
 });

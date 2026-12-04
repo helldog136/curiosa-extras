@@ -5,8 +5,8 @@
 
 ### What changes for you / Ce qui change pour vous
 
-- **EN: one line under the card "Chat for other modules": "On-screen chat · Add the chat overlay".** It opens the module's sheet in the catalogue. It shows only while the sharing is on and the module is not installed; once installed, nothing is shown.
-- **FR : une ligne sous la carte « Chat pour d'autres modules » : « Affichage du chat · Ajouter l'overlay du chat ».** Elle ouvre la fiche de ce module dans le catalogue. Elle n'apparaît que si le partage est allumé et que le module n'est pas installé ; une fois installé, rien n'est affiché.
+- **EN: one line under the card "Chat for other modules": "Add the On-screen chat module".** It opens the module's sheet in the catalogue. It shows only while the sharing is on and the module is not installed; once installed, nothing is shown.
+- **FR : une ligne sous la carte « Chat pour d'autres modules » : « Ajouter le module Affichage du chat ».** Elle ouvre la fiche de ce module dans le catalogue. Elle n'apparaît que si le partage est allumé et que le module n'est pas installé ; une fois installé, rien n'est affiché.
 
 ### For developers / Pour les développeurs
 

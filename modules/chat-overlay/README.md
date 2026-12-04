@@ -9,7 +9,8 @@ The **Twitch bot** module (works with 1.26.0; 1.26.1 or later for the page to te
 - Bot not installed: « Not configured », with « Add the Twitch bot » (the module's page in the catalogue).
 - Bot installed, sharing off: « Not configured », with « Open the Twitch bot ».
 - Sharing on but a problem on the way (permission missing, Twitch not answering…): « Degraded », with the reason and the link to the bot.
-- Everything in place: « Configured », a short pill and nothing more.
+- Everything in place: « Configured », the pill, « Messages received from … » and a link « Open the Twitch bot ».
+- A Twitch bot module that is installed but has no page yet counts as not installed: the link then opens its page in the catalogue, where it can be set up.
 
 The state is the one the bot gives in `chat.status`. If the list of installed modules cannot be read, the page does not claim the bot is missing: it shows what the bot says.
 

@@ -750,5 +750,5 @@
   "share_check_ok": "Le chat est partagé avec vos modules.",
   "share_need_chat_step": "Connectez-le dans la carte ci-dessus.",
   "share_silent": "Aucun message reçu depuis 10 minutes alors que vous êtes en direct.",
-  "overlay_hint": "Affichage du chat · [Ajouter l'overlay du chat]({href})"
+  "overlay_hint": "[Ajouter le module Affichage du chat]({href})"
 }

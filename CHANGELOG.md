@@ -11,7 +11,7 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 ### Improvements
 
 - **On-screen chat 1.0.1: when the chat does not show, the page tells you why and what to do.** "The Twitch bot module is not installed" comes with "Add the Twitch bot" (the module's page in the catalogue); "Chat sharing is off in the Twitch bot" comes with "Open the Twitch bot". When all is well, nothing more is written.
-- **Twitch bot 1.26.2: a line to add the On-screen chat.** Under the card "Chat for other modules", "On-screen chat · Add the chat overlay" opens the module's page in the catalogue. It shows only while the chat sharing is on and the module is not installed.
+- **Twitch bot 1.26.2: a line to add the On-screen chat.** Under the card "Chat for other modules", "Add the On-screen chat module" opens the module's page in the catalogue. It shows only while the chat sharing is on and the module is not installed.
 
 ### Known limits
 
