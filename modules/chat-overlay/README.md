@@ -17,7 +17,7 @@ One instance is one scene: for a second scene with another look, add a second in
 
 ### The page for phones
 
-Off by default. Once shown, its address is under **Public page for phones**. Anyone with that address sees the live chat: the same messages as in OBS, in the colours of your site, newest at the bottom. « Freeze » stops the scrolling on that phone only. Nothing can be typed, nothing is kept.
+Off by default. Once shown, its address is under **Public page for phones**. Anyone with that address sees the live chat: the same messages as in OBS, light or dark depending on the phone, newest at the bottom. « Freeze » stops the scrolling on that phone only. Nothing can be typed, nothing is kept.
 
 ## What it does with the chat
 

@@ -84,7 +84,7 @@ export const OVERLAY_CSS = `html,body{background:transparent!important;margin:0!
 
 /**
  * The phone page: a bar with the name and « Freeze », the chat below. Light or dark, following the phone (prefers-color-scheme), with the colours of the T-040 design
- * (text on page 14.4:1 light, 15.6:1 dark). The OBS page does not use these.
+ * (text on page at least 14:1 in both themes). The OBS page does not use these.
  */
 export const PUBLIC_THEMES = {
   light: { bg: "#faf7f2", fg: "#2b2622", surface: "#ffffff", line: "#ebe4d9", muted: "#6a6057", accent: "#6c5ce7", warnBg: "#fdf0d8", warnFg: "#6b4300" },
