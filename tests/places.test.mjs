@@ -272,6 +272,7 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     if (RESTRUCTURED.has(id)) { assert.equal(now.adminMenu, old.adminMenu, id); continue; }
     if (id === "home-assistant") rest.consumes = rest.consumes.filter((c) => c.topic !== "home.info"); // 1.5.0: the optional topic of the information provided by other modules
     if (id === "sponsor-ticker") delete rest.provides; // 1.6.0: it tells the sponsor on screen to Home Assistant (topic home.info)
+    if (id === "sponsor-ticker") { rest.settings = rest.settings.filter((s) => !["promoChat", "promoSeconds"].includes(s.key)); rest.consumes = rest.consumes.filter((c) => c.topic !== "sponsor.promo"); } // 1.8.0 (T-041): the "Chat promotion" (two rare settings, off by default) and the topic sponsor.promo it reads
     if (id === "sponsor-ticker") { delete rest.tabs; delete rest.rights; delete rest.mcp; delete rest.i18n; rest.permissions = rest.permissions.filter((x) => !["admin", "mcp", "storage"].includes(x)); } // 1.8.0: the "Appearance frequency" tab (core 0.57.0, `shares` field), its right, the two assistant tools and the store of the split
     if (id === "content-planner") rest.mcp = rest.mcp.filter((t) => !t.name.startsWith("idea_doc_")).map((t) => (t.name === "idea_get" ? { ...t, description: oldRest.mcp.find((o) => o.name === "idea_get").description } : t)); // 1.2.0: the documents of an idea (four tools; idea_get says how many an idea holds)
     if (id === "content-planner") delete rest.i18n; // 1.2.0: the French texts of the four new tool descriptions
