@@ -11,8 +11,8 @@
 - **FR : la modération se voit en moins de trois secondes.** Un message supprimé, les messages d'une personne bannie ou un chat vidé quittent l'écran en moins de trois secondes, avec un court fondu.
 - **EN: a page for phones, off by default.** Once shown, anyone with its address sees the same chat, light or dark depending on the phone, with « Freeze ».
 - **FR : une page pour téléphone, éteinte par défaut.** Une fois affichée, toute personne qui a son adresse voit le même chat, claire ou sombre selon le téléphone, avec « Figer ».
-- **EN: the look in seven settings** (font, text size, text colour, background, direction, messages shown, display time), and four more under « More options ».
-- **FR : l'allure en sept réglages** (police, taille du texte, couleur du texte, fond, sens, messages affichés, durée d'affichage), et quatre de plus sous « Plus d'options ».
+- **EN: the look in seven settings** (font, text size, text colour, background, direction, messages shown, display time), and four more under « Advanced settings ».
+- **FR : l'allure en sept réglages** (police, taille du texte, couleur du texte, fond, sens, messages affichés, durée d'affichage), et quatre de plus sous « Réglages avancés ».
 
 ### For developers
 
