@@ -38,7 +38,7 @@ export function lookOf(ctx, size = "free") {
 /** The words the page needs (screen readers and the phone page), already in the right language. */
 export function wordsOf(ctx) {
   const w = {};
-  for (const k of ["badge_b", "badge_m", "badge_v", "badge_s", "letter_b", "letter_m", "letter_v", "letter_s", "pub_freeze", "pub_resume", "pub_frozen", "pub_running"]) w[k] = ctx.t(k);
+  for (const k of ["badge_b", "badge_m", "badge_v", "badge_s", "letter_b", "letter_m", "letter_v", "letter_s", "pub_freeze", "pub_frozen", "pub_running"]) w[k] = ctx.t(k);
   return w;
 }
 
@@ -236,14 +236,23 @@ function client(C) {
       b.classList.add("clamp"); b.style.webkitLineClamp = String(Math.max(1, Math.floor((H - pad) / lh)));
     }
   }
-  var lastShown = "";
+  var lastShown = "", nodes = map(); // id → its line, kept while it is shown
   function render() {
     if (frozen) return;
     if (!cq) { var Wd = el.clientWidth, Hd = el.clientHeight; ul.style.fontSize = Math.max(10, (SIZES[L.scale] || 1) * Math.min(Hd / (L.lines * 2.3), Wd / 14)) + "px"; }
     var list = visible(Date.now());
     var ordered = L.dir === "down" ? list.slice().reverse() : list;
-    ul.textContent = "";
-    ordered.forEach(function (m) { ul.appendChild(line(m)); });
+    // Only the lines that come or go are touched: the log (role=log on the phone page) never reads the whole chat again at each message.
+    var want = map();
+    ordered.forEach(function (m) { want[m.i] = 1; });
+    Array.prototype.slice.call(ul.children).forEach(function (li) {
+      var id = li.getAttribute("data-id");
+      if (!want[id]) { ul.removeChild(li); delete nodes[id]; return; }
+      li.hidden = false; li.classList.remove("is-new");
+      var body = li.firstChild; if (body && body.classList.contains("clamp")) { body.classList.remove("clamp"); body.style.webkitLineClamp = ""; }
+    });
+    var ref = ul.firstChild;
+    ordered.forEach(function (m) { var li = nodes[m.i] || (nodes[m.i] = line(m)); if (li === ref) ref = ref.nextSibling; else ul.insertBefore(li, ref); });
     fresh = map();
     fit();
     lastShown = list.map(function (m) { return m.i; }).join(",");
@@ -253,10 +262,10 @@ function client(C) {
   // Messages older than the display time leave (a check every second, in this page only; it stops with the page).
   if (L.dur) (function tick() { if (!frozen && visible(Date.now()).map(function (m) { return m.i; }).join(",") !== lastShown) render(); setTimeout(tick, 1000); })();
 
-  /* « Freeze » (phone page): nothing moves until « Resume »; the messages keep arriving in memory. */
+  /* « Freeze » (phone page): nothing moves until it is pressed again; the messages keep arriving in memory. */
   var fz = doc.getElementById("ch-freeze"), said = doc.getElementById("ch-said");
   if (fz) fz.addEventListener("click", function () {
-    frozen = !frozen; fz.setAttribute("aria-pressed", frozen ? "true" : "false"); fz.textContent = frozen ? W.pub_resume : W.pub_freeze;
+    frozen = !frozen; fz.setAttribute("aria-pressed", frozen ? "true" : "false"); // a fixed label: the pressed state says frozen or not
     if (said) { said.textContent = ""; setTimeout(function () { said.textContent = frozen ? W.pub_frozen : W.pub_running; }, 30); }
     if (!frozen) render();
   });

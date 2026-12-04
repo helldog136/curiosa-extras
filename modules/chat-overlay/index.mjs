@@ -33,7 +33,7 @@ const lang = (ctx) => encodeURIComponent(ctx.locale);
 
 export default {
   routes: {
-    // What a page reads: the OBS source (with its secret `k`) or the phone page (`pub=1`, only while it is on). Tiny, never cached, never logged.
+    // What a page reads: the OBS source (with its secret `k`) or the phone page (`pub=1`, only while it is on). Tiny, never cached; the module writes nothing of it to its logs (a server or proxy in front may still log the address).
     async feed(request, ctx) {
       if (!readOnly(request)) return notAllowed();
       const q = new URL(request.url).searchParams;
@@ -62,13 +62,13 @@ export default {
     },
   },
 
-  // THE OBS SOURCE: /overlays/<key>?k=<secret>&size=col|band|full|free. A wrong or missing secret: an empty page. `demo=1`: sample messages, nothing read.
+  // THE OBS SOURCE: /overlays/<key>?k=<secret>&size=col|band|full|free. A wrong or missing secret: an empty page. `demo=1`: sample messages, nothing read, no secret needed.
   async overlay(ctx, { query }) {
     const c = await S.config(ctx);
     const k = query?.get?.("k") ?? "";
-    if (!S.secretMatches(c, k)) return { title: ctx.t("overlayTitle"), css: E.OVERLAY_CSS, html: "<div></div>" }; // a wrong or missing secret: an empty, transparent page (nothing read, nothing said)
+    const demo = query?.get?.("demo") === "1"; // sample messages only, nothing read: no secret needed (the administration preview never carries it)
+    if (!demo && !S.secretMatches(c, k)) return { title: ctx.t("overlayTitle"), css: E.OVERLAY_CSS, html: "<div></div>" }; // a wrong or missing secret: an empty, transparent page (nothing read, nothing said)
     const size = sizeOf(query);
-    const demo = query?.get?.("demo") === "1";
     const feed = demo ? null : `/m/${ctx.instance.key}/feed?k=${encodeURIComponent(k)}&lang=${lang(ctx)}`;
     const cfg = E.configOf(ctx, { size, feed, demo: demo ? E.demoMessages(ctx) : null, demoLoop: demo });
     return {

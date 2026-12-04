@@ -180,7 +180,7 @@ test("phone page at 390×844: off → 404; on → the same chat full screen, not
   assert.equal(off.status(), 404);
   await A.actions.setPublic(w.ctx, { enabled: "1" });
   const errors = [];
-  page.on("console", (msg) => { if (msg.type() === "error") errors.push(msg.text()); });
+  page.on("console", (msg) => { if (msg.type() === "error" && !/\/favicon\.ico$/.test(msg.location()?.url ?? "")) errors.push(msg.text()); }); // the test server has no icon
   await open(page, `${w.srv.base}/m/${w.ctx.instance.key}/chat`);
   await settle(page);
   const m = await measure(page);
@@ -191,14 +191,24 @@ test("phone page at 390×844: off → 404; on → the same chat full screen, not
   const btn = await page.locator("#ch-freeze").boundingBox();
   assert.ok(btn.height >= 44 && btn.width >= 44);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "public-390x844.png") }); // the colours of the site (its theme), not of the device
-  // Freeze: a new message does not move the screen until « Resume »
+  // Freeze: a new message does not move the screen until the button is pressed again
+  // The log keeps its lines: a new message adds one line, the others are the same elements (a screen reader does not read the whole chat again)
+  await page.evaluate(() => { for (const li of document.querySelectorAll(".ch-msg")) li.__kept = true; });
+  w.feed["chat.message"] = [...w.feed["chat.message"], rec(1, "Encore un")];
+  await settle(page, 2600);
+  const kept = await page.evaluate(() => [...document.querySelectorAll(".ch-msg")].map((li) => !!li.__kept));
+  assert.equal(kept.at(-1), false, "the new line is new");
+  assert.ok(kept.slice(0, -1).filter(Boolean).length >= kept.length - 2, `the other lines are kept (${kept.join(",")})`);
   const before = (await measure(page)).names;
   await page.click("#ch-freeze");
   assert.equal(await page.getAttribute("#ch-freeze", "aria-pressed"), "true");
+  assert.equal((await page.textContent("#ch-freeze")).trim(), "Figer", "a fixed label");
   w.feed["chat.message"] = [...w.feed["chat.message"], rec(5, "Nouveau message")];
   await settle(page, 2600);
   assert.deepEqual((await measure(page)).names, before, "frozen: nothing moves");
   await page.click("#ch-freeze");
+  assert.equal(await page.getAttribute("#ch-freeze", "aria-pressed"), "false");
+  assert.equal((await page.textContent("#ch-freeze")).trim(), "Figer");
   await settle(page, 300);
   assert.equal((await measure(page)).names.at(-1), "Basile");
   await page.close(); await w.srv.close();

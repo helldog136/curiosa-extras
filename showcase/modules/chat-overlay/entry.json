@@ -16,8 +16,8 @@
     "fr": "Votre chat Twitch dans OBS, à toute taille, et sur une page pour téléphone si vous le voulez."
   },
   "pitch": {
-    "en": "Choose a ready size, copy the address and the size into OBS: the chat fits, and moderation shows at once.",
-    "fr": "Choisissez une taille prête, copiez l'adresse et la taille dans OBS : le chat s'ajuste, et la modération se voit aussitôt."
+    "en": "Choose a ready size and copy the address and the size into OBS. Moderation shows in less than three seconds.",
+    "fr": "Choisissez une taille prête, puis copiez l'adresse et la taille dans OBS. La modération se voit en moins de trois secondes."
   },
   "since": "1.0.0",
   "moduleVersion": "1.0.0",

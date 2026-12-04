@@ -10,7 +10,7 @@ Your Twitch chat in OBS at any size, and on a page for phones if you want.
 ## Why you will like it
 
 - The text follows the size of the source: no message is cut in half, never a scroll bar.
-- A message removed by moderation leaves the screen within two seconds.
+- A message removed by moderation leaves the screen in less than three seconds.
 - The chat is shown as plain text only: a message cannot add a link or a script.
 
 ## Works well with

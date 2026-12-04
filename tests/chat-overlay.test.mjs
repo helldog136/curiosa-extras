@@ -105,6 +105,8 @@ test("cleaning: hostile messages stay plain text; colours, badges, emote ids and
   const huge = F.cleanMessage(msg("m2", { frags: Array.from({ length: 200 }, () => "t:ab") }));
   assert.equal(huge.f.length, 60, "60 pieces at most");
   assert.equal(F.cleanMessage(msg("m3", { display: "Ca\u202emille\u0007\u2028" })).n, "Ca mille", "direction marks and control characters removed");
+  assert.equal(F.cleanMessage(msg("m3b", { display: "lune\u061c\u200b\u2060douce" })).n, "lune   douce", "Arabic letter mark, zero-width space and word joiner removed");
+  assert.equal(F.cleanMessage(msg("m3c", { frags: ["t:\ud83d\udc68\u200d\ud83d\udc69"] })).f[0][1], "\ud83d\udc68\u200d\ud83d\udc69", "the zero-width joiner of an emoji stays");
   assert.equal(F.cleanMessage(msg("m4", { color: "#ABCDEF" })).c, "#abcdef");
   for (const bad of [null, "x", { id: "a b", ts: iso(Date.now()), display: "A", frags: ["t:x"] }, msg("m5", { ts: "not a date" }), msg("m6", { display: "   " }), msg("m7", { frags: [] }), msg("m8", { id: "x".repeat(101) })]) assert.equal(F.cleanMessage(bad), null);
 });
@@ -194,6 +196,7 @@ test("phone page: off by default (404 for the page AND its feed), on after the s
   assert.ok(!html.includes("onerror=alert"), "the chat is never in the HTML of the page (the script writes it as text)");
   assert.ok(!html.includes(k), "the OBS secret is not on the phone page");
   assert.match(html, /id="ch-freeze"[^>]*aria-pressed="false">Figer</);
+  assert.ok(!html.includes("Reprendre"), "one fixed label: the pressed state carries the state");
   const pub = await (await get(ctx, "feed", "?pub=1")).json();
   const obs = await (await get(ctx, "feed", `?k=${k}`)).json();
   assert.deepEqual(pub.msgs, obs.msgs, "the phone page shows exactly what OBS shows");
@@ -224,8 +227,8 @@ test("overlay: a wrong secret gives an empty page; the right one gives the engin
   assert.deepEqual([band.font, band.color, band.lines, band.dur], ["sys", "auto", 3, 60]);
   assert.equal(E.lookOf(fakeCtx(), "col").lines, 10);
   assert.equal(E.lookOf(fakeCtx(), "full").lines, 12);
-  const demo = JSON.parse(/id="ch-cfg">(.*)<\/script>/s.exec((await def.overlay(ctx, { query: new URLSearchParams(`k=${k}&demo=1`) })).html)[1]);
-  assert.equal(demo.feed, null, "the preview reads nothing");
+  const demo = JSON.parse(/id="ch-cfg">(.*)<\/script>/s.exec((await def.overlay(ctx, { query: new URLSearchParams("demo=1") })).html)[1]);
+  assert.equal(demo.feed, null, "the preview reads nothing, and needs no secret");
   assert.equal(demo.demo[0].n, "Camille");
 });
 
@@ -270,7 +273,8 @@ test("administration: ready sizes with the address hidden until asked and the ex
   assert.deepEqual(copies.map((c) => [c.label, c.text]), [[fr.widthObs, "1920"], [fr.heightObs, "300"]]);
   const frame = page.find((b) => b.type === "html").html;
   assert.match(frame, /aspect-ratio:1920\/300/);
-  assert.match(frame, new RegExp(`src="/overlays/${ctx.instance.key}\\?k=${k}&amp;size=band&amp;demo=1&amp;lang=fr"`));
+  assert.match(frame, new RegExp(`src="/overlays/${ctx.instance.key}\\?size=band&amp;demo=1&amp;lang=fr"`));
+  assert.ok(!JSON.stringify(page).includes(k), "the secret is nowhere in the page source while the address is hidden (the preview needs none)");
   const shown = await A.panel(ctx, { query: { size: "col", show: "1" } });
   assert.equal(shown.find((b) => b.type === "copy").text, `https://atelier.example/overlays/${ctx.instance.key}?k=${k}&size=col`);
   const free = await A.panel(ctx, { query: { size: "free", w: "800", h: "99999" } });

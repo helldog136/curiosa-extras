@@ -10,7 +10,7 @@ Votre chat Twitch dans OBS, à toute taille, et sur une page pour téléphone si
 ## Pourquoi vous allez l'aimer
 
 - Le texte suit la taille de la source : aucun message coupé en deux, jamais de barre de défilement.
-- Un message retiré par la modération quitte l'écran en moins de deux secondes.
+- Un message retiré par la modération quitte l'écran en moins de trois secondes.
 - Le chat s'affiche en texte seul : un message ne peut ajouter ni lien ni script.
 
 ## Va bien avec

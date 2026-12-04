@@ -4,7 +4,7 @@
 
 /**
  * The address of an emote picture, built by THIS module from the emote identifier only (the chat never gives an address).
- * The one place that knows the Twitch picture server. NOT VERIFIED against Twitch's documentation (usual pattern): if it changes, change it here only.
+ * The one place that knows the Twitch picture server. Checked against Twitch's documentation (template emoticons/v2/{id}/{format}/{theme_mode}/{scale}, read 2026-12-04): if it changes, change it here only.
  */
 export const EMOTE_URL = "https://static-cdn.jtvnw.net/emoticons/v2/{id}/static/dark/1.0";
 export const EMOTE_HOST = "static-cdn.jtvnw.net";
@@ -18,8 +18,8 @@ export const BADGES = { broadcaster: "b", moderator: "m", vip: "v", subscriber: 
 const ID_RE = /^[A-Za-z0-9_-]{1,100}$/;
 export const EMOTE_ID_RE = /^[A-Za-z0-9_]{1,80}$/;
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
-// Control characters, text-direction marks and isolates, line and paragraph separators: never shown (a message cannot reorder the page or break lines).
-const UNSAFE_CHARS = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\u2028\u2029\ufeff]/g;
+// Control characters, text-direction marks (Arabic letter mark included) and isolates, zero-width space and word joiner, line and paragraph separators: never shown (the zero-width joiner stays: emoji sequences need it) (a message cannot reorder the page or break lines).
+const UNSAFE_CHARS = /[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u2060\u202a-\u202e\u2066-\u2069\u2028\u2029\ufeff]/g;
 
 export const cleanText = (value, max) => String(value ?? "").replace(UNSAFE_CHARS, " ").slice(0, max);
 

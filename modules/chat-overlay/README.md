@@ -1,6 +1,6 @@
 # Chat on screen
 
-Shows the chat of your Twitch channel in OBS, at any size, and, if you turn it on, on a page for phones. Messages removed by moderation disappear at once.
+Shows the chat of your Twitch channel in OBS, at any size, and, if you turn it on, on a page for phones. Messages removed by moderation disappear in less than three seconds.
 
 ## What you need
 
@@ -21,7 +21,7 @@ Off by default. Once shown, its address is under **Public page for phones**. Any
 
 ## What it does with the chat
 
-- The page asks the site for new messages about every 1.5 seconds. Removals (one message, all the messages of a person, a cleared chat) leave the screen at the next request, with a 120 ms fade (none when the device asks for less motion).
+- The page asks the site for new messages about every 1.5 seconds. Removals (one message, all the messages of a person, a cleared chat) leave the screen at the next request, in less than three seconds, with a 120 ms fade (none when the device asks for less motion).
 - The text size follows the size of the source: no message is ever cut in half, there is never a scroll bar. When the space is full, the oldest messages leave first.
 - Nothing is written to the database or to a journal. The Twitch bot keeps 5 minutes of chat in memory; this module keeps a short list in memory to apply removals.
 
@@ -37,4 +37,4 @@ Off by default. Once shown, its address is under **Public page for phones**. Any
 - Twitch only, through the Twitch bot. Messages of the bot itself, commands (starting with `!`) and known bots are already left out by the bot.
 - The address of emote pictures follows the template of Twitch's documentation (`static-cdn.jtvnw.net/emoticons/v2/<id>/static/dark/1.0`; format `static`, theme `dark`, scale `1.0`). If a picture does not load, the emote's name is written instead.
 - After a restart of the site, the page says « Not configured » until a first message comes in: it cannot know whether the setting of the bot is on.
-- Old versions of OBS (before 30) may lack container units: the page then computes the text size itself.
+- The versions of OBS whose browser does not know container units: the page then computes the text size itself.

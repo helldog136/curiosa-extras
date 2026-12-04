@@ -90,7 +90,7 @@ export async function panel(ctx, { query = {} } = {}) {
 
   // 3. The preview at the chosen size: the OBS page itself with sample messages, drawn at the right proportions (the text size follows the frame, like in OBS).
   if (secret) {
-    const src = `/overlays/${encodeURIComponent(ctx.instance.key)}?k=${encodeURIComponent(secret)}&size=${d.size}&demo=1&lang=${encodeURIComponent(ctx.locale)}`;
+    const src = `/overlays/${encodeURIComponent(ctx.instance.key)}?size=${d.size}&demo=1&lang=${encodeURIComponent(ctx.locale)}`; // no secret: the sample mode reads nothing
     const maxH = 480;
     blocks.push({ type: "heading", text: ctx.t("previewTitle") });
     blocks.push({
