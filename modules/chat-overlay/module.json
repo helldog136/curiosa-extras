@@ -1,0 +1,520 @@
+{
+  "apiVersion": 2,
+  "minCore": "0.48.0",
+  "id": "chat-overlay",
+  "name": {
+    "fr": "Affichage du chat",
+    "en": "On-screen chat"
+  },
+  "version": "1.0.0",
+  "description": {
+    "fr": "Affiche le chat de votre chaîne Twitch dans OBS, à toute taille. Une page pour téléphone peut aussi le montrer. Les messages retirés par la modération disparaissent en moins de trois secondes.",
+    "en": "Shows your Twitch channel chat in OBS, at any size. A page for phones can show it too. Messages removed by moderation disappear in less than three seconds."
+  },
+  "author": "Helldog136",
+  "license": "MIT",
+  "homepage": "https://github.com/helldog136/curiosa-extras",
+  "icon": "💬",
+  "main": "index.mjs",
+  "type": "overlay",
+  "instances": "multiple",
+  "page": false,
+  "permissions": [
+    "routes",
+    "storage",
+    "overlay",
+    "admin",
+    "topics",
+    "secrets"
+  ],
+  "places": [
+    {
+      "id": "main",
+      "place": "obs.chat",
+      "order": 200,
+      "fromTab": "settings"
+    }
+  ],
+  "consumes": [
+    {
+      "topic": "chat.message",
+      "label": {
+        "fr": "Les messages du chat Twitch (du Bot Twitch)",
+        "en": "Twitch chat messages (from the Twitch bot)"
+      },
+      "schema": [
+        {
+          "key": "id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "key": "ts",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "key": "key",
+          "type": "string"
+        },
+        {
+          "key": "display",
+          "type": "string",
+          "required": true
+        },
+        {
+          "key": "color",
+          "type": "string"
+        },
+        {
+          "key": "badges",
+          "type": "string[]"
+        },
+        {
+          "key": "frags",
+          "type": "string[]",
+          "required": true
+        }
+      ]
+    },
+    {
+      "topic": "chat.remove",
+      "label": {
+        "fr": "Les messages retirés par la modération (du Bot Twitch)",
+        "en": "Messages removed by moderation (from the Twitch bot)"
+      },
+      "schema": [
+        {
+          "key": "id",
+          "type": "string"
+        },
+        {
+          "key": "key",
+          "type": "string"
+        },
+        {
+          "key": "ts",
+          "type": "datetime",
+          "required": true
+        }
+      ]
+    },
+    {
+      "topic": "chat.clear",
+      "label": {
+        "fr": "Les moments où le chat est vidé (du Bot Twitch)",
+        "en": "The moments the chat is cleared (from the Twitch bot)"
+      },
+      "schema": [
+        {
+          "key": "ts",
+          "type": "datetime",
+          "required": true
+        }
+      ]
+    },
+    {
+      "topic": "chat.status",
+      "label": {
+        "fr": "L'état du partage du chat (du Bot Twitch 1.26.1 ou plus)",
+        "en": "The state of chat sharing (from the Twitch bot 1.26.1 or later)"
+      },
+      "schema": [
+        {
+          "key": "ts",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "key": "sharing",
+          "type": "boolean"
+        },
+        {
+          "key": "state",
+          "type": "string",
+          "required": true
+        },
+        {
+          "key": "reason",
+          "type": "string"
+        }
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "font",
+      "type": "select",
+      "display": "segmented",
+      "default": "sys",
+      "label": {
+        "fr": "Police",
+        "en": "Font"
+      },
+      "options": [
+        {
+          "value": "sys",
+          "label": {
+            "fr": "Système",
+            "en": "System"
+          }
+        },
+        {
+          "value": "round",
+          "label": {
+            "fr": "Arrondie",
+            "en": "Rounded"
+          }
+        },
+        {
+          "value": "serif",
+          "label": {
+            "fr": "Serif",
+            "en": "Serif"
+          }
+        },
+        {
+          "value": "mono",
+          "label": {
+            "fr": "Mono",
+            "en": "Mono"
+          }
+        }
+      ]
+    },
+    {
+      "key": "textSize",
+      "type": "select",
+      "display": "segmented",
+      "default": "M",
+      "label": {
+        "fr": "Taille du texte",
+        "en": "Text size"
+      },
+      "help": {
+        "fr": "Le texte suit aussi la taille de la source.",
+        "en": "The text also follows the size of the source."
+      },
+      "options": [
+        {
+          "value": "S",
+          "label": {
+            "fr": "Petite",
+            "en": "Small"
+          }
+        },
+        {
+          "value": "M",
+          "label": {
+            "fr": "Normale",
+            "en": "Normal"
+          }
+        },
+        {
+          "value": "L",
+          "label": {
+            "fr": "Grande",
+            "en": "Large"
+          }
+        },
+        {
+          "value": "XL",
+          "label": {
+            "fr": "Très grande",
+            "en": "Extra large"
+          }
+        }
+      ]
+    },
+    {
+      "key": "textColor",
+      "type": "select",
+      "default": "auto",
+      "label": {
+        "fr": "Couleur du texte",
+        "en": "Text colour"
+      },
+      "options": [
+        {
+          "value": "auto",
+          "label": {
+            "fr": "Auto, selon le fond",
+            "en": "Auto, from the background"
+          }
+        },
+        {
+          "value": "white",
+          "label": {
+            "fr": "Blanc",
+            "en": "White"
+          }
+        },
+        {
+          "value": "black",
+          "label": {
+            "fr": "Noir",
+            "en": "Black"
+          }
+        },
+        {
+          "value": "yellow",
+          "label": {
+            "fr": "Jaune",
+            "en": "Yellow"
+          }
+        },
+        {
+          "value": "mint",
+          "label": {
+            "fr": "Menthe",
+            "en": "Mint"
+          }
+        }
+      ]
+    },
+    {
+      "key": "background",
+      "type": "select",
+      "display": "segmented",
+      "default": "soft",
+      "label": {
+        "fr": "Fond des messages",
+        "en": "Message background"
+      },
+      "help": {
+        "fr": "Sans fond, l'ombre garde le texte lisible.",
+        "en": "With no background, the shadow keeps text readable."
+      },
+      "options": [
+        {
+          "value": "none",
+          "label": {
+            "fr": "Aucun",
+            "en": "None"
+          }
+        },
+        {
+          "value": "soft",
+          "label": {
+            "fr": "Léger",
+            "en": "Light"
+          }
+        },
+        {
+          "value": "dark",
+          "label": {
+            "fr": "Sombre",
+            "en": "Dark"
+          }
+        },
+        {
+          "value": "light",
+          "label": {
+            "fr": "Clair",
+            "en": "Bright"
+          }
+        }
+      ]
+    },
+    {
+      "key": "direction",
+      "type": "select",
+      "display": "segmented",
+      "default": "up",
+      "label": {
+        "fr": "Sens",
+        "en": "Direction"
+      },
+      "options": [
+        {
+          "value": "up",
+          "label": {
+            "fr": "Nouveaux en bas",
+            "en": "New at the bottom"
+          }
+        },
+        {
+          "value": "down",
+          "label": {
+            "fr": "Nouveaux en haut",
+            "en": "New at the top"
+          }
+        }
+      ]
+    },
+    {
+      "key": "lines",
+      "type": "number",
+      "min": 1,
+      "max": 30,
+      "step": 1,
+      "optional": true,
+      "label": {
+        "fr": "Messages affichés",
+        "en": "Messages shown"
+      },
+      "unit": {
+        "fr": "messages",
+        "en": "messages"
+      },
+      "example": "8",
+      "help": {
+        "fr": "Vide : selon la taille (colonne 10, bandeau 3).",
+        "en": "Empty: from the size (column 10, banner 3)."
+      }
+    },
+    {
+      "key": "duration",
+      "type": "select",
+      "default": "60",
+      "label": {
+        "fr": "Durée d'affichage",
+        "en": "Display time"
+      },
+      "options": [
+        {
+          "value": "10",
+          "label": {
+            "fr": "10 secondes",
+            "en": "10 seconds"
+          }
+        },
+        {
+          "value": "30",
+          "label": {
+            "fr": "30 secondes",
+            "en": "30 seconds"
+          }
+        },
+        {
+          "value": "60",
+          "label": {
+            "fr": "1 minute",
+            "en": "1 minute"
+          }
+        },
+        {
+          "value": "300",
+          "label": {
+            "fr": "5 minutes",
+            "en": "5 minutes"
+          }
+        },
+        {
+          "value": "0",
+          "label": {
+            "fr": "Toujours",
+            "en": "Always"
+          }
+        }
+      ]
+    },
+    {
+      "key": "animation",
+      "type": "select",
+      "display": "segmented",
+      "default": "rise",
+      "rare": true,
+      "label": {
+        "fr": "Animation d'arrivée",
+        "en": "Arrival animation"
+      },
+      "help": {
+        "fr": "Aucune quand l'appareil demande moins de mouvement.",
+        "en": "None when the device asks for less motion."
+      },
+      "options": [
+        {
+          "value": "none",
+          "label": {
+            "fr": "Aucune",
+            "en": "None"
+          }
+        },
+        {
+          "value": "fade",
+          "label": {
+            "fr": "Fondu",
+            "en": "Fade"
+          }
+        },
+        {
+          "value": "rise",
+          "label": {
+            "fr": "Montée",
+            "en": "Rise"
+          }
+        },
+        {
+          "value": "pop",
+          "label": {
+            "fr": "Zoom",
+            "en": "Zoom"
+          }
+        }
+      ]
+    },
+    {
+      "key": "badges",
+      "type": "boolean",
+      "default": true,
+      "rare": true,
+      "label": {
+        "fr": "Badges et emotes",
+        "en": "Badges and emotes"
+      }
+    },
+    {
+      "key": "nameColor",
+      "type": "boolean",
+      "default": true,
+      "rare": true,
+      "label": {
+        "fr": "Pseudo en couleur",
+        "en": "Coloured name"
+      },
+      "help": {
+        "fr": "Éclaircie ou foncée pour rester lisible.",
+        "en": "Made lighter or darker to stay readable."
+      }
+    },
+    {
+      "key": "shadow",
+      "type": "select",
+      "display": "segmented",
+      "default": "soft",
+      "rare": true,
+      "label": {
+        "fr": "Ombre du texte",
+        "en": "Text shadow"
+      },
+      "options": [
+        {
+          "value": "none",
+          "label": {
+            "fr": "Aucune",
+            "en": "None"
+          }
+        },
+        {
+          "value": "soft",
+          "label": {
+            "fr": "Douce",
+            "en": "Soft"
+          }
+        },
+        {
+          "value": "strong",
+          "label": {
+            "fr": "Forte",
+            "en": "Strong"
+          }
+        }
+      ]
+    }
+  ],
+  "privacy": {
+    "fr": "Lit le chat Twitch par le Bot Twitch : pseudo affiché, texte, couleur, badges et emotes. Rien n'est enregistré : mémoire seule, 5 minutes au plus côté bot, 10 minutes ici pour appliquer un retrait. La page OBS et, si vous l'affichez, la page publique montrent nom, couleur, badges, texte et emotes à toute personne qui a l'adresse. Les images d'emotes viennent de Twitch, qui reçoit l'adresse IP de l'appareil.",
+    "en": "Reads the Twitch chat through the Twitch bot: display name, text, colour, badges and emotes. Nothing is stored: memory only, 5 minutes at most in the bot, 10 minutes here to apply a removal. The OBS page and, if you show it, the public page show name, colour, badges, text and emotes to anyone with the address. Emote pictures come from Twitch, which receives the device's IP address."
+  }
+}

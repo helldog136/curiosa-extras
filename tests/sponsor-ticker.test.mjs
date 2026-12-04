@@ -67,10 +67,10 @@ test("manifeste : overlay avec route, sujets consommés (sponsor.card, core.entr
   assert.equal(manifestJson.type, "overlay");
   assert.equal(typeof def.overlay, "function");
   assert.deepEqual(Object.keys(def.routes), ["items"]);
-  assert.deepEqual(manifestJson.consumes.map((c) => c.topic).sort(), ["core.entry", "sponsor.card"]);
-  assert.deepEqual(manifestJson.permissions.sort(), ["overlay", "routes", "topics"]);
+  assert.deepEqual(manifestJson.consumes.map((c) => c.topic).sort(), ["core.entry", "sponsor.card", "sponsor.promo"]);   // 1.8.0 (T-041): sponsor.promo of the Twitch bot, read only when "Chat promotion" is on
+  assert.deepEqual(manifestJson.permissions.sort(), ["admin", "mcp", "overlay", "routes", "storage", "topics"]);
   const keys = manifestJson.settings.map((s) => s.key).sort();
-  assert.deepEqual(keys, ["accentColor", "devMode", "holdSeconds", "periodSeconds", "showQr", "transitionIn", "transitionOut", "transitionSeconds", "visual"]);
+  assert.deepEqual(keys, ["accentColor", "devMode", "holdSeconds", "periodSeconds", "promoChat", "promoSeconds", "showQr", "transitionIn", "transitionOut", "transitionSeconds", "visual"]);
   const used = [...source.matchAll(/ctx\.setting\("([A-Za-z0-9_]+)"\)/g)].map((m) => m[1]);
   for (const k of keys) assert.ok(used.includes(k), `réglage ${k} déclaré mais jamais lu`);
   assert.equal(manifestJson.settings.find((s) => s.key === "devMode").default, false);

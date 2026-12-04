@@ -17,6 +17,7 @@ const { handleKill } = await import(`./kill.mjs${v}`);
 const collab = await import(`./collab.mjs${v}`);
 const W = await import(`./words.mjs${v}`);
 const media = await import(`./media.mjs${v}`);
+const feed = await import(`./chatfeed.mjs${v}`);
 
 /* ───────────── Les valeurs des variables ───────────── */
 
@@ -215,6 +216,7 @@ export async function processChat(ctx, chat, { now = Date.now(), state = null, d
     return log("error", `send_${sent.code}`, { detail: sent.detail ?? null });
   }
   st.rememberSent(ctx, sent.messageId); st.rememberSaid(ctx, message, now);
+  if (cmd.kind === "partner") feed.onPartnerPromo(ctx, s, cmd.id, { now });   // (1.26.0) the sponsors overlay may show this partner (setting off by default; never throws)
   if (cmd.media) await media.showOnStream(ctx, cmd.media, { key: cmd.key ?? cmd.name, place: { key: cmd.key, kind: "command", vars: media.placeVars("command", { user: chat.name || chat.login, args }), text: message, label: `${s.prefix}${cmd.name}` } });   // after the answer, never instead of it: a missing overlay or media changes nothing in the chat
   // The reply is gone: the counter and the journal are written now (one after the other, in order).
   if (counts) { const w = st.setCounter(ctx, cmd.key, next).catch(() => {}); if (deferLog) logs.push(w); else await w; }

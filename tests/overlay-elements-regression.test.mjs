@@ -46,13 +46,14 @@ const GOLDEN = {
   "cd-event": "66ffd1ccfafb52c6.28d1cd0618a53bc1.5c9d8257713b6bce.556a6c45c0822291",
   "cd-look": "66ffd1ccfafb52c6.f32048cf0e049bfe.95ebd8288f8eb267.0d84f5685806ec58",
   "cd-unknown-event": "66ffd1ccfafb52c6.28d1cd0618a53bc1.5c9d8257713b6bce.0e3f6922532ffb88",
-  "tk-broadcast": "419bdd45bea2bdf8.bd08be8d0bc79547.08860e5082e1f4fa.5d4a8522e0bfdc42",
+  "tk-broadcast": "419bdd45bea2bdf8.bd08be8d0bc79547.08860e5082e1f4fa.c9a7183614e986ca",
   // Sponsor ticker 1.6.0: only the SCRIPT hash (last part) of the three tk-* entries changed, on purpose: the page now places its displays on the server clock (rotation.mjs, `serverTime` of the items route) instead of picking at random;
   // title, html and css are byte for byte the same. The cd-* entries (countdown) did not change.
   // Sponsor ticker 1.7.0: the css and script parts of the three tk-* entries changed on purpose (motion polish, docs/SPONSOR-MOTION-AUDIT.md); title and html are byte for byte the same.
+  // Sponsor ticker 1.8.0 re-pinned the last part (the script) of the three tk-* entries on purpose: the script gained the text of `weightedPick` and a `weights` variable; the first three parts (config, html, css) are those of 1.7.0.
   // tk-default and tk-dev have the QR code on: they changed on purpose with the full-height QR (1.4.0). tk-broadcast has it off: byte for byte what it was.
-  "tk-default": "419bdd45bea2bdf8.6b5925feeeff70ad.7539192633d81e31.48f6fa180cedc053",
-  "tk-dev": "419bdd45bea2bdf8.6b5925feeeff70ad.7539192633d81e31.d6f336a8e7dd6235",
+  "tk-default": "419bdd45bea2bdf8.6b5925feeeff70ad.7539192633d81e31.c5837d354a665cd3",
+  "tk-dev": "419bdd45bea2bdf8.6b5925feeeff70ad.7539192633d81e31.fb11ff821f5ffd96",
 };
 
 test("non-régression : l'overlay existant rend exactement la même chose qu'avant les éléments", async () => {
@@ -65,7 +66,7 @@ test("non-régression : l'adresse de l'overlay et ses réglages existants n'ont 
   assert.equal(typeof cd.overlay, "function");
   assert.equal(typeof tk.overlay, "function");
   assert.deepEqual(read("countdown", "module.json").settings.map((s) => s.key), ["timezone", "timezoneOther", "keep", "endMessage", "pageTitle", "showSeconds", "overlayLook", "overlayPosition", "overlaySize", "overlayAccent", "overlayEndMinutes"]);
-  assert.deepEqual(read("sponsor-ticker", "module.json").settings.map((s) => s.key), ["visual", "accentColor", "periodSeconds", "holdSeconds", "showQr", "transitionIn", "transitionOut", "transitionSeconds", "devMode"]);
+  assert.deepEqual(read("sponsor-ticker", "module.json").settings.map((s) => s.key), ["visual", "accentColor", "periodSeconds", "holdSeconds", "showQr", "promoChat", "promoSeconds", "transitionIn", "transitionOut", "transitionSeconds", "devMode"]);   // 1.8.0 (T-041): two rare settings, off by default, first in the "Advanced settings" fold (the switch, then its time); the existing ones are unchanged, in the same order
   assert.equal(read("countdown", "module.json").type, "widget");
   assert.equal(read("sponsor-ticker", "module.json").type, "overlay");
 });
