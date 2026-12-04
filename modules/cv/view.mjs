@@ -213,7 +213,7 @@ const GROUPS_CSS = `
 
 /**
  * The plain print (added only when the person kept « Plain », the start of a new résumé): fixed system fonts, black and ONE accent, a fixed hierarchy
- * (section > job > detail), the tags as running text with their commas. The screen keeps the skin: only `.cv-pr` and `.cv-sep` are hidden there.
+ * (section > job > detail), the tags as running text with their commas, and the page title and the decoration of the skin neutralised (`html:has(...)`), so that the print does not depend on the skin. The screen keeps the skin: only `.cv-pr` and `.cv-sep` are hidden there.
  */
 const SOBER_CSS = `
 .cv-pr{display:none}
@@ -229,6 +229,10 @@ const SOBER_CSS = `
 .cv[data-print=sober] .cv-group{margin:0 0 .25rem}
 .cv[data-print=sober] .cv-group-title{display:inline;margin:0;color:#111;font-size:inherit;font-weight:700}
 .cv[data-print=sober] .cv-group .cv-tags{display:inline}
+.cv[data-print=sober] :is(h2,h3,.cv-group-title){font-family:inherit!important;text-transform:none!important}
+html:has(.cv[data-print=sober]) h1{display:block!important;margin:0 0 .6rem!important;padding:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;text-shadow:none!important;transform:none!important;color:#111!important;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif!important;font-size:18pt!important;font-weight:700!important;line-height:1.25!important;letter-spacing:normal!important;text-transform:none!important;text-align:left!important;-webkit-text-stroke:0!important}
+html:has(.cv[data-print=sober]) :is(h1,[data-skin-root],[data-skin-region="shell"],[data-skin-region="main"],[data-skin-region="content"])::before,html:has(.cv[data-print=sober]) :is(h1,[data-skin-root],[data-skin-region="shell"],[data-skin-region="main"],[data-skin-region="content"])::after{content:none!important;display:none!important}
+html:has(.cv[data-print=sober]) :is([data-skin-root],[data-skin-region="shell"],[data-skin-region="main"],[data-skin-region="content"]){border:0!important;border-radius:0!important;box-shadow:none!important;outline:0!important;filter:none!important}
 }
 `;
 

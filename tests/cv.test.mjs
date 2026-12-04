@@ -1183,6 +1183,11 @@ test("impression sobre : un CV neuf la prend au départ ; polices du système, n
   assert.match(plainText(out), /Accessibilité \(Avancé\), Conception de pages \(Intermédiaire\)/);
   assert.match(plainText(out), /Français \(Langue maternelle\), Anglais \(Courant\)/);
   assert.doesNotMatch(plainText(out), /\(Avancé\),\s*$/);
+  // Review of the skins (T-020): the page title, the headings and the decoration of the skin are neutralised, so the plain print does not depend on the skin.
+  assert.match(sober, /html:has\(\.cv\[data-print=sober\]\) h1\{[^}]*font-family:ui-sans-serif[^}]*text-transform:none!important[^}]*text-align:left!important/);
+  assert.match(sober, /\.cv\[data-print=sober\] :is\(h2,h3,\.cv-group-title\)\{font-family:inherit!important;text-transform:none!important\}/);
+  assert.match(sober, /\[data-skin-root\],\[data-skin-region="shell"\][^{]*\)::before[^{]*::after\{content:none!important/);
+  assert.doesNotMatch(sober, /data-skin-part/, "no skin part is named by the module");
   // À l'écran les virgules et parenthèses sont cachées (le skin garde ses étiquettes) : seul `.cv-pr` est masqué.
   assert.match(out, /\.cv-pr\{display:none\}/);
 });
