@@ -1,7 +1,7 @@
 ## New module On-screen chat 1.0.0 / Nouveau module Affichage du chat 1.0.0
 
-*EN: On-screen chat 1.0.0 (new module, first version). For Curiosa 0.48.0 or later, with the Twitch bot 1.26.1 or later (1.26.0: without the state of the sharing).*
-*FR : Affichage du chat 1.0.0 (nouveau module, première version). Pour Curiosa 0.48.0 ou plus, avec le Bot Twitch 1.26.1 ou plus (1.26.0 : sans l'état du partage).*
+*EN: On-screen chat 1.0.0 (new module, first version). For Curiosa 0.48.0 or later, with the Twitch bot 1.26.0 (1.26.1 or later for the page to tell the state of the sharing).*
+*FR : Affichage du chat 1.0.0 (nouveau module, première version). Pour Curiosa 0.48.0 ou plus, avec le Bot Twitch 1.26.0 (1.26.1 ou plus pour que la page dise l'état du partage).*
 
 ### What changes for you / Ce qui change pour vous
 

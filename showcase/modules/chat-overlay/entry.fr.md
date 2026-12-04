@@ -19,7 +19,7 @@ Votre chat Twitch dans OBS, à toute taille, et sur une page pour téléphone si
 
 ## Bon à savoir
 
-- Demande le Bot Twitch 1.26.1 ou plus, avec « Rendre le chat disponible pour d'autres modules » coché.
+- Fonctionne avec le Bot Twitch 1.26.0 ; 1.26.1 ou plus pour que la page dise l'état du partage. « Rendre le chat disponible pour d'autres modules » doit être coché.
 - La page pour téléphone reste éteinte tant que vous ne l'affichez pas.
 - Rien n'est enregistré : le chat reste 5 minutes au plus, en mémoire.
 
