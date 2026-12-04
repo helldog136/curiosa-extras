@@ -81,7 +81,7 @@ const ROLLOUT = {
   "reddit": ["1.3.1", { main: "networks.accounts", stats: "networks.stats" }],
   "snapchat": ["1.2.1", { main: "networks.accounts" }],
   "soundcloud": ["1.2.1", { main: "networks.accounts" }],
-  "sponsor-ticker": ["1.7.0", { main: "obs.overlays.sponsors" }],
+  "sponsor-ticker": ["1.8.0", { main: "obs.overlays.sponsors", frequency: "obs.overlays.sponsors" }],
   "sponsors": ["1.2.0", { sponsors: "community.partners.sponsors" }],
   "spotify": ["1.2.0", { main: "networks.accounts" }],
   "steam": ["1.2.1", { main: "networks.accounts" }],
@@ -267,12 +267,13 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     const { places, version, minCore: nowCore, ...rest } = now;
     if (id === "planning") { rest.requires = rest.requires.filter((r) => r.service !== "discord.api"); rest.settings = rest.settings.filter((s) => !s.key.startsWith("discord")); }   // 2.10.0: the optional Discord connector
     const { version: oldVersion, minCore: oldCore, ...oldRest } = old;
-    assert.ok(nowCore === oldCore || nowCore === "0.36.0" || (id === "contacts" && nowCore === "0.38.0") || LIVE_SEARCH_CORE[id] === nowCore, `${id}: minCore only moves for the connection block (0.36.0) or the live search (0.6.0)`);
+    assert.ok(nowCore === oldCore || nowCore === "0.36.0" || (id === "contacts" && nowCore === "0.38.0") || LIVE_SEARCH_CORE[id] === nowCore || (id === "sponsor-ticker" && nowCore === "0.57.0"), `${id}: minCore only moves for the connection block (0.36.0) or the live search (0.6.0)`);
     // (1.20.0) alerts-overlay adds two animated elements AFTER the ones it had: those are compared, the new ones are checked in tests/alerts-gauges.test.mjs
     if (id === "alerts-overlay" && rest.overlayElements.length > oldRest.overlayElements.length) rest.overlayElements = rest.overlayElements.slice(0, oldRest.overlayElements.length);
     if (RESTRUCTURED.has(id)) { assert.equal(now.adminMenu, old.adminMenu, id); continue; }
     if (id === "home-assistant") rest.consumes = rest.consumes.filter((c) => c.topic !== "home.info"); // 1.5.0: the optional topic of the information provided by other modules
     if (id === "sponsor-ticker") delete rest.provides; // 1.6.0: it tells the sponsor on screen to Home Assistant (topic home.info)
+    if (id === "sponsor-ticker") { delete rest.tabs; delete rest.rights; delete rest.mcp; delete rest.i18n; rest.permissions = rest.permissions.filter((x) => !["admin", "mcp", "storage"].includes(x)); } // 1.8.0: the "Appearance frequency" tab (core 0.57.0, `shares` field), its right, the two assistant tools and the store of the split
     if (id === "content-planner") rest.mcp = rest.mcp.filter((t) => !t.name.startsWith("idea_doc_")).map((t) => (t.name === "idea_get" ? { ...t, description: oldRest.mcp.find((o) => o.name === "idea_get").description } : t)); // 1.2.0: the documents of an idea (four tools; idea_get says how many an idea holds)
     if (id === "content-planner") delete rest.i18n; // 1.2.0: the French texts of the four new tool descriptions
     if (id === "stream-story") rest.mcp = rest.mcp.filter((t) => t.name !== "story_week").map((t) => (t.name === "story_prepare" ? oldRest.mcp.find((o) => o.name === "story_prepare") : t)); // 2.16.0: the week's schedule (a new read tool; story_prepare gains kind, weekStart, weekPart, weekTitle)
@@ -287,7 +288,7 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     // What an older core needs to keep showing the module in the same place.
     assert.equal(now.adminMenu, old.adminMenu, `${id}: adminMenu kept for cores older than 0.31.0`);
     assert.equal(now.adminMenuOrder, old.adminMenuOrder, id);
-    assert.ok(now.minCore === old.minCore || now.minCore === "0.36.0" || (id === "contacts" && now.minCore === "0.38.0") || LIVE_SEARCH_CORE[id] === now.minCore, `${id}: minCore unchanged (0.36.0 for the connection block, 0.6.0 for the live search)`);
+    assert.ok(now.minCore === old.minCore || now.minCore === "0.36.0" || (id === "contacts" && now.minCore === "0.38.0") || LIVE_SEARCH_CORE[id] === now.minCore || (id === "sponsor-ticker" && now.minCore === "0.57.0"), `${id}: minCore unchanged (0.36.0 for the connection block, 0.6.0 for the live search)`);
   }
   // The modules that stay without a place are untouched.
   for (const id of Object.keys(NOT_PLACED)) assert.equal(manifests[id].places, undefined, `${id}: ${NOT_PLACED[id]}`);

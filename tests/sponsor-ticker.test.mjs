@@ -68,7 +68,7 @@ test("manifeste : overlay avec route, sujets consommés (sponsor.card, core.entr
   assert.equal(typeof def.overlay, "function");
   assert.deepEqual(Object.keys(def.routes), ["items"]);
   assert.deepEqual(manifestJson.consumes.map((c) => c.topic).sort(), ["core.entry", "sponsor.card"]);
-  assert.deepEqual(manifestJson.permissions.sort(), ["overlay", "routes", "topics"]);
+  assert.deepEqual(manifestJson.permissions.sort(), ["admin", "mcp", "overlay", "routes", "storage", "topics"]);
   const keys = manifestJson.settings.map((s) => s.key).sort();
   assert.deepEqual(keys, ["accentColor", "devMode", "holdSeconds", "periodSeconds", "showQr", "transitionIn", "transitionOut", "transitionSeconds", "visual"]);
   const used = [...source.matchAll(/ctx\.setting\("([A-Za-z0-9_]+)"\)/g)].map((m) => m[1]);
