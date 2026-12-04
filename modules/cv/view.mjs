@@ -229,10 +229,13 @@ const SOBER_CSS = `
 .cv[data-print=sober] .cv-group{margin:0 0 .25rem}
 .cv[data-print=sober] .cv-group-title{display:inline;margin:0;color:#111;font-size:inherit;font-weight:700}
 .cv[data-print=sober] .cv-group .cv-tags{display:inline}
-.cv[data-print=sober] :is(h2,h3,.cv-group-title){font-family:inherit!important;text-transform:none!important}
-html:has(.cv[data-print=sober]) h1{display:block!important;margin:0 0 .6rem!important;padding:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;text-shadow:none!important;transform:none!important;color:#111!important;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif!important;font-size:18pt!important;font-weight:700!important;line-height:1.25!important;letter-spacing:normal!important;text-transform:none!important;text-align:left!important;-webkit-text-stroke:0!important}
+.cv[data-print=sober] :is(h2,h3,.cv-group-title){font-family:inherit!important;font-style:normal!important;text-transform:none!important}
+.cv[data-print=sober] h2{font-size:12pt!important;font-weight:700!important}
+.cv[data-print=sober] h3{font-size:11pt!important;font-weight:700!important}
+html:has(.cv[data-print=sober]) h1{display:block!important;margin:0 0 .6rem!important;padding:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;text-shadow:none!important;transform:none!important;color:#111!important;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif!important;font-size:18pt!important;font-weight:700!important;line-height:1.25!important;letter-spacing:normal!important;text-transform:none!important;text-align:left!important;-webkit-text-stroke:0!important;font-style:normal!important}
 html:has(.cv[data-print=sober]) :is(h1,[data-skin-root],[data-skin-region="shell"],[data-skin-region="main"],[data-skin-region="content"])::before,html:has(.cv[data-print=sober]) :is(h1,[data-skin-root],[data-skin-region="shell"],[data-skin-region="main"],[data-skin-region="content"])::after{content:none!important;display:none!important}
 html:has(.cv[data-print=sober]) :is([data-skin-root],[data-skin-region="shell"],[data-skin-region="main"],[data-skin-region="content"]){border:0!important;border-radius:0!important;box-shadow:none!important;outline:0!important;filter:none!important}
+html:has(.cv[data-print=sober]) :is([data-skin-region="shell"],[data-skin-region="main"],[data-skin-region="content"]){padding:0!important;margin:0!important;max-width:none!important}
 }
 `;
 
