@@ -215,6 +215,7 @@ test("overlay: a wrong secret gives an empty page; the right one gives the engin
   assert.equal(cfg.look.bg, "light"); assert.equal(cfg.look.dir, "down"); assert.equal(cfg.look.lines, 4);
   assert.equal(cfg.feed, `/m/${ctx.instance.key}/feed?k=${k}&lang=fr`);
   assert.equal(cfg.emote, F.EMOTE_URL);
+  assert.equal(F.EMOTE_URL, "https://static-cdn.jtvnw.net/emoticons/v2/{id}/static/dark/1.0", "the documented template (Twitch Get Global Emotes: format static, theme dark, scale 1.0), fixed host, id only");
   assert.match(out.css, /background:transparent!important/);
   assert.match(out.css, /container-type:size/);
   assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML|document\.write/.test(out.script), "the page never turns text into markup");

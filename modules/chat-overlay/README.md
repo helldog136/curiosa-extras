@@ -35,6 +35,6 @@ Off by default. Once shown, its address is under **Public page for phones**. Any
 ## Known limits (December 2026)
 
 - Twitch only, through the Twitch bot. Messages of the bot itself, commands (starting with `!`) and known bots are already left out by the bot.
-- The address of emote pictures follows Twitch's usual pattern (`static-cdn.jtvnw.net/emoticons/v2/<id>/default/dark/1.0`): not checked against Twitch's documentation. If a picture does not load, the emote's name is written instead.
+- The address of emote pictures follows the template of Twitch's documentation (`static-cdn.jtvnw.net/emoticons/v2/<id>/static/dark/1.0`; format `static`, theme `dark`, scale `1.0`). If a picture does not load, the emote's name is written instead.
 - After a restart of the site, the page says « Not configured » until a first message comes in: it cannot know whether the setting of the bot is on.
 - Old versions of OBS (before 30) may lack container units: the page then computes the text size itself.

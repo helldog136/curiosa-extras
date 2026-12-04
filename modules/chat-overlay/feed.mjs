@@ -6,7 +6,7 @@
  * The address of an emote picture, built by THIS module from the emote identifier only (the chat never gives an address).
  * The one place that knows the Twitch picture server. NOT VERIFIED against Twitch's documentation (usual pattern): if it changes, change it here only.
  */
-export const EMOTE_URL = "https://static-cdn.jtvnw.net/emoticons/v2/{id}/default/dark/1.0";
+export const EMOTE_URL = "https://static-cdn.jtvnw.net/emoticons/v2/{id}/static/dark/1.0";
 export const EMOTE_HOST = "static-cdn.jtvnw.net";
 
 /** Bounds of what is kept and sent (the bot's own bounds, checked again). */
