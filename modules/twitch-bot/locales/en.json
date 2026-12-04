@@ -749,5 +749,6 @@
   "share_unknown": "Sharing could not be checked.",
   "share_check_ok": "The chat is shared with your modules.",
   "share_need_chat_step": "Connect it in the card above.",
-  "share_silent": "No message received for 10 minutes while you are live."
+  "share_silent": "No message received for 10 minutes while you are live.",
+  "overlay_hint": "[Add the On-screen chat module]({href})"
 }

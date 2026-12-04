@@ -1,4 +1,4 @@
-// On-screen chat (chat-overlay 1.0.0): the feed read from the Twitch bot, its cleaning (untrusted chat), live removals, bounds, the secret OBS address, the phone page (off by default),
+// On-screen chat (chat-overlay 1.0.1): the feed read from the Twitch bot, its cleaning (untrusted chat), live removals, bounds, the secret OBS address, the phone page (off by default),
 // the administration page (R33 states, ergonomics kit), FR/EN parity. The real-browser checks (four sizes, no message cut, no scroll) are in chat-overlay-browser.test.mjs.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -260,6 +260,50 @@ test("administration: the three states of the chat source, in the person's words
   assertConnectionStates({ notConfigured: quiet, configured, degraded }, { skip: ["R33f"] });
   const r33f = (await import("./helpers/ergonomics.mjs")).adminPageErgonomicsProblems(configured, { state: "configured" }).filter((p) => p.rule === "R33f");
   assert.equal(r33f.length, 2, "only the two size copies (width, height) are what the kit reads as a setup instruction");
+});
+
+test("administration (T-044): why there is no chat, with one way forward and one link, only when useful", async () => {
+  const ADD = "/admin/extensions/add/details?id=twitch-bot";
+  // (a) the bot is not installed
+  const a = conn(await A.panel(world({ bot: false }).ctx, { query: {} }));
+  assert.deepEqual([a.state, a.reason, a.primary.href, a.primary.label], ["notConfigured", fr.sourceNoBot, ADD, fr.sourceInstall]);
+  assert.match(fr.sourceNoBot, /Bot Twitch n'est pas installé/);
+  // (b) installed, sharing off: the link goes to the page of the bot
+  const b = conn(await A.panel(world({ status: [{ ts: iso(Date.now()), sharing: false, state: "off" }] }).ctx, { query: {} }));
+  assert.deepEqual([b.state, b.reason, b.primary.href, b.primary.label], ["notConfigured", fr.status_off, BOT.adminPath, fr.sourceOpen]);
+  assert.match(b.setup[0].text, /Cochez/);
+  // (c) degraded and not configured with the reasons already handled
+  const c = conn(await A.panel(world({ status: [{ ts: iso(Date.now()), sharing: true, state: "degraded", reason: "twitch_down" }] }).ctx, { query: {} }));
+  assert.deepEqual([c.state, c.reason, c.primary.href], ["degraded", fr.status_twitch_down, BOT.adminPath]);
+  const c2 = conn(await A.panel(world({ status: [{ ts: iso(Date.now()), sharing: true, state: "not_configured", reason: "permission_missing" }] }).ctx, { query: {} }));
+  assert.deepEqual([c2.state, c2.reason], ["notConfigured", fr.status_permission_missing]);
+  // configured: a short summary, no reason, no setup text, no link other than « edit » (R33)
+  const ok = conn(await A.panel(world({ status: [{ ts: iso(Date.now()), sharing: true, state: "configured" }] }).ctx, { query: {} }));
+  assert.equal(ok.state, "configured");
+  assert.ok(!ok.reason && !ok.setup && !ok.primary);
+  // (d) an older bot without chat.status: unchanged
+  const d = conn(await A.panel(world({}).ctx, { query: {} }));
+  assert.deepEqual([d.state, d.reason, d.primary.href], ["notConfigured", fr.sourceUpdate, "/admin/extensions/updates"]);
+  // the same in English
+  const en1 = conn(await A.panel(world({ bot: false, lang: "en" }).ctx, { query: {} }));
+  assert.deepEqual([en1.reason, en1.primary.label], [en.sourceNoBot, en.sourceInstall]);
+  // the list of installed modules cannot be read: no false « not installed », the state comes from the bot's own word
+  const w = world({ status: [{ ts: iso(Date.now()), sharing: false, state: "off" }] });
+  w.ctx.api.instances.list = async () => { throw new Error("unreadable"); };
+  const e = conn(await A.panel(w.ctx, { query: {} }));
+  assert.equal(e.state, "notConfigured");
+  assert.equal(e.reason, fr.status_off);
+  assert.ok(!e.primary, "no bot found: no link to claim");
+  const w2 = world({ messages: [msg("m1")] });
+  w2.ctx.api.instances.list = async () => { throw new Error("unreadable"); };
+  assert.equal(conn(await A.panel(w2.ctx, { query: {} })).state, "configured");
+  // no word of the code in the new texts, same keys and variables in both languages
+  for (const k of ["botName", "sourceNoBot", "sourceInstall", "sourceShare", "status_off"]) {
+    assert.ok(fr[k] && en[k], k);
+    assert.deepEqual(forbiddenWords(fr[k], "chat-overlay"), []); assert.deepEqual(forbiddenWords(en[k], "chat-overlay"), []);
+  }
+  assert.deepEqual(Object.keys(fr).sort(), Object.keys(en).sort());
+  for (const page of [a, b, c, c2, ok, d, e]) assert.ok(page.title);
 });
 
 test("administration: ready sizes with the address hidden until asked and the exact size to type; the preview at that size; free size checked", async () => {

@@ -24,32 +24,35 @@ const here = (d, extra = "") => `?size=${d.size}${d.size === "free" ? `&w=${d.w}
 
 /** Where the chat comes from: the Twitch bot. Its three states, in the person's words. */
 async function source(ctx) {
-  const bots = (await ctx.api.instances.list({ module: BOT, locale: ctx.locale }).catch(() => [])) ?? [];
-  const bot = (Array.isArray(bots) ? bots : []).find((i) => i?.module === BOT) ?? null;
-  if (!bot) {
+  // T-044: the bot is looked for first. When the list itself cannot be read, nothing is claimed about the bot: the state comes from what the bot says (below).
+  let bots = null;
+  try { bots = (await ctx.api.instances.list({ module: BOT, locale: ctx.locale })) ?? []; } catch { bots = null; }
+  const listed = Array.isArray(bots) ? bots : [];
+  const bot = listed.find((i) => i?.module === BOT) ?? null;
+  if (bots !== null && !bot) {
     return {
       type: "connection", id: "source", title: ctx.t("sourceTitle"), state: "notConfigured", reason: ctx.t("sourceNoBot"),
-      primary: { label: ctx.t("sourceInstall"), href: "/admin/extensions/add?q=twitch-bot" },
+      primary: { label: ctx.t("sourceInstall"), href: `/admin/extensions/add/details?id=${BOT}` },
       setup: [{ type: "markdown", text: ctx.t("sourceSteps") }],
     };
   }
-  const snap = await F.snapshot(ctx);
-  if (snap.failed) {
-    return { type: "connection", id: "source", title: ctx.t("sourceTitle"), state: "degraded", summary: ctx.t("sourceSummary", { bot: bot.name }), reason: ctx.t("sourceFailed"), primary: { label: ctx.t("sourceOpen"), href: bot.adminPath }, edit: { href: bot.adminPath, label: ctx.t("sourceOpen") } };
-  }
-  const open = { label: ctx.t("sourceOpen"), href: bot.adminPath };
+  const botName = bot?.name ?? ctx.t("botName");
+  const summary = ctx.t("sourceSummary", { bot: botName });
+  const open = bot?.adminPath ? { label: ctx.t("sourceOpen"), href: bot.adminPath } : null; // no bot found (list unreadable): no link to claim
   const conn = (state, more) => ({ type: "connection", id: "source", title: ctx.t("sourceTitle"), state, ...more });
+  const snap = await F.snapshot(ctx);
+  if (snap.failed) return conn("degraded", { summary, reason: ctx.t("sourceFailed"), ...(open ? { primary: open, edit: open } : {}) });
   // (twitch-bot 1.26.1) The bot says itself whether the sharing is off, configured or degraded, and why: that is the state shown here.
   const status = await sharingStatus(ctx);
   if (status) {
-    if (status.state === "configured") return conn("configured", { summary: ctx.t("sourceSummary", { bot: bot.name }), edit: open });
-    if (status.state === "off") return conn("notConfigured", { reason: ctx.t("status_off"), primary: open, setup: [{ type: "markdown", text: ctx.t("sourceShare") }] });
+    if (status.state === "configured") return conn("configured", { summary, ...(open ? { edit: open } : {}) });
+    if (status.state === "off") return conn("notConfigured", { reason: ctx.t("status_off"), ...(open ? { primary: open } : {}), setup: [{ type: "markdown", text: ctx.t("sourceShare") }] });
     const reason = ctx.t(`status_${status.reason || "unknown"}`);
-    if (status.state === "degraded") return conn("degraded", { summary: ctx.t("sourceSummary", { bot: bot.name }), reason, primary: open, edit: open });
-    return conn("notConfigured", { reason, primary: open });
+    if (status.state === "degraded") return conn("degraded", { summary, reason, ...(open ? { primary: open, edit: open } : {}) });
+    return conn("notConfigured", { reason, ...(open ? { primary: open } : {}) });
   }
   // An older bot (no `chat.status`): a message received is a fact; with none, the module cannot know the sharing, so it only asks for the update.
-  if (snap.msgs.length > 0 || F.lastMessageAt(ctx.instance.key) > 0) return conn("configured", { summary: ctx.t("sourceSummary", { bot: bot.name }), edit: open });
+  if (snap.msgs.length > 0 || F.lastMessageAt(ctx.instance.key) > 0) return conn("configured", { summary, ...(open ? { edit: open } : {}) });
   return conn("notConfigured", { reason: ctx.t("sourceUpdate"), primary: { label: ctx.t("sourceUpdateButton"), href: "/admin/extensions/updates" }, setup: [{ type: "markdown", text: ctx.t("sourceShare") }] });
 }
 
