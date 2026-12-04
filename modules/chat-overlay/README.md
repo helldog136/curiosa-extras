@@ -11,7 +11,7 @@ The **Twitch bot** module (works with 1.26.0; 1.26.1 or later for the page to te
 1. Open the module. Under **OBS source size**, choose a ready size: **Side column** 400 × 1080, **Bottom banner** 1920 × 300, **Full screen** 1920 × 1080, or **Custom size**.
 2. Under **In OBS**, show the address and copy it into a new *browser source*. Copy the width and the height shown just below into the same source. The background is transparent.
 3. The preview shows the chat at that size, with sample messages.
-4. The look is in the **Settings** tab: font, text size, text colour, message background, direction, messages shown, display time. **More options**: arrival animation, badges and emotes, coloured name, text shadow.
+4. The look is in the **Settings** tab: font, text size, text colour, message background, direction, messages shown, display time. **Advanced settings**: arrival animation, badges and emotes, coloured name, text shadow.
 
 One instance is one scene: for a second scene with another look, add a second instance. Each one has its own secret address.
 

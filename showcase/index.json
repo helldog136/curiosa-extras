@@ -684,6 +684,25 @@
       "shots": 1
     },
     {
+      "id": "chat-overlay",
+      "category": "streaming",
+      "order": 96,
+      "title": {
+        "en": "On-screen chat",
+        "fr": "Affichage du chat"
+      },
+      "pitch": {
+        "en": "Choose a ready size and copy the address and the size into OBS. Moderation shows in less than three seconds.",
+        "fr": "Choisissez une taille prête, puis copiez l'adresse et la taille dans OBS. La modération se voit en moins de trois secondes."
+      },
+      "tags": [
+        "chat",
+        "obs",
+        "twitch"
+      ],
+      "shots": 0
+    },
+    {
       "id": "live-status",
       "category": "streaming",
       "order": 100,

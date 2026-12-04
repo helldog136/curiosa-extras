@@ -1,6 +1,6 @@
 // The administration page (no script: blocks of the core only) and the public phone page.
 // Order (design T-040): where the chat comes from, the size of the OBS source with the address and the exact size to type in OBS, the preview at that size, the phone page.
-// The look is set in the « Settings » tab (manifest: 7 simple settings, the rest under « More options »).
+// The look is set in the « Settings » tab (manifest: 7 simple settings, the rest under « Advanced settings »).
 import { randomBytes } from "node:crypto";
 const V = new URL(import.meta.url).search;
 const F = await import(`./feed.mjs${V}`);
