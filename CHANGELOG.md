@@ -4,6 +4,38 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.119.0 — 2026-12-04
+
+*In short: a new module, On-screen chat, shows your Twitch chat in OBS at any size, with an optional page for phones. The Sponsor ticker lets you choose how often each sponsor appears, and shows the sponsor the Twitch bot promotes in the chat. The Twitch bot can now share the chat with other modules. Everything new is off by default: your settings are kept and nothing changes until you turn it on.*
+
+### New
+
+- **On-screen chat 1.0.0 (new module): your Twitch chat in OBS, at any size.** Choose a ready size (side column 400 × 1080, bottom banner 1920 × 300, full screen 1920 × 1080) or your own: the page gives the address and the exact width and height to type in OBS, with a preview at that size. The text follows the size of the source; no message is cut in half and there is no scroll bar.
+- **On-screen chat: moderation shows within three seconds.** A deleted message, the messages of a banned person or a cleared chat leave the screen in less than three seconds, with a short fade.
+- **On-screen chat: a page for phones, off by default.** Once shown, anyone with its address sees the same chat, light or dark depending on the phone, with "Freeze".
+- **On-screen chat: the look in seven settings** (font, text size, text colour, background, direction, messages shown, display time), and four more under "More options". Needs the Twitch bot (1.26.1 or later for the page to tell the state of the sharing).
+- **Sponsor ticker 1.8.0: choose how often each sponsor appears.** A slider per sponsor, in "Appearance frequency". The total is always 100 %; moving one slider adjusts the others, a padlock keeps a share, "Split evenly" starts again, and a sponsor at 0 % is never shown. Until you save a split, every sponsor appears as often as the others, in the same order as before.
+- **Sponsor ticker: the split is exact.** In each round of 100 displays a sponsor appears exactly as many times as its percent, spread out. The overlay page and the "Sponsor on screen" information of Home Assistant give the same answer. A new sponsor takes an equal part; a removed one gives its share back to the others in proportion.
+- **Sponsor ticker: your AI assistant can read the split (granted by default) and change it (not granted by default).** Same rules and same messages as the screen.
+- **Sponsor ticker: the sponsor the Twitch bot promotes in the chat shows on the banner at once.** Setting "Chat promotion" under "Advanced settings", off by default; 20 seconds on screen by default (from 5 to 300). The rotation waits, then goes on where it stood. The same sponsor again prolongs it (twice the time at most); another one waits its turn (3 at most). Needs the Twitch bot 1.26.0 or later with "Tell the sponsors overlay when a partner is promoted" on.
+- **Twitch bot 1.26.0: the chat, readable by other modules (off by default).** A switch "Make the chat available to other modules". Commands, known bots and the bot's own messages are left out. The last messages stay in the memory of the site for 5 minutes at most, never in storage or in the journal. A card on the bot page says Configured, Degraded (with what to do) or Not configured. No new permission to give at Twitch.
+- **Twitch bot: a second switch "Tell the sponsors overlay when a partner is promoted" (off by default).**
+- **Twitch bot 1.26.1: the sharing status for other modules.** A chat overlay can tell whether the sharing is off, working or degraded, instead of showing "Not configured" until a message arrives. It is the state of the card "Chat for other modules".
+
+### Known limits
+
+- In the On-screen chat admin page, some buttons are smaller than the 44 px target: size chips (35 px), "Show/Change the address" (35 px), "Copy" (26 px). They come from core components; the fix is planned in core 0.58.
+- Not checked with a real Twitch bot (real Twitch traffic) nor in a real OBS.
+- Sponsor ticker: a restart forgets the shift of the rotation after a promotion, so the order jumps once.
+- Sponsor ticker: the promotion time can be changed even while "Chat promotion" is off.
+
+### For developers
+
+- Sponsor ticker 1.8.0 needs Curiosa 0.57.0 (field `shares`); new permissions: administration, storage and assistant tools. `rotation.mjs`: `weightedPick(weights, ids, slot)` and `scheduledId(ids, now, period, hold, weights?, shift?)`; `shares.mjs` copies the core split rules (59 shared vectors). The split is stored in `shares` / `main`; tools `sponsor_shares_read` and `sponsor_shares_set` (right `shares.edit`, one sponsor per call). `promo.mjs`: pure rules, state in memory only; consumed topic `sponsor.promo`; the `items` route adds `promo` and `shift` and answers `?promo=1` only while the setting is on (off: page script unchanged byte for byte). Tests: `tests/sponsor-ticker-shares.test.mjs`, `tests/sponsor-ticker-promo.test.mjs`; page hashes of `tests/sponsor-ticker-qr.test.mjs` re-pinned on purpose.
+- New module `chat-overlay` 1.0.0 (`minCore` 0.48.0, type `overlay`, `instances: multiple`, permissions `routes`, `storage`, `overlay`, `admin`, `topics`, `secrets`). Consumes `chat.message`, `chat.remove`, `chat.clear` (twitch-bot 1.26.0) and `chat.status` (1.26.1). OBS address `/overlays/<key>?k=<secret>&size=col|band|full|free`, secret sealed with `ctx.api.secrets` and checked by SHA-256 in constant time. Routes `feed` (150 per minute per visitor) and `chat` (phone page, 404 while off, strict CSP with a nonce). The chat is untrusted: checked on the server and written with `textContent` only; emote pictures from one constant template (`EMOTE_URL`); the person `key` and `login` never leave the server. Tests: `tests/chat-overlay.test.mjs`, `tests/chat-overlay-browser.test.mjs` (real Chromium, four sizes).
+- Twitch bot 1.26.0 / 1.26.1: topics provided `chat.message`, `chat.remove`, `chat.clear`, `sponsor.promo`, `chat.status` (`docs/TOPICS.md`); in-memory buffer `chatfeed.mjs` (100 messages, 100 removals, 50 promotions, 5 minutes); `eventsub.mjs` adds `parseRemove` and the subscriptions `channel.chat.message_delete`, `channel.chat.clear_user_messages`, `channel.chat.clear`; `listen.mjs` `ensureFeedListening`; settings `chatShare` and `sponsorPromo`; `shareState` is the single decision for the card and the topic. Tests: `twitch-bot-chat-feed`.
+- `chat-overlay` removed from `catalogue/unpublished.json`; catalogue index regenerated.
+
 ## 1.118.1 — 2026-12-04
 
 *In short: one fix for the Curriculum vitae page. On many skins the text of each section touched the edge of its panel; it now has room, and the lines are easier to read. The PDF is unchanged.*
