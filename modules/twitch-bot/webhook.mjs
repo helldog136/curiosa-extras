@@ -9,6 +9,7 @@ const { processTimers } = await import(`./timers.mjs${v}`);
 const { feedDraw } = await import(`./draw.mjs${v}`);
 const { processRedemption, reconcile, followUp } = await import(`./redeem.mjs${v}`);
 const { ensureListening } = await import(`./listen.mjs${v}`);
+const feed = await import(`./chatfeed.mjs${v}`);
 
 const MAX_BODY = 100_000;
 const reply = (status, body = null, type = "text/plain; charset=utf-8") => new Response(body, { status, headers: { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
@@ -39,12 +40,15 @@ export async function handle(request, ctx, { now = Date.now() } = {}) {
       const done = noteRejected(ctx, v.reason, now).catch(() => {});
       return { response: reply(v.reason === "secret" ? 404 : 403, "Forbidden"), done };
     }
-    const body = es.parseBody(v.type, raw);
+    const body = es.parseBody(v.type, raw, { at: now });
     if (body.kind === "challenge") {
       return { response: reply(200, body.challenge), done: updateState(ctx, (d) => { d.verifiedAt = now; }).catch(() => {}) };
     }
     if (body.kind === "invalid" || body.kind === "ignored") return { response: reply(body.kind === "invalid" ? 400 : 204), done: none };
+    // (1.26.0) A removal (deleted message, messages of one person removed) only matters to the chat feed for other modules: with the setting off it is ignored, as it always was.
+    if (body.kind === "remove" && !s.chatShare) return { response: reply(204), done: none };
     if (seenBefore(ctx, v.id, now)) return { response: reply(204), done: none };   // Twitch renvoie parfois le même message : une seule fois
+    if (body.kind === "remove") return { response: reply(204), done: Promise.resolve(feed.onRemove(ctx, s, body.remove, { now })).then(() => {}) };
     if (body.kind === "revocation") {
       const done = (async () => {
         await updateState(ctx, (d) => { d.sub = { code: "revoked", detail: body.status, at: now }; });
@@ -61,6 +65,7 @@ export async function handle(request, ctx, { now = Date.now() } = {}) {
       // The reply to the command comes before everything else: the results from the home and the redemptions that waited too long (at most every 5 seconds), the "last message received" note and
       // the feeding of a draw happen DURING that time, without delaying it; all of them are awaited before returning (nothing is lost).
       const side = [reconcile(ctx, { now }).catch(() => {}), feedDraw(ctx, body.chat, { now }).catch(() => {})];
+      if (s.chatShare) side.push(feed.onChat(ctx, s, body.chat, { now }).catch(() => {}));   // (1.26.0) the chat feed for other modules (off by default)
       if ((lastNote.get(ctx.instance.key) ?? 0) < now - 60_000) { lastNote.set(ctx.instance.key, now); side.push(updateState(ctx, (d) => { d.lastMessageAt = now; }).catch(() => {})); }
       const r = await processChat(ctx, body.chat, { now, state, deferLog: true });
       // The timers look at every message; an error in one never hinders the other.

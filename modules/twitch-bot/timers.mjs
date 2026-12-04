@@ -16,6 +16,7 @@ const src = await import(`./sources.mjs${v}`);
 const { diagnose, sendChat } = await import(`./listen.mjs${v}`);
 const { compose } = await import(`./engine.mjs${v}`);
 const collab = await import(`./collab.mjs${v}`);
+const feed = await import(`./chatfeed.mjs${v}`);
 const { migrateTimers, needsMigration } = await import(`./timersMigrate.mjs${v}`);
 
 export const MAX_TIMERS = MAX_REPEATS;
@@ -184,6 +185,7 @@ async function deliver(ctx, s, d, timer, { now, ids, force = false }) {
   const sent = await sendChat(ctx, d, text);
   if (!sent.sent) { st.giveBackSendSlot(ctx); m.fail.set(key, now + FAIL_MS); await log("error", `send_${sent.code}`, { detail: sent.detail ?? null }); return { sent: false, why: `send_${sent.code}`, timer: key }; }
   st.rememberSent(ctx, sent.messageId);
+  if (cmd.kind === "partner") feed.onPartnerPromo(ctx, s, cmd.id, { now });   // (1.26.0) same as a typed command (a partner command cannot repeat today; this keeps the two paths alike)
   if (counts) await st.setCounter(ctx, cmd.key, next).catch(() => {});
   m.items.set(key, { lastAt: now, lines: 0 }); m.dirty = true;
   m.fail.delete(key);

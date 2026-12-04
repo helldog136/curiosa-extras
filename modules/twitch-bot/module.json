@@ -6,7 +6,7 @@
     "en": "Twitch bot",
     "fr": "Bot Twitch"
   },
-  "version": "1.25.0",
+  "version": "1.26.0",
   "adminMenu": "Réseaux.Twitch",
   "adminMenuOrder": 60,
   "platform": "twitch",
@@ -252,6 +252,34 @@
         "en": "The names of the Streamer.bot actions of your rewards",
         "fr": "Les noms des actions Streamer.bot de vos récompenses"
       }
+    },
+    {
+      "topic": "chat.message",
+      "label": {
+        "en": "The last messages of your Twitch chat, without commands or bots (for a chat overlay)",
+        "fr": "Les derniers messages de votre chat Twitch, sans commandes ni bots (pour un overlay de chat)"
+      }
+    },
+    {
+      "topic": "chat.remove",
+      "label": {
+        "en": "The messages removed from your Twitch chat (for a chat overlay)",
+        "fr": "Les messages retirés de votre chat Twitch (pour un overlay de chat)"
+      }
+    },
+    {
+      "topic": "chat.clear",
+      "label": {
+        "en": "The moments your Twitch chat is cleared (for a chat overlay)",
+        "fr": "Les moments où votre chat Twitch est vidé (pour un overlay de chat)"
+      }
+    },
+    {
+      "topic": "sponsor.promo",
+      "label": {
+        "en": "The partners whose chat command was just posted (for the sponsors overlay)",
+        "fr": "Les partenaires dont la commande vient d'être postée dans le chat (pour l'overlay sponsors)"
+      }
     }
   ],
   "entryPanels": [
@@ -313,8 +341,8 @@
     }
   ],
   "privacy": {
-    "en": "When someone types a command or a word, the bot keeps their Twitch username, what triggered and whether it answered in a short log (last 30 entries, administration team only); for rewards, the last 50 exchanges (username, reward, outcome, never the viewer's message). Repeating commands keep what you write and their last send time. Chat words, giveaway entries and the text of messages that contain a word are never kept.",
-    "fr": "Quand une personne tape une commande ou un mot, le bot garde son pseudo Twitch, ce qui a déclenché et la réponse ou non dans un court journal (30 lignes, équipe d'administration seule) ; pour les récompenses, les 50 derniers échanges (pseudo, récompense, résultat, jamais le message). Les commandes qui se répètent gardent ce que vous écrivez et l'heure de leur dernier envoi. Les mots tapés, les participations à un tirage et le texte des messages contenant un mot ne sont jamais gardés."
+    "en": "Commands and words: the bot logs the username, what triggered and whether it answered (30 entries, administration team only). Rewards: last 50 exchanges (username, reward, outcome, never the message). Repeating commands keep their text and last send time. Never kept: typed words, giveaway entries, text of messages with a word. If chat sharing is on: username, display name, text and a code unique to the person go to this site's modules, 5 minutes at most, in memory, never saved.",
+    "fr": "Commandes et mots : le bot note le pseudo, ce qui a déclenché et s'il a répondu (30 lignes, administration seule). Récompenses : 50 derniers échanges (pseudo, récompense, résultat, jamais le message). Commandes répétées : texte et heure du dernier envoi gardés. Jamais gardés : mots tapés, tirages, texte des messages avec un mot. Partage du chat activé : pseudo, nom affiché, texte et un code propre à la personne vont aux modules du site, 5 minutes au plus, en mémoire, jamais enregistrés."
   },
   "tabs": [
     {
@@ -483,6 +511,32 @@
       "help": {
         "en": "With it, you and your moderators can type !addcom, !editcom, !delcom and !commands in the chat. Off by default.",
         "fr": "Avec cette case, vous et votre équipe de modération pouvez taper !addcom, !editcom, !delcom et !commands dans le chat. Désactivé par défaut."
+      }
+    },
+    {
+      "key": "chatShare",
+      "type": "boolean",
+      "default": false,
+      "label": {
+        "en": "Make the chat available to other modules",
+        "fr": "Rendre le chat disponible pour d'autres modules"
+      },
+      "help": {
+        "en": "Kept 5 minutes at most, in memory only.",
+        "fr": "Gardé 5 minutes au plus, en mémoire seulement."
+      }
+    },
+    {
+      "key": "sponsorPromo",
+      "type": "boolean",
+      "default": false,
+      "label": {
+        "en": "Tell the sponsors overlay when a partner is promoted",
+        "fr": "Signaler à l'overlay sponsors une promotion de partenaire"
+      },
+      "help": {
+        "en": "Sent when a partner's command is posted.",
+        "fr": "Envoyé quand la commande d'un partenaire est postée."
       }
     },
     {

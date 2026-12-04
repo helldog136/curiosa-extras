@@ -37,6 +37,8 @@ export function settingsOf(ctx) {
     rewardWaitSec: int(ctx.setting("rewardWaitSeconds"), 30, 600, 120),
     extraActions: String(ctx.setting("extraActions") ?? "").toLowerCase().split(/[\s,;]+/).filter(Boolean).slice(0, 20),   // ancien réglage : toujours lu (voir actions.mjs)
     showKeys: ctx.setting("showKeys") === true,   // mode avancé : montrer et pouvoir écrire la clé technique des actions
+    chatShare: ctx.setting("chatShare") === true,   // (1.26.0) the chat is readable by other modules (off until the person wants it: nothing is subscribed, nothing is kept)
+    sponsorPromo: ctx.setting("sponsorPromo") === true,   // (1.26.0) tell the sponsors overlay when a partner's command is posted (off by default)
     chatManage: ctx.setting("chatManage") === true,   // !addcom, !editcom, !delcom, !commands pour l'équipe de modération (éteint tant que la personne ne l'a pas voulu)
     fetchHosts: parseHosts(ctx.setting("fetchHosts")).hosts,   // sites que {urlfetch} peut interroger (vide = éteint)
     bots: new Set([...KNOWN_BOTS, ...extra]),
