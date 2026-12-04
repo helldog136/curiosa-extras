@@ -225,16 +225,17 @@ test("admin: one tab, one `shares` field with the current sponsors (id, name, lo
   const [form] = blocks;
   assert.deepEqual([form.type, form.action, form.tab, form.fields.length], ["adminForm", "saveShares", "frequency", 1]);
   const f = form.fields[0];
-  assert.deepEqual([f.name, f.kind, f.label], ["split", "shares", "Appearance frequency"]);
+  assert.deepEqual([f.name, f.kind, f.label], ["split", "shares", "Share of each sponsor"]);
   assert.deepEqual(f.shares.map((s) => s.id), IDS);
   assert.deepEqual(f.shares.map((s) => s.label), ["Etoile Nord", "Lune Douce", "Camille Outdoor", "Offre Camille"]);
   assert.deepEqual(f.shares[0].image, { src: "/uploads/11111111-1111-1111-1111-111111111111.png", alt: "Etoile Nord" });
   assert.ok(!("image" in f.shares[1]));
   assert.deepEqual(JSON.parse(f.value), { "s:n": 25, "s:l": 25, "s:c": 25, "e:/codes/camille": 25 });
   assert.equal(f.addHref, "/admin/community/partners/sponsors");
-  assert.equal(form.submitLabel, "Save the frequencies");
+  assert.equal(form.submitLabel, "Save the shares");
+  assert.deepEqual(f.words, { search: "Find a sponsor", noMatch: "No sponsor matches.", zeroT: "No sponsor to share.", zeroB: "Add a sponsor", oneT: "Only one sponsor: it takes 100%.", oneB: "Add a second sponsor", restHint: "Unlock another sponsor to change this share." });
   assert.deepEqual(saved(ctx), [], "reading the page writes nothing");
-  assert.equal((await panelOf(make({ locale: "fr" })))[0].fields[0].label, "Fréquence d'apparition");
+  assert.equal((await panelOf(make({ locale: "fr" })))[0].fields[0].label, "Part de chaque sponsor");
 });
 
 test("admin: saving writes the split (whole numbers, total 100, current sponsors only); the weights are never a raw setting", async () => {
@@ -403,9 +404,15 @@ test("tools: the refusals are the ones of the field, same texts and same numbers
   }
   // the same texts as the core's field
   const core = readJson("/tmp/claude-0/wt-shares/src/locales/en.json");
-    const coreFr = readJson("/tmp/claude-0/wt-shares/src/locales/fr.json"), ex = (t) => t.replace("{example}", "25");
+    const coreFr = readJson("/tmp/claude-0/wt-shares/src/locales/fr.json"), ex = (t) => t;
   assert.equal(en.sharesErrRange, ex(core["shares.errRange"])); assert.equal(en.sharesErrCap, core["shares.errCap"]);
   assert.equal(fr.sharesErrRange, ex(coreFr["shares.errRange"])); assert.equal(fr.sharesErrCap, coreFr["shares.errCap"]);
+});
+
+test("range message: the example is never above the bound (max 10 gives example 10, max 100 gives 25)", () => {
+  assert.equal(en.sharesErrRange.replace("{max}", "10").replace("{example}", String(Math.min(10, 25))), "Enter a whole number between 0 and 10, for example 10.");
+  assert.equal(fr.sharesErrRange.replace("{max}", "100").replace("{example}", String(Math.min(100, 25))), "Écrivez un nombre entier entre 0 et 100, par exemple 25.");
+  assert.match(String(fs.readFileSync(new URL("../modules/sponsor-ticker/index.mjs", import.meta.url), "utf8")), /sharesErrRange", \{ max: done\.max, example: Math\.min\(done\.max, 25\) \}/);
 });
 
 test("tools: a refusal changes nothing, and sponsors are never removed (the sponsors themselves are not touched)", async () => {

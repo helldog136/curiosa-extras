@@ -152,6 +152,8 @@ const schedule = (ctx) => [num(ctx.setting("periodSeconds"), 90, 5, 3600), num(c
 // assistant tools, never shown as a raw field. No row = equal shares and the rotation of before, unchanged. `weights` is read by `weightedPick` (rotation.mjs) on the server and in the page; `locked` is the
 // "keep this share" state of the assistant tools (the admin field shows no locks: saving from the screen clears them).
 const SHARES = "shares", ITEM_ID_MAX = 64;
+// The core's neutral words say "item"; this screen says "sponsor" (already translated: the core does not translate `words`). `never` and `warn` stay neutral.
+const shareWords = (ctx) => Object.fromEntries([["search", "Search"], ["noMatch", "NoMatch"], ["zeroT", "ZeroT"], ["zeroB", "ZeroB"], ["oneT", "OneT"], ["oneB", "OneB"], ["restHint", "RestHint"]].map(([k, n]) => [k, ctx.t(`sharesWord${n}`)]));
 
 /** What is saved: `{ weights, locked }` (`weights`: `{}` when nothing is saved). Never throws. */
 async function loadShares(ctx) {
@@ -194,7 +196,7 @@ export default {
     const split = normalizeShares(ids, (await loadShares(ctx)).weights);
     return [{
       type: "adminForm", action: "saveShares", tab: "frequency", submitLabel: ctx.t("sharesSave"),
-      fields: [{ name: "split", kind: "shares", label: ctx.t("sharesTitle"), addHref: "/admin/community/partners/sponsors", value: JSON.stringify(split),
+      fields: [{ name: "split", kind: "shares", label: ctx.t("sharesFieldTitle"), words: shareWords(ctx), addHref: "/admin/community/partners/sponsors", value: JSON.stringify(split),
         shares: items.map((i) => ({ id: i.id, label: i.name, ...(i.logo ? { image: { src: i.logo, alt: i.name } } : {}) })) }],
     }];
   },
@@ -229,7 +231,7 @@ export default {
       const done = applyChanges(ids, current, saved.locked.filter((id) => ids.includes(id)), changes, args?.equalize === true);
       if (!done.ok) {
         if (done.code === "unknown") throw refuse("sharesUnknown", { id: String(done.id).slice(0, 80) });
-        if (done.code === "range") throw refuse("sharesErrRange", { max: done.max });
+        if (done.code === "range") throw refuse("sharesErrRange", { max: done.max, example: Math.min(done.max, 25) });
         if (done.code === "cap") throw refuse("sharesErrCap", { max: done.max, locked: done.locked });
         throw refuse("sharesAllLocked");
       }
