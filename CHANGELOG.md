@@ -16,7 +16,7 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 ### Known limits
 
-- In the On-screen chat page, some buttons of the core are smaller than the 44 px target (size and option chips, "Copy"); fix planned in core 0.58 (card T-042). The live link builder (preview and link updating while you click) is also planned for core 0.58 (card T-046): for now "Update the preview" reloads the page.
+- In the On-screen chat page, the "Copy" buttons and some buttons of the core's cards are smaller than the 44 px target; fix planned in core 0.58 (card T-042). The live link builder (preview and link updating while you click) is also planned for core 0.58 (card T-046): for now "Update the preview" reloads the page.
 - Not checked with a real Twitch bot (real Twitch traffic) nor in a real OBS.
 
 ### For developers
