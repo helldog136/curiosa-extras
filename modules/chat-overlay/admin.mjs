@@ -173,11 +173,12 @@ const CSS = (id, sc) => `<style>
 .${id}{--chg-line:var(--v-line,#d5d8e0);--chg-muted:var(--v-muted,#6a6057);--chg-accent:var(--v-accent,#6c5ce7)}
 .${id} .chg-h{display:flex;align-items:center;gap:.25rem;margin:1.5rem 0 .5rem;font-size:1.25rem;font-weight:600}
 .${id} .chg-lead{margin:0 0 .5rem;color:var(--chg-muted)}
-.${id} .chg-tip{position:relative;display:inline-block;font-size:.9rem;font-weight:400}
+.${id} .chg-tip{position:static;display:inline-block;font-size:.9rem;font-weight:400}
+.${id} .chg-h,.${id} .chg-lab{position:relative}
 .${id} .chg-tip>summary{list-style:none;display:inline-grid;place-items:center;min-width:44px;min-height:44px;cursor:help;color:var(--chg-muted)}
 .${id} .chg-tip>summary::-webkit-details-marker{display:none}
 .${id} .chg-tip>summary::before{content:"?";display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1px solid currentColor;font-size:.75rem}
-.${id} .chg-tip>p{position:absolute;z-index:5;left:0;top:100%;width:min(20rem,80vw);margin:0;padding:.6rem .75rem;border:1px solid var(--chg-line);border-radius:.5rem;background:var(--v-surface,#fff);color:var(--v-fg,#222);box-shadow:0 4px 16px rgba(0,0,0,.15)}
+.${id} .chg-tip>p{position:absolute;z-index:5;left:0;top:100%;width:min(20rem,100%);overflow-wrap:anywhere;margin:0;padding:.6rem .75rem;border:1px solid var(--chg-line);border-radius:.5rem;background:var(--v-surface,#fff);color:var(--v-fg,#222);box-shadow:0 4px 16px rgba(0,0,0,.15)}
 .${id} fieldset{border:0;margin:0 0 1rem;padding:0;min-width:0}
 .${id} legend,.${id} .chg-lab{font-weight:600;font-size:.9rem;padding:0;margin-bottom:.4rem;display:block}
 .${id} .chg-seg{display:flex;flex-wrap:wrap;gap:.5rem}
@@ -199,7 +200,14 @@ const CSS = (id, sc) => `<style>
 .${id} .chg-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));gap:0 2rem}
 .${id} .chg-opts>*{min-width:0}
 .${id} details.chg-more{border-top:1px solid var(--chg-line);padding-top:.5rem;margin-top:.5rem}
-.${id} details.chg-more>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+.${id} details.chg-more>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:.5rem;font-weight:600;list-style:none}
+.${id} details.chg-more>summary::-webkit-details-marker{display:none}
+.${id} details.chg-more>summary::before{content:"";flex:none;width:.5em;height:.5em;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s}
+.${id} details.chg-more[open]>summary::before{transform:rotate(45deg)}
+.${id} details.chg-more>summary:focus-visible,.${id} .chg-tip>summary:focus-visible{outline:3px solid var(--chg-accent);outline-offset:2px}
+.${id},.${id} *{min-width:0;box-sizing:border-box}
+.${id} .chg-addr,.${id} textarea{overflow-wrap:anywhere;word-break:break-all}
+*:has(>.${id})~[data-card] p,*:has(>.${id})~[data-card] pre{overflow-wrap:anywhere;word-break:break-all;min-width:0;max-width:100%}
 .${id} .chg-box{display:inline-flex;align-items:center;gap:.75rem;min-height:44px;min-width:44px;padding:0 .5rem 0 0;cursor:pointer}
 .${id} .chg-box input{width:1.4rem;height:1.4rem;accent-color:var(--chg-accent);margin:0}
 .${id} .chg-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:.5rem 1rem;border-radius:.5rem;border:1px solid var(--chg-muted);background:var(--v-surface,#fff);color:inherit;font:inherit;font-weight:600;cursor:pointer;text-decoration:none}
@@ -321,7 +329,7 @@ export async function panel(ctx, { query = {} } = {}) {
 
   // 3. The look of the link: what was ignored first (one line), then the options.
   const ignored = g.errors.length + g.pvErrors.length;
-  if (ignored) blocks.push({ type: "banner", tone: "warning", text: ignored === 1 ? ctx.t("ignoredOne") : ctx.t("ignoredMany", { count: ignored }) });
+  if (ignored) blocks.push({ type: "banner", tone: "warning", text: `⚠ ${ignored === 1 ? ctx.t("ignoredOne") : ctx.t("ignoredMany", { count: ignored })}` }); // a sign, not the colour alone
   blocks.push({ type: "html", html: optionsHtml(ctx, g, form) });
 
   // 4. The public page for phones: off by default; its address (with the same arguments, never the secret) only once it is on.

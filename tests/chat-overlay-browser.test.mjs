@@ -211,6 +211,43 @@ test("(T-045) the arguments of the link reach the page: font, size, colour, badg
   await w.srv.close();
 });
 
+/** The blocks of the administration as the core lays them out (same wrappers: `module-html` for an html block, the card of a « copy » block with its text in a <p>). */
+function adminPage(blocks) {
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const body = blocks.map((b) => b.type === "html" ? `<div data-skin-part="module-html">${b.html}</div>`
+    : b.type === "copy" ? `<div data-card="" data-skin-part="card" style="padding:16px;border:1px solid #ccc"><p style="font-size:12px">${esc(b.label ?? "")}</p><p style="font-size:14px">${esc(b.text)}</p><button style="height:26px">Copy</button></div>`
+    : b.type === "banner" ? `<div role="status">${esc(b.text)}</div>` : b.type === "heading" ? `<h2>${esc(b.text)}</h2>` : `<div>${esc(b.title ?? b.type)}</div>`).join("");
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;font:16px system-ui}main{padding:16px;display:flex;flex-direction:column;gap:24px}</style></head><body><main>${body}</main></body></html>`;
+}
+
+test("(T-045) administration at 390 px: a long link, shown, and the phone address never push the page sideways; the folds show a chevron", { skip: pw ? false : "Chromium or playwright not found", timeout: 60000 }, async () => {
+  const w = await world();
+  await w.srv.close(); // the page is laid out from the blocks: no server needed
+  w.ctx.api.instances.list = async () => []; // nothing else installed: the page only needs to know that
+  const collect = w.ctx.api.topics.collect.bind(w.ctx.api.topics);
+  w.ctx.api.topics.collect = async (topic, o) => (topic === "chat.status" ? [] : collect(topic, o));
+  await A.actions.setPublic(w.ctx, { enabled: "1" });
+  const long = { f: "round", s: "1.6", c: "hex", chex: "ffcc00", bg: "dark", d: "down", n: "12", t: "10", a: "pop", b: "emotes", gen: "1", sh: "strong" };
+  for (const query of [long, { ...long, show: "1" }, { ...long, show: "1", n: "99" }]) {
+    const page = await pw.newPage({ viewport: { width: 390, height: 844 } });
+    await page.route(/^https?:\/\//, (r) => r.abort());
+    // the preview frame is not loaded here (no site behind): only the layout of the page is measured
+    await page.setContent(adminPage(await A.panel(w.ctx, { query })).replace(/<iframe [^>]*><\/iframe>/g, ""), { waitUntil: "domcontentloaded" });
+    let m;
+    try { m = await page.evaluate(() => {
+      const width = () => document.documentElement.scrollWidth;
+      const closed = width();
+      for (const d of document.querySelectorAll("details")) d.open = true; // the folds and every « ? » bubble open at once
+      const sum = [...document.querySelectorAll("details.chg-more>summary")];
+      return { width: Math.max(closed, width()), chevrons: sum.map((x) => getComputedStyle(x, "::before").borderRightWidth), heights: sum.map((x) => x.getBoundingClientRect().height) };
+    }); } finally { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `admin-390-long-${query.show ? "shown" : "hidden"}.png`), fullPage: true }); await page.close(); }
+    assert.ok(m.width <= 390, `scrollWidth ${m.width} (${JSON.stringify(query)})`);
+    assert.equal(m.chevrons.length, 2);
+    assert.ok(m.chevrons.every((b) => b === "2px"), "a chevron on each fold");
+    assert.ok(m.heights.every((h) => h >= 44), `fold targets ${m.heights}`);
+  }
+});
+
 test("live removals: one message, all the messages of a person, a cleared chat leave the screen without reloading", { skip: pw ? false : "Chromium or playwright not found", timeout: 60000 }, async () => {
   const w = await world();
   const a = rec(0, "Un"), b = rec(2, "Deux"), c = rec(2, "Trois"), d = rec(4, "Quatre");

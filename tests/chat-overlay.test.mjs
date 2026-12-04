@@ -457,7 +457,7 @@ test("(T-045) generator: the preview has its own size (never in the link), its s
   assert.match(fh, /class="chg-pv free pf-check" style="width:800px;height:520px"/, "free: the size typed, a wrong one falls back; resizable by dragging");
   assert.match(fh, /name="ph"[^>]*value="520" aria-invalid="true"/);
   assert.ok(fh.includes(fr.err_n) && fh.includes(fr.err_c) && fh.includes(E.esc(fr.errHeight.replace("{min}", "120").replace("{max}", "2160"))));
-  assert.equal(free.find((b) => b.type === "banner").text, fr.ignoredMany.replace("{count}", "3"));
+  assert.equal(free.find((b) => b.type === "banner").text, `⚠ ${fr.ignoredMany.replace("{count}", "3")}`, "a sign, not the colour alone");
   assert.ok(!/pv=|pw=|ph=|pf=/.test(JSON.stringify(free.filter((b) => b.type === "copy"))));
   const errors = ["n", "c", "pw", "ph", "f", "nc"].map((x) => A.errorText(ctx, x));
   assertAdminPageErgonomics(free, { errors });
