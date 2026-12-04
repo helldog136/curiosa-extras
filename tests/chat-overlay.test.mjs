@@ -1,4 +1,4 @@
-// Chat on screen (chat-overlay 1.0.0): the feed read from the Twitch bot, its cleaning (untrusted chat), live removals, bounds, the secret OBS address, the phone page (off by default),
+// On-screen chat (chat-overlay 1.0.0): the feed read from the Twitch bot, its cleaning (untrusted chat), live removals, bounds, the secret OBS address, the phone page (off by default),
 // the administration page (R33 states, ergonomics kit), FR/EN parity. The real-browser checks (four sizes, no message cut, no scroll) are in chat-overlay-browser.test.mjs.
 import test from "node:test";
 import assert from "node:assert/strict";

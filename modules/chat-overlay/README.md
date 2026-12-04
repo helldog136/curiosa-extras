@@ -1,4 +1,4 @@
-# Chat on screen
+# On-screen chat
 
 Shows the chat of your Twitch channel in OBS, at any size, and, if you turn it on, on a page for phones. Messages removed by moderation disappear in less than three seconds.
 

@@ -8,8 +8,8 @@
   ],
   "order": 96,
   "title": {
-    "en": "Chat on screen",
-    "fr": "Chat à l'écran"
+    "en": "On-screen chat",
+    "fr": "Affichage du chat"
   },
   "summary": {
     "en": "Your Twitch chat in OBS at any size, and on a page for phones if you want.",

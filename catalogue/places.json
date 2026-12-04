@@ -596,8 +596,8 @@
     },
     {
       "id": "obs.chat",
-      "en": "Chat on screen",
-      "fr": "Chat à l'écran",
+      "en": "On-screen chat",
+      "fr": "Affichage du chat",
       "intro": {
         "en": "Show your channel's chat in OBS or on a phone.",
         "fr": "Affichez le chat de votre chaîne dans OBS ou sur un téléphone."

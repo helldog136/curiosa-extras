@@ -1,4 +1,4 @@
-// Chat on screen, in a REAL Chromium (skipped, said loud, where Playwright or Chromium is missing): the OBS page at 400×900, 1920×300 and 1920×1080, the phone page at 390×844.
+// On-screen chat, in a REAL Chromium (skipped, said loud, where Playwright or Chromium is missing): the OBS page at 400×900, 1920×300 and 1920×1080, the phone page at 390×844.
 // Checked at each size: no message cut in half (every shown message lies inside the frame), no scroll bar, a readable text size, the newest anchored to the chosen edge;
 // then live removals, hostile messages (never markup, never a script), the freeze button. The module's own routes are served by a tiny local server.
 // SHOTS_DIR=/some/folder: also writes one picture per size.

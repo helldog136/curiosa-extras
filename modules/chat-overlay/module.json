@@ -3,8 +3,8 @@
   "minCore": "0.48.0",
   "id": "chat-overlay",
   "name": {
-    "fr": "Chat à l'écran",
-    "en": "Chat on screen"
+    "fr": "Affichage du chat",
+    "en": "On-screen chat"
   },
   "version": "1.0.0",
   "description": {
