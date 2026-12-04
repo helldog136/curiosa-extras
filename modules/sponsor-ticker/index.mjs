@@ -7,7 +7,8 @@
 // Neighbour file: dynamic, versioned import (docs/HOT-UPDATE.md).
 const v = new URL(import.meta.url).search;
 const { ovTransition, transitionConfig } = await import(new URL(`./transition.mjs${v}`, import.meta.url).href);
-const { rotationPick, slotMs, scheduledId } = await import(new URL(`./rotation.mjs${v}`, import.meta.url).href);
+const { rotationPick, weightedPick, slotMs, scheduledId } = await import(new URL(`./rotation.mjs${v}`, import.meta.url).href);
+const { normalizeShares, parseShares, isEven, applyChanges } = await import(new URL(`./shares.mjs${v}`, import.meta.url).href);
 const color = (v, def) => (typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v : def);
 const num = (v, def, min, max) => Math.min(max, Math.max(min, Number(v) || def));
 const safeImage = (v) => (typeof v === "string" && /^(https?:\/\/|\/uploads\/)/.test(v) ? v : null);
@@ -146,6 +147,31 @@ async function currentItems(ctx) {
 /** The display period and the hold time in seconds, clamped like the overlay does. */
 const schedule = (ctx) => [num(ctx.setting("periodSeconds"), 90, 5, 3600), num(ctx.setting("holdSeconds"), 10, 3, 120)];
 
+// ── How often each sponsor appears (T-039) ──────────────────────────────────────────────────────────
+// Saved in the module's own store (a module cannot write its settings): one row `shares` / `main` = `{ weights: { "<item id>": <whole percent> }, locked: ["<item id>"] }`, written by the admin field and by the
+// assistant tools, never shown as a raw field. No row = equal shares and the rotation of before, unchanged. `weights` is read by `weightedPick` (rotation.mjs) on the server and in the page; `locked` is the
+// "keep this share" state of the assistant tools (the admin field shows no locks: saving from the screen clears them).
+const SHARES = "shares", ITEM_ID_MAX = 64;
+
+/** What is saved: `{ weights, locked }` (`weights`: `{}` when nothing is saved). Never throws. */
+async function loadShares(ctx) {
+  try {
+    const row = await ctx.api.store.getByKey(SHARES, "main");
+    const weights = parseShares(row?.data?.weights) ?? {};
+    const locked = Array.isArray(row?.data?.locked) ? row.data.locked.filter((x) => typeof x === "string") : [];
+    return { weights, locked };
+  } catch (e) { return { weights: {}, locked: [] }; }
+}
+async function saveShares(ctx, weights, locked) {
+  const row = await ctx.api.store.getByKey(SHARES, "main");
+  const data = { weights, locked };
+  if (row) await ctx.api.store.update(row.id, data); else await ctx.api.store.add(SHARES, data, { key: "main" });
+}
+/** The items whose share can be set (the field takes ids of 1 to 64 characters, 60 items at most). The others still take part in the rotation, as new sponsors (equal share). */
+const shareable = (items) => items.filter((i) => i.id.length <= ITEM_ID_MAX).slice(0, 60);
+/** The saved weights as the page and the topic read them: absent when nothing is saved (the rotation is then exactly the one of before). */
+const weightsFor = (saved) => (Object.keys(saved.weights).length ? saved.weights : null);
+
 export default {
   routes: {
     // JSON rafraîchi par la page de l'overlay : l'état courant, rien n'est mis en cache côté serveur.
@@ -156,7 +182,59 @@ export default {
       if (!raw.length && new URL(request.url).searchParams.get("demo") === "1") raw.push({ id: "demo", name: ctx.t("demoName"), text: ctx.t("demoText"), url: "https://example.com/promo", page: `${site}/`, code: "CODE10", logo: null, publishedAt: null });
       // The QR leads to the page of this site that presents the sponsor, never straight to the referral link (`url`): the visitor meets the presentation first and follows the link from there.
       const items = await Promise.all(raw.map(async ({ page, ...i }) => { const qrUrl = qrTarget(page, site); return { ...i, qrUrl, qrSvg: qrUrl ? await ctx.api.qr(qrUrl) : null }; }));
-      return Response.json({ items, serverTime: Date.now() }, { headers: { "cache-control": "no-store" } });
+      const weights = weightsFor(await loadShares(ctx));   // only when the person chose how often each sponsor appears: otherwise the answer is the one of before
+      return Response.json({ items, serverTime: Date.now(), ...(weights ? { weights } : {}) }, { headers: { "cache-control": "no-store" } });
+    },
+  },
+
+  // ADMIN: the page "Appearance frequency" (a tab of the module, placed with the settings): one `shares` field, one button. The action saves the split in the store (see loadShares).
+  async adminPanel(ctx) {
+    const items = shareable(await currentItems(ctx).catch(() => []));
+    const ids = items.map((i) => i.id);
+    const split = normalizeShares(ids, (await loadShares(ctx)).weights);
+    return [{
+      type: "adminForm", action: "saveShares", tab: "frequency", submitLabel: ctx.t("sharesSave"),
+      fields: [{ name: "split", kind: "shares", label: ctx.t("sharesTitle"), addHref: "/admin/community/partners/sponsors", value: JSON.stringify(split),
+        shares: items.map((i) => ({ id: i.id, label: i.name, ...(i.logo ? { image: { src: i.logo, alt: i.name } } : {}) })) }],
+    }];
+  },
+  adminActions: {
+    async saveShares(ctx, values) {
+      const posted = String(values.split ?? "");
+      if (posted.trim() && parseShares(posted) === null) return { errors: { split: ctx.t("sharesInvalid") } };
+      const ids = shareable(await currentItems(ctx)).map((i) => i.id);
+      await saveShares(ctx, normalizeShares(ids, posted), []);   // the screen shows no locks: what it saves has none
+      return { ok: ctx.t("sharesSaved") };
+    },
+  },
+
+  // ASSISTANT TOOLS: the same rules as the field (shares.mjs). Reading is granted by default, writing is not; nothing here changes a sponsor itself (name, logo, text), and no sponsor is ever removed.
+  mcp: {
+    async sponsor_shares_read(ctx) {
+      const items = shareable(await currentItems(ctx));
+      const saved = await loadShares(ctx);
+      const locked = saved.locked.filter((id) => items.some((i) => i.id === id));
+      const split = normalizeShares(items.map((i) => i.id), saved.weights);
+      const even = isEven(split, locked);
+      return { state: even ? "equal" : "custom", stateLabel: ctx.t(even ? "sharesEqualState" : "sharesCustomState"), total: 100, sponsors: items.map((i) => ({ id: i.id, name: i.name, share: split[i.id] ?? 0, locked: locked.includes(i.id) })) };
+    },
+    async sponsor_shares_set(ctx, args) {
+      const refuse = (key, params) => Object.assign(new Error(ctx.t(key, params)), { expose: true });
+      const items = shareable(await currentItems(ctx));
+      const ids = items.map((i) => i.id);
+      const saved = await loadShares(ctx);
+      const current = normalizeShares(ids, saved.weights);
+      const changes = args?.id !== undefined || args?.share !== undefined || args?.locked !== undefined ? [{ id: String(args.id ?? ""), share: args.share, locked: args.locked }] : [];
+      if (!changes.length && !args?.equalize) throw refuse("sharesNothing");
+      const done = applyChanges(ids, current, saved.locked.filter((id) => ids.includes(id)), changes, args?.equalize === true);
+      if (!done.ok) {
+        if (done.code === "unknown") throw refuse("sharesUnknown", { id: String(done.id).slice(0, 80) });
+        if (done.code === "range") throw refuse("sharesErrRange", { max: done.max });
+        if (done.code === "cap") throw refuse("sharesErrCap", { max: done.max, locked: done.locked });
+        throw refuse("sharesAllLocked");
+      }
+      await saveShares(ctx, done.values, done.locked);
+      return { total: 100, sponsors: items.map((i) => ({ id: i.id, name: i.name, share: done.values[i.id] ?? 0, locked: done.locked.includes(i.id) })), adjusted: done.adjusted };
     },
   },
 
@@ -167,7 +245,7 @@ export default {
       let name = null;
       try {
         const items = await currentItems(ctx);
-        const id = scheduledId(items.map((i) => i.id), Date.now(), ...schedule(ctx));
+        const id = scheduledId(items.map((i) => i.id), Date.now(), ...schedule(ctx), weightsFor(await loadShares(ctx)));
         name = items.find((i) => i.id === id)?.name ?? null;
       } catch (e) { name = null; }
       return [{ key: `sponsor-ticker.${ctx.instance.key}`, label: ctx.t("homeInfoLabel"), value: name }];
@@ -301,7 +379,7 @@ export default {
         @keyframes tickerFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
         @keyframes tickerShine{0%{transform:translateX(-160%)}27.3%,100%{transform:translateX(430%)}}
         @media (prefers-reduced-motion:reduce){.ticker-card,.ticker-shine{animation:none}.ticker-slider,.ticker-slider.on{transform:scale(var(--tk-s,1))}.ticker-slider{transition:opacity calc(var(--tr-ms,.58s)*.7) cubic-bezier(.4,0,1,1)}.ticker-slider.on{transition:opacity var(--tr-fade,.45s) ease}}${elementCss}${qrCss}`,
-      script: `(function(){var c=${json},slider=document.getElementById("tk-slider"),items=[],last=null,hold;
+      script: `(function(){var c=${json},slider=document.getElementById("tk-slider"),items=[],weights=null,last=null,hold;
         // Hasard : Math.random, ou un petit générateur à graine en mode développeur (?seed=N).
         var rnd=Math.random;if(c.seed!==null){var a=c.seed>>>0;rnd=function(){a=(a+0x6d2b79f5)>>>0;var t=a;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296}}
         function el(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n}
@@ -309,6 +387,7 @@ export default {
         ${fitScale.toString()}
         ${shortDomain.toString()}
         ${rotationPick.toString()}
+        ${weightedPick.toString()}
         ${slotMs.toString()}
         ${showQr ? qrPlan.toString() + "\n        " : ""}${ovTransition.toString()}
         if(c.tr.ms!==600){slider.style.setProperty("--tr-ms",c.tr.ms+"ms");slider.style.setProperty("--tr-fade",Math.round(c.tr.ms*.78)+"ms")}
@@ -326,8 +405,11 @@ export default {
           else idle=setTimeout(function(){if(!slider.classList.contains("on"))slider.classList.add("tk-idle")},c.tr.ms*1.3+80);
           var p=ovTransition(slider,phase,m,{ms:c.tr.ms,side:"right",base:"scale("+(slider.style.getPropertyValue("--tk-s")||1)+")"});tune(phase,m);return p}
         var off=0;
-        function load(){var t0=Date.now();return fetch(c.itemsUrl,{cache:"no-store"}).then(function(r){return r.json()}).then(function(d){if(Array.isArray(d.items))items=d.items;if(typeof d.serverTime==="number")off=d.serverTime-(t0+Date.now())/2}).catch(function(){})}
-        function pick(){if(!items.length)return null;if(items.length===1)return items[0];var s=items[Math.floor(rnd()*items.length)],g=0;while(s.id===last&&g++<8)s=items[Math.floor(rnd()*items.length)];return s}
+        function load(){var t0=Date.now();return fetch(c.itemsUrl,{cache:"no-store"}).then(function(r){return r.json()}).then(function(d){if(Array.isArray(d.items))items=d.items;weights=d.weights&&typeof d.weights==="object"?d.weights:null;if(typeof d.serverTime==="number")off=d.serverTime-(t0+Date.now())/2}).catch(function(){})}
+        var turn=c.seed!==null?c.seed>>>0:Math.floor(rnd()*100);
+        function pick(){if(!items.length)return null;if(items.length===1)return items[0];
+          if(weights){var w=weightedPick(weights,items.map(function(i){return i.id}),turn++);for(var q=0;q<items.length;q++)if(items[q].id===w)return items[q]}
+          var s=items[Math.floor(rnd()*items.length)],g=0;while(s.id===last&&g++<8)s=items[Math.floor(rnd()*items.length)];return s}
         function build(s){
           var card=el("div","ticker-card ticker-card--"+c.visual);card.append(el("div","ticker-bar"));
           if(s.logo){var img=el("img","ticker-logo");img.src=s.logo;img.alt="";card.append(img)}
@@ -351,7 +433,7 @@ export default {
         function cycle(){load().then(function(){var s=pick();if(s){last=s.id;cur=build(s);put(cur);fit(cur);go("in");clearTimeout(hold);hold=setTimeout(function(){go("out")},c.hold*1000)}
           setTimeout(cycle,Math.max(c.period,c.hold+2)*1000)})}
         // The server clock decides (rotation.mjs): slot = floor(server time / slot length), the sponsor of a slot is on screen during its first c.hold seconds. Nothing is sent to the server.
-        function at(k){var id=rotationPick(items.map(function(i){return i.id}),k);for(var i=0;i<items.length;i++)if(items[i].id===id)return items[i];return null}
+        function at(k){var id=weightedPick(weights,items.map(function(i){return i.id}),k);for(var i=0;i<items.length;i++)if(items[i].id===id)return items[i];return null}
         function plan(t,P){var k=Math.floor(t/P),rem=c.hold*1000-(t-k*P);if(rem>=2000)return{k:k,at:t,rem:rem};k++;return{k:k,at:k*P,rem:c.hold*1000}}
         function sync(t){var P=slotMs(c.period,c.hold),p=plan(t,P),w=p.at-(Date.now()+off);setTimeout(function(){load().then(function(){setTimeout(function(){var s=at(p.k);if(s){cur=build(s);put(cur);fit(cur);go("in");clearTimeout(hold);hold=setTimeout(function(){go("out")},p.rem)}sync(p.k*P+P)},Math.max(0,p.at-(Date.now()+off)))})},Math.max(0,w-3000))}
         if(c.free)load().then(function(){setTimeout(cycle,c.startDelay*1000)});else load().then(function(){sync(Date.now()+off+c.startDelay*1000)})})();${elementScript}`,

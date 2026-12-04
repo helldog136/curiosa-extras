@@ -5,8 +5,8 @@
     "en": "Sponsor ticker overlay (OBS)",
     "fr": "Overlay sponsors (OBS)"
   },
-  "version": "1.7.0",
-  "minCore": "0.11.0",
+  "version": "1.8.0",
+  "minCore": "0.57.0",
   "description": {
     "en": "A lower-third for OBS that periodically shows one of your sponsors with its promo code and a QR code.",
     "fr": "Un bandeau pour OBS qui affiche périodiquement l'un de vos sponsors avec son code promo et un QR code."
@@ -84,8 +84,11 @@
     }
   ],
   "permissions": [
+    "admin",
+    "mcp",
     "overlay",
     "routes",
+    "storage",
     "topics"
   ],
   "places": [
@@ -97,6 +100,16 @@
       "seeAlso": [
         "community.partners"
       ]
+    },
+    {
+      "id": "frequency",
+      "place": "obs.overlays.sponsors",
+      "order": 300,
+      "title": {
+        "en": "Appearance frequency",
+        "fr": "Fréquence d'apparition"
+      },
+      "fromTab": "frequency"
     }
   ],
   "settings": [
@@ -585,5 +598,77 @@
         }
       ]
     }
-  ]
+  ],
+  "tabs": [
+    {
+      "id": "frequency",
+      "label": {
+        "en": "Appearance frequency",
+        "fr": "Fréquence d'apparition"
+      },
+      "panel": true
+    }
+  ],
+  "rights": [
+    {
+      "id": "shares.edit",
+      "label": {
+        "fr": "changer la fréquence d'apparition des sponsors",
+        "en": "change how often each sponsor appears"
+      },
+      "help": {
+        "fr": "Permet aussi à l'assistant IA de la changer, si vous le lui accordez.",
+        "en": "This also lets the AI assistant change it, if you grant it."
+      },
+      "default": {
+        "admin": true,
+        "editor": false
+      }
+    }
+  ],
+  "mcp": [
+    {
+      "name": "sponsor_shares_read",
+      "readOnly": true,
+      "right": "open",
+      "description": "Read how often each sponsor appears: for each sponsor its id, name, share in percent (the total is always 100) and whether the share is locked, and whether the split is equal or custom. Read it before changing it.",
+      "input": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "sponsor_shares_set",
+      "right": "shares.edit",
+      "description": "Change how often one sponsor appears, or split everything evenly. Give the sponsor id, its new share in percent (0 means never shown) and/or whether to lock it. The others keep their share as far as they can; the total is brought back to 100 on the unlocked ones. A locked share never moves. Saved at once. Sponsors are never removed or edited.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Id of the sponsor to change (from sponsor_shares_read). Not needed with equalize alone."
+          },
+          "share": {
+            "type": "number",
+            "description": "Its new share, a whole percent from 0 to 100. Omit to keep it."
+          },
+          "locked": {
+            "type": "boolean",
+            "description": "true keeps this share when the others change; false lets it move again."
+          },
+          "equalize": {
+            "type": "boolean",
+            "description": "true then splits what is not locked evenly (after the change above, if any)."
+          }
+        }
+      }
+    }
+  ],
+  "i18n": {
+    "fr": {
+      "mcp.sponsor_shares_read": "Lit la fréquence d'apparition de chaque sponsor : son identifiant, son nom, sa part en pourcentage (le total fait toujours 100), si la part est verrouillée, et si la répartition est égale ou personnalisée. À lire avant de la modifier.",
+      "mcp.sponsor_shares_set": "Modifie la fréquence d'apparition d'un sponsor, ou répartit tout également. Donnez l'identifiant du sponsor, sa nouvelle part en pourcentage (0 veut dire jamais affiché) et/ou s'il faut la verrouiller. Les autres gardent leur part autant que possible ; le total est ramené à 100 sur ceux qui ne sont pas verrouillés. Une part verrouillée ne bouge jamais. Enregistré tout de suite. Aucun sponsor n'est retiré ni modifié."
+    }
+  }
 }
