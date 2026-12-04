@@ -419,6 +419,8 @@ test("textes de l'interrupteur : courts, sans réassurance, FR et EN à parité"
 const page = (ctx) => def.page(ctx, { segments: [] });
 const html = async (ctx) => (await page(ctx)).blocks[0].html;
 const first = (ctx, collection) => rows(ctx, collection)[0];
+/** A résumé kept on the look of 0.1.0 (the choice « Site skin »): the tests of the page and of the print view of the skin start from it. */
+const asSite = async (ctx) => { const id = await data.loadIdentity(ctx); await data.saveIdentity(ctx, { ...id, printStyle: "site" }); };
 
 test("manifeste : la page est déclarée sur son chemin, le script du bouton existe, petit et sans rien d'extérieur", () => {
   assert.equal(manifest.page, true);
@@ -505,6 +507,7 @@ test("page : le titre vient du cœur (un seul h1 : celui du cœur), les listes o
 test("page : périodes lisibles, niveaux en mots, liens, repli de langue signalé, aucune coordonnée", async () => {
   const fr = ctxFor();
   await act(fr, "seedExample");
+  await asSite(fr);
   const out = await html(fr);
   assert.match(out, /<span class="cv-period">Depuis mars 2019<\/span>/);
   assert.match(out, /<span class="cv-period">juin 2018 – décembre 2018<\/span>/);
@@ -529,6 +532,7 @@ test("page : périodes lisibles, niveaux en mots, liens, repli de langue signal�
 test("vue d'impression : A4, en-tête, pied et navigation du site cachés, fond blanc, texte sombre, couleurs gardées, liens écrits, pas de poste coupé", async () => {
   const ctx = ctxFor();
   await act(ctx, "seedExample");
+  await asSite(ctx);
   const out = await html(ctx);
   const print = out.slice(out.indexOf("@media print"), out.indexOf("</style>"));
   assert.match(print, /@page\{size:A4;margin:/);
@@ -732,6 +736,7 @@ test("coordonnées : une valeur hostile ou mal formée est refusée sous son cha
 
 test("titre du document imprimé : la page le porte, le script le pose sur « beforeprint » et le remet sur « afterprint » (sans script en ligne)", async () => {
   const ctx = await withIdentity({ emailState: "both" });
+  await asSite(ctx);
   const r = await page(ctx);
   assert.deepEqual(r.scripts, ["cv.js"]);
   assert.match(r.blocks[0].html, /<div class="cv" data-cv data-cv-print-title="Camille Exemple, Développeuse web">/);
@@ -775,8 +780,11 @@ test("carte « Identité » : un seul bouton, le chemin court est de deux champs
   assert.equal(form.presentation, "dialog");
   assert.equal(form.submitLabel, "Enregistrer mon identité");
   assert.deepEqual(form.fields.filter((f) => f.kind !== "hidden" && !f.folded).map((f) => f.name), ["name", "title_fr", "summary_fr"], "nom, métier, résumé : 3 champs visibles (5 au plus)");
-  assert.deepEqual(form.fields.filter((f) => f.folded).map((f) => f.name), ["title_en", "summary_en", "place", "email", "emailState", "phone", "phoneState", "profile", "profileState"]);
-  for (const f of form.fields.filter((x) => x.kind === "segmented")) {
+  assert.deepEqual(form.fields.filter((f) => f.folded).map((f) => f.name), ["title_en", "summary_en", "place", "email", "emailState", "phone", "phoneState", "profile", "profileState", "printStyle"]);
+  const ps = form.fields.find((f) => f.name === "printStyle");
+  assert.deepEqual(ps.options.map((o) => o.label), ["Sobre", "Skin du site"]);
+  assert.equal(ps.value, "sober", "a new résumé starts plain");
+  for (const f of form.fields.filter((x) => x.kind === "segmented" && x.name !== "printStyle")) {
     assert.deepEqual(f.options.map((o) => o.label), ["Sur la page et le PDF", "Sur la page seulement", "Masqué"]);
     assert.equal(f.value, "hidden", "« Masqué » au départ");
   }
@@ -798,7 +806,8 @@ test("carte « Identité » : un seul bouton, le chemin court est de deux champs
   assert.equal(reopened.fields.find((f) => f.name === "email").value, "camille@example.test");
   assert.equal(reopened.fields.find((f) => f.name === "emailState").value, "both");
   assert.equal((await act(ctx, "saveIdentity", { s: "experience" })).ok, "Enregistré.");
-  assert.equal(rows(ctx, "cv_identity").length, 0);
+  // Nothing of the identity is left; only the choice of the print style may stay on the sheet.
+  assert.doesNotMatch(JSON.stringify(rows(ctx, "cv_identity")), /camille|example\.test|7700|Bruxelles/i);
   assert.equal(JSON.stringify(await page(ctx)).includes("camille@example.test"), false);
 });
 
@@ -943,9 +952,10 @@ test("résumé : l'assistant IA le lit (courriels et numéros masqués), il n'a 
   assert.match(read.summary.fr, /^Développeuse web, je conçois/);
   assert.doesNotMatch(JSON.stringify(read), /example\.test|7700|Camille/);
   assert.deepEqual(Object.keys(await tool(ctx, "cv_read", { section: "skills" })).sort(), ["languages", "sections", "summary"]);
-  const before = JSON.stringify(rows(ctx, "cv_identity"));
+  const summaryOf = () => JSON.stringify(rows(ctx, "cv_identity").map((r) => r.summary));
+  const before = summaryOf();
   await tool(ctx, "cv_row_add", { section: "skills", title: "Accessibilité" }, ALL);
-  assert.equal(JSON.stringify(rows(ctx, "cv_identity")), before, "une écriture d'assistant ne touche pas au résumé");
+  assert.equal(summaryOf(), before, "une écriture d'assistant ne touche pas au résumé");
   assert.equal(manifest.mcp.some((t) => /summary/.test(JSON.stringify(t.input))), false, "aucun argument de résumé");
 });
 
@@ -1154,4 +1164,108 @@ test("un seul axe : quand le skin centre le titre de la page, la colonne et le b
   assert.doesNotMatch(out, /data-skin-part/, "aucune pièce de skin n'est utilisée ou réécrite");
   const js = fs.readFileSync(`${DIR}/scripts/cv.js`, "utf8");
   assert.match(js, /textAlign === "center"[^;]*setAttribute\("data-cv-axis", "center"\)/);
+});
+
+// ── PR 5 : impression « Sobre » et compétences par catégorie ──────────────────────────────────────
+
+const plainText = (h) => h.replace(/<style>[^]*?<\/style>/g, "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+
+test("impression sobre : un CV neuf la prend au départ ; polices du système, noir et un seul accent, virgules écrites dans le texte du PDF", async () => {
+  const ctx = ctxFor();
+  await act(ctx, "seedExample");
+  const out = await html(ctx);
+  assert.match(out, /<div class="cv" data-cv data-print="sober">/);
+  const sober = out.slice(out.indexOf(".cv-pr{display:none}"), out.indexOf("</style>"));
+  assert.match(sober, /font-family:ui-sans-serif,system-ui/, "polices du système, rien à télécharger");
+  assert.match(sober, /--v-accent:#1f3a5f/, "un seul accent, fixe");
+  assert.doesNotMatch(sober, /url\(|@import|https?:/, "rien d'extérieur");
+  // Le texte extrait du PDF : les compétences séparées par des virgules, les niveaux entre parenthèses.
+  assert.match(plainText(out), /Accessibilité \(Avancé\), Conception de pages \(Intermédiaire\)/);
+  assert.match(plainText(out), /Français \(Langue maternelle\), Anglais \(Courant\)/);
+  assert.doesNotMatch(plainText(out), /\(Avancé\),\s*$/);
+  // Review of the skins (T-020): the page title, the headings and the decoration of the skin are neutralised, so the plain print does not depend on the skin.
+  assert.match(sober, /html:has\(\.cv\[data-print=sober\]\) h1\{[^}]*font-family:ui-sans-serif[^}]*text-transform:none!important[^}]*text-align:left!important/);
+  assert.match(sober, /\.cv\[data-print=sober\] :is\(h2,h3,\.cv-group-title\)\{font-family:inherit!important;font-style:normal!important;text-transform:none!important\}/);
+  assert.match(sober, /\.cv\[data-print=sober\] h3\{font-size:11pt!important;font-weight:700!important\}/);
+  assert.match(sober, /html:has\(\.cv\[data-print=sober\]\) body\{min-height:0!important;height:auto!important\}/, "the height of the window of a skin does not add a blank page");
+  assert.match(sober, /html:has\(\.cv\[data-print=sober\]\) next-route-announcer\{display:none!important\}/, "the hidden announcer of the router, placed at the bottom of the window, does not add a blank page");
+  assert.match(sober, /\.cv\[data-print=sober\] h2\{font-size:12pt!important;font-weight:700!important;color:#1f3a5f!important\}/, "the accent of the headings does not come from the skin");
+  assert.match(sober, /:is\(h2,h3,\.cv-group-title\)\{line-height:1\.3!important;letter-spacing:normal!important\}/, "the line height of a skin does not change the page breaks");
+  assert.match(sober, /\[data-skin-region="content"\]\)\{padding:0!important;margin:0!important/, "the page is not pushed to the right by the padding of a skin");
+  assert.match(sober, /\[data-skin-root\],\[data-skin-region="shell"\][^{]*\)::before[^{]*::after\{content:none!important/);
+  assert.doesNotMatch(sober, /data-skin-part/, "no skin part is named by the module");
+  // À l'écran les virgules et parenthèses sont cachées (le skin garde ses étiquettes) : seul `.cv-pr` est masqué.
+  assert.match(out, /\.cv-pr\{display:none\}/);
+});
+
+test("impression : « Skin du site » rend la page de la 0.1.0 ; le choix tient quand on ajoute des lignes ; un CV déjà rempli garde son aspect sans rien choisir", async () => {
+  // 1. Le choix « Skin du site » : aucun attribut, aucune règle sobre, aucune virgule.
+  const site = ctxFor();
+  await act(site, "seedExample");
+  await act(site, "saveIdentity", { s: "experience", printStyle: "site" });
+  const out = await html(site);
+  assert.doesNotMatch(out, /data-print=|class="cv-pr"|cv-sep|#1f3a5f/);
+  // 2. Le choix tient : une ligne ajoutée ensuite ne le change pas, un formulaire sans le champ non plus.
+  await act(site, "save", { s: "skills", title_fr: "Écoute" });
+  await act(site, "saveIdentity", { s: "experience", name: "Camille Exemple" });
+  assert.doesNotMatch(await html(site), /data-print/);
+  // 3. Un CV déjà rempli avant (pas de choix enregistré) : il garde son aspect, même après une ligne de plus.
+  const old = ctxFor();
+  await legacyExample(old);
+  assert.doesNotMatch(await html(old), /data-print/, "rien n'a changé sans choix");
+  await act(old, "save", { s: "skills", title_fr: "Écoute" });
+  assert.doesNotMatch(await html(old), /data-print/, "une ligne de plus ne le fait pas basculer");
+  // 4. Un CV neuf dont la première ligne vient de l'éditeur (pas de l'exemple) : sobre, et le reste.
+  const fresh = ctxFor();
+  await act(fresh, "save", { s: "experience", title_fr: "Poste", org: "Atelier Exemple" });
+  await act(fresh, "save", { s: "skills", title_fr: "Écoute" });
+  assert.match(await html(fresh), /data-print="sober"/);
+  // 5. Une ligne ajoutée par un assistant sur un CV neuf compte comme l'éditeur.
+  const bot = mcpCtx();
+  await tool(bot, "cv_row_add", { section: "skills", title: "Accessibilité" }, ALL);
+  assert.equal(rows(bot, "cv_identity")[0].printStyle, "sober");
+});
+
+test("compétences par catégorie : un bloc par catégorie dans l'ordre de la liste, sans catégorie le code reste celui de la 0.1.0, 40 caractères au plus", async () => {
+  const ctx = ctxFor();
+  await act(ctx, "seedExample");
+  await act(ctx, "saveIdentity", { s: "experience", printStyle: "site" });
+  const base = await html(ctx);
+  assert.doesNotMatch(base, /cv-group/, "sans catégorie : aucun bloc");
+  await act(ctx, "save", { s: "skills", title_fr: "HTML", text_fr: "Langages" });
+  await act(ctx, "save", { s: "skills", title_fr: "Git", text_fr: "Outils" });
+  await act(ctx, "save", { s: "skills", title_fr: "CSS", text_fr: "Langages" });
+  const out = await html(ctx);
+  const names = [...out.matchAll(/<h3 class="cv-group-title">([^<]+)<\/h3>/g)].map((m) => m[1]);
+  assert.deepEqual(names, ["Langages", "Outils"], "dans l'ordre de première apparition");
+  // The skills of the example (no category) are in a block with no title, the others by category.
+  assert.match(out, /<div class="cv-group"><ul class="cv-list cv-tags"><li class="cv-tag"><span>Accessibilité<\/span>/);
+  assert.match(out, /<h3 class="cv-group-title">Langages<\/h3><ul class="cv-list cv-tags"><li class="cv-tag"><span>HTML<\/span><\/li><li class="cv-tag"><span>CSS<\/span><\/li><\/ul>/);
+  // Plain print: « Langages : HTML, CSS » on one line.
+  await act(ctx, "saveIdentity", { s: "experience", printStyle: "sober" });
+  const flat = plainText(await html(ctx));
+  assert.match(flat, /Langages : HTML, CSS/, flat.slice(flat.indexOf("Compétences"), flat.indexOf("Compétences") + 200));
+  assert.match(flat, /Outils : Git/);
+  // Limits and the editor form.
+  const tooLong = await act(ctx, "save", { s: "skills", title_fr: "Rust", text_fr: "x".repeat(41) });
+  assert.match(tooLong.errors.text_fr, /40/);
+  const form = (await panel(ctx, { s: "skills", new: "1" })).find((b) => b.type === "adminForm");
+  const field = form.fields.find((f) => f.name === "text_fr");
+  assert.equal(field.folded, true, "la catégorie est une option, pas un champ du chemin court");
+  assert.match(field.label, /^Catégorie/);
+  assert.ok(field.example);
+  assert.deepEqual(form.fields.filter((f) => f.kind !== "hidden" && !f.folded).map((f) => f.name), ["title_fr"], "chemin court inchangé");
+  // The editor of another list has no category.
+  const exp = (await panel(ctx, { s: "experience", new: "1" })).find((b) => b.type === "adminForm");
+  assert.equal(exp.fields.some((f) => /^Catégorie/.test(f.label)), false);
+});
+
+test("compétences par catégorie : une modification par un assistant garde la catégorie ; la sauvegarde lisible la contient", async () => {
+  const ctx = mcpCtx();
+  await act(ctx, "save", { s: "skills", title_fr: "HTML", text_fr: "Langages" });
+  const id = rows(ctx, "cv_skills")[0].id;
+  await tool(ctx, "cv_row_update", { id, level: "advanced" }, ALL);
+  assert.equal(rows(ctx, "cv_skills")[0].tr.fr.text, "Langages");
+  const files = await def.backup.readable(ctx);
+  assert.match(files.find((f) => f.path === "skills.csv").content, /Langages/);
 });
