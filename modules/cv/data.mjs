@@ -121,6 +121,8 @@ export function shapeIdentity(d) {
     email: emailOf(d?.email), emailState: stateOf(d?.emailState),
     phone: phoneOf(d?.phone), phoneState: stateOf(d?.phoneState),
     profile: safeUrl(d?.profile), profileState: stateOf(d?.profileState),
+    // How the print view looks: "sober" (fixed, plain), "site" (the skin of the site, as in 0.1.0) or "" (never chosen).
+    printStyle: d?.printStyle === "sober" || d?.printStyle === "site" ? d.printStyle : "",
   };
 }
 export const identityEmpty = (i) => !i.name && !Object.keys(i.tr).length && !i.place && !i.email && !i.phone && !i.profile;
@@ -135,7 +137,23 @@ export async function loadIdentity(ctx) {
 export async function saveIdentity(ctx, identity) {
   const data = shapeIdentity(identity);
   const [rec] = await ctx.api.store.list(IDENTITY, { limit: 1 });
-  if (identityEmpty(data) && summaryEmpty(data)) { if (rec) await ctx.api.store.remove(rec.id); return; }
+  if (identityEmpty(data) && summaryEmpty(data) && !data.printStyle) { if (rec) await ctx.api.store.remove(rec.id); return; }
   if (rec) await ctx.api.store.update(rec.id, data);
   else await ctx.api.store.add(IDENTITY, data);
+}
+
+/**
+ * The print style in force. A choice the person made always wins. Never chosen: a résumé that already has rows keeps the look of 0.1.0 ("site"), an empty one starts "sober"
+ * (the first row written by the editor or an assistant records that start, see `ensurePrintStyle`).
+ */
+export async function printStyleOf(ctx, identity) {
+  if (identity.printStyle) return identity.printStyle;
+  return (await countAll(ctx)) > 0 ? "site" : "sober";
+}
+
+/** Called before the first row of a new résumé is written: records "sober" as the person's start, so that adding rows never flips the look. A résumé that already has rows is left alone. */
+export async function ensurePrintStyle(ctx) {
+  const identity = await loadIdentity(ctx);
+  if (identity.printStyle || (await countAll(ctx)) > 0) return;
+  await saveIdentity(ctx, { ...identity, printStyle: "sober" });
 }

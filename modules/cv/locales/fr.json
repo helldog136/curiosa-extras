@@ -135,5 +135,12 @@
   "links.confirmRemove": "Ce lien sera supprimé du CV. Cette action est définitive.",
   "links.errTitle": "Écrivez le nom du lien, par exemple Mon site.",
   "pageTitle": "Curriculum vitae",
-  "pdfButton": "Imprimer ou enregistrer en PDF"
+  "pdfButton": "Imprimer ou enregistrer en PDF",
+  "fieldGroup": "Catégorie",
+  "fieldGroupIn": "Catégorie ({lang})",
+  "exampleGroup": "Outils",
+  "fieldPrintStyle": "Style du PDF",
+  "printSober": "Sobre",
+  "printSite": "Skin du site",
+  "helpPrintStyle": "Sobre : ne dépend pas du skin du site."
 }

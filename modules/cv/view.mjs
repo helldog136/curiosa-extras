@@ -8,7 +8,7 @@
 const v = new URL(import.meta.url).search;
 const { periodLabel, encodeChars, phoneHref } = await import(`./text.mjs${v}`);
 const { SECTIONS, LEVEL_KEY } = await import(`./sections.mjs${v}`);
-const { loadRows, loadIdentity } = await import(`./data.mjs${v}`);
+const { loadRows, loadIdentity, printStyleOf } = await import(`./data.mjs${v}`);
 
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 export const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
@@ -75,9 +75,13 @@ function itemHtml(ctx, section, row) {
     + `${meta ? `<p class="cv-meta">${meta}</p>` : ""}${paragraphs(ctx, row)}</li>`;
 }
 
-function tagHtml(ctx, section, row) {
+/** Plain print only: real characters that the screen hides (`.cv-pr`, `.cv-sep`) and the plain print shows, so that the text of the PDF reads « Accessibility (advanced), Page design » and not one run of words. */
+const pr = (text) => `<span class="cv-pr">${text}</span>`;
+
+function tagHtml(ctx, section, row, plain) {
   const title = pick(ctx, row, "title");
-  const level = row.level ? ` <span class="cv-level">${esc(ctx.t(LEVEL_KEY[row.level]))}</span>` : "";
+  const label = row.level ? ctx.t(LEVEL_KEY[row.level]) : "";
+  const level = label ? (plain ? ` <span class="cv-level">${pr("(")}${esc(label)}${pr(")")}</span>` : ` <span class="cv-level">${esc(label)}</span>`) : "";
   return `<li class="cv-tag"><span${langAttr(ctx, title.lang)}>${esc(title.value)}</span>${level}</li>`;
 }
 
@@ -86,12 +90,31 @@ function linkHtml(ctx, row) {
   return `<li class="cv-tag"><a href="${esc(row.url)}" rel="noopener noreferrer"${langAttr(ctx, title.lang)}>${esc(title.value)}</a></li>`;
 }
 
-export function sectionHtml(ctx, { section, rows }) {
+/** The items of a list of tags; in plain print every item but the last ends with its comma. */
+const tagItems = (items, plain) => items.map((li, i) => (plain && i < items.length - 1 ? li.replace(/<\/li>$/, `${pr(", ")}</li>`) : li)).join("");
+
+/** The skills of a category, in the order of the list: the category is written by the person, one word or two, per language (the language of the visitor first). */
+function groupsOf(ctx, rows) {
+  const groups = [];
+  for (const row of rows) {
+    const name = pick(ctx, row, "text");
+    let g = groups.find((x) => x.name === name.value);
+    if (!g) groups.push(g = { name: name.value, lang: name.lang, rows: [] });
+    g.rows.push(row);
+  }
+  return groups;
+}
+
+export function sectionHtml(ctx, { section, rows }, plain = false) {
   const id = `cv-h-${section.id}`;
   let body;
   if (section.period) body = `<ul class="cv-list">${rows.map((r) => itemHtml(ctx, section, r)).join("")}</ul>`;
-  else if (section.urlRequired) body = `<ul class="cv-list cv-tags">${rows.map((r) => linkHtml(ctx, r)).join("")}</ul>`;
-  else body = `<ul class="cv-list cv-tags">${rows.map((r) => tagHtml(ctx, section, r)).join("")}</ul>`;
+  else if (section.urlRequired) body = `<ul class="cv-list cv-tags">${tagItems(rows.map((r) => linkHtml(ctx, r)), plain)}</ul>`;
+  else if (section.group && rows.some((r) => pick(ctx, r, "text").value)) {
+    // Categories written: one block per category (a skill without one goes in a block with no title). Without any category the markup below is the one of 0.1.0.
+    body = groupsOf(ctx, rows).map((g) => `<div class="cv-group">${g.name ? `<h3 class="cv-group-title"${langAttr(ctx, g.lang)}>${esc(g.name)}${plain ? pr(String(ctx.locale).startsWith("fr") ? " : " : ": ") : ""}</h3>` : ""}<ul class="cv-list cv-tags">${tagItems(g.rows.map((r) => tagHtml(ctx, section, r, plain)), plain)}</ul></div>`).join("");
+  }
+  else body = `<ul class="cv-list cv-tags">${tagItems(rows.map((r) => tagHtml(ctx, section, r, plain)), plain)}</ul>`;
   return `<section class="cv-section" aria-labelledby="${id}"><h2 id="${id}">${esc(ctx.t(section.t.tab))}</h2>${body}</section>`;
 }
 
@@ -182,6 +205,42 @@ const BULLETS_CSS = `
 @media print{.cv-bullets{margin-inline-start:.2rem}}
 `;
 
+/** Added only when a category is written. */
+const GROUPS_CSS = `
+.cv-group{margin:0 0 .9rem;break-inside:avoid}
+.cv-group-title{margin:0 0 .4rem;font-size:1rem;font-weight:600;color:var(--v-muted)}
+`;
+
+/**
+ * The plain print (added only when the person kept « Plain », the start of a new résumé): fixed system fonts, black and ONE accent, a fixed hierarchy
+ * (section > job > detail), the tags as running text with their commas, and the page title and the decoration of the skin neutralised (`html:has(...)`), so that the print does not depend on the skin. The screen keeps the skin: only `.cv-pr` and `.cv-sep` are hidden there.
+ */
+const SOBER_CSS = `
+.cv-pr{display:none}
+@media print{
+.cv[data-print=sober]{--v-accent:#1f3a5f;--v-fg:#111;--v-muted:#444;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:10.5pt;line-height:1.4;color:#111}
+.cv[data-print=sober] h2{margin:0 0 .5rem;padding-bottom:.2rem;border-bottom:1px solid #111;color:#1f3a5f;font-size:12pt;font-weight:700;letter-spacing:.03em}
+.cv[data-print=sober] h3{font-size:11pt;font-weight:700}
+.cv[data-print=sober] .cv-period,.cv[data-print=sober] .cv-meta{font-size:10pt;color:#444}
+.cv[data-print=sober] .cv-tags{display:block;margin:0}
+.cv[data-print=sober] .cv-tag{display:inline;margin:0;padding:0;border:0;border-radius:0;background:none}
+.cv[data-print=sober] .cv-level{margin:0;color:#444;font-size:inherit}
+.cv[data-print=sober] .cv-pr{display:inline}
+.cv[data-print=sober] .cv-group{margin:0 0 .25rem}
+.cv[data-print=sober] .cv-group-title{display:inline;margin:0;color:#111;font-size:inherit;font-weight:700}
+.cv[data-print=sober] .cv-group .cv-tags{display:inline}
+.cv[data-print=sober] :is(h2,h3,.cv-group-title){font-family:inherit!important;font-style:normal!important;text-transform:none!important}
+.cv[data-print=sober] h2{font-size:12pt!important;font-weight:700!important;color:#1f3a5f!important}
+.cv[data-print=sober] h3{font-size:11pt!important;font-weight:700!important}
+.cv[data-print=sober] :is(h2,h3,.cv-group-title){line-height:1.3!important;letter-spacing:normal!important}
+.cv[data-print=sober] h2{letter-spacing:.03em!important}
+html:has(.cv[data-print=sober]) h1{display:block!important;margin:0 0 .6rem!important;padding:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;text-shadow:none!important;transform:none!important;color:#111!important;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif!important;font-size:18pt!important;font-weight:700!important;line-height:1.25!important;letter-spacing:normal!important;text-transform:none!important;text-align:left!important;-webkit-text-stroke:0!important;font-style:normal!important}
+html:has(.cv[data-print=sober]) :is(h1,[data-skin-root],[data-skin-region="shell"],[data-skin-region="main"],[data-skin-region="content"])::before,html:has(.cv[data-print=sober]) :is(h1,[data-skin-root],[data-skin-region="shell"],[data-skin-region="main"],[data-skin-region="content"])::after{content:none!important;display:none!important}
+html:has(.cv[data-print=sober]) :is([data-skin-root],[data-skin-region="shell"],[data-skin-region="main"],[data-skin-region="content"]){border:0!important;border-radius:0!important;box-shadow:none!important;outline:0!important;filter:none!important}
+html:has(.cv[data-print=sober]) :is([data-skin-root],[data-skin-region="shell"],[data-skin-region="main"],[data-skin-region="content"]){padding:0!important;margin:0!important;max-width:none!important;gap:0!important;column-gap:0!important;min-width:0!important}
+}
+`;
+
 /** Le contenu de la page : le bloc `html` (feuille + CV), le titre (identité) et `empty` : aucune ligne affichée. */
 export async function renderPage(ctx) {
   const shown = await shownSections(ctx);
@@ -190,9 +249,10 @@ export async function renderPage(ctx) {
   const title = identityTitle(ctx, identity);
   const header = identityHtml(ctx, identity);
   const summary = summaryHtml(ctx, identity);
-  const body = shown.map((s) => sectionHtml(ctx, s)).join("");
+  const plain = (await printStyleOf(ctx, identity)) === "sober";
+  const body = shown.map((s) => sectionHtml(ctx, s, plain)).join("");
   const bar = `<div class="cv-bar"><button type="button" class="cv-print" data-cv-print hidden>${esc(ctx.t("pdfButton"))}</button></div>`;
   // The print title: the script of the page gives it to the document while printing (the browser proposes it as the name of the file).
   const printTitle = title ? ` data-cv-print-title="${esc(title)}"` : "";
-  return { empty: false, title, html: `<style>${CSS}${header ? ID_CSS : ""}${summary ? SUMMARY_CSS : ""}${body.includes('class="cv-bullets"') ? BULLETS_CSS : ""}</style><div class="cv" data-cv${printTitle}>${header}${bar}${summary}${body}</div>` };
+  return { empty: false, title, html: `<style>${CSS}${header ? ID_CSS : ""}${summary ? SUMMARY_CSS : ""}${body.includes('class="cv-bullets"') ? BULLETS_CSS : ""}${body.includes('class="cv-group"') ? GROUPS_CSS : ""}${plain ? SOBER_CSS : ""}</style><div class="cv" data-cv${plain ? ' data-print="sober"' : ""}${printTitle}>${header}${bar}${summary}${body}</div>` };
 }

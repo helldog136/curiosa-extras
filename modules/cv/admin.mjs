@@ -6,7 +6,7 @@
 const v = new URL(import.meta.url).search;
 const { LIMITS, clean, isLocale, safeUrl, hrefOf, parsePeriod, periodText, periodLabel, emailOf, phoneOf, stateOf } = await import(`./text.mjs${v}`);
 const { SECTIONS, LEVEL_KEY, sectionOf } = await import(`./sections.mjs${v}`);
-const { loadRows, addRow, updateRow, removeRow, moveRow, setShown, countAll, loadIdentity, saveIdentity, identityEmpty, summaryEmpty } = await import(`./data.mjs${v}`);
+const { loadRows, addRow, updateRow, removeRow, moveRow, setShown, countAll, loadIdentity, saveIdentity, identityEmpty, summaryEmpty, printStyleOf, ensurePrintStyle } = await import(`./data.mjs${v}`);
 const { exampleRows, exampleSummary } = await import(`./example.mjs${v}`);
 
 /** Les langues du site, la langue par défaut d'abord. */
@@ -38,6 +38,7 @@ function rowForm(ctx, section, row) {
   if (section.period) fields.push({ name: "period", kind: "period", label: ctx.t("fieldPeriod"), value: row?.period ? periodText(row.period) : "", openEnded: true, folded: true, help: ctx.t("periodHelp") });
   if (section.place) fields.push({ name: "place", label: ctx.t("fieldPlace"), value: row?.place ?? "", folded: true, example: ctx.t("examplePlace") });
   if (section.level && !section.levelRequired) fields.push({ name: "level", kind: "select", label: ctx.t("fieldLevel"), value: row?.level ?? "", options: section.level.map((o) => ({ value: o, label: o ? ctx.t(LEVEL_KEY[o]) : ctx.t("levelNone") })), folded: true });
+  if (section.group) for (const l of langs) fields.push({ name: `text_${l}`, label: langs.length > 1 ? ctx.t("fieldGroupIn", { lang: langName(l, ctx.locale) }) : ctx.t("fieldGroup"), value: row?.tr[l]?.text ?? "", folded: true, example: ctx.t("exampleGroup") });
   if (section.text) for (const l of langs) fields.push({ name: `text_${l}`, kind: "textarea", label: langs.length > 1 ? ctx.t("fieldTextIn", { lang: langName(l, ctx.locale) }) : ctx.t("fieldText"), value: row?.tr[l]?.text ?? "", folded: true, example: ctx.t("exampleText"), help: ctx.t("helpText") });
   if (section.url && !section.urlRequired) fields.push({ name: "url", kind: "url", label: ctx.t("fieldUrl"), value: row?.url ?? "", folded: true, example: "https://www.exemple.org" });
   return {
@@ -54,7 +55,7 @@ const lower = (t) => t.charAt(0).toLowerCase() + t.slice(1);
 /** Échappe ce qui aurait un sens en Markdown : la ligne de résumé montre du texte écrit par la personne. */
 const mdText = (t) => String(t ?? "").replace(/[\\`*_{}\[\]()<>#+!|~&]/g, "\\$&").replace(/^-/, "\\-");
 
-function identityForm(ctx, identity, sectionId) {
+async function identityForm(ctx, identity, sectionId) {
   const langs = localesOf(ctx);
   const [main, ...others] = langs;
   const options = ["both", "page", "hidden"].map((o) => ({ value: o, label: ctx.t(STATE_KEY[o]) }));
@@ -74,6 +75,7 @@ function identityForm(ctx, identity, sectionId) {
   fields.push({ name: "phoneState", kind: "segmented", label: ctx.t("statePhone"), value: identity.phoneState, options, folded: true, help: ctx.t("helpState") });
   fields.push({ name: "profile", kind: "url", label: ctx.t("fieldProfile"), value: identity.profile, folded: true, example: "https://www.example.org/camille-exemple" });
   fields.push({ name: "profileState", kind: "segmented", label: ctx.t("stateProfile"), value: identity.profileState, options, folded: true, help: ctx.t("helpState") });
+  fields.push({ name: "printStyle", kind: "segmented", label: ctx.t("fieldPrintStyle"), value: await printStyleOf(ctx, identity), options: [{ value: "sober", label: ctx.t("printSober") }, { value: "site", label: ctx.t("printSite") }], folded: true, help: ctx.t("helpPrintStyle") });
   return {
     type: "adminForm", presentation: "dialog", action: "saveIdentity", title: ctx.t("identityTitle"),
     submitLabel: ctx.t("identitySave"), cancelHref: `?s=${sectionId}`, fields,
@@ -111,7 +113,7 @@ export async function adminPanel(ctx, { query } = {}) {
   const blank = identityEmpty(identity) && summaryEmpty(identity);
   if (!blank) blocks.push({ type: "markdown", text: identitySummary(ctx, identity) });
   blocks.push({ type: "links", items: [{ label: ctx.t(blank ? "identityAdd" : "identityEdit"), href: `?s=${section.id}&identity=1`, presentation: "dialog" }] });
-  if (q.identity === "1" || q.identity === 1) blocks.push(identityForm(ctx, identity, section.id));
+  if (q.identity === "1" || q.identity === 1) blocks.push(await identityForm(ctx, identity, section.id));
 
   blocks.push({ type: "links", items: SECTIONS.map((s) => ({ label: `${ctx.t(s.t.tab)} (${counts[s.id]})`, href: `?s=${s.id}` })) });
   blocks.push({ type: "heading", text: ctx.t(section.t.tab) });
@@ -162,13 +164,13 @@ export function readForm(ctx, section, values) {
   const tr = {};
   for (const l of langs) {
     const title = clean(values[`title_${l}`], section.title.max);
-    const text = section.text ? clean(values[`text_${l}`], LIMITS.text, true) : "";
+    const text = section.text ? clean(values[`text_${l}`], LIMITS.text, true) : section.group ? clean(values[`text_${l}`], LIMITS.group) : "";
     if (title || text) tr[l] = { title, text };
   }
   const errors = {};
   // Too long: an error under the field with the number, never a silent cut (the text kept is what the person typed).
   const tooLong = (name, max) => { const n = String(values[name] ?? "").trim().length; if (n > max) errors[name] = ctx.t("errTooLong", { max, count: n }); };
-  for (const l of langs) { tooLong(`title_${l}`, section.title.max); if (section.text) tooLong(`text_${l}`, LIMITS.text); }
+  for (const l of langs) { tooLong(`title_${l}`, section.title.max); if (section.text) tooLong(`text_${l}`, LIMITS.text); if (section.group) tooLong(`text_${l}`, LIMITS.group); }
   if (section.org) tooLong("org", LIMITS.org);
   if (section.place) tooLong("place", LIMITS.place);
   if (!Object.values(tr).some((t) => t.title) && !Object.keys(errors).length) errors[`title_${langs[0]}`] = ctx.t(section.t.errTitle);
@@ -219,6 +221,7 @@ export function readIdentity(ctx, values) {
       email: emailOf(email), emailState: stateOf(values.emailState),
       phone: phoneOf(phone), phoneState: stateOf(values.phoneState),
       profile: href, profileState: stateOf(values.profileState),
+      printStyle: values.printStyle === "sober" || values.printStyle === "site" ? values.printStyle : "",
     },
   };
 }
@@ -236,6 +239,7 @@ export const adminActions = {
       const done = await updateRow(ctx, section, values.id, read.row);
       return done ? ok(ctx, section.id, "saved") : { error: ctx.t("errGone") };
     }
+    await ensurePrintStyle(ctx);
     const id = await addRow(ctx, section, read.row);
     return id ? ok(ctx, section.id, "added") : { error: ctx.t("errFull", { max: LIMITS.rows }) };
   },
@@ -243,6 +247,8 @@ export const adminActions = {
   async saveIdentity(ctx, values) {
     const read = readIdentity(ctx, values);
     if (read.errors) return { errors: read.errors };
+    // A form that does not carry the choice keeps the one already made.
+    if (!read.identity.printStyle) read.identity.printStyle = (await loadIdentity(ctx)).printStyle;
     await saveIdentity(ctx, read.identity);
     return { ok: ctx.t("saved"), redirect: `?s=${sectionOf(values.s)?.id ?? SECTIONS[0].id}` };
   },
@@ -265,6 +271,7 @@ export const adminActions = {
   /** L'exemple (Camille Exemple), seulement quand le CV est encore vide : jamais par-dessus le travail de quelqu'un. */
   async seedExample(ctx) {
     if ((await countAll(ctx)) > 0) return { error: ctx.t("errNotEmpty") };
+    await ensurePrintStyle(ctx);
     for (const [id, rows] of Object.entries(exampleRows(localesOf(ctx)))) {
       const section = sectionOf(id);
       for (const row of rows) await addRow(ctx, section, row);
