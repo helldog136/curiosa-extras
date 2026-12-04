@@ -548,24 +548,25 @@ test("chat.status : réglage éteint → un seul enregistrement « off », rien 
 test("chat.status : le même état que la carte d'admin (configuré, dégradé de chaque cause, silence en direct, chat non connecté)", async () => {
   const REASON = { need_scope: "permission_missing", refused: "refused", twitch_down: "twitch_down", twitch_busy: "twitch_busy", pending: "waiting_twitch" };
   const cardOf = async (w) => connOf(await A.panel(w.ctx, { query: {} }), "share");
+  const same = async (w) => { const c = await cardOf(w), r = (await status(w.ctx))[0]; assert.equal(r.state, { configured: "configured", degraded: "degraded", notConfigured: "not_configured" }[c.state], "carte et sujet disent la même chose"); };
   const ok = await listeningFeed();
   await S.updateState(ok.ctx, (d) => { d.feedSub = { code: "listening", since: Date.now(), at: Date.now() }; });
   let r = (await status(ok.ctx))[0];
-  assert.deepEqual([r.sharing, r.state, r.reason], [true, "configured", ""]); assert.equal((await cardOf(ok)).state, "configured");
+  assert.deepEqual([r.sharing, r.state, r.reason], [true, "configured", ""]); await same(ok);
   for (const [code, reason] of Object.entries(REASON)) {
     const w = await listeningFeed();
     await S.updateState(w.ctx, (d) => { d.feedSub = { code, at: Date.now() }; });
     r = (await status(w.ctx))[0];
-    assert.deepEqual([r.state, r.reason], ["degraded", reason], code); assert.equal((await cardOf(w)).state, "degraded", code);
+    assert.deepEqual([r.state, r.reason], ["degraded", reason], code); await same(w);
   }
   const silent = await listeningFeed();
   await S.updateState(silent.ctx, (d) => { d.feedSub = { code: "listening", since: Date.now() - 30 * 60_000, at: Date.now() }; d.lastMessageAt = Date.now() - 20 * 60_000; });
   r = (await status(silent.ctx))[0];
-  assert.deepEqual([r.state, r.reason], ["degraded", "no_message"]); assert.equal((await cardOf(silent)).state, "degraded");
+  assert.deepEqual([r.state, r.reason], ["degraded", "no_message"]); await same(silent);
   const nc = feedWorld({ tw: { mainStatus: "none" } });
   r = (await status(nc.ctx))[0];
-  assert.deepEqual([r.sharing, r.state, r.reason], [true, "degraded", "chat_not_connected"], "le chat n'est pas connecté : la carte dit « Non configuré »");
-  assert.equal((await cardOf(nc)).state, "notConfigured");
+  assert.deepEqual([r.sharing, r.state, r.reason], [true, "not_configured", "chat_not_connected"], "le chat n'est pas connecté : la carte dit « Non configuré »");
+  await same(nc); assert.equal((await cardOf(nc)).state, "notConfigured");
 });
 
 test("chat.status : types simples, raison dans la liste fixe, aucun identifiant, rien de gardé", async () => {

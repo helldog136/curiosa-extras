@@ -165,16 +165,16 @@ export async function shareState(ctx, s, d, state, { now = Date.now() } = {}) {
 }
 
 /**
- * (1.26.1) The topic `chat.status`: ONE flat record `{ ts, sharing, state, reason }`, worked out at the time of the reading and never kept. `state` is "off" (the switch is off), "configured" or "degraded"
- * (the same as the card of the admin page; when the chat itself is not connected the sharing cannot work: "degraded", reason "chat_not_connected"). `reason` is "" or a value of REASONS. No identifier, no channel.
+ * (1.26.1) The topic `chat.status`: ONE flat record `{ ts, sharing, state, reason }`, worked out at the time of the reading and never kept. `state` is "off" (the switch is off), "configured", "degraded" or "not_configured"
+ * (the same as the card of the admin page; when the chat itself is not connected: "not_configured", reason "chat_not_connected"). `reason` is "" or a value of REASONS (only for degraded and not_configured). No identifier, no channel.
  */
 export async function statusRecords(ctx, s, now = Date.now()) {
   let r = { state: "off", code: "" };
   if (s.chatShare === true) {
     try { r = await shareState(ctx, s, await diagnoseFast(ctx, s), await st.readState(ctx), { now }); } catch { r = { state: "degraded", code: "unknown" }; }
   }
-  const state = r.state === "notConfigured" ? "degraded" : r.state;
-  return [{ ts: iso(now), sharing: s.chatShare === true, state, reason: state === "degraded" ? REASONS[r.code] ?? "unknown" : "" }];
+  const state = r.state === "notConfigured" ? "not_configured" : r.state;
+  return [{ ts: iso(now), sharing: s.chatShare === true, state, reason: state === "degraded" || state === "not_configured" ? REASONS[r.code] ?? "unknown" : "" }];
 }
 
 /** How many records are kept, by kind (for the tests and the card). */

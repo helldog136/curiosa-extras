@@ -10,6 +10,6 @@
 
 ### For developers / Pour les développeurs
 
-- New provided topic `chat.status` (pull, like `chat.message`): one flat record `{ ts, sharing, state: "off" | "configured" | "degraded", reason }`, worked out at each reading and never kept; `reason` is empty or one of `no_message`, `waiting_twitch`, `permission_missing`, `refused`, `twitch_down`, `twitch_busy`, `chat_not_connected`, `unknown`. No identifier. See `docs/TOPICS.md` and the README.
+- New provided topic `chat.status` (pull, like `chat.message`): one flat record `{ ts, sharing, state: "off" | "configured" | "degraded" | "not_configured", reason }`, worked out at each reading and never kept; `reason` is empty or one of `no_message`, `waiting_twitch`, `permission_missing`, `refused`, `twitch_down`, `twitch_busy`, `chat_not_connected`, `unknown`. No identifier. See `docs/TOPICS.md` and the README.
 - `chatfeed.mjs`: `shareState` is the single decision used by the admin card and the topic. Additive: nothing existing changes.
 - Tests: `twitch-bot-chat-feed`.
