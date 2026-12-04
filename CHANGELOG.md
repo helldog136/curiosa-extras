@@ -21,6 +21,7 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 - Module `cv` 0.2.0: store collection `cv_identity` (one sheet: name, headline and summary per language, place, e-mail, phone and profile with their state, `printStyle`), `identity.csv` in the readable backup, skills with a category (`section.group`, stored in `tr[lang].text`, 40 characters).
 - Print: `data-cv-print-title` (document title while printing) and `data-cv-axis` (set by `scripts/cv.js` when the page title is centred); `data-print="sober"` and its stylesheet only when the plain print is in force. `printStyle` unset = "site" for a résumé that has rows, "sober" for an empty one; `ensurePrintStyle` records "sober" before the first row of a new résumé (editor, example or assistant tool).
+- Known limits (Chromium only, six skins of the catalogue): not checked in Firefox, Safari, on a real printer or in an English PDF; the plain print needs `:has()` (Chrome 105, Firefox 121, Safari 15.4); "Verre doux" keeps 24 px of right margin in the plain print; "Globe-trotter" dark is at 4.54:1 on screen. See the README of the module.
 - Contact details never go through the assistant tools; `cv_read` masks any e-mail or phone found in a text.
 - Tests: `tests/cv.test.mjs`; the golden pages of 0.1.0 (`tests/fixtures/cv/page-0.1.0.*.json`) are compared minus the axis lines. Showcase entry of `cv` re-read for 0.2.0.
 
