@@ -126,7 +126,8 @@ export const CSS = `
 .cv-print[hidden]{display:none}
 .cv-print:focus-visible,.cv a:focus-visible{outline:3px solid var(--v-fg);outline-offset:2px}
 .cv,.cv *{overflow-wrap:anywhere}
-.cv-section{margin:0 0 2rem;padding:.1rem 0}
+.cv-section{margin:0 0 1.5rem;padding:2rem;background:var(--v-surface);border:1px solid var(--v-line);border-radius:1rem}
+@media (max-width:40rem){.cv-section{padding:1rem;margin-bottom:1rem}}
 .cv-section>h2{margin:0 0 .9rem;padding-bottom:.35rem;border-bottom:2px solid var(--v-accent);font-size:1.25rem;font-weight:700;line-height:1.3;break-after:avoid}
 .cv-list{margin:0;padding:0;list-style:none}
 .cv-item{margin:0 0 1.15rem;break-inside:avoid}
@@ -134,10 +135,10 @@ export const CSS = `
 .cv-item h3{margin:0;font-size:1.05rem;font-weight:600;line-height:1.35}
 .cv-period{color:var(--v-muted);font-size:.9rem}
 .cv-meta{margin:.1rem 0 0;color:var(--v-muted)}
-.cv-text{margin:.45rem 0 0}
+.cv-text{margin:.45rem 0 0;max-width:52ch}
 .cv-text p{margin:0 0 .5rem}
 .cv-tags{display:flex;flex-wrap:wrap;gap:.5rem}
-.cv-tag{padding:.3rem .8rem;border:1px solid var(--v-line);border-radius:999px;background:var(--v-surface);break-inside:avoid}
+.cv-tag{padding:.3rem .8rem;border:1px solid var(--v-line);border-radius:999px;background:color-mix(in srgb,var(--v-fg) 7%,transparent);break-inside:avoid}
 .cv-level{margin-inline-start:.35rem;color:var(--v-muted);font-size:.9em}
 .cv a{color:inherit;text-decoration:underline;text-decoration-color:var(--v-accent);text-decoration-thickness:2px;text-underline-offset:3px}
 @media print{
@@ -148,10 +149,11 @@ h1{color:#111!important;text-shadow:none!important}
 html,body,[data-skin-root],[data-skin-region="shell"],[data-skin-region="main"],[data-skin-region="content"]{background:#fff!important;background-image:none!important;color:#111!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 [data-skin-region="header"],[data-skin-region="footer"],[data-skin-region="banner"],[data-skin-region="backdrop"],[data-skin-region="tray"],[data-testid="sound-control"],.cv-bar{display:none!important}
 .cv[data-cv-axis=center]{margin-inline:0}
+.cv-text{max-width:none}
 .cv{--v-fg:#111;--v-muted:#444;--v-line:#aaa;--v-surface:#fff;max-width:none;color:#111;font-size:11pt;line-height:1.4}
-.cv-section{margin:0 0 1.2rem;border:0!important;box-shadow:none!important;background:none!important;padding:0}
+.cv-section{margin:0 0 1.2rem;border:0!important;border-radius:0!important;box-shadow:none!important;background:none!important;padding:0!important}
 .cv-tags{break-inside:avoid}
-.cv-tag{background:#fff}
+.cv-tag{background:#fff!important}
 .cv a{text-decoration:underline}
 .cv a[href^="http"]::after{content:" (" attr(href) ")";color:#444;font-size:.85em;text-transform:none;font-weight:400;letter-spacing:normal;overflow-wrap:anywhere}
 }
@@ -189,13 +191,16 @@ export function summaryHtml(ctx, identity) {
 /** Ajoutée à la feuille seulement quand l'en-tête existe (sinon le code de la page reste celui de la version 0.1.0). */
 const ID_CSS = `
 .cv-id{display:flex;flex-wrap:wrap;gap:.25rem 1.5rem;margin:0 0 1rem;padding:0;list-style:none;color:var(--v-muted)}
-@media print{.cv-noprint{display:none!important}}
+.cv[data-cv-axis=center] .cv-id{justify-content:center}
+@media print{.cv-noprint{display:none!important}.cv[data-cv-axis=center] .cv-id{justify-content:flex-start}}
 `;
 
 /** Added only when a summary is written (so a résumé without one keeps the 0.1.0 markup byte for byte). */
 const SUMMARY_CSS = `
 .cv-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
 .cv-summary{margin:0 0 1.75rem;font-size:1.05rem;line-height:1.6;break-inside:avoid}
+.cv[data-cv-axis=center] .cv-summary{max-width:52ch;margin-inline:auto;text-align:center}
+@media print{.cv[data-cv-axis=center] .cv-summary{max-width:none;margin-inline:0;text-align:start}}
 `;
 
 /** Added only when a row has bullets (a résumé without any keeps the 0.1.0 markup byte for byte). One bullet is never split across two pages. */
