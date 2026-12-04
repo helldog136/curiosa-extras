@@ -62,14 +62,14 @@ export default {
   },
 
   // THE OBS SOURCE: /overlays/<key>?k=<secret>&<arguments of the look> (engine.mjs, ARGS). Any size: the page follows the size of the source, live. A wrong or missing
-  // secret: an empty page. `demo=1`: sample messages, nothing read, no secret needed. An address of 1.0 (`size=`, `w=`, `h=`) still works: those are simply not read.
+  // secret: an empty page. `demo=1`: sample messages, nothing read, no secret needed. An address of 1.0 (`size=`, `w=`, `h=`) still works: without `n`, its old size gives the number of messages of 1.0 (engine.mjs, OLD_SIZE_LINES).
   async overlay(ctx, { query }) {
     const c = await S.config(ctx);
     const k = query?.get?.("k") ?? "";
     const demo = query?.get?.("demo") === "1"; // sample messages only, nothing read: no secret needed (the administration preview never carries it)
     if (!demo && !S.secretMatches(c, k)) return { title: ctx.t("overlayTitle"), css: E.OVERLAY_CSS, html: "<div></div>" }; // a wrong or missing secret: an empty, transparent page (nothing read, nothing said)
     const feed = demo ? null : `/m/${ctx.instance.key}/feed?k=${encodeURIComponent(k)}&lang=${lang(ctx)}`;
-    const cfg = E.configOf(ctx, { look: E.lookOf(E.readArgs(query).values), feed, demo: demo ? E.demoMessages(ctx) : null, demoLoop: demo });
+    const cfg = E.configOf(ctx, { look: E.lookOfAddress(query), feed, demo: demo ? E.demoMessages(ctx) : null, demoLoop: demo });
     return {
       title: ctx.t("overlayTitle"),
       css: E.OVERLAY_CSS,

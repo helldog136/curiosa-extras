@@ -51,9 +51,9 @@ test("manifest: valid, an overlay with one instance per scene, the chat topics c
 test("(T-045) nothing of the look is saved: no setting at all, the code never reads one; the look comes from the arguments of the address", () => {
   assert.equal(manifest.settings, undefined, "the 11 settings of 1.0 are gone");
   assert.ok(!/ctx\.setting\(/.test(sources), "no setting is read");
-  assert.ok(!/PRESETS|FREE_BOUNDS|sizeOf|dimsOf|freeSize/.test(sources), "no size anywhere");
+  assert.ok(!/PRESETS|FREE_BOUNDS|sizeOf|dimsOf|freeSize|ctx\.setting/.test(sources), "no size anywhere");
   assert.deepEqual(E.ARG_ORDER, ["f", "s", "c", "bg", "d", "n", "t", "a", "b", "nc", "sh"]);
-  assert.deepEqual(E.defaultArgs(), { f: "sys", s: "1", c: "auto", bg: "soft", d: "up", n: "8", t: "300", a: "rise", b: "all", nc: "1", sh: "soft" });
+  assert.deepEqual(E.defaultArgs(), { f: "sys", s: "1", c: "auto", bg: "soft", d: "up", n: "8", t: "60", a: "rise", b: "all", nc: "1", sh: "soft" });
 });
 
 test("ergonomics kit: no gap in the manifest and the texts (R5, R9, R10, R11, R13, R29, R33)", () => {
@@ -235,17 +235,22 @@ test("overlay: a wrong secret gives an empty page; the right one gives the engin
   assert.equal(demo.look.font, "mono", "the preview takes the same arguments");
 });
 
-test("(T-045) identity: the default arguments give the look of 1.0.1 by default, except the two defaults the design changed (8 messages, 5 minutes)", async () => {
+test("(T-045) identity: an address of 1.0 gives the same configuration as in 1.0.1 (display time 60 s, number of messages from its old size)", async () => {
   const { ctx } = world();
   const k = await secretOf(ctx);
   const look = cfgOf((await def.overlay(ctx, { query: new URLSearchParams(`k=${k}`) })).html).look;
-  // 1.0.1 by default: font sys, text size M (×1), colour auto, background soft, newest at the bottom, rise, badges and emotes, coloured name, soft shadow.
-  assert.deepEqual(look, { font: "sys", size: 1, color: "auto", bg: "soft", dir: "up", lines: 8, dur: 300, anim: "rise", badges: "all", nick: true, shadow: "soft" });
+  // 1.0.1 by default: font sys, text size M (×1), colour auto, background soft, newest at the bottom, 1 minute, rise, badges and emotes, coloured name, soft shadow.
+  assert.deepEqual(look, { font: "sys", size: 1, color: "auto", bg: "soft", dir: "up", lines: 8, dur: 60, anim: "rise", badges: "all", nick: true, shadow: "soft" });
   assert.deepEqual(E.lookOf(), look);
-  // an address of 1.0 (`size=`, `w=`, `h=`) still shows, with exactly the look of its other arguments
-  const old = cfgOf((await def.overlay(ctx, { query: new URLSearchParams(`k=${k}&size=band&w=1920&h=300`) })).html);
-  assert.deepEqual(old.look, look);
-  assert.equal(old.feed, cfgOf((await def.overlay(ctx, { query: new URLSearchParams(`k=${k}`) })).html).feed);
+  // an address of 1.0 (`size=`, `w=`, `h=`) keeps the number of messages of its size in 1.0.1 (col 10, band 3, full 12, free or none 8) and its 60 s
+  for (const [size, lines] of [["col", 10], ["band", 3], ["full", 12], ["free", 8], ["", 8], ["zzz", 8], ["__proto__", 8]]) {
+    const old = cfgOf((await def.overlay(ctx, { query: new URLSearchParams(`k=${k}&size=${size}&w=1920&h=300`) })).html);
+    assert.deepEqual(old.look, { ...look, lines }, `size=${size}`);
+    assert.equal(old.feed, cfgOf((await def.overlay(ctx, { query: new URLSearchParams(`k=${k}`) })).html).feed);
+  }
+  // `n` given: it wins over the old size; the old size never reaches a generated link
+  assert.equal(cfgOf((await def.overlay(ctx, { query: new URLSearchParams(`k=${k}&size=band&n=5`) })).html).look.lines, 5);
+  assert.equal(E.argsQuery(E.readArgs(new URLSearchParams("size=band")).values), "");
   // each value of the list gives its own look
   assert.deepEqual(E.lookOf(E.readArgs(new URLSearchParams("f=round&s=1.6&c=FFCC00&bg=none&d=down&n=30&t=0&a=off&b=emotes&nc=0&sh=strong")).values),
     { font: "round", size: 1.6, color: "#ffcc00", bg: "none", dir: "down", lines: 30, dur: 0, anim: "off", badges: "emotes", nick: false, shadow: "strong" });
@@ -412,6 +417,12 @@ test("(T-045) generator: a link edited by hand wins over the options, otherwise 
   // the text was changed: the link wins, its own errors are shown, `k` is never read
   const hand = await linkOf({ gen: "1", nc: "1", bg: "light", lien: " https://atelier.example/overlays/x?k=SECRET&d=down&n=99&zz=1 ", lien0: "d=down&n=5" });
   assert.equal(hand.from, "link"); assert.equal(hand.values.bg, "soft"); assert.equal(hand.values.d, "down"); assert.deepEqual(hand.errors, ["n"]);
+  // a real secret pasted in the field is never written back: not in the page, not in any link of the page (no redirect carries it)
+  const secretW = world(); const realK = await secretOf(secretW.ctx);
+  const pasted = await A.panel(secretW.ctx, { query: { lien: `https://atelier.example/overlays/x?k=${realK}&d=down`, lien0: "" } });
+  assert.ok(!JSON.stringify(pasted).includes(realK), "the pasted secret is nowhere in the page");
+  assert.ok(htmlOf(pasted).includes(E.esc(fr.linkEditHelp)), "the help says not to paste the secret");
+  for (const [name, fn] of Object.entries(A.actions)) { const r = await fn(secretW.ctx, { lien: `?k=${realK}` }); assert.ok(!JSON.stringify(r ?? {}).includes(realK), name); }
   // nothing after « ? »: the default look
   assert.deepEqual((await linkOf({ lien: "bonjour", lien0: "bg=dark" })).values, E.defaultArgs());
   // a link too long is not read
@@ -461,7 +472,7 @@ test("(T-045) generator: the preview has its own size (never in the link), its s
   assert.match(col, /<form id="chg-[a-z0-9-]+-f" method="get" action="">/);
   assert.ok(!/<script|on[a-z]+=/i.test(col), "no script, no event attribute");
   // the help is in « ? » bubbles only; the module's own buttons are at least 44 px high
-  assert.equal((col.match(/class="chg-tip"/g) ?? []).length, 3);
+  assert.equal((col.match(/class="chg-tip"/g) ?? []).length, 4);
   assert.ok(htmlOf(await A.panel(ctx, { query: {} })).includes(E.esc(fr.linkHelp)), "the arguments are listed in the help of the link");
   for (const m of col.matchAll(/<(?:button|a) [^>]*class="([^"]*)"/g)) assert.match(m[1], /min-h-11/, m[0]);
   assert.match(col, /\.chg-btn\{[^}]*min-height:44px/);
@@ -484,7 +495,9 @@ test("administration: the phone page is off by default (a switch, no address); o
   assertAdminPageErgonomics(on);
   // the same arguments as the OBS link, never the secret
   const dark = await A.panel(ctx, { query: { bg: "dark", d: "down", show: "1" } });
-  assert.equal(dark.find((b) => b.type === "copy" && b.label === fr.pubAddress).text, `https://atelier.example/m/${ctx.instance.key}/chat?bg=dark&d=down`);
+  assert.equal(dark.find((b) => b.type === "copy" && b.label === fr.pubAddress).text, `https://atelier.example/m/${ctx.instance.key}/chat?d=down`, "colour, background and shadow are not written: the phone page ignores them");
+  const look = await A.panel(ctx, { query: { c: "light", bg: "dark", sh: "none", f: "mono" } });
+  assert.equal(look.find((b) => b.type === "copy" && b.label === fr.pubAddress).text, `https://atelier.example/m/${ctx.instance.key}/chat?f=mono`);
 });
 
 test("administration: a new secret address in two steps; the old one stops at once", async () => {

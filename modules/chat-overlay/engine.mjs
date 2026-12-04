@@ -18,7 +18,7 @@ export const ARGS = {
   bg: { def: "soft", values: ["none", "soft", "dark", "light"] }, // message background
   d: { def: "up", values: ["up", "down"] }, // up: newest at the bottom; down: newest at the top
   n: { def: "8", int: [1, 30] }, // messages shown at most
-  t: { def: "300", values: ["10", "30", "60", "300", "0"] }, // display time in seconds (0: always)
+  t: { def: "60", values: ["10", "30", "60", "300", "0"] }, // display time in seconds (0: always)
   a: { def: "rise", values: ["rise", "fade", "pop", "off"] }, // arrival animation
   b: { def: "all", values: ["all", "emotes", "none"] }, // badges and emotes, emotes only, text only
   nc: { def: "1", values: ["1", "0"] }, // coloured name
@@ -27,6 +27,20 @@ export const ARGS = {
 export const ARG_ORDER = Object.keys(ARGS);
 export const ARG_MAX = 6;
 const HEX6 = /^[0-9a-f]{6}$/;
+
+/**
+ * Addresses of 1.0 (`?k=…&size=col|band|full|free`, already in OBS scenes): when they give no `n`, the number of messages of 1.0 for that size, so that an old scene
+ * looks the same. Only read for this case; a generated link never carries `size`.
+ */
+export const OLD_SIZE_LINES = { col: 10, band: 3, full: 12, free: 8 };
+/** The look of an OBS address: its arguments, and for an address of 1.0 without `n`, the number of messages of its old size. */
+export function lookOfAddress(query) {
+  const look = lookOf(readArgs(query).values);
+  const get = (k) => (typeof query?.get === "function" ? query.get(k) : null);
+  const size = get("size");
+  if ((get("n") === null || get("n") === "") && typeof size === "string" && Object.hasOwn(OLD_SIZE_LINES, size)) look.lines = OLD_SIZE_LINES[size];
+  return look;
+}
 
 /** The default value of every argument. */
 export const defaultArgs = () => Object.fromEntries(ARG_ORDER.map((k) => [k, ARGS[k].def]));

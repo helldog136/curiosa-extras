@@ -147,5 +147,6 @@
   "ignoredMany": "{count} values ignored: the default is used.",
   "err_n": "Enter a whole number from 1 to 30, for example 8.",
   "err_c": "Enter 6 characters, digits or letters from a to f, for example ffcc00.",
-  "err_choice": "Choose one of the values shown, for example {example}."
+  "err_choice": "Choose one of the values shown, for example {example}.",
+  "linkEditHelp": "Do not paste the link with its secret: only the part after the ? counts, the secret is not read. The masked link cannot be copied from here: use « Copy »."
 }

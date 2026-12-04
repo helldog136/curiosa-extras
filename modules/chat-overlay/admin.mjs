@@ -200,7 +200,7 @@ const CSS = (id, sc) => `<style>
 .${id} .chg-opts>*{min-width:0}
 .${id} details.chg-more{border-top:1px solid var(--chg-line);padding-top:.5rem;margin-top:.5rem}
 .${id} details.chg-more>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
-.${id} .chg-box{display:flex;align-items:center;gap:.75rem;min-height:44px}
+.${id} .chg-box{display:inline-flex;align-items:center;gap:.75rem;min-height:44px;min-width:44px;padding:0 .5rem 0 0;cursor:pointer}
 .${id} .chg-box input{width:1.4rem;height:1.4rem;accent-color:var(--chg-accent);margin:0}
 .${id} .chg-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:.5rem 1rem;border-radius:.5rem;border:1px solid var(--chg-muted);background:var(--v-surface,#fff);color:inherit;font:inherit;font-weight:600;cursor:pointer;text-decoration:none}
 .${id} .chg-btn.pri{background:var(--chg-accent);border-color:var(--chg-accent);color:var(--v-accent-fg,#fff)}
@@ -269,7 +269,7 @@ function optionsHtml(ctx, g, form) {
   const time = `<select form="${f}" name="t" aria-label="${E.esc(ctx.t("arg_t"))}">${valuesOf("t").map((x) => `<option value="${x}"${x === v.t ? " selected" : ""}>${E.esc(ctx.t(VALUE_KEYS.t[x]))}</option>`).join("")}</select>`;
   const adv = ["a", "b", "nc", "sh"];
   const open = adv.some((k) => v[k] !== E.ARGS[k].def || errs.includes(k));
-  const nick = `<div class="chg-box"><input type="checkbox" form="${f}" id="${form}-nc" name="nc" value="1"${v.nc === "1" ? " checked" : ""}${invalid(form, "nc", errs)}><label for="${form}-nc">${E.esc(ctx.t("arg_nc"))}</label></div>${errLine(ctx, form, "nc", errs)}`;
+  const nick = `<label class="chg-box min-h-11" for="${form}-nc"><input type="checkbox" form="${f}" id="${form}-nc" name="nc" value="1"${v.nc === "1" ? " checked" : ""}${invalid(form, "nc", errs)}><span>${E.esc(ctx.t("arg_nc"))}</span></label>${errLine(ctx, form, "nc", errs)}`; // the whole line is the 44 px target
   return `<div id="${form}-o" class="${form}">${heading(ctx, ctx.t("lookTitle"), ctx.t("lookHelp"))}`
     + `<div class="chg-acts" role="group" aria-label="${E.esc(ctx.t("starts"))}" style="margin:0 0 1rem">${starts}</div>`
     + `<div class="chg-opts">${field(ctx, form, "f", pills(ctx, f, "f", v.f, errs), errs)}${field(ctx, form, "s", pills(ctx, f, "s", v.s, errs), errs)}${field(ctx, form, "c", color, errs)}`
@@ -310,7 +310,7 @@ export async function panel(ctx, { query = {} } = {}) {
     const toggle = g.show ? `<a class="chg-btn min-h-11" href="${E.esc(here(g))}">${E.esc(ctx.t("addressHide"))}</a>` : `<a class="chg-btn min-h-11" href="${E.esc(here(g, "show=1"))}">${E.esc(ctx.t("addressShow"))}</a>`;
     const renew = g.renew ? "" : `<a class="chg-btn min-h-11" href="${E.esc(here(g, `${g.show ? "show=1&" : ""}renew=1`))}">${E.esc(ctx.t("renewLink"))}</a>`;
     // Edited by hand: the text shows the link with the secret masked; `lien0` keeps the arguments of the generated link (never `k`). Different text = the link wins.
-    const hand = `<details class="chg-more"><summary class="min-h-11">${E.esc(ctx.t("linkEdit"))}</summary><label class="chg-lab" for="${form}-lien">${E.esc(ctx.t("linkEditLabel"))}</label><textarea form="${form}-f" id="${form}-lien" name="lien" spellcheck="false" autocomplete="off">${E.esc(masked)}</textarea><input type="hidden" form="${form}-f" name="lien0" value="${E.esc(args)}"><div class="chg-acts"><button type="submit" form="${form}-f" class="chg-btn pri min-h-11">${E.esc(ctx.t("update"))}</button></div></details>`;
+    const hand = `<details class="chg-more"><summary class="min-h-11">${E.esc(ctx.t("linkEdit"))}</summary><label class="chg-lab" for="${form}-lien">${E.esc(ctx.t("linkEditLabel"))}${tip(ctx, ctx.t("linkEditLabel"), ctx.t("linkEditHelp"))}</label><textarea form="${form}-f" id="${form}-lien" name="lien" spellcheck="false" autocomplete="off">${E.esc(masked)}</textarea><input type="hidden" form="${form}-f" name="lien0" value="${E.esc(args)}"><div class="chg-acts"><button type="submit" form="${form}-f" class="chg-btn pri min-h-11">${E.esc(ctx.t("update"))}</button></div></details>`;
     blocks.push({ type: "html", html: `<div id="${form}-a" class="${form}"><div class="chg-acts">${toggle}${renew}</div>${hand}</div>` });
     // A new secret address, in two steps (the OBS sources that use the current one stop).
     if (g.renew) {
@@ -330,7 +330,9 @@ export async function panel(ctx, { query = {} } = {}) {
     type: "table", columns: [ctx.t("pubColumn"), ctx.t("pubShownColumn")], rowIds: ["public"],
     rows: [[ctx.t("pubRow"), { text: c.public ? ctx.t("pubOn") : ctx.t("pubOff"), switch: { on: c.public, action: "setPublic", label: ctx.t("pubRow"), onText: ctx.t("pubOn"), offText: ctx.t("pubOff") } }]],
   });
-  if (c.public) blocks.push({ type: "copy", label: ctx.t("pubAddress"), text: `${ctx.api.siteUrl}/m/${ctx.instance.key}/chat${args ? `?${args}` : ""}` });
+  // Colour, background and shadow follow the phone's theme on that page: they are not written in its address.
+  const pubArgs = E.argsQuery({ ...g.values, c: E.ARGS.c.def, bg: E.ARGS.bg.def, sh: E.ARGS.sh.def });
+  if (c.public) blocks.push({ type: "copy", label: ctx.t("pubAddress"), text: `${ctx.api.siteUrl}/m/${ctx.instance.key}/chat${pubArgs ? `?${pubArgs}` : ""}` });
   return blocks;
 }
 

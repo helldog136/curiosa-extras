@@ -22,7 +22,7 @@ Nothing about the look or the size is saved in Curiosa: the page of this module 
 2. Under **Link to copy into OBS**, **Show the address** and copy it into a new browser source. Set its width and height in OBS. The background is transparent.
 3. For a second scene with another look (for example light with the newest at the top, then dark with the newest at the bottom): change the options, copy the new link into the other source. Same instance, same secret, nothing to go back to.
 
-The preview is a tool to check only: its size (Column 400×900, Strip 1920×300, Full screen 1920×1080, or Free, which you can also drag by its corner) and its background never go into the link. The page has no script: « Update the preview » reloads it with the options in its address, the link and the preview are computed by the site, nothing is stored. **Edit the link by hand** reads a link: when its text differs from the generated one, the link wins and fills the options; otherwise the options win. The secret is shown there as `k=••••••••` and never sent back.
+The preview is a tool to check only: its size (Column 400×900, Strip 1920×300, Full screen 1920×1080, or Free, which you can also drag by its corner) and its background never go into the link. The page has no script: « Update the preview » reloads it with the options in its address, the link and the preview are computed by the site, nothing is stored. **Edit the link by hand** reads a link: when its text differs from the generated one, the link wins and fills the options; otherwise the options win. The secret is shown there as `k=••••••••` and never sent back; do not paste a link with its real secret there (only the part after `?` is read), and copy the link with « Copy », not from that field.
 
 ### The arguments of the link
 
@@ -36,7 +36,7 @@ The preview is a tool to check only: its size (Column 400×900, Strip 1920×300,
 | `bg` message background | `none`, `soft`, `dark`, `light` | `soft` |
 | `d` direction | `up` (newest at the bottom), `down` (newest at the top) | `up` |
 | `n` messages shown | a whole number from 1 to 30 | `8` |
-| `t` display time | `10`, `30`, `60`, `300` seconds, `0` (always) | `300` |
+| `t` display time | `10`, `30`, `60`, `300` seconds, `0` (always) | `60` |
 | `a` arrival animation | `rise`, `fade`, `pop`, `off` (none when the device asks for less motion) | `rise` |
 | `b` badges and emotes | `all`, `emotes` (emotes only), `none` (text only) | `all` |
 | `nc` coloured name | `1`, `0` | `1` |
@@ -45,11 +45,11 @@ The preview is a tool to check only: its size (Column 400×900, Strip 1920×300,
 - A value outside its list or its bounds, or longer than 6 characters, gives the default; the generator says so under the field and in one line above the options. An unknown argument is ignored and never written back. No argument can carry markup, an address or CSS.
 - The generator warns when the text colour and the background are too close (contrast below 3:1 over a dark or a light scene), and when there is no background.
 - A coloured name is made lighter or darker to stay readable on the chosen background.
-- `k` is the only secret. The addresses of 1.0 (`size=…`, `w=…`, `h=…`) still work: those are not read any more, the look is the default one.
+- `k` is the only secret. The addresses of 1.0 (`size=…`, `w=…`, `h=…`) still work, with the default look: 1 minute, and, when they have no `n`, the number of messages of their old size (column 10, banner 3, full screen 12, free 8). The settings saved in 1.0 are not taken over: copy the new link.
 
 ### The page for phones
 
-Off by default. Once shown, its address is under **Public page for phones**, with the same arguments as the OBS link (never the secret). Anyone with that address sees the live chat: the same messages as in OBS. Its colours, background and shadow follow the phone (light or dark), so that it stays readable; the other arguments apply (by default 8 messages, newest at the bottom). « Freeze » stops the scrolling on that phone only. Nothing can be typed, nothing is kept.
+Off by default. Once shown, its address is under **Public page for phones**, with the same arguments as the OBS link (never the secret). Anyone with that address sees the live chat: the same messages as in OBS. Its colours, background and shadow follow the phone (light or dark), so that it stays readable, and are not written in its address; the other arguments apply (by default 8 messages, newest at the bottom). « Freeze » stops the scrolling on that phone only. Nothing can be typed, nothing is kept.
 
 ## What it does with the chat
 

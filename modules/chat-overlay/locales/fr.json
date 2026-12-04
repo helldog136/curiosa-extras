@@ -147,5 +147,6 @@
   "ignoredMany": "{count} valeurs ignorées : la valeur par défaut est utilisée.",
   "err_n": "Écrivez un nombre entier entre 1 et 30, par exemple 8.",
   "err_c": "Écrivez 6 caractères, chiffres ou lettres de a à f, par exemple ffcc00.",
-  "err_choice": "Choisissez une des valeurs proposées, par exemple {example}."
+  "err_choice": "Choisissez une des valeurs proposées, par exemple {example}.",
+  "linkEditHelp": "Ne collez pas le lien avec son secret : seule la partie après le ? compte, le secret n'est pas lu. Le lien masqué ne se copie pas d'ici : utilisez « Copier »."
 }
