@@ -556,11 +556,13 @@ test("vue d'impression et petits écrans, après le test sur six skins : mots lo
   assert.match(out, /\.cv,\.cv \*\{overflow-wrap:anywhere\}/, "M1 : un mot sans espace ne fait plus déborder la page à 390 px");
   assert.match(print, /(^|\n)h1\{color:#111!important;text-shadow:none!important\}/, "M2 : le titre de la page se lit sur le papier");
   assert.match(print, /html\{color-scheme:light!important\}/, "M3 : pas de marges noires");
-  assert.match(print, /\.cv-section\{[^}]*border:0!important;box-shadow:none!important/, "M4 : le cadre posé par le skin autour d'une section est retiré");
+  assert.match(print, /\.cv-section\{[^}]*border:0!important;border-radius:0!important;box-shadow:none!important[^}]*background:none!important;padding:0!important/, "M4 : le cadre posé par le skin autour d'une section est retiré, et le retrait de l'écran avec lui (A4 : les marges de la page seules)");
   assert.match(print, /\.cv a\[href\^="http"\]::after\{[^}]*text-transform:none;font-weight:400;letter-spacing:normal/, "M5 : l'adresse écrite n'hérite ni de la casse ni de la graisse du lien");
   assert.match(print, /\[data-skin-region="shell"\]\{display:block!important\}/, "M6 : plus de colonne vide à gauche");
   assert.match(print, /\.cv-tags\{break-inside:avoid\}/, "M7 : une liste de pastilles n'est pas coupée entre deux pages");
-  assert.match(out, /\.cv-section\{[^}]*padding:\.1rem 0/, "M8 : le texte n'est pas au ras du cadre d'une section");
+  // 0.2.1: the panel has its own padding (it was 0.1rem 0: the skins draw a panel around a section and the text touched its edge): 2 rem, 1 rem on a phone.
+  assert.match(out, /\.cv-section\{[^}]*padding:2rem;[^}]*border:1px solid var\(--v-line\);border-radius:1rem\}/, "M8 : le texte n'est pas au ras du cadre d'une section");
+  assert.match(out, /@media \(max-width:40rem\)\{\.cv-section\{padding:1rem;margin-bottom:1rem\}\}/, "M8 : 16 px sur un téléphone");
 });
 
 test("trop long : une erreur sous le champ avec le nombre (jamais une coupe silencieuse), la saisie est gardée", async () => {
@@ -598,10 +600,10 @@ test("textes de la page : courts, sans réassurance, FR et EN à parité", () =>
 // ── L'identité et les coordonnées ────────────────────────────────────────────────────────
 
 import vm from "node:vm";
-// 0.2.0 adds ONE thing to the stylesheet of the page of 0.1.0: the axis rules (the column follows a centred title). Taking exactly those two lines out gives the page of 0.1.0 again.
 const AXIS_SCREEN = ".cv[data-cv-axis=center]{margin-inline:auto}.cv[data-cv-axis=center] .cv-bar{justify-content:center}\n";
 const AXIS_PRINT = ".cv[data-cv-axis=center]{margin-inline:0}\n";
-const as010 = (h) => { assert.ok(h.includes(AXIS_SCREEN) && h.includes(AXIS_PRINT), "the axis rules are there"); return h.replace(AXIS_SCREEN, "").replace(AXIS_PRINT, ""); };
+// 0.2.1 changes the stylesheet again (the panels get their padding): what must stay the page of 0.1.0 is the MARKUP, so the stylesheets are left out of the comparison.
+const as010 = (h) => h.slice(h.indexOf("</style>"));
 const golden = (lang) => JSON.parse(fs.readFileSync(new URL(`./fixtures/cv/page-0.1.0.${lang}.json`, import.meta.url), "utf8"));
 /** Ce que lit le navigateur : les références de caractères (&#x63;) sont décodées, comme il le fait. */
 const decoded = (h) => h.replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)));
@@ -638,13 +640,13 @@ test("rétrocompatibilité : un CV rempli sans identité s'affiche exactement co
     const old = golden(lang);
     assert.equal(r.title, old.title);
     assert.deepEqual(r.scripts, old.scripts);
-    assert.equal(as010(r.blocks[0].html), old.html, `${lang} : le code de la page n'a pas bougé`);
+    assert.equal(as010(r.blocks[0].html), as010(old.html), `${lang} : le code de la page n'a pas bougé`);
   }
   // Des coordonnées écrites mais « Masquées » (le départ), sans nom ni métier ni lieu : toujours le même code.
   const ctx = ctxFor();
   await legacyExample(ctx);
   await act(ctx, "saveIdentity", { s: "experience", email: "camille@example.test", phone: "+44 7700 900123" });
-  assert.equal(as010((await page(ctx)).blocks[0].html), golden("fr").html);
+  assert.equal(as010((await page(ctx)).blocks[0].html), as010(golden("fr").html));
 });
 
 test("identité : « Nom, métier » fait le titre de la page ; le nom seul, le métier seul ; la langue de la personne qui visite d'abord", async () => {
@@ -674,7 +676,7 @@ test("en-tête : le lieu est sur la page et dans le PDF ; une coordonnée « Sur
   assert.match(items[2].text, /^<a href="tel:\+447700900123">\+44 7700 900123<\/a>$/);
   assert.doesNotMatch(decoded(out), /camille-exemple/, "profil masqué : son adresse n'est pas dans le code");
   const css = out.match(/<style>([\s\S]*?)<\/style>/)[1];
-  assert.match(css, /@media print\{\.cv-noprint\{display:none!important\}\}/, "la feuille d'impression cache la classe");
+  assert.match(css, /@media print\{\.cv-noprint\{display:none!important\}/, "la feuille d'impression cache la classe");
   assert.ok(out.indexOf('class="cv-id"') < out.indexOf("data-cv-print hidden") && out.indexOf("data-cv-print hidden") < out.indexOf("<section"), "l'en-tête suit le titre du cœur, puis le bouton, puis la première liste");
   assert.doesNotMatch(out, /<h1|<title/i, "le titre reste celui du cœur");
 });
@@ -917,7 +919,7 @@ test("résumé vide : rien n'est écrit, le CV s'affiche exactement comme en 0.1
   await legacyExample(plain);
   await act(plain, "saveIdentity", { s: "experience", summary_fr: "" });
   assert.equal(rows(plain, "cv_identity").length, 0, "rien à garder : la fiche est retirée");
-  assert.equal(as010((await page(plain)).blocks[0].html), golden("fr").html);
+  assert.equal(as010((await page(plain)).blocks[0].html), as010(golden("fr").html));
 });
 
 test("résumé : 400 caractères au plus, l'erreur est sous le champ avec le nombre, la saisie est gardée", async () => {
@@ -1268,4 +1270,24 @@ test("compétences par catégorie : une modification par un assistant garde la c
   assert.equal(rows(ctx, "cv_skills")[0].tr.fr.text, "Langages");
   const files = await def.backup.readable(ctx);
   assert.match(files.find((f) => f.path === "skills.csv").content, /Langages/);
+});
+
+test("0.2.1 : le texte n'est jamais contre le bord d'un panneau : retrait de 2 rem (1 rem sur téléphone), fond et trait propres, ligne de 52 signes, pastilles distinctes du fond ; l'impression n'a ni retrait ni cadre", async () => {
+  const ctx = ctxFor();
+  await act(ctx, "seedExample");
+  const out = await html(ctx);
+  const screen = out.slice(out.indexOf("<style>"), out.indexOf("@media print"));
+  assert.match(screen, /\.cv-section\{margin:0 0 1\.5rem;padding:2rem;background:var\(--v-surface\);border:1px solid var\(--v-line\);border-radius:1rem\}/);
+  assert.match(screen, /\.cv-text\{margin:\.45rem 0 0;max-width:52ch\}/);
+  assert.match(screen, /\.cv-tag\{[^}]*background:color-mix\(in srgb,var\(--v-fg\) 7%,transparent\)/, "a pill is told apart from the panel it sits on");
+  const print = out.slice(out.indexOf("@media print"), out.indexOf("</style>"));
+  assert.match(print, /\.cv-section\{[^}]*padding:0!important/, "A4: only the margins of the page");
+  assert.match(print, /\.cv-text\{max-width:none\}/, "A4: the lines use the width of the page");
+  assert.doesNotMatch(out, /data-skin-part/, "no skin part is named by the module");
+  // With an identity and a summary and a centred title (data-cv-axis): the header line and the summary follow the axis, on screen only.
+  await act(ctx, "saveIdentity", { s: "experience", ...ME, summary_fr: SUMMARY_FR });
+  const withId = await html(ctx);
+  assert.match(withId, /\.cv\[data-cv-axis=center\] \.cv-id\{justify-content:center\}/);
+  assert.match(withId, /\.cv\[data-cv-axis=center\] \.cv-summary\{max-width:52ch;margin-inline:auto;text-align:center\}/);
+  assert.match(withId, /@media print\{\.cv\[data-cv-axis=center\] \.cv-summary\{max-width:none;margin-inline:0;text-align:start\}\}/);
 });
