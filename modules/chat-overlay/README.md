@@ -1,0 +1,40 @@
+# On-screen chat
+
+Shows the chat of your Twitch channel in OBS, at any size, and, if you turn it on, on a page for phones. Messages removed by moderation disappear in less than three seconds.
+
+## What you need
+
+The **Twitch bot** module (works with 1.26.0; 1.26.1 or later for the page to tell the state of the sharing), with « Make the chat available to other modules » ticked in its settings. That setting is off by default. Without it, this module shows an empty chat and its page says so: « Not configured », with a link to the bot. The state shown (configured, degraded with its reason, not configured) is the one the bot gives in `chat.status`.
+
+## How to use it
+
+1. Open the module. Under **OBS source size**, choose a ready size: **Side column** 400 × 1080, **Bottom banner** 1920 × 300, **Full screen** 1920 × 1080, or **Custom size**.
+2. Under **In OBS**, show the address and copy it into a new *browser source*. Copy the width and the height shown just below into the same source. The background is transparent.
+3. The preview shows the chat at that size, with sample messages.
+4. The look is in the **Settings** tab: font, text size, text colour, message background, direction, messages shown, display time. **More options**: arrival animation, badges and emotes, coloured name, text shadow.
+
+One instance is one scene: for a second scene with another look, add a second instance. Each one has its own secret address.
+
+### The page for phones
+
+Off by default. Once shown, its address is under **Public page for phones**. Anyone with that address sees the live chat: the same messages as in OBS, in the colours of your site, newest at the bottom. « Freeze » stops the scrolling on that phone only. Nothing can be typed, nothing is kept.
+
+## What it does with the chat
+
+- The page asks the site for new messages about every 1.5 seconds. Removals (one message, all the messages of a person, a cleared chat) leave the screen at the next request, in less than three seconds, with a 120 ms fade (none when the device asks for less motion).
+- The text size follows the size of the source: no message is ever cut in half, there is never a scroll bar. When the space is full, the oldest messages leave first.
+- Nothing is written to the database or to a journal. The Twitch bot keeps 5 minutes of chat in memory; this module keeps a short list in memory to apply removals.
+
+## Safety
+
+- The chat is shown as plain text only. A message cannot add markup, a script or a link.
+- An emote is a picture whose address this module builds from the emote's number, on Twitch's picture server only. A name colour is used only when it is a real colour. Every length is bounded.
+- The OBS address carries a secret. A wrong secret shows nothing. **Change the source address** makes a new one: the OBS sources with the old one stop.
+- The page for phones never shows more than OBS does. It does not show the internal person identifiers of the bot.
+
+## Known limits (December 2026)
+
+- Twitch only, through the Twitch bot. Messages of the bot itself, commands (starting with `!`) and known bots are already left out by the bot.
+- The address of emote pictures follows the template of Twitch's documentation (`static-cdn.jtvnw.net/emoticons/v2/<id>/static/dark/1.0`; format `static`, theme `dark`, scale `1.0`). If a picture does not load, the emote's name is written instead.
+- With the Twitch bot 1.26.0 (no `chat.status`), the page cannot know whether the sharing is on: until a first message comes in, it only asks to update the bot.
+- The versions of OBS whose browser does not know container units: the page then computes the text size itself.

@@ -29,7 +29,7 @@ const vocab = P ? P.mergeVocabulary(P.BUILTIN_VOCABULARY, P.sanitizeVocabulary(v
 const TWITCH = {
   "alerts-overlay": ["1.22.3", { events: "live.alerts.events", rules: "live.alerts.rules", voice: "live.alerts.voice", media: "live.chat.media", rewards: "live.rewards" }],
   "curiosa": ["1.0.0", { main: "networks.accounts" }],
-  "twitch-bot": ["1.25.0", { commands: "live.chat.commands", timers: "live.chat.timers", rewards: "live.rewards" }],
+  "twitch-bot": ["1.26.1", { commands: "live.chat.commands", timers: "live.chat.timers", rewards: "live.rewards" }],
   "home-assistant": ["1.5.1", { main: "live.rewards.home" }],
   "twitch-connector": ["1.8.1", { main: "networks.twitch" }],
   "twitch-channel": ["2.6.3", { main: "networks.twitch", stats: "networks.stats" }],
@@ -42,6 +42,7 @@ const ROLLOUT = {
   "bluesky": ["1.3.1", { main: "networks.accounts", stats: "networks.stats" }],
   "calendar-ical": ["1.2.1", { sources: "calendar.schedule.sources" }],
   "calendar-manual": ["1.4.0", { streams: "calendar.schedule.streams" }],
+  "chat-overlay": ["1.0.0", { main: "obs.chat" }],
   "commissions": ["1.1.2", { main: "community.commissions", packages: "community.commissions.packages" }],
   "community-stats": ["1.4.2", { main: "networks.stats" }],
   "contact-form": ["1.1.1", { form: "community.contacts.form" }],
@@ -104,8 +105,8 @@ const MIGRATED = { ...TWITCH, ...ROLLOUT };
 /** Modules whose minimum core moved for the live search of their lists (R15, `searchable` 0.6.0, `searchable: "server"` 0.38.0), the one other reason besides the connection block. */
 const LIVE_SEARCH_CORE = { faq: "0.6.0", "content-planner": "0.6.0", videos: "0.38.0", directory: "0.38.0", supporters: "0.38.0", "thanks-wall": "0.38.0", testimonials: "0.38.0", map: "0.38.0", commissions: "0.6.0" /* not a search: its state is a `segmented` field (F-SET-001) */ };
 const RESTRUCTURED = new Set(["twitch-connector", "twitch-channel", "youtube-connector", "youtube-live-actions", "discord-announcer", "game-covers", "supporters", "thanks-wall"]);
-/** Modules created after the migration: nothing to compare with in the older releases (the real-manifests upgrade test skips them): the discord connector and the Curiosa network. */
-const NEW_MODULES = new Set(["discord-connector", "curiosa"]);
+/** Modules created after the migration: nothing to compare with in the older releases (the real-manifests upgrade test skips them): the discord connector, the Curiosa network and the on-screen chat. */
+const NEW_MODULES = new Set(["discord-connector", "curiosa", "chat-overlay"]);
 const BEFORE = (id) => (id in TWITCH ? "v1.95.1" : id === "planning" ? "v1.99.1" : "v1.99.0"); // Planning 2.8.1 came with 1.99.1
 /** Modules with sections on a page of the core (Home, General): the core shows module sections on its own pages in a later release, until then they also keep their own sidebar entry. */
 const ON_CORE_PAGE = ["hero", "legal-pages"];
@@ -127,7 +128,7 @@ const firstWord = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(
 test("vocabulary: open groups only (the core owns site, admin, account and Overlay pages), EN and FR everywhere, an R1 intro per page, short titles", () => {
   assert.equal(vocabFile.version, 1);
   assert.deepEqual(vocabFile.groups.map((g) => g.id), ["content", "live", "calendar", "community", "obs", "networks"]);
-  assert.equal(vocabFile.pages.length, 32);
+  assert.equal(vocabFile.pages.length, 33);
   assert.deepEqual(vocabFile.aliases, {}, "nothing renamed yet");
   assert.deepEqual(vocabFile.deprecated, {});
   const ids = new Set();
@@ -164,14 +165,14 @@ test("vocabulary: the words of the person (R9), no word that only says « settin
   }
 });
 
-test("vocabulary: the core reads it without losing anything; with the core's own places: 9 groups and 33 pages outside Site, Administration and Account", { skip: noCore }, () => {
+test("vocabulary: the core reads it without losing anything; with the core's own places: 9 groups and 34 pages outside Site, Administration and Account", { skip: noCore }, () => {
   const kept = P.sanitizeVocabulary(vocabFile);
   assert.deepEqual(kept.groups.map((g) => g.id), vocabFile.groups.map((g) => g.id), "every group kept");
   assert.deepEqual(kept.pages.map((p) => [p.id, (p.tabs ?? []).map((t) => t.id), !!p.intro]), vocabFile.pages.map((p) => [p.id, (p.tabs ?? []).map((t) => t.id), true]), "every page, tab and intro kept");
   assert.ok(fs.statSync(path.join(root, "catalogue/places.json")).size < 256 * 1024, "under the core's size limit");
   assert.equal(vocab.groups.length, 9);
   const outside = vocab.pages.filter((p) => !["site", "admin", "account"].includes(p.id.split(".")[0]));
-  assert.equal(outside.length, 33);
+  assert.equal(outside.length, 34);
   for (const p of vocabFile.pages) assert.ok(vocab.pages.some((x) => x.id === p.id && !x.href), `${p.id}: a page of the vocabulary in force, not a core page`);
 });
 
@@ -280,7 +281,7 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     if (id === "contacts") { delete rest.consumes; rest.permissions = rest.permissions.filter((x) => x !== "topics"); } // 2.8.0: the optional topic core.user (linked cards for the login accounts) and the permission to read it
     if (id === "partnerships") rest.settings = rest.settings.filter((s) => s.key !== "articlesKey"); // 2.6.0: the module that holds the public articles (advanced setting, works with no setup)
     if (id === "discord") delete rest.requires; // 1.5.0: the optional service of the Discord bot (member count); a core that does not know the connector ignores it
-    if (id === "twitch-bot") { rest.requires = rest.requires.filter((r) => r.service !== "streamerbot.bridge"); rest.consumes = rest.consumes.filter((c) => c.topic !== "streamerbot.result"); rest.provides = rest.provides.filter((p) => p.topic !== "streamerbot.actions"); } // 1.25.0: the optional Streamer.bot connector
+    if (id === "twitch-bot") { rest.requires = rest.requires.filter((r) => r.service !== "streamerbot.bridge"); rest.consumes = rest.consumes.filter((c) => c.topic !== "streamerbot.result"); rest.provides = rest.provides.filter((p) => !["streamerbot.actions", "chat.message", "chat.remove", "chat.clear", "chat.status", "sponsor.promo"].includes(p.topic)); rest.settings = rest.settings.filter((x) => !["chatShare", "sponsorPromo"].includes(x.key)); } // 1.25.0: the optional Streamer.bot connector; 1.26.0: the chat feed for other modules (topics and two switches)
     if (id === "contacts") delete rest.imageHosts; // 2.7.0: the list shows the photos of the people (avatar hosts of Twitch, YouTube, Bluesky)
     assert.deepEqual(noTexts(rest), noTexts(oldRest), `${id}: nothing else changed (an older core drops « places », the top-level object is not strict)`);
     assert.ok(version.localeCompare(oldVersion, "en", { numeric: true }) > 0, `${id}: ${oldVersion} → ${version}`);
@@ -355,6 +356,7 @@ test("kit: places.valid and compat.minCore pass for the migrated modules; places
   const KNOWN_ADVICE = {
     "alerts-overlay": ['section "media" (live.chat.media) shows 6 fields (R4: 5 visible at most, fold the rare ones)'],
     "twitch-raid": ['section "featured" (live.raid.featured) shows 7 fields (R4: 5 visible at most, fold the rare ones)'],
+    "chat-overlay": ['section "main" (obs.chat) shows 7 fields (R4: 5 visible at most, fold the rare ones)'], // the 7 settings of the validated T-040 design (R5: 7 at most), the 4 rare ones folded
     commissions: ['section "main" (community.commissions) shows 6 fields (R4: 5 visible at most, fold the rare ones)'],
     "daily-game": ['section "daily" (community.games.daily) shows 9 simple settings (R5: 7 at most)'],
     directory: ['section "main" (content.directory) shows 7 fields (R4: 5 visible at most, fold the rare ones)'],
