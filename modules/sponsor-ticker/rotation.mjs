@@ -97,9 +97,11 @@ export function weightedPick(weights, ids, slot) {
   return list[live[seq[(o + ((Math.floor(slot) % 100) + 100) % 100) % 100]]];
 }
 
-/** What the server says is on screen at `now` (ms): the id of the slot's sponsor during the first `hold` seconds of the slot, else null. `weights` (optional): see `weightedPick`. */
-export function scheduledId(ids, now, period, hold, weights) {
+/** What the server says is on screen at `now` (ms): the id of the slot's sponsor during the first `hold` seconds of the slot, else null. `weights` (optional): see `weightedPick`.
+ *  `shift` (optional, ms, T-041): how long the rotation stood still for chat promotions (promo.mjs); the slots are counted from `now - shift`. Without it (or 0), the answer is the one of before, bit for bit. */
+export function scheduledId(ids, now, period, hold, weights, shift) {
   const p = slotMs(period, hold);
+  if (shift) now -= shift;
   const slot = Math.floor(now / p);
   if (!(now - slot * p < hold * 1000)) return null;
   return weights ? weightedPick(weights, ids, slot) : rotationPick(ids, slot);
