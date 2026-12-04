@@ -11,7 +11,7 @@ const v = new URL(import.meta.url).search;
 const { adminActions, adminPanel } = await import(`./admin.mjs${v}`);
 const { mcp } = await import(`./mcp.mjs${v}`);
 const { SECTIONS } = await import(`./sections.mjs${v}`);
-const { loadRows } = await import(`./data.mjs${v}`);
+const { loadRows, loadIdentity, identityEmpty, summaryEmpty } = await import(`./data.mjs${v}`);
 const { periodText } = await import(`./text.mjs${v}`);
 const { renderPage } = await import(`./view.mjs${v}`);
 
@@ -22,15 +22,15 @@ export default {
   adminActions,
   mcp,
 
-  // PAGE PUBLIQUE : le CV (lignes affichées seulement) et sa vue d'impression. Le titre (onglet et h1) vient du cœur : `title`. Le script du bouton « Imprimer ou enregistrer en PDF » ne se charge que sur cette page.
+  // PAGE PUBLIQUE : le CV (lignes affichées seulement) et sa vue d'impression. Le titre (onglet et h1) vient du cœur : `title` = « Nom, métier » quand la personne les a écrits, sinon le nom de l'instance. Le script du bouton « Imprimer ou enregistrer en PDF » ne se charge que sur cette page.
   async page(ctx, { segments }) {
     if (segments.length > 0) return { notFound: true, blocks: [] };
-    const { html, empty } = await renderPage(ctx);
+    const { html, empty, title } = await renderPage(ctx);
     if (empty) return { notFound: true, blocks: [] };
-    return { title: ctx.instance.name || ctx.t("pageTitle"), blocks: [{ type: "html", html }], scripts: ["cv.js"] };
+    return { title: title || ctx.instance.name || ctx.t("pageTitle"), blocks: [{ type: "html", html }], scripts: ["cv.js"] };
   },
 
-  // SAUVEGARDE LISIBLE : un tableau par liste, lisible dans n'importe quel tableur même si le site n'existe plus.
+  // SAUVEGARDE LISIBLE : un tableau par liste, puis l'identité (identity.csv), lisible dans n'importe quel tableur même si le site n'existe plus.
   backup: {
     async readable(ctx) {
       const langs = [...new Set([ctx.defaultLocale, ...ctx.locales])].slice(0, 12);
@@ -41,6 +41,11 @@ export default {
         const lines = rows.map((r) => [r.id, r.pos, ...langs.map((l) => r.tr[l]?.title ?? ""), ...langs.map((l) => r.tr[l]?.text ?? ""), r.org, r.place, periodText(r.period), r.level, r.url, r.shown ? "1" : "0"].map(cell).join(","));
         files.push({ path: `${section.id}.csv`, content: `﻿${[head, ...lines].join("\r\n")}\r\n` });
       }
+      // The identity (name, job, place, contact details and where each shows, then the summary per language): it is the person's own backup, nothing is masked.
+      const id = await loadIdentity(ctx);
+      const head = ["name", ...langs.map((l) => `title_${l}`), "place", "email", "email_state", "phone", "phone_state", "profile", "profile_state", ...langs.map((l) => `summary_${l}`)].map(cell).join(",");
+      const line = identityEmpty(id) && summaryEmpty(id) ? [] : [[id.name, ...langs.map((l) => id.tr[l]?.title ?? ""), id.place, id.email, id.emailState, id.phone, id.phoneState, id.profile, id.profileState, ...langs.map((l) => id.summary[l] ?? "")].map(cell).join(",")];
+      files.push({ path: "identity.csv", content: `﻿${[head, ...line].join("\r\n")}\r\n` });
       return files;
     },
   },

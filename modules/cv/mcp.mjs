@@ -1,14 +1,14 @@
 // Curriculum vitae : les outils de l'assistant IA.
 // Il peut LIRE tout le CV, puis AJOUTER, MODIFIER, DÉPLACER et RETIRER une ligne de chacune des cinq listes. Il n'a aucune règle à lui : chaque écriture passe par la MÊME
 // fonction de validation que l'éditeur (`readForm` de admin.mjs), puis par les mêmes fonctions de données (data.mjs).
-// Garde-fous : une ligne ajoutée ou modifiée par une IA est MASQUÉE jusqu'à ce que la personne l'affiche (interrupteur « Afficher dans le CV ») ; aucune coordonnée
-// (courriel, téléphone) ne passe dans un sens ni dans l'autre ; les écritures ne sont jamais accordées d'office (manifeste) ; le retrait est marqué destructif.
+// Garde-fous : une ligne ajoutée ou modifiée par une IA est MASQUÉE jusqu'à ce que la personne l'affiche (interrupteur « Afficher dans le CV ») ; ni l'identité (nom, métier,
+// lieu) ni les coordonnées (courriel, téléphone, profil) ne passent dans un sens ni dans l'autre (la fiche d'identité n'a aucun outil, `cv_read` ne la renvoie pas) ; les écritures ne sont jamais accordées d'office (manifeste) ; le retrait est marqué destructif.
 
 // Chaque fichier voisin est importé AVEC la version du fichier principal : sinon une mise à jour à chaud garderait l'ancien (voir docs/HOT-UPDATE.md).
 const v = new URL(import.meta.url).search;
 const { hasContact, maskContact, periodText } = await import(`./text.mjs${v}`);
 const { SECTIONS, sectionOf } = await import(`./sections.mjs${v}`);
-const { loadRows, addRow, updateRow, removeRow, moveRow } = await import(`./data.mjs${v}`);
+const { loadIdentity, loadRows, addRow, updateRow, removeRow, moveRow, ensurePrintStyle } = await import(`./data.mjs${v}`);
 const { readForm, localesOf, sectionOfRecord } = await import(`./admin.mjs${v}`);
 
 const refuse = (message) => Object.assign(new Error(message), { expose: true }); // `expose` : ce message peut être lu par l'assistant
@@ -79,12 +79,15 @@ export const mcp = {
       const rows = await loadRows(ctx, section);
       sections.push({ id: section.id, fields: fieldsOf(section), ...(section.level ? { levels: section.level.filter(Boolean) } : {}), count: rows.length, rows: rows.map(outRow) });
     }
-    return { languages: localesOf(ctx), sections };
+    // The summary is the hook under the header: read-only for assistants (the person writes it), with any e-mail or phone masked. The name, job and contact details are never returned.
+    const { summary } = await loadIdentity(ctx);
+    return { languages: localesOf(ctx), ...(Object.keys(summary).length ? { summary: Object.fromEntries(Object.entries(summary).map(([l, s]) => [l, maskContact(s)])) } : {}), sections };
   },
 
   async cv_row_add(ctx, args) {
     const section = sectionArg(args.section);
     const row = validated(ctx, section, formValues(ctx, section, null, args));
+    await ensurePrintStyle(ctx);
     const id = await addRow(ctx, section, { ...row, shown: false });
     if (!id) throw refuse("This list is full (200 rows at most). Remove a row first.");
     return { id, list: section.id, shown: false, note: HIDDEN_NOTE };

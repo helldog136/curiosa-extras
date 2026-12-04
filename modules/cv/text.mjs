@@ -1,6 +1,6 @@
 // Curriculum vitae : petits outils de texte et de dates, sans état. Tout ce qui vient d'un formulaire ou d'une sauvegarde est traité comme non fiable.
 
-export const LIMITS = { rows: 200, title: 120, org: 120, place: 120, text: 1500, level: 40, url: 300, label: 80 };
+export const LIMITS = { rows: 200, title: 120, org: 120, place: 120, text: 1500, level: 40, url: 300, label: 80, name: 80, headline: 80, email: 120, phone: 30, summary: 400, group: 40 };
 
 /** Nettoie un texte venu de l'extérieur : retire les caractères de contrôle (et ceux qui inversent le sens de lecture), borne la taille. */
 export function clean(value, max, multiline = false) {
@@ -59,3 +59,27 @@ const PHONE = /(?:\+\d|\b0\d)[\d\s().-]{7,}\d/g;
 export const hasContact = (value) => { const t = String(value ?? ""); return new RegExp(EMAIL.source).test(t) || new RegExp(PHONE.source).test(t); };
 /** Le même texte sans courriel ni numéro de téléphone (remplacés par « … »). */
 export const maskContact = (value) => String(value ?? "").replace(EMAIL, "…").replace(PHONE, "…");
+
+// ── L'identité et les coordonnées de la personne (une seule fiche) ───────────────────────
+
+/** Où une coordonnée apparaît : sur la page et dans le PDF, sur la page seulement, ou nulle part (le départ : jamais écrite dans le code de la page). */
+export const STATES = ["both", "page", "hidden"];
+export const stateOf = (value) => (STATES.includes(value) ? value : "hidden");
+
+const EMAIL_OK = /^[^\s@<>()"',;:\\?#&=%]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;   // no query (« ?subject= »): the mailto link carries the address only
+/** Un courriel complet (un seul, sans espace ni guillemet) ; sinon chaîne vide. */
+export function emailOf(value) {
+  const text = clean(value, LIMITS.email + 1);
+  return text.length <= LIMITS.email && EMAIL_OK.test(text) ? text : "";
+}
+/** Un numéro de téléphone : chiffres, espaces, « + ( ) . - », de 6 à 15 chiffres ; sinon chaîne vide. */
+export function phoneOf(value) {
+  const text = clean(value, LIMITS.phone + 1);
+  const digits = text.replace(/\D/g, "");
+  return text.length <= LIMITS.phone && /^[+\d][\d\s().-]*$/.test(text) && digits.length >= 6 && digits.length <= 15 ? text : "";
+}
+/** L'adresse `tel:` d'un numéro déjà validé. */
+export const phoneHref = (phone) => `tel:${phone.startsWith("+") ? "+" : ""}${phone.replace(/\D/g, "")}`;
+
+/** Un texte écrit en références de caractères (&#x63;…) : le navigateur le lit comme avant, un programme qui cherche « …@… » dans le code de la page ne le trouve pas. */
+export const encodeChars = (value) => Array.from(String(value ?? ""), (c) => `&#x${c.codePointAt(0).toString(16)};`).join("");

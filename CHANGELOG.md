@@ -4,6 +4,27 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.118.0 — 2026-12-04
+
+*In short: the Curriculum vitae module (0.2.0) is ready for a real résumé: your name and job, contact details you place where you choose, a summary and bullet achievements, skills by category, and a plain PDF that does not depend on the skin of your site. A résumé that is already filled in keeps its look.*
+
+### New
+
+- **Curriculum vitae 0.2.0: your name and job are on the résumé.** They make the title of the page and of the PDF ("Name, job"), which is also the name your browser proposes when you save it. Add a place if you want.
+- **Curriculum vitae: you choose where each contact detail shows.** E-mail, phone and online profile are hidden at the start. For each one, choose the page and the PDF, or the page only.
+- **Curriculum vitae: a short summary and achievements as bullets.** The summary (400 characters) sits under the title. A line that starts with "- " in a description becomes a bullet, and the example shows how to write one.
+- **Curriculum vitae: a plain PDF that does not depend on the skin of your site.** A new résumé starts with fixed system fonts, black and one accent colour, and skills and languages written with commas. "Site skin" keeps the look of your site, and a résumé already filled in keeps it without you doing anything.
+- **Curriculum vitae: skills by category.** An optional "Category" per skill, such as "Tools" or "Practices", gives one block per category on the page and one line per category in the plain PDF.
+- **Curriculum vitae: the column follows a centred title.** When the skin of your site centres the title of the page, the résumé and its button are centred too.
+
+### For developers
+
+- Module `cv` 0.2.0: store collection `cv_identity` (one sheet: name, headline and summary per language, place, e-mail, phone and profile with their state, `printStyle`), `identity.csv` in the readable backup, skills with a category (`section.group`, stored in `tr[lang].text`, 40 characters).
+- Print: `data-cv-print-title` (document title while printing) and `data-cv-axis` (set by `scripts/cv.js` when the page title is centred); `data-print="sober"` and its stylesheet only when the plain print is in force. `printStyle` unset = "site" for a résumé that has rows, "sober" for an empty one; `ensurePrintStyle` records "sober" before the first row of a new résumé (editor, example or assistant tool).
+- Known limits (Chromium only, six skins of the catalogue): not checked in Firefox, Safari, on a real printer or in an English PDF; the plain print needs `:has()` (Chrome 105, Firefox 121, Safari 15.4); "Verre doux" keeps 24 px of right margin in the plain print; "Globe-trotter" dark is at 4.54:1 on screen. See the README of the module.
+- Contact details never go through the assistant tools; `cv_read` masks any e-mail or phone found in a text.
+- Tests: `tests/cv.test.mjs`; the golden pages of 0.1.0 (`tests/fixtures/cv/page-0.1.0.*.json`) are compared minus the axis lines. Showcase entry of `cv` re-read for 0.2.0.
+
 ## 1.117.0 — 2026-12-03
 
 *In short: two new modules. Curriculum vitae (first version) keeps your résumé, lets an AI assistant fill it in, and offers a public page with a print view. "Curiosa" adds a button to another Curiosa site. Your settings are kept and nothing changes until you add them.*
