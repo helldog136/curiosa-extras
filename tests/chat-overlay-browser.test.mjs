@@ -1,5 +1,6 @@
 // On-screen chat, in a REAL Chromium (skipped, said loud, where Playwright or Chromium is missing): the OBS page at 400×900, 1920×300 and 1920×1080, the phone page at 390×844.
 // Checked at each size: no message cut in half (every shown message lies inside the frame), no scroll bar, a readable text size, the newest anchored to the chosen edge;
+// (T-045) ONE address for every size: the same link in a frame resized live (no reload) and in two frames of different sizes; the look comes from the arguments of the link;
 // then live removals, hostile messages (never markup, never a script), the freeze button. The module's own routes are served by a tiny local server.
 // SHOTS_DIR=/some/folder: also writes one picture per size.
 import test from "node:test";
@@ -51,9 +52,9 @@ async function serve(ctx) {
   return { base: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((ok) => server.close(ok)) };
 }
 
-async function world(settings = {}) {
+async function world() {
   const feed = { "chat.message": [], "chat.remove": [], "chat.clear": [] };
-  const ctx = fakeCtx({ key: `chatb-${Math.random().toString(36).slice(2, 8)}`, locale: "fr", messages: fr, settings, topics: Object.fromEntries(Object.keys(feed).map((t) => [t, () => feed[t]])), instances: [], permissions: manifest.permissions, theme: { bg: "#faf7f2", fg: "#2b2622", surface: "#ffffff", line: "#ebe4d9", muted: "#6a6057", accent: "#6c5ce7", warning: "#fdf0d8", warningFg: "#6b4300" } });
+  const ctx = fakeCtx({ key: `chatb-${Math.random().toString(36).slice(2, 8)}`, locale: "fr", messages: fr, topics: Object.fromEntries(Object.keys(feed).map((t) => [t, () => feed[t]])), instances: [], permissions: manifest.permissions, theme: { bg: "#faf7f2", fg: "#2b2622", surface: "#ffffff", line: "#ebe4d9", muted: "#6a6057", accent: "#6c5ce7", warning: "#fdf0d8", warningFg: "#6b4300" } });
   await def.hooks.onInstanceCreate(ctx);
   const k = await S.currentSecret(ctx);
   const srv = await serve(ctx);
@@ -83,12 +84,12 @@ const measure = (page) => page.evaluate(() => {
 
 const SIZES = [["col", 400, 900], ["band", 1920, 300], ["full", 1920, 1080]];
 
-test("OBS page at 400×900, 1920×300 and 1920×1080: nothing cut, no scroll bar, readable, newest at the bottom", { skip: pw ? false : "Chromium or playwright not found", timeout: 120000 }, async () => {
+test("OBS page at 400×900, 1920×300 and 1920×1080 with the SAME address: nothing cut, no scroll bar, readable, newest at the bottom", { skip: pw ? false : "Chromium or playwright not found", timeout: 120000 }, async () => {
   const w = await world();
   w.feed["chat.message"] = [...TEXTS.map((t, i) => rec(i, t)), rec(2, LONG), rec(3, "Bravo", { frags: ["t:Bravo ", "e:25:Kappa"] }), rec(4, "", { frags: ["e:25:Kappa", "e:25:Kappa"] })];
   for (const [size, W, H] of SIZES) {
     const page = await pw.newPage({ viewport: { width: W, height: H } });
-    await open(page, `${w.srv.base}/overlay?k=${w.k}&size=${size}`);
+    await open(page, `${w.srv.base}/overlay?k=${w.k}`);
     await settle(page);
     const m = await measure(page);
     assert.ok(m.shown >= 1, `${size}: messages shown`);
@@ -108,10 +109,10 @@ test("OBS page at 400×900, 1920×300 and 1920×1080: nothing cut, no scroll bar
 });
 
 test("OBS page: « new at the top » anchors the newest at the top; one huge message alone is cut to whole lines", { skip: pw ? false : "Chromium or playwright not found", timeout: 60000 }, async () => {
-  const w = await world({ direction: "down", lines: 1 });
+  const w = await world();
   w.feed["chat.message"] = [rec(0, "Premier"), rec(1, LONG + " " + LONG + " " + "Superlongmotsansaucunespacepourtesterlacoupure".repeat(4))];
   const page = await pw.newPage({ viewport: { width: 400, height: 160 } });
-  await open(page, `${w.srv.base}/overlay?k=${w.k}&size=col`);
+  await open(page, `${w.srv.base}/overlay?k=${w.k}&d=down&n=1`);
   await settle(page);
   const m = await measure(page);
   assert.equal(m.shown, 1);
@@ -123,12 +124,136 @@ test("OBS page: « new at the top » anchors the newest at the top; one huge mes
   await page.close(); await w.srv.close();
 });
 
+/** The overlay of `url` in an iframe of the test page, sized W×H (CSS pixels): as OBS shows a browser source. */
+const frameHtml = (frames) => `<!doctype html><html><body style="margin:0;background:#333">${frames.map(([id, url, W, H]) => `<iframe id="${id}" src="${url}" style="display:block;border:0;width:${W}px;height:${H}px"></iframe>`).join("")}</body></html>`;
+const inFrame = async (page, id) => { const el = await page.$(`#${id}`); return el.contentFrame(); };
+
+test("(T-045) one address, any size, live: the same link resized 400×900 → 1920×300 → 1920×1080 → 390×844 without reloading follows each size", { skip: pw ? false : "Chromium or playwright not found", timeout: 120000 }, async () => {
+  const w = await world();
+  w.feed["chat.message"] = [...TEXTS.map((t, i) => rec(i, t)), rec(2, LONG), rec(3, "Bravo", { frags: ["t:Bravo ", "e:25:Kappa"] })];
+  const page = await pw.newPage({ viewport: { width: 1960, height: 1120 } });
+  await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());
+  await page.route("https://static-cdn.jtvnw.net/**", (r) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: SVG }));
+  await page.route(`${w.srv.base}/stage`, (r) => r.fulfill({ status: 200, contentType: "text/html", body: frameHtml([["obs", `${w.srv.base}/overlay?k=${w.k}&bg=dark`, 400, 900]]) }));
+  await page.goto(`${w.srv.base}/stage`);
+  await settle(page);
+  const frame = await inFrame(page, "obs");
+  await frame.evaluate(() => { window.__same = "not reloaded"; });
+  const seen = [];
+  for (const [W, H] of [[400, 900], [1920, 300], [1920, 1080], [390, 844]]) {
+    await page.evaluate(([x, y]) => { const f = document.getElementById("obs"); f.style.width = `${x}px`; f.style.height = `${y}px`; }, [W, H]);
+    await page.waitForTimeout(400);
+    const m = await measure(frame);
+    const box = await frame.evaluate(() => { const r = document.querySelector(".ch").getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
+    assert.deepEqual(box, [W, H], `the chat fills the ${W}×${H} source`);
+    assert.ok(m.shown >= 1, `${W}×${H}: messages shown`);
+    assert.deepEqual(m.cut, [], `${W}×${H}: a message is cut`);
+    assert.equal(m.clipped, 0, `${W}×${H}: a message hides some of its lines`);
+    assert.deepEqual(m.scroll, { h: false, w: false }, `${W}×${H}: scroll bar`);
+    assert.ok(m.font >= 10, `${W}×${H}: text ${m.font}`);
+    assert.equal(m.names.at(-1), "nuage_vif", `${W}×${H}: the newest is last`);
+    assert.equal(await frame.evaluate(() => window.__same), "not reloaded");
+    seen.push(m.font);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `live-${W}x${H}.png`), clip: { x: 0, y: 0, width: W, height: H } });
+    console.log(`# live ${W}×${H}: ${m.shown} messages, text ${m.font.toFixed(1)} px`);
+  }
+  assert.ok(new Set(seen.map((x) => x.toFixed(1))).size >= 3, `the text follows the size (${seen.join(", ")})`);
+  await page.close(); await w.srv.close();
+});
+
+test("(T-045) two OBS sources with the SAME address and different sizes each draw their own size; two links of one source give two looks", { skip: pw ? false : "Chromium or playwright not found", timeout: 60000 }, async () => {
+  const w = await world();
+  w.feed["chat.message"] = TEXTS.map((t, i) => rec(i, t));
+  const page = await pw.newPage({ viewport: { width: 1960, height: 1400 } });
+  await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());
+  const url = `${w.srv.base}/overlay?k=${w.k}`;
+  await page.route(`${w.srv.base}/stage`, (r) => r.fulfill({ status: 200, contentType: "text/html", body: frameHtml([["a", url, 400, 900], ["b", url, 1920, 300], ["c", `${url}&bg=light&d=down`, 400, 900]]) }));
+  await page.goto(`${w.srv.base}/stage`);
+  await settle(page);
+  const [a, b, c] = [await inFrame(page, "a"), await inFrame(page, "b"), await inFrame(page, "c")];
+  const ma = await measure(a), mb = await measure(b), mc = await measure(c);
+  for (const [name, m] of [["column", ma], ["banner", mb], ["second look", mc]]) { assert.deepEqual(m.cut, [], name); assert.deepEqual(m.scroll, { h: false, w: false }, name); assert.ok(m.shown >= 1, name); }
+  assert.notEqual(ma.font.toFixed(1), mb.font.toFixed(1), "each source has its own text size");
+  assert.ok(ma.lastBottom >= 0 && ma.lastBottom < 60, "newest at the bottom");
+  assert.ok(mc.firstTop >= 0 && mc.firstTop < 60, "« d=down »: newest at the top");
+  const looks = await Promise.all([a, c].map((f) => f.evaluate(() => { const li = document.querySelector(".ch-msg"); return [getComputedStyle(li).backgroundColor, getComputedStyle(li).color]; })));
+  assert.deepEqual(looks[0], ["rgba(0, 0, 0, 0.55)", "rgb(255, 255, 255)"], "the default look of 1.0.1: light text on the soft background");
+  assert.deepEqual(looks[1], ["rgba(255, 255, 255, 0.85)", "rgb(17, 17, 17)"], "bg=light: dark text (« Auto »)");
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "two-sources.png") });
+  await page.close(); await w.srv.close();
+});
+
+test("(T-045) the arguments of the link reach the page: font, size, colour, badges, emotes, name colour; a hostile argument is the default", { skip: pw ? false : "Chromium or playwright not found", timeout: 60000 }, async () => {
+  const w = await world();
+  w.feed["chat.message"] = [rec(0, "Salut", { frags: ["t:Salut ", "e:25:Kappa"] }), rec(1, "Bonsoir")];
+  const read = async (q) => {
+    const page = await pw.newPage({ viewport: { width: 400, height: 900 } });
+    await open(page, `${w.srv.base}/overlay?k=${w.k}&t=0&${q}`);
+    await settle(page);
+    const r = await page.evaluate(() => { const ch = document.querySelector(".ch"), li = document.querySelector(".ch-msg"); return {
+      font: getComputedStyle(ch).fontFamily, size: ch.style.getPropertyValue("--ch-size"), color: getComputedStyle(li).color, badges: document.querySelectorAll(".ch-badge").length,
+      emotes: document.querySelectorAll(".ch-emote").length, name: document.querySelector(".ch-name").style.color, shadow: getComputedStyle(li).textShadow, anim: ch.getAttribute("data-anim"), pwned: window.__pwned ?? null };
+    });
+    await page.close();
+    return r;
+  };
+  const def = await read("");
+  assert.ok(def.badges > 0 && def.emotes > 0 && def.name !== "" && def.size === "1" && def.anim === "rise");
+  const look = await read("f=mono&s=1.6&c=ffcc00&b=emotes&nc=0&sh=none&a=off");
+  assert.match(look.font, /monospace/);
+  assert.equal(look.size, "1.6");
+  assert.equal(look.color, "rgb(255, 204, 0)");
+  assert.deepEqual([look.badges, look.emotes > 0, look.name, look.shadow, look.anim], [0, true, "", "none", "off"]);
+  const text = await read("b=none");
+  assert.deepEqual([text.badges, text.emotes], [0, 0], "text only");
+  const hostile = await read(`c=${encodeURIComponent("red;}body{background:url(javascript:alert(1))")}&f=${encodeURIComponent("<script>window.__pwned=1</script>")}&s=99&n=${"9".repeat(50)}`);
+  assert.deepEqual({ ...hostile, pwned: hostile.pwned }, { ...def, pwned: null }, "every hostile value is the default");
+  await w.srv.close();
+});
+
+/** The blocks of the administration as the core lays them out (same wrappers: `module-html` for an html block, the card of a « copy » block with its text in a <p>). */
+function adminPage(blocks) {
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const body = blocks.map((b) => b.type === "html" ? `<div data-skin-part="module-html">${b.html}</div>`
+    : b.type === "copy" ? `<div data-card="" data-skin-part="card" style="padding:16px;border:1px solid #ccc"><p style="font-size:12px">${esc(b.label ?? "")}</p><p style="font-size:14px">${esc(b.text)}</p><button style="height:26px">Copy</button></div>`
+    : b.type === "banner" ? `<div role="status">${esc(b.text)}</div>` : b.type === "heading" ? `<h2>${esc(b.text)}</h2>` : `<div>${esc(b.title ?? b.type)}</div>`).join("");
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;font:16px system-ui}main{padding:16px;display:flex;flex-direction:column;gap:24px}</style></head><body><main>${body}</main></body></html>`;
+}
+
+test("(T-045) administration at 390 px: a long link, shown, and the phone address never push the page sideways; the folds show a chevron", { skip: pw ? false : "Chromium or playwright not found", timeout: 60000 }, async () => {
+  const w = await world();
+  await w.srv.close(); // the page is laid out from the blocks: no server needed
+  w.ctx.api.instances.list = async () => []; // nothing else installed: the page only needs to know that
+  const collect = w.ctx.api.topics.collect.bind(w.ctx.api.topics);
+  w.ctx.api.topics.collect = async (topic, o) => (topic === "chat.status" ? [] : collect(topic, o));
+  await A.actions.setPublic(w.ctx, { enabled: "1" });
+  const long = { f: "round", s: "1.6", c: "hex", chex: "ffcc00", bg: "dark", d: "down", n: "12", t: "10", a: "pop", b: "emotes", gen: "1", sh: "strong" };
+  for (const query of [long, { ...long, show: "1" }, { ...long, show: "1", n: "99" }]) {
+    const page = await pw.newPage({ viewport: { width: 390, height: 844 } });
+    await page.route(/^https?:\/\//, (r) => r.abort());
+    // the preview frame is not loaded here (no site behind): only the layout of the page is measured
+    await page.setContent(adminPage(await A.panel(w.ctx, { query })).replace(/<iframe [^>]*><\/iframe>/g, ""), { waitUntil: "domcontentloaded" });
+    let m;
+    try { m = await page.evaluate(() => {
+      const width = () => document.documentElement.scrollWidth;
+      const closed = width();
+      for (const d of document.querySelectorAll("details")) d.open = true; // the folds and every « ? » bubble open at once
+      const sum = [...document.querySelectorAll("details.chg-more>summary")];
+      return { width: Math.max(closed, width()), chevrons: sum.map((x) => getComputedStyle(x, "::before").borderRightWidth), heights: sum.map((x) => x.getBoundingClientRect().height) };
+    }); } finally { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `admin-390-long-${query.show ? "shown" : "hidden"}.png`), fullPage: true }); await page.close(); }
+    assert.ok(m.width <= 390, `scrollWidth ${m.width} (${JSON.stringify(query)})`);
+    assert.equal(m.chevrons.length, 2);
+    assert.ok(m.chevrons.every((b) => b === "2px"), "a chevron on each fold");
+    assert.ok(m.heights.every((h) => h >= 44), `fold targets ${m.heights}`);
+  }
+});
+
 test("live removals: one message, all the messages of a person, a cleared chat leave the screen without reloading", { skip: pw ? false : "Chromium or playwright not found", timeout: 60000 }, async () => {
-  const w = await world({ duration: "0" });
+  const w = await world();
   const a = rec(0, "Un"), b = rec(2, "Deux"), c = rec(2, "Trois"), d = rec(4, "Quatre");
   w.feed["chat.message"] = [a, b, c, d];
   const page = await pw.newPage({ viewport: { width: 400, height: 900 }, reducedMotion: "reduce" });
-  await open(page, `${w.srv.base}/overlay?k=${w.k}&size=col`);
+  await open(page, `${w.srv.base}/overlay?k=${w.k}&t=0`);
   await settle(page);
   assert.deepEqual((await measure(page)).names, ["Camille", "lune_douce", "lune_douce", "pixel_renard"]);
   w.feed["chat.message"] = [d];
@@ -143,7 +268,7 @@ test("live removals: one message, all the messages of a person, a cleared chat l
 });
 
 test("hostile messages: markup, scripts, javascript: links, wrong colours and emote ids stay text; nothing runs", { skip: pw ? false : "Chromium or playwright not found", timeout: 60000 }, async () => {
-  const w = await world({ duration: "0" });
+  const w = await world();
   w.feed["chat.message"] = [
     rec(0, "", { display: "<img src=x onerror=window.__pwned=1>", frags: ["t:<script>window.__pwned=2</script><b>gras</b> &amp; javascript:window.__pwned=3"] }),
     rec(1, "", { color: "red;background:url(javascript:alert(1))", frags: ['e:25" onerror="window.__pwned=4:Kappa', "e:../../x:Evil", "t:https://exemple.org/" + "a".repeat(80)] }),
@@ -152,7 +277,7 @@ test("hostile messages: markup, scripts, javascript: links, wrong colours and em
   const page = await pw.newPage({ viewport: { width: 1920, height: 1080 } });
   const dialogs = [];
   page.on("dialog", (dl) => { dialogs.push(dl.message()); dl.dismiss(); });
-  await open(page, `${w.srv.base}/overlay?k=${w.k}&size=full`);
+  await open(page, `${w.srv.base}/overlay?k=${w.k}&t=0`);
   await settle(page);
   const r = await page.evaluate(() => ({
     pwned: window.__pwned ?? null, scripts: document.querySelectorAll(".ch script, .ch b:not(.ch-name)").length, links: document.querySelectorAll(".ch a").length,
@@ -239,9 +364,18 @@ test("phone page follows the phone's theme: light and dark colours of the design
     await page.close();
   }
   assert.notEqual(seen.light.page, seen.dark.page, "two themes");
+  // (T-045) the same arguments as the OBS link: newest at the top, 3 messages; the colours stay those of the phone's theme
+  const args = await pw.newPage({ viewport: { width: 390, height: 844 }, colorScheme: "dark" });
+  await open(args, `${w.srv.base}/m/${w.ctx.instance.key}/chat?d=down&n=3&bg=light&k=nope`);
+  await settle(args);
+  const ma = await measure(args);
+  assert.equal(ma.shown, 3);
+  assert.deepEqual(ma.names, ["nuage_vif", "lune_douce", "etoile_nord"], "newest at the top");
+  assert.equal(await args.evaluate(() => getComputedStyle(document.querySelector(".ch-msg")).backgroundColor), seen.dark.bubble, "the background follows the phone's theme");
+  await args.close();
   // the OBS page stays transparent whatever the scheme
   const obs = await pw.newPage({ viewport: { width: 400, height: 900 }, colorScheme: "light" });
-  await open(obs, `${w.srv.base}/overlay?k=${w.k}&size=col`);
+  await open(obs, `${w.srv.base}/overlay?k=${w.k}&size=col`); // an address of 1.0: `size` is simply not read
   await settle(obs);
   assert.deepEqual(await obs.evaluate(() => [getComputedStyle(document.body).backgroundColor, getComputedStyle(document.querySelector(".ch-msg")).backgroundColor]), ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0.55)"]);
   await obs.close(); await w.srv.close();

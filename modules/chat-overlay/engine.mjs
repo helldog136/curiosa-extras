@@ -6,33 +6,106 @@
 const V = new URL(import.meta.url).search;
 const { EMOTE_URL, EMOTE_ID_RE, LIMITS } = await import(`./feed.mjs${V}`);
 
-export const PRESETS = {
-  col: { w: 400, h: 1080, lines: 10 },
-  band: { w: 1920, h: 300, lines: 3 },
-  full: { w: 1920, h: 1080, lines: 12 },
-  free: { w: 1280, h: 720, lines: 8 },
+/**
+ * THE ARGUMENTS OF THE LINK (T-045): the look is never saved in Curiosa; OBS gives it in the address of each source (`/overlays/<key>?k=…&bg=dark&d=down`), the phone page
+ * in its own address. A closed list: each argument has its own allowed values (or bounds), a value of 6 characters at most; anything else is the default, an unknown
+ * argument is ignored and never written back. The values are letters, digits and dots only: never markup, an address or CSS. `k` (the secret) is not one of them.
+ */
+export const ARGS = {
+  f: { def: "sys", values: ["sys", "round", "serif", "mono"] }, // font
+  s: { def: "1", values: ["0.8", "1", "1.25", "1.6"] }, // text size (a factor)
+  c: { def: "auto", values: ["auto", "light", "dark"], hex: true }, // text colour, or 6 hexadecimal digits without #
+  bg: { def: "soft", values: ["none", "soft", "dark", "light"] }, // message background
+  d: { def: "up", values: ["up", "down"] }, // up: newest at the bottom; down: newest at the top
+  n: { def: "8", int: [1, 30] }, // messages shown at most
+  t: { def: "60", values: ["10", "30", "60", "300", "0"] }, // display time in seconds (0: always)
+  a: { def: "rise", values: ["rise", "fade", "pop", "off"] }, // arrival animation
+  b: { def: "all", values: ["all", "emotes", "none"] }, // badges and emotes, emotes only, text only
+  nc: { def: "1", values: ["1", "0"] }, // coloured name
+  sh: { def: "soft", values: ["soft", "strong", "none"] }, // text shadow
 };
-export const FREE_BOUNDS = { wMin: 240, wMax: 3840, hMin: 120, hMax: 2160 };
+export const ARG_ORDER = Object.keys(ARGS);
+export const ARG_MAX = 6;
+const HEX6 = /^[0-9a-f]{6}$/;
 
-const pick = (value, allowed, fallback) => (allowed.includes(String(value)) ? String(value) : fallback);
-const intIn = (value, min, max) => { const n = Number(value); return value !== "" && value !== null && value !== undefined && Number.isInteger(n) && n >= min && n <= max ? n : null; };
+/**
+ * Addresses of 1.0 (`?k=…&size=col|band|full|free`, already in OBS scenes): when they give no `n`, the number of messages of 1.0 for that size, so that an old scene
+ * looks the same. Only read for this case; a generated link never carries `size`.
+ */
+export const OLD_SIZE_LINES = { col: 10, band: 3, full: 12, free: 8 };
+/** The look of an OBS address: its arguments, and for an address of 1.0 without `n`, the number of messages of its old size. */
+export function lookOfAddress(query) {
+  const look = lookOf(readArgs(query).values);
+  const get = (k) => (typeof query?.get === "function" ? query.get(k) : null);
+  const size = get("size");
+  if ((get("n") === null || get("n") === "") && typeof size === "string" && Object.hasOwn(OLD_SIZE_LINES, size)) look.lines = OLD_SIZE_LINES[size];
+  return look;
+}
 
-/** The look of the chat, from the settings of the instance (each value checked against its list). `size` chooses the line count when the setting is empty. */
-export function lookOf(ctx, size = "free") {
-  const preset = PRESETS[size] ?? PRESETS.free;
+/** The default value of every argument. */
+export const defaultArgs = () => Object.fromEntries(ARG_ORDER.map((k) => [k, ARGS[k].def]));
+
+/** One argument checked: its value, or null when it is not allowed (empty or absent is the default, not an error). */
+export function checkArg(name, raw) {
+  const a = Object.hasOwn(ARGS, name) ? ARGS[name] : null;
+  if (!a || raw === null || raw === undefined) return a ? a.def : null;
+  if (typeof raw !== "string") return null;
+  if (raw === "") return a.def;
+  if (raw.length > ARG_MAX) return null;
+  const v = raw.toLowerCase();
+  if (a.int) return /^\d{1,2}$/.test(v) && Number(v) >= a.int[0] && Number(v) <= a.int[1] ? String(Number(v)) : null;
+  if (a.values.includes(v)) return v;
+  if (a.hex && HEX6.test(v)) return v;
+  return null;
+}
+
+/**
+ * The arguments read from an address (URLSearchParams, or a plain object of strings): `{ values, errors }`. `values` has every argument (the default when absent or not
+ * allowed); `errors` lists the arguments whose value was not allowed (in the order of ARG_ORDER). Nothing else of the address is read.
+ */
+export function readArgs(query) {
+  const get = typeof query?.get === "function" ? (k) => query.get(k) : (k) => (query && typeof query === "object" && Object.hasOwn(query, k) ? query[k] : null);
+  const values = {}, errors = [];
+  for (const k of ARG_ORDER) {
+    const v = checkArg(k, get(k));
+    if (v === null) { values[k] = ARGS[k].def; errors.push(k); } else values[k] = v;
+  }
+  return { values, errors };
+}
+
+/** The arguments of a link: only those that differ from the default, always in the same order (`""` for the default look). Values are already checked. */
+export function argsQuery(values) {
+  return ARG_ORDER.filter((k) => checkArg(k, values?.[k]) !== null && checkArg(k, values[k]) !== ARGS[k].def).map((k) => `${k}=${checkArg(k, values[k])}`).join("&");
+}
+
+/** The look a page receives, from checked arguments. */
+export function lookOf(values = defaultArgs()) {
+  const v = (k) => checkArg(k, values?.[k]) ?? ARGS[k].def;
+  const c = v("c");
   return {
-    font: pick(ctx.setting("font"), ["sys", "round", "serif", "mono"], "sys"),
-    scale: pick(ctx.setting("textSize"), ["S", "M", "L", "XL"], "M"),
-    color: pick(ctx.setting("textColor"), ["auto", "white", "black", "yellow", "mint"], "auto"),
-    bg: pick(ctx.setting("background"), ["none", "soft", "dark", "light"], "soft"),
-    dir: pick(ctx.setting("direction"), ["up", "down"], "up"),
-    lines: intIn(ctx.setting("lines"), 1, 30) ?? preset.lines,
-    dur: Number(pick(ctx.setting("duration"), ["10", "30", "60", "300", "0"], "60")),
-    anim: pick(ctx.setting("animation"), ["none", "fade", "rise", "pop"], "rise"),
-    badges: ctx.setting("badges") !== false,
-    nick: ctx.setting("nameColor") !== false,
-    shadow: pick(ctx.setting("shadow"), ["none", "soft", "strong"], "soft"),
+    font: v("f"), size: Number(v("s")), color: HEX6.test(c) ? `#${c}` : c, bg: v("bg"), dir: v("d"), lines: Number(v("n")), dur: Number(v("t")),
+    anim: v("a"), badges: v("b"), nick: v("nc") === "1", shadow: v("sh"),
   };
+}
+
+/* Colours, the same as the page (below): the text colour of « Light » and « Dark », and each background as a layer over the scene. */
+const TEXT = { light: [255, 255, 255], dark: [17, 17, 17] };
+const LAYER = { soft: [[0, 0, 0], 0.55], dark: [[0, 0, 0], 0.8], light: [[255, 255, 255], 0.85] };
+const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+const lum = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+/**
+ * What the generator warns about (design T-045 §2): « bgNone » when there is no background (legibility then depends on the game), « close » when a chosen text colour is
+ * less than 3:1 from its background over a black or a white scene. Nothing for « Auto » (it follows the background).
+ */
+export function lookWarnings(values) {
+  const bg = checkArg("bg", values?.bg) ?? "soft", c = checkArg("c", values?.c) ?? "auto";
+  if (bg === "none") return ["bgNone"];
+  if (c === "auto") return [];
+  const text = HEX6.test(c) ? [0, 2, 4].map((i) => parseInt(c.slice(i, i + 2), 16)) : TEXT[c];
+  const [rgb, alpha] = LAYER[bg];
+  const over = (scene) => scene.map((x, i) => Math.round(rgb[i] * alpha + x * (1 - alpha)));
+  return Math.min(ratio(text, over([0, 0, 0])), ratio(text, over([255, 255, 255]))) < 3 ? ["close"] : [];
 }
 
 /** The words the page needs (screen readers and the phone page), already in the right language. */
@@ -118,11 +191,11 @@ function client(C) {
   var doc = document, root = doc.getElementById("ch-root");
   if (!root || !C || typeof C !== "object") return;
   var FONTS = { sys: 'ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif', round: 'ui-rounded,"Nunito","Trebuchet MS",system-ui,sans-serif', serif: 'ui-serif,Georgia,"Times New Roman",serif', mono: 'ui-monospace,"SF Mono",Menlo,Consolas,monospace' };
-  var SIZES = { S: 0.8, M: 1, L: 1.25, XL: 1.6 };
   var BGS = { none: { css: "transparent", rgb: [0, 0, 0], a: 0 }, soft: { css: "rgba(0,0,0,.55)", rgb: [0, 0, 0], a: 0.55 }, dark: { css: "rgba(0,0,0,.8)", rgb: [0, 0, 0], a: 0.8 }, light: { css: "rgba(255,255,255,.85)", rgb: [217, 217, 217], a: 0.85 } };
-  var SWATCH = { white: "#ffffff", black: "#111111", yellow: "#ffe066", mint: "#9ff0cf" };
+  var SWATCH = { light: "#ffffff", dark: "#111111" };
   var HEX = /^#[0-9a-fA-F]{6}$/, ID = /^[A-Za-z0-9_-]{1,100}$/, EMOTE = new RegExp(C.emoteRe), LIM = C.limits;
   var L = C.look, W = C.words || {};
+  var SIZE = typeof L.size === "number" && L.size >= 0.5 && L.size <= 2 ? L.size : 1; // checked again: the server is trusted for nothing that reaches the page
   var reduced = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: true };
 
   /* Colours: a name is made readable on the chosen background by changing its lightness only (design T-040, « legible »). */
@@ -156,12 +229,12 @@ function client(C) {
   el.setAttribute("data-dir", L.dir); el.setAttribute("data-anim", L.anim);
   var st = el.style;
   st.setProperty("--ch-font", FONTS[L.font] || FONTS.sys);
-  st.setProperty("--ch-size", String(SIZES[L.scale] || 1));
+  st.setProperty("--ch-size", String(SIZE));
   st.setProperty("--ch-lines", String(L.lines));
   if (C.site) {
     st.setProperty("--ch-fg", "var(--fg)"); st.setProperty("--ch-bg", "var(--surface)"); st.setProperty("--ch-border", "1px solid var(--line)"); st.setProperty("--ch-sh", "none");
   } else {
-    st.setProperty("--ch-fg", L.color === "auto" ? (L.bg === "light" ? "#111111" : "#ffffff") : SWATCH[L.color] || "#ffffff");
+    st.setProperty("--ch-fg", HEX.test(L.color) ? L.color : SWATCH[L.color] || (L.bg === "light" ? "#111111" : "#ffffff")); // « auto »: dark on a light background
     st.setProperty("--ch-bg", (BGS[L.bg] || BGS.soft).css);
     st.setProperty("--ch-sh", L.shadow === "none" ? "none" : L.shadow === "strong" ? "0 0 .1em #000,0 .05em .14em #000,0 0 .35em rgba(0,0,0,.8)" : "0 .05em .16em rgba(0,0,0,.85),0 0 .02em rgba(0,0,0,.9)");
   }
@@ -219,19 +292,19 @@ function client(C) {
   function line(m) {
     var li = doc.createElement("li"); li.className = "ch-msg" + (fresh[m.i] ? " is-new" : "") + (leaving[m.i] ? " out" : ""); li.setAttribute("data-id", m.i);
     var body = doc.createElement("span"); body.className = "ch-body";
-    if (L.badges) m.b.forEach(function (b) { var s = doc.createElement("span"); s.className = "ch-badge"; s.setAttribute("data-b", b); s.setAttribute("role", "img"); s.setAttribute("aria-label", W["badge_" + b] || b); s.textContent = W["letter_" + b] || b.toUpperCase(); body.appendChild(s); });
+    if (L.badges === "all") m.b.forEach(function (b) { var s = doc.createElement("span"); s.className = "ch-badge"; s.setAttribute("data-b", b); s.setAttribute("role", "img"); s.setAttribute("aria-label", W["badge_" + b] || b); s.textContent = W["letter_" + b] || b.toUpperCase(); body.appendChild(s); });
     var nm = doc.createElement("b"); nm.className = "ch-name"; nm.textContent = m.n;
     if (L.nick && m.c) nm.style.color = legible(m.c);
     var sep = doc.createElement("span"); sep.className = "ch-sep"; sep.textContent = ":";
     var tx = doc.createElement("span"), onlyEmotes = true;
     m.f.forEach(function (p) {
-      if (p[0] === "e" && L.badges) {
+      if (p[0] === "e" && L.badges !== "none") {
         var im = doc.createElement("img"); im.className = "ch-emote"; im.alt = p[2]; im.decoding = "async"; im.referrerPolicy = "no-referrer";
         im.onerror = function () { if (im.parentNode) im.parentNode.replaceChild(doc.createTextNode(p[2]), im); };
         im.src = C.emote.replace("{id}", encodeURIComponent(p[1])); tx.appendChild(im);
       } else { onlyEmotes = onlyEmotes && p[0] === "e"; tx.appendChild(doc.createTextNode(p[0] === "e" ? p[2] : p[1])); }
     });
-    if (onlyEmotes && L.badges && m.f.length <= 3) li.classList.add("solo");
+    if (onlyEmotes && L.badges !== "none" && m.f.length <= 3) li.classList.add("solo");
     body.appendChild(nm); body.appendChild(sep); body.appendChild(tx); li.appendChild(body);
     return li;
   }
@@ -249,7 +322,7 @@ function client(C) {
   var lastShown = "", nodes = map(); // id → its line, kept while it is shown
   function render() {
     if (frozen) return;
-    if (!cq) { var Wd = el.clientWidth, Hd = el.clientHeight; ul.style.fontSize = Math.max(10, (SIZES[L.scale] || 1) * Math.min(Hd / (L.lines * 2.3), Wd / 14)) + "px"; }
+    if (!cq) { var Wd = el.clientWidth, Hd = el.clientHeight; ul.style.fontSize = Math.max(10, SIZE * Math.min(Hd / (L.lines * 2.3), Wd / 14)) + "px"; }
     var list = visible(Date.now());
     var ordered = L.dir === "down" ? list.slice().reverse() : list;
     // Only the lines that come or go are touched: the log (role=log on the phone page) never reads the whole chat again at each message.
@@ -325,10 +398,10 @@ function client(C) {
 /** The script of the page: the engine, then its start with the configuration written in the page. */
 export const PAGE_SCRIPT = `(${client.toString()})((function(){try{return JSON.parse(document.getElementById("ch-cfg").textContent)}catch(e){return null}})());`;
 
-/** The configuration a page receives (no secret of the chat, no person key: only the look, the words and where to read). */
-export function configOf(ctx, { size, feed = null, demo = null, demoLoop = false, site = null }) {
+/** The configuration a page receives (no secret of the chat, no person key: only the look, the words and where to read). `look`: from lookOf (the arguments of the address). */
+export function configOf(ctx, { look = lookOf(), feed = null, demo = null, demoLoop = false, site = null }) {
   return {
-    look: lookOf(ctx, size), words: wordsOf(ctx), feed, demo, demoLoop, site, every: 1500,
+    look, words: wordsOf(ctx), feed, demo, demoLoop, site, every: 1500,
     emote: EMOTE_URL, emoteRe: EMOTE_ID_RE.source, limits: { display: LIMITS.display, frags: LIMITS.frags, text: LIMITS.text, emoteName: LIMITS.emoteName, messages: LIMITS.messages },
   };
 }

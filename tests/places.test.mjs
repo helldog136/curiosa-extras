@@ -42,7 +42,7 @@ const ROLLOUT = {
   "bluesky": ["1.3.1", { main: "networks.accounts", stats: "networks.stats" }],
   "calendar-ical": ["1.2.1", { sources: "calendar.schedule.sources" }],
   "calendar-manual": ["1.4.0", { streams: "calendar.schedule.streams" }],
-  "chat-overlay": ["1.0.1", { main: "obs.chat" }],
+  "chat-overlay": ["1.1.0", { main: "obs.chat" }],
   "commissions": ["1.1.2", { main: "community.commissions", packages: "community.commissions.packages" }],
   "community-stats": ["1.4.2", { main: "networks.stats" }],
   "contact-form": ["1.1.1", { form: "community.contacts.form" }],
@@ -357,7 +357,6 @@ test("kit: places.valid and compat.minCore pass for the migrated modules; places
   const KNOWN_ADVICE = {
     "alerts-overlay": ['section "media" (live.chat.media) shows 6 fields (R4: 5 visible at most, fold the rare ones)'],
     "twitch-raid": ['section "featured" (live.raid.featured) shows 7 fields (R4: 5 visible at most, fold the rare ones)'],
-    "chat-overlay": ['section "main" (obs.chat) shows 7 fields (R4: 5 visible at most, fold the rare ones)'], // the 7 settings of the validated T-040 design (R5: 7 at most), the 4 rare ones folded
     commissions: ['section "main" (community.commissions) shows 6 fields (R4: 5 visible at most, fold the rare ones)'],
     "daily-game": ['section "daily" (community.games.daily) shows 9 simple settings (R5: 7 at most)'],
     directory: ['section "main" (content.directory) shows 7 fields (R4: 5 visible at most, fold the rare ones)'],
