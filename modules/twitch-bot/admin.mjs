@@ -132,6 +132,17 @@ async function shareConnection(ctx, info, state) {
   return { ...base, state: "degraded", summary: t("share_summary"), reason, primary };
 }
 
+/**
+ * (1.26.2) Finding the chat overlay: one line under the sharing card, only while the sharing is on and the module "chat-overlay" is not installed (the only moment it helps: the chat is
+ * shared and nobody reads it). Installed, or sharing off, or the list unreadable: nothing is drawn (R33). The link opens the catalogue's "Add" page filtered on that module.
+ */
+async function overlayHint(ctx) {
+  let list;
+  try { list = await ctx.api?.instances?.list?.({ module: "chat-overlay" }); } catch { return []; }
+  if (!Array.isArray(list) || list.some((i) => i?.module === "chat-overlay")) return [];
+  return [{ type: "markdown", text: ctx.t("overlay_hint", { href: "/admin/extensions/add?q=chat-overlay" }) }];
+}
+
 /** The emergency stop: a small button, always visible without scrolling, apart from the state (R24). Muted, the state card resumes. */
 const stopButton = (ctx, state) => (state.muted === true ? [] : [K.inlineActions(ctx, K.actionButton({ label: ctx.t("mute_short"), act: "mute", cls: "small ck-danger", fail: ctx.t("err_toggle"), title: ctx.t("mute_tip") }))]);
 
@@ -220,7 +231,7 @@ export async function panel(ctx, { query }) {
     if (!fsub.at || (fsub.code === "pending" ? Date.now() - fsub.at > 5_000 : fsub.code !== "listening" && Date.now() - fsub.at > 120_000)) { await ensureFeedListening(ctx, info.s, { settle: true }).catch(() => {}); state = await st.readState(ctx); }
   }
   const conn = await chatConnection(ctx, info, state), collab = await CO.current(ctx), working = conn.state !== "notConfigured";   // nothing to stop or to share before the chat is connected
-  const blocks = [K.bootstrap(ctx), conn, ...(info.s.chatShare ? [await shareConnection(ctx, info, state)] : []), ...(working ? stopButton(ctx, state) : []), ...resultBlocks(ctx, info), ...(working || collab.on ? COU.blocks(ctx, info.s, collab, { open: query?.collab === "1" }) : [])];
+  const blocks = [K.bootstrap(ctx), conn, ...(info.s.chatShare ? [await shareConnection(ctx, info, state), ...(await overlayHint(ctx))] : []), ...(working ? stopButton(ctx, state) : []), ...resultBlocks(ctx, info), ...(working || collab.on ? COU.blocks(ctx, info.s, collab, { open: query?.collab === "1" }) : [])];
   // La fenêtre « Modifier » ou « Nouvelle commande » : le formulaire n'est renvoyé que quand l'adresse le demande (`?edit=…`, `?new=1`) ; la liste est toujours là, dessous.
   const edit = typeof query?.edit === "string" ? query.edit : "";
   if (edit) blocks.push(...(await editBlocks(ctx, info, edit, query)));

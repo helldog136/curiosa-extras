@@ -29,7 +29,7 @@ const vocab = P ? P.mergeVocabulary(P.BUILTIN_VOCABULARY, P.sanitizeVocabulary(v
 const TWITCH = {
   "alerts-overlay": ["1.22.3", { events: "live.alerts.events", rules: "live.alerts.rules", voice: "live.alerts.voice", media: "live.chat.media", rewards: "live.rewards" }],
   "curiosa": ["1.0.0", { main: "networks.accounts" }],
-  "twitch-bot": ["1.26.1", { commands: "live.chat.commands", timers: "live.chat.timers", rewards: "live.rewards" }],
+  "twitch-bot": ["1.26.2", { commands: "live.chat.commands", timers: "live.chat.timers", rewards: "live.rewards" }],
   "home-assistant": ["1.5.1", { main: "live.rewards.home" }],
   "twitch-connector": ["1.8.1", { main: "networks.twitch" }],
   "twitch-channel": ["2.6.3", { main: "networks.twitch", stats: "networks.stats" }],

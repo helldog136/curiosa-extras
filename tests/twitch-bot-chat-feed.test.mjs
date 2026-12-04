@@ -435,7 +435,7 @@ test("page : la vérification à l'ouverture crée les abonnements ; l'action «
 /* ───────────── Manifeste, textes ───────────── */
 
 test("manifeste : version 1.26.1, sujets fournis, deux réglages éteints par défaut, au plus 7 réglages simples, pas de nouvelle autorisation, FR/EN à parité", () => {
-  assert.equal(manifest.version, "1.26.1");
+  assert.equal(manifest.version, "1.26.2");
   assert.equal(manifest.minCore, "0.36.0");
   const provided = manifest.provides.map((p) => p.topic);
   for (const t of ["chat.message", "chat.remove", "chat.clear", "chat.status", "sponsor.promo", "home.actions", "streamerbot.actions"]) assert.ok(provided.includes(t), t);
@@ -593,4 +593,47 @@ test("chat.status : identité, les autres sujets et le comportement sans le suje
   assert.deepEqual(F.counts(w.ctx), { message: 0, remove: 0, clear: 0, promo: 0 }, "lire le statut ne crée rien en mémoire");
   await status(w.ctx);
   assert.deepEqual(F.counts(w.ctx), { message: 0, remove: 0, clear: 0, promo: 0 });
+});
+
+/* ───────────── 1.26.2 : finding the chat overlay ───────────── */
+
+const HINT = "/admin/extensions/add?q=chat-overlay";
+const hintsOf = (blocks) => blocks.filter((b) => b.type === "markdown" && String(b.text).includes(HINT));
+const withoutHint = (blocks) => blocks.filter((b) => !hintsOf([b]).length);
+
+test("découverte : partage allumé et chat-overlay absent : une seule ligne, avec le lien d'ajout filtré sur le module", async () => {
+  const w = await listeningFeed();
+  const page = await A.panel(w.ctx, { query: {} });
+  assert.equal(hintsOf(page).length, 1);
+  assert.equal(hintsOf(page)[0].text, "Affichage du chat · [Ajouter l'overlay du chat](/admin/extensions/add?q=chat-overlay)");
+  const i = page.findIndex((b) => b.type === "connection" && b.id === "share");
+  assert.equal(page[i + 1], hintsOf(page)[0], "juste sous la carte du partage");
+});
+
+test("découverte : chat-overlay installé = rien en plus ; l'état de la carte et le reste de la page sont identiques", async () => {
+  const off = await listeningFeed(), on = await listeningFeed({ instances: [{ key: "chat", module: "chat-overlay", basePath: "chat", name: "Affichage du chat", adminPath: "/admin/instances/co1" }] });
+  const a = await A.panel(off.ctx, { query: {} }), b = await A.panel(on.ctx, { query: {} });
+  assert.equal(hintsOf(b).length, 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(withoutHint(a))), JSON.parse(JSON.stringify(b)));
+  assert.equal(connOf(b, "share").state, "configured");
+});
+
+test("découverte : partage éteint = aucune ligne, aucune question posée aux instances (comportement d'avant)", async () => {
+  const { ctx } = world();
+  let asked = 0; const list = ctx.api.instances.list; ctx.api.instances.list = async (q) => { if (q?.module === "chat-overlay") asked++; return list(q); };
+  const page = await A.panel(ctx, { query: {} });
+  assert.equal(hintsOf(page).length, 0); assert.equal(asked, 0);
+});
+
+test("découverte : une erreur de la liste des instances n'affiche rien et ne casse pas la page ; la carte garde son état", async () => {
+  const w = await listeningFeed(), list = w.ctx.api.instances.list;
+  w.ctx.api.instances.list = async (q) => { if (q?.module === "chat-overlay") throw new Error("down"); return list(q); };
+  const page = await A.panel(w.ctx, { query: {} });
+  assert.equal(hintsOf(page).length, 0); assert.equal(connOf(page, "share").state, "configured");
+});
+
+test("découverte : la ligne est en FR et en EN à parité, dit « module » sans « extension » et ne rassure pas", () => {
+  const fr = JSON.parse(fs.readFileSync(`${DIR}/locales/fr.json`, "utf8")).overlay_hint, en = JSON.parse(fs.readFileSync(`${DIR}/locales/en.json`, "utf8")).overlay_hint;
+  assert.ok(fr && en && fr.includes("{href}") && en.includes("{href}"));
+  for (const text of [fr, en]) assert.ok(!/extension|plugin|add-on|fonctionnalit|feature|!|Veuillez|\bAPI\b|jeton|token/i.test(text), text);
 });

@@ -3031,7 +3031,7 @@
       "repo": "https://github.com/helldog136/curiosa-extras",
       "subdir": "modules/twitch-bot",
       "ref": "v1.119.0",
-      "version": "1.26.1",
+      "version": "1.26.2",
       "platform": "twitch",
       "apiVersion": 2,
       "author": "Helldog136",

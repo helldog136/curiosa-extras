@@ -240,3 +240,8 @@ En français : un sujet de plus, `chat.status`, dit à un overlay de chat si le 
 `sponsor.promo` is `{ sponsorId, ts }` (50 at most), published when a command that belongs to a sponsor card was really posted in the chat.
 
 On the page of the bot, once the setting is on, a card "Chat for other modules" says **Configured**, **Degraded** (a subscription is missing or refused, or no message came in for 10 minutes while you are live; with the reason and what to do) or **Not configured** (the chat itself is not connected). With both settings off, the bot behaves exactly as before: no subscription, no memory, empty feeds.
+
+## Finding the on-screen chat (1.26.2)
+En français : une ligne « Affichage du chat · Ajouter l'overlay du chat » sous la carte « Chat pour d'autres modules », seulement quand le partage est allumé et que le module `chat-overlay` n'est pas installé.
+
+Under the card "Chat for other modules" the page adds ONE line with a link to `/admin/extensions/add?q=chat-overlay` (the page to add modules, filtered on that module, the address `chat-overlay` itself uses for the bot). It is drawn only when the sharing is on (the only moment when the chat is shared and nobody may be reading it) and `ctx.api.instances.list({ module: "chat-overlay" })` finds nothing. Once the module is installed, the sharing is off, or the list cannot be read, nothing is drawn: when everything is in place the page stays quiet (R33). The card, its state, the topics and the switches are unchanged.
