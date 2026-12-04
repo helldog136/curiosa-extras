@@ -215,4 +215,37 @@ test("phone page at 390×844: off → 404; on → the same chat full screen, not
   mod.resetLimits();
 });
 
+test("phone page follows the phone's theme: light and dark colours of the design (text on page 14:1 light, 15.46:1 dark, the « 15.5 » of the design), the OBS page untouched", { skip: pw ? false : "Chromium or playwright not found", timeout: 60000 }, async () => {
+  mod.resetLimits();
+  const w = await world();
+  w.feed["chat.message"] = TEXTS.slice(0, 4).map((t, i) => rec(i, t));
+  await A.actions.setPublic(w.ctx, { enabled: "1" });
+  const lum = (c) => { const v = c.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const seen = {};
+  for (const scheme of ["light", "dark"]) {
+    const page = await pw.newPage({ viewport: { width: 390, height: 844 }, colorScheme: scheme });
+    await open(page, `${w.srv.base}/m/${w.ctx.instance.key}/chat`);
+    await settle(page);
+    const c = await page.evaluate(() => {
+      const li = document.querySelector(".ch-msg .ch-body"), msg = document.querySelector(".ch-msg");
+      return { page: getComputedStyle(document.body).backgroundColor, text: getComputedStyle(document.body).color, bubble: getComputedStyle(msg).backgroundColor, line: getComputedStyle(li).color, names: [...document.querySelectorAll(".ch-name")].map((n) => getComputedStyle(n).color) };
+    });
+    seen[scheme] = c;
+    assert.ok(ratio(c.text, c.page) >= (scheme === "light" ? 14 : 15.45), `${scheme}: text on page ${ratio(c.text, c.page).toFixed(2)}`);
+    assert.ok(ratio(c.line, c.bubble) >= 14, `${scheme}: message text on its bubble ${ratio(c.line, c.bubble).toFixed(2)}`);
+    for (const n of c.names) assert.ok(ratio(n, c.bubble) >= 4.5, `${scheme}: a coloured name on its bubble ${ratio(n, c.bubble).toFixed(2)}`);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `public-390x844-${scheme}.png`) });
+    await page.close();
+  }
+  assert.notEqual(seen.light.page, seen.dark.page, "two themes");
+  // the OBS page stays transparent whatever the scheme
+  const obs = await pw.newPage({ viewport: { width: 400, height: 900 }, colorScheme: "light" });
+  await open(obs, `${w.srv.base}/overlay?k=${w.k}&size=col`);
+  await settle(obs);
+  assert.deepEqual(await obs.evaluate(() => [getComputedStyle(document.body).backgroundColor, getComputedStyle(document.querySelector(".ch-msg")).backgroundColor]), ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0.55)"]);
+  await obs.close(); await w.srv.close();
+  mod.resetLimits();
+});
+
 test.after(async () => { await closeBrowser(); });

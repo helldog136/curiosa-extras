@@ -116,11 +116,11 @@ export async function panel(ctx, { query = {} } = {}) {
   // 3. The preview at the chosen size: the OBS page itself with sample messages, drawn at the right proportions (the text size follows the frame, like in OBS).
   if (secret) {
     const src = `/overlays/${encodeURIComponent(ctx.instance.key)}?size=${d.size}&demo=1&lang=${encodeURIComponent(ctx.locale)}`; // no secret: the sample mode reads nothing
-    const maxH = 480;
+    const maxH = 720; // a tall frame for a column (400 × 1080: about 0.6 of the real size on a large screen), at most 70 % of the window height
     blocks.push({ type: "heading", text: ctx.t("previewTitle") });
     blocks.push({
       type: "html",
-      html: `<figure style="margin:0"><div style="padding:.6rem;border:1px solid var(--v-line,#d5d8e0);border-radius:.75rem;background:repeating-conic-gradient(#cfcfcf 0 25%,#f4f4f4 0 50%) 0 0/16px 16px;display:grid;place-items:center"><iframe title="${E.esc(ctx.t("previewFrame"))}" src="${E.esc(src)}" loading="lazy" referrerpolicy="no-referrer" style="display:block;border:0;background:transparent;width:min(100%,${Math.round((maxH * d.w) / d.h)}px);aspect-ratio:${d.w}/${d.h};height:auto"></iframe></div><figcaption style="margin-top:.4rem;font-size:.9rem;color:var(--v-muted,#6a6057)">${E.esc(ctx.t("previewCaption", { w: d.w, h: d.h }))}</figcaption></figure>`,
+      html: `<figure style="margin:0"><div style="padding:.6rem;border:1px solid var(--v-line,#d5d8e0);border-radius:.75rem;background:repeating-conic-gradient(#cfcfcf 0 25%,#f4f4f4 0 50%) 0 0/16px 16px;display:grid;place-items:center"><iframe title="${E.esc(ctx.t("previewFrame"))}" src="${E.esc(src)}" loading="lazy" referrerpolicy="no-referrer" style="display:block;border:0;background:transparent;width:min(100%,calc(min(${maxH}px,70vh) * ${d.w} / ${d.h}));aspect-ratio:${d.w}/${d.h};height:auto"></iframe></div><figcaption style="margin-top:.4rem;font-size:.9rem;color:var(--v-muted,#6a6057)">${E.esc(ctx.t("previewCaption", { w: d.w, h: d.h }))}</figcaption></figure>`,
     });
   }
 
@@ -170,14 +170,12 @@ export async function publicPage(ctx) {
   const site = await Promise.resolve().then(() => ctx.api.site?.(ctx.locale)).catch(() => null);
   const name = String(site?.name ?? "").slice(0, 80);
   const title = name ? ctx.t("pubPageTitle", { site: name }) : ctx.t("pubPageTitleAlone");
-  const t = ctx.theme ?? {};
-  const okHex = (v, dflt) => (/^#[0-9a-fA-F]{6}$/.test(String(v ?? "")) ? String(v) : dflt);
   const cfg = E.configOf(ctx, {
     size: "free", feed: `/m/${ctx.instance.key}/feed?pub=1&lang=${encodeURIComponent(ctx.locale)}`,
-    site: { fg: okHex(t.fg, "#2b2622"), surface: okHex(t.surface, "#ffffff"), line: okHex(t.line, "#ebe4d9") },
+    site: { light: E.PUBLIC_THEMES.light, dark: E.PUBLIC_THEMES.dark },
   });
   cfg.look.lines = 8; cfg.look.dir = "up"; cfg.look.scale = "M"; // the design: 8 lines, newest at the bottom, normal size, whatever the OBS settings
-  const body = `<!doctype html><html lang="${E.esc(ctx.locale)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>${E.esc(title)}</title><style nonce="${nonce}">${E.publicCss(t)}</style></head><body>`
+  const body = `<!doctype html><html lang="${E.esc(ctx.locale)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>${E.esc(title)}</title><style nonce="${nonce}">${E.publicCss()}</style></head><body>`
     + `<header class="pub-bar"><h1>${E.esc(title)}</h1><button type="button" class="pub-btn" id="ch-freeze" aria-pressed="false">${E.esc(ctx.t("pub_freeze"))}</button></header>`
     + `<p class="pub-slow" id="ch-slow" role="status" hidden>${E.esc(ctx.t("pubSlow"))}</p>`
     + `<main class="pub-main"><div id="ch-root"></div><p class="pub-empty" id="ch-empty">${E.esc(ctx.t("pubEmpty"))}</p></main><div class="sr" id="ch-said" role="status"></div>`
