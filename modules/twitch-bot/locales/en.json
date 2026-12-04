@@ -737,5 +737,17 @@
   "rw_reason_sb_not_paired": "Streamer.bot is not paired",
   "rw_reason_sb_unmapped": "Streamer.bot cannot find this action: create it with this name in Streamer.bot",
   "rw_reason_sb_failed": "Streamer.bot could not run it",
-  "rw_reason_sb_not_installed": "the Streamer.bot connector is not installed"
+  "rw_reason_sb_not_installed": "the Streamer.bot connector is not installed",
+  "share_title": "Chat for other modules",
+  "share_summary": "Messages and deletions are shared with your modules",
+  "share_need_chat": "The chat is not connected yet.",
+  "share_pending": "Waiting for Twitch to confirm.",
+  "share_need_scope": "Twitch refused: authorize again and leave every box ticked.",
+  "share_refused": "Twitch refused to share the chat. Check again once your Twitch application is fixed.",
+  "share_twitch_down": "Twitch is not answering: the site tries again every 10 minutes.",
+  "share_twitch_busy": "Twitch is limiting requests: the site tries again by itself.",
+  "share_unknown": "Sharing could not be checked.",
+  "share_check_ok": "The chat is shared with your modules.",
+  "share_need_chat_step": "Connect it in the card above.",
+  "share_silent": "No message received for 10 minutes while you are live."
 }

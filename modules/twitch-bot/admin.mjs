@@ -6,7 +6,7 @@ const { catalog, loadConfig, proposeNetwork, saveCommand, saveSourced, removeCus
 const { settingsOf } = await import(`./settings.mjs${v}`);
 const src = await import(`./sources.mjs${v}`);
 const st = await import(`./state.mjs${v}`);
-const { diagnose, ensureListening, ensureRedeemListening, missingFor } = await import(`./listen.mjs${v}`);
+const { diagnose, ensureListening, ensureRedeemListening, ensureFeedListening, missingFor } = await import(`./listen.mjs${v}`);
 const { shownFor, used } = await import(`./variables.mjs${v}`);
 const { reopenLabel, parsePeriodValue, periodError } = await import(`./period.mjs${v}`);
 const { saveError } = await import(`./errors.mjs${v}`);
@@ -19,6 +19,7 @@ const TA = await import(`./timersAdmin.mjs${v}`);
 const CO = await import(`./collab.mjs${v}`);
 const COU = await import(`./collabUi.mjs${v}`);
 const W = await import(`./words.mjs${v}`);
+const FEED = await import(`./chatfeed.mjs${v}`);
 const MD = await import(`./media.mjs${v}`);
 
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -93,7 +94,7 @@ async function chatConnection(ctx, info, state) {
   }
   if (code === "listening") return { ...base, state: "configured", summary, menu };
   const failure = sub.failure ? ` ${t(`listen_failure_${sub.failure}`)}` : "";
-  const reason = `${t(`listen_${code}`, { detail: sub.detail ?? "" })}${failure}`;
+  const reason = `${t(`listen_${code}`, { detail: state.feedSub?.detail ?? "" })}${failure}`;
   if (NEEDS_SETUP.has(code)) {
     const setup = code === "need_connect" ? await connectBlocks(ctx, d, "main", { first: true, scopes: await missingFor(ctx, s, d, "main") })
       : code === "bot_need_connect" ? [{ type: "markdown", text: t("bot_help") }, ...(await connectBlocks(ctx, d, "bot", { first: true, scopes: await missingFor(ctx, s, d, "bot") }))]
@@ -109,6 +110,26 @@ async function chatConnection(ctx, info, state) {
     if (target) primary = { label: target.label, href: target.url };
   } else if (code === "channel_unknown") primary = { label: t("conn_choose_channel"), href: "?tab=settings" };
   return { ...base, state: "degraded", summary, reason, primary, menu };
+}
+
+/**
+ * (1.26.0) The state of the chat shared with other modules, in the three words of the core (R33). Only drawn once the person turned the setting on (until then there is nothing to say):
+ * configured = one line; degraded = the reason and the way out; not configured = the chat itself is not ready (its own card above says what to do).
+ */
+async function shareConnection(ctx, info, state) {
+  const t = ctx.t, { s, d } = info;
+  const base = { type: "connection", id: "share", title: t("share_title"), edit: { href: "?tab=settings" } };
+  const r = await FEED.shareState(ctx, s, d, state);   // the same decision as the topic `chat.status` (chatfeed.mjs)
+  if (r.state === "configured") return { ...base, state: "configured", summary: t("share_summary") };
+  if (r.state === "degraded" && r.code === "silent") return { ...base, state: "degraded", summary: t("share_summary"), reason: t("share_silent"), primary: { label: t("conn_check"), action: "checkShare" } };
+  if (r.state === "notConfigured") return { ...base, state: "notConfigured", reason: t("share_need_chat"), setup: [{ type: "markdown", text: t("share_need_chat_step") }], edit: undefined };
+  const reason = t(`share_${r.code}`, { detail: state.feedSub?.detail ?? "" });
+  let primary = { label: t("conn_check"), action: "checkShare" };
+  if (r.code === "need_scope") {
+    const target = await connectTarget(ctx, d, "main", { scopes: await missingFor(ctx, s, d, "main") });
+    if (target) primary = { label: target.label, href: target.url };
+  }
+  return { ...base, state: "degraded", summary: t("share_summary"), reason, primary };
 }
 
 /** The emergency stop: a small button, always visible without scrolling, apart from the state (R24). Muted, the state card resumes. */
@@ -193,8 +214,13 @@ export async function panel(ctx, { query }) {
     await ensureListening(ctx, info.s, { settle: true }).catch(() => {});
     state = await st.readState(ctx);
   }
+  // (1.26.0) The chat feed for other modules: checked when the page opens (like the listening above), and only when the setting is on.
+  if (info.s.chatShare && info.d.code === "ready") {
+    const fsub = state.feedSub ?? {};
+    if (!fsub.at || (fsub.code === "pending" ? Date.now() - fsub.at > 5_000 : fsub.code !== "listening" && Date.now() - fsub.at > 120_000)) { await ensureFeedListening(ctx, info.s, { settle: true }).catch(() => {}); state = await st.readState(ctx); }
+  }
   const conn = await chatConnection(ctx, info, state), collab = await CO.current(ctx), working = conn.state !== "notConfigured";   // nothing to stop or to share before the chat is connected
-  const blocks = [K.bootstrap(ctx), conn, ...(working ? stopButton(ctx, state) : []), ...resultBlocks(ctx, info), ...(working || collab.on ? COU.blocks(ctx, info.s, collab, { open: query?.collab === "1" }) : [])];
+  const blocks = [K.bootstrap(ctx), conn, ...(info.s.chatShare ? [await shareConnection(ctx, info, state)] : []), ...(working ? stopButton(ctx, state) : []), ...resultBlocks(ctx, info), ...(working || collab.on ? COU.blocks(ctx, info.s, collab, { open: query?.collab === "1" }) : [])];
   // La fenêtre « Modifier » ou « Nouvelle commande » : le formulaire n'est renvoyé que quand l'adresse le demande (`?edit=…`, `?new=1`) ; la liste est toujours là, dessous.
   const edit = typeof query?.edit === "string" ? query.edit : "";
   if (edit) blocks.push(...(await editBlocks(ctx, info, edit, query)));
@@ -316,6 +342,10 @@ export const actions = {
     const r = await ensureListening(ctx, settingsOf(ctx), { settle: true });
     await ensureRedeemListening(ctx, settingsOf(ctx), { settle: true }).catch(() => {});
     return r.code === "listening" ? { ok: ctx.t("check_ok") } : { ok: ctx.t("check_done") };
+  },
+  async checkShare(ctx) {
+    const r = await ensureFeedListening(ctx, settingsOf(ctx), { settle: true });
+    return { ok: ctx.t(r.code === "listening" ? "share_check_ok" : "check_done") };
   },
   async relisten(ctx) {
     const r = await ensureListening(ctx, settingsOf(ctx), { renew: true, settle: true });

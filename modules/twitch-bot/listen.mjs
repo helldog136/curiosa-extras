@@ -219,3 +219,55 @@ export async function ensureRedeemListening(ctx, s, { settle = false } = {}) {
   }
   return mark("pending", { since: Date.now() });
 }
+
+/**
+ * (1.26.0) The three subscriptions of the chat feed (a deleted message, the messages of one person removed, the chat cleared): same address, same secret, same signature, same accounts as the chat itself.
+ * Nothing is asked of Twitch while the setting "chatShare" is off; turned off after having been on, the three subscriptions are removed once. Rend { code } and notes it in `feedSub`:
+ * off · need_chat (the chat itself is not ready) · need_scope · listening · pending · refused · twitch_down · twitch_busy. Safe to call often.
+ */
+export async function ensureFeedListening(ctx, s, { settle = false } = {}) {
+  const before = (await readState(ctx)).feedSub;
+  const mark = async (code, extra = {}) => { await updateState(ctx, (d) => { d.feedSub = { code, at: Date.now(), ...extra }; }); return { code }; };
+  const callback = callbackOf(ctx);
+  if (s.chatShare !== true) {
+    (await import(`./chatfeed.mjs${v}`)).clearFeed(ctx, { chat: true, promo: false });   // nothing kept from the time sharing was on
+    if (!before || before.code === "off") return { code: "off" };
+    const acc = await accounts(ctx, s).catch(() => ({}));
+    if (acc.main?.channel) for (const type of es.FEED_TYPES) {
+      const list = await twitch(ctx, acc.main.channel, es.listRequest(type));
+      for (const x of list.ok ? (list.json?.data ?? []).filter((y) => y?.type === type && y.transport?.callback === callback) : []) await twitch(ctx, acc.main.channel, es.deleteRequest(x.id));
+    }
+    return mark("off");
+  }
+  const d = await diagnose(ctx, s, { declare: false });
+  if (d.code !== "ready") return mark("need_chat", { chat: d.code });
+  const ids = { broadcasterId: d.broadcasterId, userId: d.senderId }, secret = await ensureSecret(ctx);
+  const one = async (type) => {
+    const list = await twitch(ctx, d.channel, es.listRequest(type));
+    if (!list.ok) return list.error === "rate" ? "twitch_busy" : "twitch_down";
+    if (list.status === 401 || list.status === 403) return "need_scope";
+    const cls = es.classify(list.json, { callback, ...ids, type });
+    for (const id of cls.stale) await twitch(ctx, d.channel, es.deleteRequest(id));
+    if (cls.state === "enabled") return "listening";
+    if (cls.state === "pending") {
+      const age = before?.code === "pending" && before.pendingSince ? Date.now() - before.pendingSince : 0;
+      if (age < 10 * 60_000) return "pending";
+      await twitch(ctx, d.channel, es.deleteRequest(cls.id));
+    }
+    const made = await twitch(ctx, d.channel, es.createRequest({ ...ids, callback, secret, type }));
+    if (!made.ok) return made.error === "rate" ? "twitch_busy" : "twitch_down";
+    const r = es.readCreate(made);
+    if (!(r.ok || r.code === "exists")) return r.code === "denied" ? "need_scope" : r.code === "refused" ? "refused" : "twitch_down";
+    if (settle) for (let i = 0; i < 4; i++) {
+      await new Promise((ok) => setTimeout(ok, 600));
+      const again = await twitch(ctx, d.channel, es.listRequest(type));
+      if (again.ok && es.classify(again.json, { callback, ...ids, type }).state === "enabled") return "listening";
+    }
+    return "pending";
+  };
+  const codes = [];
+  for (const type of es.FEED_TYPES) codes.push(await one(type));
+  const worst = ["need_scope", "refused", "twitch_busy", "twitch_down"].find((c) => codes.includes(c));
+  const code = worst ?? (codes.includes("pending") ? "pending" : "listening");
+  return mark(code, code === "pending" ? { pendingSince: before?.code === "pending" && before.pendingSince ? before.pendingSince : Date.now() } : code === "listening" ? { since: before?.code === "listening" ? before.since : Date.now() } : {});
+}
