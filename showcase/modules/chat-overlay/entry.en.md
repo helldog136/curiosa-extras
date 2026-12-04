@@ -2,9 +2,10 @@
 
 Your Twitch chat in OBS at any size, and on a page for phones if you want.
 
-- Choose a ready size: side column, bottom banner, full screen, or your own.
-- Copy the address and the exact width and height into an OBS browser source.
-- See the chat at that size in the preview, with sample messages.
+- Choose the look (font, text size, colour, background, direction, messages shown, display time), or start from a ready look.
+- Copy one link into an OBS browser source and set its size in OBS. The chat follows the size of the source, even later.
+- One link per scene: light with the newest at the top, dark with the newest at the bottom. Same source.
+- Check the look in the preview, at the size you want, with sample messages.
 - Show the same chat on a page for phones, with « Freeze ».
 
 ## Why you will like it
@@ -25,4 +26,4 @@ Your Twitch chat in OBS at any size, and on a page for phones if you want.
 
 ## Since version 1.0.0
 
-Available since version 1.0.0. Current version: 1.0.0.
+Available since version 1.0.0. Current version: 1.1.0.

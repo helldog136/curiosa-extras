@@ -28,7 +28,6 @@ function limited(request, ctx, bucket, max, now = Date.now()) {
 }
 export const resetLimits = () => hits.clear();
 
-const sizeOf = (query) => { const s = query?.get?.("size") ?? ""; return Object.hasOwn(E.PRESETS, s) ? s : "free"; };
 const lang = (ctx) => encodeURIComponent(ctx.locale);
 
 export default {
@@ -52,7 +51,7 @@ export default {
       const c = await S.config(ctx);
       if (!c.public) return notFound();
       if (limited(request, ctx, "page", 30)) return tooMany();
-      const html = await A.publicPage(ctx);
+      const html = await A.publicPage(ctx, new URL(request.url).searchParams); // the same arguments as the OBS address (never `k`)
       return new Response(request.method === "HEAD" ? null : html.body, {
         headers: {
           "content-type": "text/html; charset=utf-8", ...NO_STORE, "x-robots-tag": "noindex, nofollow", "x-frame-options": "DENY",
@@ -62,15 +61,15 @@ export default {
     },
   },
 
-  // THE OBS SOURCE: /overlays/<key>?k=<secret>&size=col|band|full|free. A wrong or missing secret: an empty page. `demo=1`: sample messages, nothing read, no secret needed.
+  // THE OBS SOURCE: /overlays/<key>?k=<secret>&<arguments of the look> (engine.mjs, ARGS). Any size: the page follows the size of the source, live. A wrong or missing
+  // secret: an empty page. `demo=1`: sample messages, nothing read, no secret needed. An address of 1.0 (`size=`, `w=`, `h=`) still works: those are simply not read.
   async overlay(ctx, { query }) {
     const c = await S.config(ctx);
     const k = query?.get?.("k") ?? "";
     const demo = query?.get?.("demo") === "1"; // sample messages only, nothing read: no secret needed (the administration preview never carries it)
     if (!demo && !S.secretMatches(c, k)) return { title: ctx.t("overlayTitle"), css: E.OVERLAY_CSS, html: "<div></div>" }; // a wrong or missing secret: an empty, transparent page (nothing read, nothing said)
-    const size = sizeOf(query);
     const feed = demo ? null : `/m/${ctx.instance.key}/feed?k=${encodeURIComponent(k)}&lang=${lang(ctx)}`;
-    const cfg = E.configOf(ctx, { size, feed, demo: demo ? E.demoMessages(ctx) : null, demoLoop: demo });
+    const cfg = E.configOf(ctx, { look: E.lookOf(E.readArgs(query).values), feed, demo: demo ? E.demoMessages(ctx) : null, demoLoop: demo });
     return {
       title: ctx.t("overlayTitle"),
       css: E.OVERLAY_CSS,

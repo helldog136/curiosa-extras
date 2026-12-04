@@ -2,9 +2,10 @@
 
 Votre chat Twitch dans OBS, à toute taille, et sur une page pour téléphone si vous le voulez.
 
-- Choisissez une taille prête : colonne latérale, bandeau bas, plein écran, ou la vôtre.
-- Copiez l'adresse et la largeur et la hauteur exactes dans une source navigateur d'OBS.
-- Voyez le chat à cette taille dans l'aperçu, avec des messages d'exemple.
+- Choisissez l'apparence (police, taille du texte, couleur, fond, sens, messages affichés, durée), ou partez d'une apparence toute prête.
+- Copiez un lien dans une source navigateur d'OBS et réglez sa taille dans OBS. Le chat suit la taille de la source, même plus tard.
+- Un lien par scène : clair avec les nouveaux en haut, sombre avec les nouveaux en bas. Même source.
+- Vérifiez l'apparence dans l'aperçu, à la taille voulue, avec des messages d'exemple.
 - Montrez le même chat sur une page pour téléphone, avec « Figer ».
 
 ## Pourquoi vous allez l'aimer
@@ -25,4 +26,4 @@ Votre chat Twitch dans OBS, à toute taille, et sur une page pour téléphone si
 
 ## Depuis la version 1.0.0
 
-Disponible depuis la version 1.0.0. Version actuelle : 1.0.0.
+Disponible depuis la version 1.0.0. Version actuelle : 1.1.0.
