@@ -8,8 +8,8 @@
   },
   "version": "1.0.0",
   "description": {
-    "fr": "Affiche le chat de votre chaîne Twitch dans OBS, à toute taille. Une page pour téléphone peut aussi le montrer. Les messages retirés par la modération disparaissent aussitôt.",
-    "en": "Shows your Twitch channel chat in OBS, at any size. A page for phones can show it too. Messages removed by moderation disappear at once."
+    "fr": "Affiche le chat de votre chaîne Twitch dans OBS, à toute taille. Une page pour téléphone peut aussi le montrer. Les messages retirés par la modération disparaissent en moins de trois secondes.",
+    "en": "Shows your Twitch channel chat in OBS, at any size. A page for phones can show it too. Messages removed by moderation disappear in less than three seconds."
   },
   "author": "Helldog136",
   "license": "MIT",
@@ -26,6 +26,14 @@
     "admin",
     "topics",
     "secrets"
+  ],
+  "places": [
+    {
+      "id": "main",
+      "place": "obs.chat",
+      "order": 200,
+      "fromTab": "settings"
+    }
   ],
   "consumes": [
     {
@@ -479,7 +487,7 @@
     }
   ],
   "privacy": {
-    "fr": "Affiche les messages du chat Twitch (nom affiché, couleur, badges, texte) sur les pages OBS et, si vous l'activez, sur une page publique. Rien n'est enregistré : les messages restent 5 minutes au plus, en mémoire.",
-    "en": "Shows Twitch chat messages (display name, colour, badges, text) on the OBS pages and, if you turn it on, on a public page. Nothing is stored: messages stay 5 minutes at most, in memory."
+    "fr": "Lit le chat Twitch par le Bot Twitch : pseudo affiché, texte, couleur, badges et emotes. Rien n'est enregistré : mémoire seule, 5 minutes au plus côté bot, 10 minutes ici pour appliquer un retrait. La page OBS et, si vous l'affichez, la page publique montrent nom, couleur, badges, texte et emotes à toute personne qui a l'adresse. Les images d'emotes viennent de Twitch, qui reçoit l'adresse IP de l'appareil.",
+    "en": "Reads the Twitch chat through the Twitch bot: display name, text, colour, badges and emotes. Nothing is stored: memory only, 5 minutes at most in the bot, 10 minutes here to apply a removal. The OBS page and, if you show it, the public page show name, colour, badges, text and emotes to anyone with the address. Emote pictures come from Twitch, which receives the device's IP address."
   }
 }
