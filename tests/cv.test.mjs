@@ -1187,6 +1187,7 @@ test("impression sobre : un CV neuf la prend au départ ; polices du système, n
   assert.match(sober, /html:has\(\.cv\[data-print=sober\]\) h1\{[^}]*font-family:ui-sans-serif[^}]*text-transform:none!important[^}]*text-align:left!important/);
   assert.match(sober, /\.cv\[data-print=sober\] :is\(h2,h3,\.cv-group-title\)\{font-family:inherit!important;font-style:normal!important;text-transform:none!important\}/);
   assert.match(sober, /\.cv\[data-print=sober\] h3\{font-size:11pt!important;font-weight:700!important\}/);
+  assert.match(sober, /html:has\(\.cv\[data-print=sober\]\) body\{min-height:0!important;height:auto!important\}/, "the height of the window of a skin does not add a blank page");
   assert.match(sober, /\.cv\[data-print=sober\] h2\{font-size:12pt!important;font-weight:700!important;color:#1f3a5f!important\}/, "the accent of the headings does not come from the skin");
   assert.match(sober, /:is\(h2,h3,\.cv-group-title\)\{line-height:1\.3!important;letter-spacing:normal!important\}/, "the line height of a skin does not change the page breaks");
   assert.match(sober, /\[data-skin-region="content"\]\)\{padding:0!important;margin:0!important/, "the page is not pushed to the right by the padding of a skin");
