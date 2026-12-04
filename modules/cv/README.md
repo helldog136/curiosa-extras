@@ -58,7 +58,7 @@ The three states of a contact detail:
 
 **Achievements as bullets.** In the description of a job or an education, a line that starts with `- ` (a dash and a space) or `•` is a bullet; a run of bullet lines is one `<ul class="cv-bullets">`. Any other line stays a paragraph (blank line = new paragraph, a single line break = `<br>`), and a text with no bullet line is written exactly as before (a dash in the middle of a line, `-5 %` or `---` are not bullets). A blank line between two bullets keeps one list. Every bullet is escaped text. The print view keeps each bullet whole (`break-inside: avoid`) with a left margin for the dot. The help bubble of the field says "One achievement per line, starting with "- ". Verb, what you did, a number, the period." and the field shows a concrete example. The stylesheet of bullets and of the summary is added only when there is one.
 
-**PDF style.** "PDF style" (under "More options" of the window "My identity") has two choices. **Plain**: fixed system fonts, black text and one accent colour, one hierarchy (section, job, detail), tags written as running text with commas (`Accessibility (Advanced), Page design`), the does not depend on the skin of your site; it is the start of a new résumé. **Site skin**: the print view of 0.1.0, with the fonts and the accent of the skin. A résumé that already had rows before this version and never chose keeps **Site skin** (the choice is read, never written, until the person saves it); a new résumé records "Plain" when its first row is written, so adding rows never flips it. The screen is not changed by the choice: the commas and parentheses are real characters that the screen hides (`.cv-pr`) and the plain print shows.
+**PDF style.** "PDF style" (under "More options" of the window "My identity") has two choices. **Plain**: fixed system fonts, black text and one accent colour, one hierarchy (section, job, detail), tags written as running text with commas (`Accessibility (Advanced), Page design`), and does not depend on the skin of your site; it is the start of a new résumé. **Site skin**: the print view of 0.1.0, with the fonts and the accent of the skin. A résumé that already had rows before this version and never chose keeps **Site skin** (the choice is read, never written, until the person saves it); a new résumé records "Plain" when its first row is written, so adding rows never flips it. The screen is not changed by the choice: the commas and parentheses are real characters that the screen hides (`.cv-pr`) and the plain print shows.
 
 **Skill categories.** A skill has an optional **Category** (40 characters, one text per language, under "More options"; stored in the `text` of the row). Skills with a category are written in one block per category, in the order of first appearance (a skill without one is in a block with no title); without any category the markup is the one of 0.1.0. In the plain print a block reads `Tools: HTML, CSS`. The assistant tools do not write a category (they keep the one that is there).
 
@@ -70,12 +70,12 @@ The three states of a contact detail:
 
 ## Known limits
 
-Checked with Chromium on the six skins of the catalogue (print view A4, 1280 and 390 px, light and dark); nothing else was checked.
+Checked with Chromium (print view A4, 1280 and 390 px, light and dark): the six skins of the catalogue on 0.2.0, then four of them (Verre doux, the base skin, Éditorial papier, Brutaliste clair) again on 0.2.1; nothing else was checked.
 
 - **Not checked**: Firefox, Safari, a real printer, and a PDF in English.
 - **Plain print and `:has()`**: the rules that keep the PDF independent of the skin use `:has()` (Chrome 105, Firefox 121, Safari 15.4 and later). In an older browser the plain print still has its own fonts and commas, but the page title and the decoration of the skin may show.
 - **"Verre doux"**: in the plain print the column keeps a right margin of 24 px (the cause is in the skin, not isolated).
-- **"Globe-trotter", dark**: the contrast on screen is 4.54:1, just above the 4.5:1 threshold.
+- **"Globe-trotter", dark**: the contrast on screen was 4.54:1 on 0.2.0, just above the 4.5:1 threshold; not measured again on 0.2.1 (the panels now have a background of their own). On the four skins measured on 0.2.1 the lowest contrast is 4.74:1.
 - The font of the plain PDF is the system font of the computer that prints.
 
 Files: `text.mjs` (text and date tools) · `sections.mjs` (the five lists) · `data.mjs` (storage, identity card) · `example.mjs` · `admin.mjs` (administration) · `view.mjs` (public page and print sheet) · `scripts/cv.js` (the PDF button and the title of the printed document) · `mcp.mjs` (assistant tools).
