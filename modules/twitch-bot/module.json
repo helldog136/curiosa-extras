@@ -6,7 +6,7 @@
     "en": "Twitch bot",
     "fr": "Bot Twitch"
   },
-  "version": "1.26.0",
+  "version": "1.26.1",
   "adminMenu": "Réseaux.Twitch",
   "adminMenuOrder": 60,
   "platform": "twitch",
@@ -272,6 +272,13 @@
       "label": {
         "en": "The moments your Twitch chat is cleared (for a chat overlay)",
         "fr": "Les moments où votre chat Twitch est vidé (pour un overlay de chat)"
+      }
+    },
+    {
+      "topic": "chat.status",
+      "label": {
+        "en": "Whether your Twitch chat is shared with your modules (for a chat overlay)",
+        "fr": "Si votre chat Twitch est partagé avec vos modules (pour un overlay de chat)"
       }
     },
     {

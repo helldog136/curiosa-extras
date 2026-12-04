@@ -3003,7 +3003,7 @@
       "repo": "https://github.com/helldog136/curiosa-extras",
       "subdir": "modules/twitch-bot",
       "ref": "v1.118.1",
-      "version": "1.26.0",
+      "version": "1.26.1",
       "platform": "twitch",
       "apiVersion": 2,
       "author": "Helldog136",
@@ -3014,6 +3014,7 @@
         "chat.message",
         "chat.remove",
         "chat.clear",
+        "chat.status",
         "sponsor.promo"
       ],
       "requires": {

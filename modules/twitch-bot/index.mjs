@@ -79,6 +79,8 @@ export default {
     "chat.message": (ctx, q) => feed.records(ctx, settingsOf(ctx), "chat.message", q),
     "chat.remove": (ctx, q) => feed.records(ctx, settingsOf(ctx), "chat.remove", q),
     "chat.clear": (ctx, q) => feed.records(ctx, settingsOf(ctx), "chat.clear", q),
+    // (1.26.1) The state of the sharing in one record (the same as the card of the admin page), for the chat overlay: worked out when read, never kept.
+    "chat.status": (ctx) => feed.statusRecords(ctx, settingsOf(ctx)),
     // (1.26.0) A partner's command was posted in the chat (for the sponsors overlay); empty while the setting "sponsorPromo" is off.
     "sponsor.promo": (ctx, q) => feed.records(ctx, settingsOf(ctx), "sponsor.promo", q),
   },

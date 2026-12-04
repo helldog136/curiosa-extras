@@ -232,6 +232,11 @@ Contract of the shared feeds (a consumer such as a chat overlay reads them with 
 9. **Storage and reading:** a memory buffer only (100 messages, 100 removals, 20 clears, 5 minutes at most). Nothing in the database, nothing in the journal; a restart empties it. Oldest first; `from` is inclusive, so a consumer drops what it already has by `id`.
 10. **Twitch side:** three more Twitch notifications (a deleted message, the messages of one person removed, the chat cleared) arrive on the same address as the chat, signed the same way and under the same Twitch permissions, so there is nothing new to authorize. They are requested only while the setting is on and withdrawn when it is turned off.
 
-`sponsor.promo` is `{ sponsorId, ts }` (50 at most), published when a command that belongs to a sponsor card was really posted in the chat.
+## Chat sharing status (1.26.1)
+En français : un sujet de plus, `chat.status`, dit à un overlay de chat si le partage du chat est éteint, configuré ou dégradé (et pourquoi), pour qu'il n'affiche pas « Non configuré » à tort tant qu'aucun message n'est arrivé. C'est le même état que la carte « Chat pour d'autres modules ». Rien n'est gardé, rien ne change pour vous.
+
+`chat.status` is ONE flat record `{ ts, sharing, state, reason }`, worked out each time it is read (never kept, no identifier, no channel). `ts` is an ISO date; `sharing` is true when the setting "Make the chat available to other modules" is on. `state` is `off` (the setting is off), `configured` or `degraded`, decided by the same function as the card of the bot page (`shareState` in `chatfeed.mjs`). `reason` is empty unless `degraded`, then one of a fixed list: `no_message` (nothing came in for 10 minutes while you are live), `waiting_twitch`, `permission_missing`, `refused`, `twitch_down`, `twitch_busy`, `chat_not_connected` (the chat itself is not connected; the card says "Not configured" there) and `unknown`. A consumer shows its own state from this record, not from the absence of messages.
+
+`sponsor.promo` is `{ sponsorId, ts } (50 at most), published when a command that belongs to a sponsor card was really posted in the chat.
 
 On the page of the bot, once the setting is on, a card "Chat for other modules" says **Configured**, **Degraded** (a subscription is missing or refused, or no message came in for 10 minutes while you are live; with the reason and what to do) or **Not configured** (the chat itself is not connected). With both settings off, the bot behaves exactly as before: no subscription, no memory, empty feeds.

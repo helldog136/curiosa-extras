@@ -6,6 +6,7 @@ const v = new URL(import.meta.url).search; // la version du module se propage au
 import { createHmac, randomBytes } from "node:crypto";
 const st = await import(`./state.mjs${v}`);
 const { diagnoseFast } = await import(`./listen.mjs${v}`);
+const src = await import(`./sources.mjs${v}`);
 
 /** What is kept: 100 messages, 100 removals, 50 promotions, none older than 5 minutes. */
 export const KEEP = { message: 100, remove: 100, clear: 20, promo: 50, ageMs: 5 * 60_000 };
@@ -137,6 +138,43 @@ export function records(ctx, s, topic, query = {}, now = Date.now()) {
   if (topic === "chat.clear") return s.chatShare ? pick(ctx, "clear", query, now).map((r) => ({ ts: iso(r.ts) })) : [];
   if (topic === "sponsor.promo") return s.sponsorPromo ? pick(ctx, "promo", query, now).map((p) => ({ sponsorId: p.sponsorId, ts: iso(p.ts) })) : [];
   return [];
+}
+
+/* ───────────── (1.26.1) The state of the sharing, for the admin card AND for the topic `chat.status` ───────────── */
+
+/**
+ * The reasons a consumer may read in `chat.status` (a fixed list, never free text), by the code the card works with. Empty reason: nothing to report.
+ */
+export const REASONS = { silent: "no_message", pending: "waiting_twitch", need_scope: "permission_missing", refused: "refused", twitch_down: "twitch_down", twitch_busy: "twitch_busy", need_chat: "chat_not_connected", unknown: "unknown" };
+
+/**
+ * The ONE place where the state of the sharing is decided (the card of the admin page and the topic `chat.status` both call it; the page is drawn only once the switch is on).
+ * `d` = the diagnosis of the chat (`diagnose`), `state` = the stored state. Returns { state: "off" | "configured" | "degraded" | "notConfigured", code }, where `code` (a key of REASONS, or "") says why:
+ * off = the switch is off; notConfigured = the chat itself is not connected; degraded = a subscription is missing or refused, or nothing came in for 10 minutes while live.
+ */
+export async function shareState(ctx, s, d, state, { now = Date.now() } = {}) {
+  if (s.chatShare !== true) return { state: "off", code: "" };
+  const sub = state?.feedSub ?? {};
+  if (sub.code === "listening") {
+    const last = Math.max(state.lastMessageAt ?? 0, sub.since ?? 0);
+    const live = d.channel && now - last > 10 * 60_000 ? await src.liveState(ctx, d.channel).catch(() => null) : null;
+    return live?.live ? { state: "degraded", code: "silent" } : { state: "configured", code: "" };
+  }
+  if (sub.code === "need_chat" || d.code !== "ready") return { state: "notConfigured", code: "need_chat" };
+  return { state: "degraded", code: Object.hasOwn(REASONS, sub.code) && sub.code !== "silent" && sub.code !== "need_chat" ? sub.code : "unknown" };
+}
+
+/**
+ * (1.26.1) The topic `chat.status`: ONE flat record `{ ts, sharing, state, reason }`, worked out at the time of the reading and never kept. `state` is "off" (the switch is off), "configured" or "degraded"
+ * (the same as the card of the admin page; when the chat itself is not connected the sharing cannot work: "degraded", reason "chat_not_connected"). `reason` is "" or a value of REASONS. No identifier, no channel.
+ */
+export async function statusRecords(ctx, s, now = Date.now()) {
+  let r = { state: "off", code: "" };
+  if (s.chatShare === true) {
+    try { r = await shareState(ctx, s, await diagnoseFast(ctx, s), await st.readState(ctx), { now }); } catch { r = { state: "degraded", code: "unknown" }; }
+  }
+  const state = r.state === "notConfigured" ? "degraded" : r.state;
+  return [{ ts: iso(now), sharing: s.chatShare === true, state, reason: state === "degraded" ? REASONS[r.code] ?? "unknown" : "" }];
 }
 
 /** How many records are kept, by kind (for the tests and the card). */
