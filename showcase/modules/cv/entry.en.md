@@ -11,7 +11,7 @@ A résumé you keep up to date: your name, jobs, education, skills, languages an
 ## Why you will like it
 
 - Two fields are enough to add a job or a skill.
-- The PDF is plain and reads the same on every site: skills and languages are written with commas.
+- The PDF is plain and does not depend on the skin of your site: skills and languages are written with commas.
 - Group your skills by category if you want.
 
 ## Good to know

@@ -11,7 +11,7 @@ Un CV que vous tenez à jour : votre nom, postes, formations, compétences, lang
 ## Pourquoi vous allez l'aimer
 
 - Deux champs suffisent pour ajouter un poste ou une compétence.
-- Le PDF est sobre et se lit pareil sur tous les sites : compétences et langues sont écrites avec des virgules.
+- Le PDF est sobre et ne dépend pas du skin de votre site : compétences et langues sont écrites avec des virgules.
 - Rangez vos compétences par catégorie si vous le voulez.
 
 ## Bon à savoir
