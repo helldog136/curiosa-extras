@@ -11,7 +11,7 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 ### Improvements
 
 - **Twitch bot 1.27.0: commands, timers, word triggers and giveaway entries work outside your streams too.** You can test the bot without going live.
-- **Twitch bot: one setting less.** "Answer only while I am live" is gone from the settings, and "When it repeats" (live only / always) is gone from the repeat of a command. Your existing commands and timers keep working: a timer saved as "live only" now runs like "always". Nothing to change.
+- **Twitch bot: one setting less.** "Answer only while I am live" is gone from the settings, and "When it repeats" (live only / always) is gone from the repeat of a command. The setting was on by default: if your bot answered only while you were live, it now answers outside your streams too, and there is no setting to go back. If you counted on the bot staying quiet offline, that is no longer the case: press "Emergency stop" on the bot page (and "Switch answers back on" to resume), or turn off the switch of a command, word or timer in its list. A timer saved as "live only" now runs like "always".
 - **Twitch bot: channel point rewards and Home Assistant keep their "live" check.** Offline, a home reward is still refused ("not live") and its points are given back, so your audience cannot switch your lights on outside a stream.
 - **Twitch bot: the card "Chat for other modules" no longer turns "Degraded" when the chat stays quiet for 10 minutes.** A quiet chat is normal, live or not.
 
