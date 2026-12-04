@@ -134,13 +134,13 @@ async function shareConnection(ctx, info, state) {
 
 /**
  * (1.26.2) Finding the chat overlay: one line under the sharing card, only while the sharing is on and the module "chat-overlay" is not installed (the only moment it helps: the chat is
- * shared and nobody reads it). Installed, or sharing off, or the list unreadable: nothing is drawn (R33). The link opens the catalogue's "Add" page filtered on that module.
+ * shared and nobody reads it). Installed, or sharing off, or the list unreadable: nothing is drawn (R33). The link opens that module's sheet in the catalogue.
  */
 async function overlayHint(ctx) {
   let list;
   try { list = await ctx.api?.instances?.list?.({ module: "chat-overlay" }); } catch { return []; }
   if (!Array.isArray(list) || list.some((i) => i?.module === "chat-overlay")) return [];
-  return [{ type: "markdown", text: ctx.t("overlay_hint", { href: "/admin/extensions/add?q=chat-overlay" }) }];
+  return [{ type: "markdown", text: ctx.t("overlay_hint", { href: "/admin/extensions/add/details?id=chat-overlay" }) }];
 }
 
 /** The emergency stop: a small button, always visible without scrolling, apart from the state (R24). Muted, the state card resumes. */
