@@ -42,7 +42,7 @@ const ROLLOUT = {
   "bluesky": ["1.3.1", { main: "networks.accounts", stats: "networks.stats" }],
   "calendar-ical": ["1.2.1", { sources: "calendar.schedule.sources" }],
   "calendar-manual": ["1.4.0", { streams: "calendar.schedule.streams" }],
-  "chat-overlay": ["1.0.0", { main: "obs.chat" }],
+  "chat-overlay": ["1.0.1", { main: "obs.chat" }],
   "commissions": ["1.1.2", { main: "community.commissions", packages: "community.commissions.packages" }],
   "community-stats": ["1.4.2", { main: "networks.stats" }],
   "contact-form": ["1.1.1", { form: "community.contacts.form" }],

@@ -6,7 +6,7 @@
     "fr": "Affichage du chat",
     "en": "On-screen chat"
   },
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": {
     "fr": "Affiche le chat de votre chaîne Twitch dans OBS, à toute taille. Une page pour téléphone peut aussi le montrer. Les messages retirés par la modération disparaissent en moins de trois secondes.",
     "en": "Shows your Twitch channel chat in OBS, at any size. A page for phones can show it too. Messages removed by moderation disappear in less than three seconds."
