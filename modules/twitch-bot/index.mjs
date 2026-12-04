@@ -12,7 +12,7 @@ const webhook = await import(`./webhook.mjs${v}`);
 const admin = await import(`./admin.mjs${v}`);
 const entry = await import(`./entry.mjs${v}`);
 const { default: tools } = await import(`./tools.mjs${v}`);
-const { ensureListening, ensureRedeemListening, diagnose, diagnoseFast, twitch } = await import(`./listen.mjs${v}`);
+const { ensureListening, ensureRedeemListening, ensureFeedListening, diagnose, diagnoseFast, twitch } = await import(`./listen.mjs${v}`);
 const { processTimers } = await import(`./timers.mjs${v}`);
 const { reconcile } = await import(`./redeem.mjs${v}`);
 const { settingsOf } = await import(`./settings.mjs${v}`);
@@ -29,6 +29,7 @@ const { migrateTimers } = await import(`./timersMigrate.mjs${v}`);
 const remote = await import(`./remote.mjs${v}`);
 const collab = await import(`./collab.mjs${v}`);
 const rewardsService = await import(`./rewardsService.mjs${v}`);
+const feed = await import(`./chatfeed.mjs${v}`);
 
 export default {
   routes: {
@@ -40,7 +41,7 @@ export default {
 
   tasks: {
     // Twitch coupe un abonnement dont le site n'a pas répondu assez de fois : on vérifie qu'il existe et fonctionne, et on le recrée sinon.
-    listen: { everyMinutes: 10, run: async (ctx) => { await ensureListening(ctx, settingsOf(ctx)); await ensureRedeemListening(ctx, settingsOf(ctx)).catch(() => {}); } },
+    listen: { everyMinutes: 10, run: async (ctx) => { await ensureListening(ctx, settingsOf(ctx)); await ensureRedeemListening(ctx, settingsOf(ctx)).catch(() => {}); await ensureFeedListening(ctx, settingsOf(ctx)).catch(() => {}); } },
     // Every minute, three small jobs that avoid waiting for an event from Twitch: (1) the readings from other modules stay warm (the first command of a quiet chat finds them ready);
     // (2) a repeat that asks for chat lines, already counted, goes out at its time and not at the next message; (3) the results from the home and the redemptions that wait are read again.
     // Each one is isolated from the others, and none writes into the chat when nothing is due.
@@ -74,6 +75,12 @@ export default {
     "home.actions": async (ctx) => actions.catalog(ctx, settingsOf(ctx), ctx.t, (await rewards.list(ctx)).map((r) => r.action)),
     // (1.25.0) The NAMES of the Streamer.bot actions of the rewards, for the Streamer.bot connector's allow list: [{ name }], 50 at most, no key, no secret.
     "streamerbot.actions": async (ctx) => actions.streamerbotCatalog(ctx, settingsOf(ctx)),
+    // (1.26.0) The chat for other modules (a chat overlay), read from a small memory of the last minutes: empty while the setting is off. See chatfeed.mjs for the exact records.
+    "chat.message": (ctx, q) => feed.records(ctx, settingsOf(ctx), "chat.message", q),
+    "chat.remove": (ctx, q) => feed.records(ctx, settingsOf(ctx), "chat.remove", q),
+    "chat.clear": (ctx, q) => feed.records(ctx, settingsOf(ctx), "chat.clear", q),
+    // (1.26.0) A partner's command was posted in the chat (for the sponsors overlay); empty while the setting "sponsorPromo" is off.
+    "sponsor.promo": (ctx, q) => feed.records(ctx, settingsOf(ctx), "sponsor.promo", q),
   },
   // La commande d'un partenaire se règle dans SA fiche (section ajoutée à l'éditeur d'entrée de Sponsors par le cœur, seulement si le bot est installé).
   entryPanels: { "chat-command": entry.default },
@@ -113,6 +120,10 @@ export default {
           for (const x of ours) await twitch(ctx, d.main.channel, es.deleteRequest(x.id));
           const more = await twitch(ctx, d.main.channel, es.redeemListRequest());   // l'abonnement aux échanges de points aussi
           for (const x of more.ok ? (more.json?.data ?? []).filter((y) => y.transport?.callback === callback) : []) await twitch(ctx, d.main.channel, es.deleteRequest(x.id));
+          if (s.chatShare || (await st.readState(ctx).catch(() => ({}))).feedSub?.code) for (const type of es.FEED_TYPES) {   // (1.26.0) the two chat feed subscriptions, only when they could exist
+            const feedList = await twitch(ctx, d.main.channel, es.listRequest(type));
+            for (const x of feedList.ok ? (feedList.json?.data ?? []).filter((y) => y.transport?.callback === callback) : []) await twitch(ctx, d.main.channel, es.deleteRequest(x.id));
+          }
           for (const slot of ["main", "bot"]) await ctx.api.services.callAll("twitch.api", "wantScopes", { channel: d.main.channel, consumer: ctx.instance.key, slot, scopes: [] });
         }
       } catch { /* au pire, Twitch coupera l'abonnement tout seul */ }

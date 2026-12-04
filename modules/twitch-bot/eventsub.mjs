@@ -18,6 +18,12 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 export const TYPE = "channel.chat.message";
+/** (1.26.0) The two other chat events shared with other modules (same authorisations as TYPE, same transport; NOT VERIFIED against Twitch's documentation, like the rest of this file): a deleted message and the removal of one person's messages (ban, timeout). */
+export const TYPE_DELETE = "channel.chat.message_delete";
+export const TYPE_CLEAR = "channel.chat.clear_user_messages";
+/** (1.26.0) The whole chat was cleared (a moderator's "clear"). */
+export const TYPE_CLEAR_ALL = "channel.chat.clear";
+export const FEED_TYPES = [TYPE_DELETE, TYPE_CLEAR, TYPE_CLEAR_ALL];
 export const SUB_VERSION = "1";
 export const MAX_MESSAGE = 500;
 /** Au-delà, Twitch n'est plus cru : un message trop ancien est un rejeu. */
@@ -61,7 +67,7 @@ export function verify({ secret, headers, rawBody, now = Date.now(), maxAgeMs = 
 }
 
 /** Lit le corps d'une requête signée : { kind: "challenge", challenge } | { kind: "chat", chat } | { kind: "revocation", status, type } | { kind: "ignored" } | { kind: "invalid" }. */
-export function parseBody(messageType, rawBody) {
+export function parseBody(messageType, rawBody, { at = Date.now() } = {}) {
   let json;
   try { json = JSON.parse(rawBody); } catch { return { kind: "invalid" }; }
   if (!json || typeof json !== "object") return { kind: "invalid" };
@@ -69,8 +75,9 @@ export function parseBody(messageType, rawBody) {
   if (messageType === "revocation") return { kind: "revocation", status: String(json.subscription?.status ?? "").slice(0, 80), type: String(json.subscription?.type ?? "").slice(0, 80) };
   if (messageType === "notification") {
     if (json.subscription?.type === TYPE_REDEEM) { const redemption = parseRedemption(json.event); return redemption ? { kind: "redemption", redemption } : { kind: "invalid" }; }
+    if (FEED_TYPES.includes(json.subscription?.type)) { const remove = parseRemove(json.subscription.type, json.event, at); return remove ? { kind: "remove", remove } : { kind: "invalid" }; }
     if (json.subscription?.type !== TYPE) return { kind: "ignored" };
-    const chat = parseChat(json.event);
+    const chat = parseChat(json.event, at);
     return chat ? { kind: "chat", chat } : { kind: "invalid" };
   }
   return { kind: "ignored" };
@@ -78,7 +85,7 @@ export function parseBody(messageType, rawBody) {
 
 const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
 /** Un message du chat, réduit à ce dont on a besoin ; null si ce n'en est pas un. */
-export function parseChat(event) {
+export function parseChat(event, at = Date.now()) {
   if (!event || typeof event !== "object") return null;
   const text = event.message?.text;
   const chat = {
@@ -88,8 +95,59 @@ export function parseChat(event) {
     // Chat partagé avec une autre chaîne : le message vient d'ailleurs, on ne lui répond pas.
     foreign: !!event.source_broadcaster_user_id && String(event.source_broadcaster_user_id) !== String(event.broadcaster_user_id),
     badges: Array.isArray(event.badges) ? event.badges.map((b) => str(b?.set_id, 40)).filter(Boolean).slice(0, 30) : [],
+    // (1.26.0) What the chat feed for other modules needs; the fields above keep exactly their earlier value.
+    color: colorOf(event.color), badgeIds: badgeIdsOf(event.badges), fragments: fragmentsOf(event.message?.fragments), ts: Number.isFinite(at) ? Math.trunc(at) : Date.now(),
   };
   return chat.messageId && chat.broadcasterId && chat.chatterId && chat.login ? chat : null;
+}
+
+/* ───────────── (1.26.0) What other modules may read of a message: bounded, plain text, identifiers of emotes only ───────────── */
+
+export const FEED_LIMITS = { badges: 6, fragments: 60, fragmentText: 300, textTotal: 300 };
+const SAFE_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
+// Control characters and the invisible marks that reorder text are removed from the text a consumer may draw; angle brackets stay as they are (plain text, to be escaped by the reader).
+const plainText = (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, "").slice(0, max) : "");
+const safeId = (v) => (typeof v === "string" && SAFE_ID.test(v) ? v : "");   // an identifier too long or with other characters is dropped, never cut
+/** A colour only when it is exactly "#RRGGBB"; otherwise "". */
+export const colorOf = (v) => (typeof v === "string" && /^#[0-9A-Fa-f]{6}$/.test(v) ? v : "");
+/** [{ set_id, id }]: both written with safe characters, 10 at most. */
+export function badgeIdsOf(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const b of list) {
+    const set_id = safeId(b?.set_id), id = b?.id === undefined || b?.id === "" ? "" : safeId(b?.id);
+    if (set_id && (id || b?.id === undefined || b?.id === "")) out.push({ set_id, id });
+    if (out.length >= FEED_LIMITS.badges) break;
+  }
+  return out;
+}
+/**
+ * The message as pieces: [{ type: "text", text, emoteId: "" } | { type: "emote", text, emoteId }]. Any other kind of piece (mention, cheermote, unknown) becomes text; an emote without a usable
+ * identifier becomes text too. 60 pieces at most, 500 characters in a piece and in the whole message.
+ */
+export function fragmentsOf(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  let left = FEED_LIMITS.textTotal;
+  for (const f of list) {
+    if (out.length >= FEED_LIMITS.fragments || left <= 0 || !f || typeof f !== "object") break;
+    const text = plainText(f.text, Math.min(FEED_LIMITS.fragmentText, left));
+    if (!text) continue;
+    left -= text.length;
+    const emoteId = f.type === "emote" ? safeId(f.emote?.id) : "";
+    out.push(emoteId ? { type: "emote", text, emoteId } : { type: "text", text, emoteId: "" });
+  }
+  return out;
+}
+/** A removal: { messageId } (a deleted message), { targetId } (all the messages of one person: ban, timeout) or { all: true } (the chat was cleared), with its time; null for anything else. */
+export function parseRemove(type, event, at = Date.now()) {
+  if (!event || typeof event !== "object") return null;
+  const ts = Number.isFinite(at) ? Math.trunc(at) : Date.now();
+  if (type === TYPE_DELETE) { const messageId = str(event.message_id, 100); return messageId ? { messageId, ts } : null; }
+  // `targetId` is for the bot only (it is turned into an unreadable key before anything leaves the module).
+  if (type === TYPE_CLEAR) { const targetId = str(event.target_user_id, 40); return targetId ? { targetId, ts } : null; }
+  if (type === TYPE_CLEAR_ALL) return { all: true, ts };
+  return null;
 }
 
 /** Le rôle le plus haut d'un message : 3 la chaîne, 2 modérateur, 1 abonné, 0 tout le monde. */
@@ -106,10 +164,10 @@ export function levelOf(chat) {
 export const webhookPath = (instanceKey) => `/m/${instanceKey}/webhook`;
 
 /** Corps de la création : `userId` est le compte qui « lit » le chat (celui qui répond). */
-export const subscriptionBody = ({ broadcasterId, userId, callback, secret }) => ({
-  type: TYPE, version: SUB_VERSION, condition: { broadcaster_user_id: String(broadcasterId), user_id: String(userId) }, transport: { method: "webhook", callback, secret },
+export const subscriptionBody = ({ broadcasterId, userId, callback, secret, type = TYPE }) => ({
+  type, version: SUB_VERSION, condition: { broadcaster_user_id: String(broadcasterId), user_id: String(userId) }, transport: { method: "webhook", callback, secret },
 });
-export const listRequest = () => ({ as: "app", method: "GET", path: "eventsub/subscriptions", query: { type: TYPE } });
+export const listRequest = (type = TYPE) => ({ as: "app", method: "GET", path: "eventsub/subscriptions", query: { type } });
 export const createRequest = (args) => ({ as: "app", method: "POST", path: "eventsub/subscriptions", body: subscriptionBody(args) });
 export const deleteRequest = (id) => ({ as: "app", method: "DELETE", path: "eventsub/subscriptions", query: { id } });
 
@@ -118,10 +176,10 @@ export const deleteRequest = (id) => ({ as: "app", method: "DELETE", path: "even
  * Rend { state: "enabled" | "pending" | "failed" | "missing", id?, status?, stale: [ids à supprimer] }.
  * « stale » : nos abonnements en panne (Twitch les coupe après des échecs répétés) ou en double.
  */
-export function classify(json, { callback, broadcasterId, userId }) {
+export function classify(json, { callback, broadcasterId, userId, type = TYPE }) {
   const rows = Array.isArray(json?.data) ? json.data : [];
   // Tout ce qui pointe vers NOTRE adresse est à nous. Ce qui concerne un autre compte ou une autre chaîne (réglage changé depuis) est périmé : à supprimer, sinon chaque message arriverait deux fois.
-  const mine = rows.filter((s) => s?.type === TYPE && s.transport?.method === "webhook" && s.transport?.callback === callback);
+  const mine = rows.filter((s) => s?.type === type && s.transport?.method === "webhook" && s.transport?.callback === callback);
   const same = (s) => String(s.condition?.broadcaster_user_id) === String(broadcasterId) && String(s.condition?.user_id) === String(userId);
   const ours = mine.filter(same), foreign = mine.filter((s) => !same(s)).map((s) => String(s.id));
   const good = ours.find((s) => s.status === "enabled");
