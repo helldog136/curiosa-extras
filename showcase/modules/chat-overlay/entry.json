@@ -1,0 +1,34 @@
+{
+  "id": "chat-overlay",
+  "category": "streaming",
+  "tags": [
+    "chat",
+    "obs",
+    "twitch"
+  ],
+  "order": 96,
+  "title": {
+    "en": "Chat on screen",
+    "fr": "Chat à l'écran"
+  },
+  "summary": {
+    "en": "Your Twitch chat in OBS at any size, and on a page for phones if you want.",
+    "fr": "Votre chat Twitch dans OBS, à toute taille, et sur une page pour téléphone si vous le voulez."
+  },
+  "pitch": {
+    "en": "Choose a ready size, copy the address and the size into OBS: the chat fits, and moderation shows at once.",
+    "fr": "Choisissez une taille prête, copiez l'adresse et la taille dans OBS : le chat s'ajuste, et la modération se voit aussitôt."
+  },
+  "since": "1.0.0",
+  "moduleVersion": "1.0.0",
+  "requires": [],
+  "worksWith": [
+    "twitch-bot"
+  ],
+  "status": "beta",
+  "screenshots": [],
+  "sources": [
+    "modules/chat-overlay/module.json",
+    "modules/chat-overlay/README.md"
+  ]
+}
