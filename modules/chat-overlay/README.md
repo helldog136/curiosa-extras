@@ -17,7 +17,7 @@ One instance is one scene: for a second scene with another look, add a second in
 
 ### The page for phones
 
-Off by default. Once shown, its address is under **Public page for phones**. Anyone with that address sees the live chat: the same messages as in OBS, in the colours of your site, newest at the bottom. « Freeze » stops the scrolling on that phone only. Nothing can be typed, nothing is kept.
+Off by default. Once shown, its address is under **Public page for phones**. Anyone with that address sees the live chat: the same messages as in OBS, light or dark depending on the phone, newest at the bottom. « Freeze » stops the scrolling on that phone only. Nothing can be typed, nothing is kept.
 
 ## What it does with the chat
 
@@ -38,3 +38,4 @@ Off by default. Once shown, its address is under **Public page for phones**. Any
 - The address of emote pictures follows the template of Twitch's documentation (`static-cdn.jtvnw.net/emoticons/v2/<id>/static/dark/1.0`; format `static`, theme `dark`, scale `1.0`). If a picture does not load, the emote's name is written instead.
 - With the Twitch bot 1.26.0 (no `chat.status`), the page cannot know whether the sharing is on: until a first message comes in, it only asks to update the bot.
 - The versions of OBS whose browser does not know container units: the page then computes the text size itself.
+- Touch targets in the administration (rule R27, 44 px): measured on the real page, the size pills, « Show the address » and « Change the address of the source » are 35 px high, and the « Copy » buttons 26 px, even at 390 px; the other controls reach 44 px at 390 px. They are bricks of the core (links, copy button, `ui.btn`, which only guarantees 44 px under 640 px for buttons), so the module cannot fix them. Accepted for 1.0.0; the fix is planned in the core (an opt-in `touch` variant at 44 px, nothing existing changes). The OBS overlay and the public page are not concerned.

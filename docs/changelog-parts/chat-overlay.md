@@ -9,8 +9,8 @@
 - **FR : votre chat Twitch dans OBS, à toute taille.** Choisissez une taille prête (colonne latérale 400 × 1080, bandeau bas 1920 × 300, plein écran 1920 × 1080) ou la vôtre : la page donne l'adresse et la largeur et la hauteur exactes à saisir dans OBS, avec un aperçu à cette taille. Le texte suit la taille de la source ; aucun message n'est coupé en deux et il n'y a jamais de barre de défilement.
 - **EN: moderation shows within three seconds.** A deleted message, the messages of a banned person or a cleared chat leave the screen in less than three seconds, with a short fade.
 - **FR : la modération se voit en moins de trois secondes.** Un message supprimé, les messages d'une personne bannie ou un chat vidé quittent l'écran en moins de trois secondes, avec un court fondu.
-- **EN: a page for phones, off by default.** Once shown, anyone with its address sees the same chat, in the colours of your site, with « Freeze ».
-- **FR : une page pour téléphone, éteinte par défaut.** Une fois affichée, toute personne qui a son adresse voit le même chat, aux couleurs de votre site, avec « Figer ».
+- **EN: a page for phones, off by default.** Once shown, anyone with its address sees the same chat, light or dark depending on the phone, with « Freeze ».
+- **FR : une page pour téléphone, éteinte par défaut.** Une fois affichée, toute personne qui a son adresse voit le même chat, claire ou sombre selon le téléphone, avec « Figer ».
 - **EN: the look in seven settings** (font, text size, text colour, background, direction, messages shown, display time), and four more under « More options ».
 - **FR : l'allure en sept réglages** (police, taille du texte, couleur du texte, fond, sens, messages affichés, durée d'affichage), et quatre de plus sous « Plus d'options ».
 

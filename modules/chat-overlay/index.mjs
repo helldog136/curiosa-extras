@@ -46,7 +46,7 @@ export default {
       return new Response(request.method === "HEAD" ? null : JSON.stringify(F.answerFor(snap, since)), { headers: { "content-type": "application/json; charset=utf-8", ...NO_STORE } });
     },
 
-    // The public page for phones: the same display, full screen, in the site's colours. Off by default; 404 while off.
+    // The public page for phones: the same display, full screen, light or dark depending on the phone. Off by default; 404 while off.
     async chat(request, ctx) {
       if (!readOnly(request)) return notAllowed();
       const c = await S.config(ctx);

@@ -82,11 +82,18 @@ export const CHAT_CSS = `
 export const OVERLAY_CSS = `html,body{background:transparent!important;margin:0!important;padding:0!important;overflow:hidden!important;height:100%}
 #ch-root{position:fixed;inset:0;overflow:hidden}${CHAT_CSS}`;
 
-/** The phone page: a bar with the name and « Freeze », the chat below in the site's colours. */
-export function publicCss(theme) {
-  const t = theme ?? {};
-  const hex = (v, d) => (/^#[0-9a-fA-F]{6}$/.test(String(v ?? "")) ? v : d);
-  return `:root{--bg:${hex(t.bg, "#faf7f2")};--fg:${hex(t.fg, "#2b2622")};--surface:${hex(t.surface, "#ffffff")};--line:${hex(t.line, "#ebe4d9")};--muted:${hex(t.muted, "#6a6057")};--accent:${hex(t.accent, "#6c5ce7")};--warn-bg:${hex(t.warning, "#fdf0d8")};--warn-fg:${hex(t.warningFg, "#6b4300")}}
+/**
+ * The phone page: a bar with the name and « Freeze », the chat below. Light or dark, following the phone (prefers-color-scheme), with the colours of the T-040 design
+ * (text on page at least 14:1 in both themes). The OBS page does not use these.
+ */
+export const PUBLIC_THEMES = {
+  light: { bg: "#faf7f2", fg: "#2b2622", surface: "#ffffff", line: "#ebe4d9", muted: "#6a6057", accent: "#6c5ce7", warnBg: "#fdf0d8", warnFg: "#6b4300" },
+  dark: { bg: "#15141a", fg: "#ecebf2", surface: "#1e1d26", line: "#2d2b38", muted: "#a3a1b3", accent: "#9b8cff", warnBg: "#3a2b0d", warnFg: "#f7d48a" },
+};
+const themeVars = (t) => `--bg:${t.bg};--fg:${t.fg};--surface:${t.surface};--line:${t.line};--muted:${t.muted};--accent:${t.accent};--warn-bg:${t.warnBg};--warn-fg:${t.warnFg}`;
+export function publicCss() {
+  return `:root{color-scheme:light dark;${themeVars(PUBLIC_THEMES.light)}}
+@media (prefers-color-scheme:dark){:root{${themeVars(PUBLIC_THEMES.dark)}}}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
 body{background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;height:100dvh;overflow:hidden;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}
@@ -126,11 +133,14 @@ function client(C) {
   function fromHsl(x) { var h = x[0], s = x[1], l = x[2]; if (!s) { var v = Math.round(l * 255); return [v, v, v]; } var q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q; var f = function (t) { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 0.5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; }; return [f(h + 1 / 3), f(h), f(h - 1 / 3)].map(function (v) { return Math.round(v * 255); }); }
   function hexOf(c) { return "#" + c.map(function (v) { return v.toString(16).padStart(2, "0"); }).join(""); }
   function constraints() {
-    if (C.site) return [[rgb(C.site.surface), 4.5]];
+    if (C.site) return [[rgb(site().surface), 4.5]];
     if (L.bg === "none") return [[[0, 0, 0], 4.5]];
     if (L.bg === "light") return [[[217, 217, 217], 4.5], [[255, 255, 255], 3]];
     var ow = Math.round(255 * (1 - BGS[L.bg].a)); return [[[0, 0, 0], 4.5], [[ow, ow, ow], 3]];
   }
+  // Phone page: the colours of the light or dark theme, as the phone asks (and again when it changes).
+  var darkMq = C.site && window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  function site() { return (darkMq && darkMq.matches ? C.site.dark : C.site.light) || C.site.light; }
   var CONS = constraints(), legibleCache = Object.create(null);
   function legible(hex) {
     if (legibleCache[hex]) return legibleCache[hex];
@@ -149,7 +159,7 @@ function client(C) {
   st.setProperty("--ch-size", String(SIZES[L.scale] || 1));
   st.setProperty("--ch-lines", String(L.lines));
   if (C.site) {
-    st.setProperty("--ch-fg", C.site.fg); st.setProperty("--ch-bg", C.site.surface); st.setProperty("--ch-border", "1px solid " + C.site.line); st.setProperty("--ch-sh", "none");
+    st.setProperty("--ch-fg", "var(--fg)"); st.setProperty("--ch-bg", "var(--surface)"); st.setProperty("--ch-border", "1px solid var(--line)"); st.setProperty("--ch-sh", "none");
   } else {
     st.setProperty("--ch-fg", L.color === "auto" ? (L.bg === "light" ? "#111111" : "#ffffff") : SWATCH[L.color] || "#ffffff");
     st.setProperty("--ch-bg", (BGS[L.bg] || BGS.soft).css);
@@ -258,6 +268,7 @@ function client(C) {
     lastShown = list.map(function (m) { return m.i; }).join(",");
     if (emptyEl) emptyEl.hidden = list.length > 0;
   }
+  if (darkMq && darkMq.addEventListener) darkMq.addEventListener("change", function () { CONS = constraints(); legibleCache = Object.create(null); ul.textContent = ""; nodes = map(); render(); });
   if (window.ResizeObserver) new ResizeObserver(function () { render(); }).observe(el); else window.addEventListener("resize", render);
   // Messages older than the display time leave (a check every second, in this page only; it stops with the page).
   if (L.dur) (function tick() { if (!frozen && visible(Date.now()).map(function (m) { return m.i; }).join(",") !== lastShown) render(); setTimeout(tick, 1000); })();
