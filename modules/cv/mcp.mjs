@@ -8,7 +8,7 @@
 const v = new URL(import.meta.url).search;
 const { hasContact, maskContact, periodText } = await import(`./text.mjs${v}`);
 const { SECTIONS, sectionOf } = await import(`./sections.mjs${v}`);
-const { loadIdentity, loadRows, addRow, updateRow, removeRow, moveRow } = await import(`./data.mjs${v}`);
+const { loadIdentity, loadRows, addRow, updateRow, removeRow, moveRow, ensurePrintStyle } = await import(`./data.mjs${v}`);
 const { readForm, localesOf, sectionOfRecord } = await import(`./admin.mjs${v}`);
 
 const refuse = (message) => Object.assign(new Error(message), { expose: true }); // `expose` : ce message peut être lu par l'assistant
@@ -87,6 +87,7 @@ export const mcp = {
   async cv_row_add(ctx, args) {
     const section = sectionArg(args.section);
     const row = validated(ctx, section, formValues(ctx, section, null, args));
+    await ensurePrintStyle(ctx);
     const id = await addRow(ctx, section, { ...row, shown: false });
     if (!id) throw refuse("This list is full (200 rows at most). Remove a row first.");
     return { id, list: section.id, shown: false, note: HIDDEN_NOTE };

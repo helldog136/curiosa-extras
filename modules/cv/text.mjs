@@ -1,6 +1,6 @@
 // Curriculum vitae : petits outils de texte et de dates, sans état. Tout ce qui vient d'un formulaire ou d'une sauvegarde est traité comme non fiable.
 
-export const LIMITS = { rows: 200, title: 120, org: 120, place: 120, text: 1500, level: 40, url: 300, label: 80, name: 80, headline: 80, email: 120, phone: 30, summary: 400 };
+export const LIMITS = { rows: 200, title: 120, org: 120, place: 120, text: 1500, level: 40, url: 300, label: 80, name: 80, headline: 80, email: 120, phone: 30, summary: 400, group: 40 };
 
 /** Nettoie un texte venu de l'extérieur : retire les caractères de contrôle (et ceux qui inversent le sens de lecture), borne la taille. */
 export function clean(value, max, multiline = false) {
