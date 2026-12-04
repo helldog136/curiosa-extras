@@ -68,4 +68,14 @@ The three states of a contact detail:
 
 0.1.0, not published yet.
 
+## Known limits
+
+Checked with Chromium on the six skins of the catalogue (print view A4, 1280 and 390 px, light and dark); nothing else was checked.
+
+- **Not checked**: Firefox, Safari, a real printer, and a PDF in English.
+- **Plain print and `:has()`**: the rules that keep the PDF independent of the skin use `:has()` (Chrome 105, Firefox 121, Safari 15.4 and later). In an older browser the plain print still has its own fonts and commas, but the page title and the decoration of the skin may show.
+- **"Verre doux"**: in the plain print the column keeps a right margin of 24 px (the cause is in the skin, not isolated).
+- **"Globe-trotter", dark**: the contrast on screen is 4.54:1, just above the 4.5:1 threshold.
+- The font of the plain PDF is the system font of the computer that prints.
+
 Files: `text.mjs` (text and date tools) · `sections.mjs` (the five lists) · `data.mjs` (storage, identity card) · `example.mjs` · `admin.mjs` (administration) · `view.mjs` (public page and print sheet) · `scripts/cv.js` (the PDF button and the title of the printed document) · `mcp.mjs` (assistant tools).
