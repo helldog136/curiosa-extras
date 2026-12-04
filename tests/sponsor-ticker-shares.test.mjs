@@ -403,8 +403,8 @@ test("tools: the refusals are the ones of the field, same texts and same numbers
     await assert.rejects(tool(ctx, "sponsor_shares_set", {}, G), (e) => e.expose === true);
   }
   // the same texts as the core's field
-  const core = readJson("/tmp/claude-0/wt-shares/src/locales/en.json");
-    const coreFr = readJson("/tmp/claude-0/wt-shares/src/locales/fr.json"), ex = (t) => t;
+  const core = readJson(`${process.env.CURIOSA_DIR}/src/locales/en.json`);
+    const coreFr = readJson(`${process.env.CURIOSA_DIR}/src/locales/fr.json`), ex = (t) => t;
   assert.equal(en.sharesErrRange, ex(core["shares.errRange"])); assert.equal(en.sharesErrCap, core["shares.errCap"]);
   assert.equal(fr.sharesErrRange, ex(coreFr["shares.errRange"])); assert.equal(fr.sharesErrCap, coreFr["shares.errCap"]);
 });
