@@ -196,7 +196,7 @@ test("fenêtre d'une commande : 3 champs visibles (Nom, Ce que le bot répond, Q
   const form = formOfBlocks(b, "create");
   assert.deepEqual([form.presentation, form.title, form.submitLabel, form.cancelHref], ["dialog", fr.new_title, "Créer la commande", "?tab=use"]);
   assert.deepEqual(shownFields(form).map((f) => f.name), ["name", "text", "role"]);
-  assert.deepEqual(foldedFields(form).map((f) => f.name).sort(), ["aliases", "cdGlobal", "cdUser", "mediaVisual", "period", "repeatEvery", "repeatLines", "repeatOn", "repeatWhen", "timerOnly"]);
+  assert.deepEqual(foldedFields(form).map((f) => f.name).sort(), ["aliases", "cdGlobal", "cdUser", "mediaVisual", "period", "repeatEvery", "repeatLines", "repeatOn", "timerOnly"]);
   assert.deepEqual(shownFields(form).map((f) => f.label), ["Nom", "Ce que le bot répond", "Qui peut l'utiliser"]);
   assert.deepEqual([form.fields.find((f) => f.name === "role").kind, form.fields.find((f) => f.name === "role").options.map((o) => o.label)], ["segmented", ["Tout le monde", "Personnes abonnées", "Modération", "Vous seulement"]], "2 à 4 choix : des boutons côte à côte (R19)");
   assert.equal(form.fields.find((f) => f.name === "text").example, "Rejoignez-nous sur Discord, {utilisateur}.");
@@ -288,8 +288,9 @@ test("fenêtre d'une commande : « Répéter automatiquement » est sous Plus d'
   const f = Object.fromEntries(form.fields.map((x) => [x.name, x]));
   assert.deepEqual([f.repeatOn.kind, f.repeatOn.value, f.repeatEvery.kind, f.repeatEvery.value, f.repeatEvery.min, f.repeatEvery.max], ["switch", "on", "duration", 1200, 60, 86400]);
   assert.match(f.repeatEvery.example, /minutes/);
-  assert.deepEqual([f.repeatLines.value, f.repeatLines.unit, f.repeatWhen.kind, f.repeatWhen.value], [4, "messages", "segmented", "always"]);
-  assert.ok(Object.values(f).filter((x) => x.folded).length >= 5 && ["repeatOn", "repeatEvery", "repeatLines", "repeatWhen", "timerOnly"].every((n) => f[n].folded), "tout est replié");
+  assert.deepEqual([f.repeatLines.value, f.repeatLines.unit], [4, "messages"]);
+  assert.equal(f.repeatWhen, undefined, "1.27.0: no 'live only / always' choice any more (a repeat always runs)");
+  assert.ok(Object.values(f).filter((x) => x.folded).length >= 4 && ["repeatOn", "repeatEvery", "repeatLines", "timerOnly"].every((n) => f[n].folded), "tout est replié");
   assert.ok(!open.some((b) => b.type === "table" && b.rowActions?.some((a) => ["timerRemove", "timerKeep"].includes(a.action))), "retirer un timer est dans le menu de sa ligne (onglet Timers)");
   // venu d'« Ajouter ce timer » (commande sans timer) : l'interrupteur est déjà allumé, un seul bouton principal avec un verbe précis
   const fresh_ = world();
@@ -307,7 +308,7 @@ test("fenêtre d'une commande : « Répéter automatiquement » est sous Plus d'
   assert.equal((await A.actions.save(fresh_.ctx, body)).ok, fresh_.ctx.t("saved"));
   assert.equal((await C.loadConfig(fresh_.ctx)).data.custom[0].repeat ?? null, null, "aucun timer");
   assert.equal((await A.actions.save(fresh_.ctx, { ...body, repeatOn: "on" })).ok, fresh_.ctx.t("saved"));
-  assert.deepEqual((await C.loadConfig(fresh_.ctx)).data.custom[0].repeat, { minutes: 15, lines: 5, when: "live", enabled: true }, "quinze minutes, cinq messages, en direct : les valeurs dites dans l'aide");
+  assert.deepEqual((await C.loadConfig(fresh_.ctx)).data.custom[0].repeat, { minutes: 15, lines: 5, enabled: true }, "fifteen minutes, five messages: the values said in the help (an old repeatWhen field sent by the form is ignored)");
 });
 
 test("liste des commandes : une commande réservée au timer porte la pastille écrite « Timer seulement » (et seulement elle, R14), montre son titre et reste modifiable", async () => {
@@ -458,7 +459,7 @@ test("le script de la page : sert par la route du module, sans réseau ni eval, 
   assert.match(boot, /\/m\/bot\/kit\?v=[0-9a-f]{10}/);
   assert.match(boot, /onload="/);
   assert.ok(!/<script/i.test(boot), "le cœur n'exécute pas les balises script d'un bloc : une image démarre le script");
-  assert.ok(Object.keys(manifest).includes("version") && manifest.version === "1.26.2");
+  assert.ok(Object.keys(manifest).includes("version") && manifest.version === "1.27.0");
 });
 
 /* ───────────── "Started by": the timer and the chat | the timer only ───────────── */

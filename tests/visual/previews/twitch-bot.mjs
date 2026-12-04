@@ -59,7 +59,7 @@ export default async function scenes({ adminFrame, messages, settingsBlock }) {
     const acct = { ok: true, channel: "chaine_demo", ready: true, https: true, status: "ok", login: "chaine_demo", userId: "100", scopes: [...es.SCOPES.own, ...es.REWARD_SCOPES], wanted: [], adminPath: "/admin/instances/tw1" };
     const ctx = fakeCtx({
       key: "bot", moduleId: "twitch-bot", locale: "fr", defaultLocale: "fr", locales: ["fr", "en"], messages: messages("twitch-bot", "fr"), siteUrl: "https://site.example.org",
-      settings: { onlyWhenLive: true, timezone: "Europe/Paris" }, topics: { "social.stat": [], "planning.slot": [], "social.link": [], ...ha.topics }, services: { "home-assistant.bridge": ha.methods },
+      settings: { timezone: "Europe/Paris" }, topics: { "social.stat": [], "planning.slot": [], "social.link": [], ...ha.topics }, services: { "home-assistant.bridge": ha.methods },
       serviceInstances: {
         "twitch.api": [{ instance: "chaine_demo", name: "chaine_demo", methods: { account: (a) => (a?.slot === "bot" ? { ...acct, status: "none", userId: null, scopes: [] } : acct), wantScopes: () => ({ ok: true }), connectLink: () => ({ ok: true, url: "https://id.twitch.example.org/main" }), disconnect: () => ({ ok: true }), request: (a) => tw.request(a) } }],
         "twitch.live": [{ instance: "chaine_demo", name: "chaine_demo", methods: { status: () => ({ channel: "chaine_demo", configured: true, known: true, live: true, title: "T", game: "G", startedAt: new Date(RNOW - 3_600_000).toISOString() }) } }],

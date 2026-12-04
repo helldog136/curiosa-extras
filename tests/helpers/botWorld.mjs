@@ -29,7 +29,7 @@ export function world(o = {}) {
     ...(o.planning ? [{ key: "planning", module: "planning", basePath: "planning", name: "Planning" }] : []),
     ...(o.instances ?? []),
   ];
-  const settings = { onlyWhenLive: true, timezone: "Europe/Paris", ...o.settings };
+  const settings = { onlyWhenLive: true, timezone: "Europe/Paris", ...o.settings };   // onlyWhenLive: the old setting (before 1.27.0), still stored on older sites; inert
   const topics = {
     "social.stat": o.followers === undefined ? [{ id: "twitch-channel:emma:followers", platform: "twitch", account: "emma", metric: "followers", value: 1234 }] : o.followers === null ? [] : [{ id: "x", platform: "twitch", account: "emma", metric: "followers", value: o.followers }],
     "planning.slot": o.slots ?? [],

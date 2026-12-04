@@ -29,7 +29,7 @@ export async function migrateTimers(ctx, { now = Date.now() } = {}) {
     const marks = new Map();
     for (const old of todo) {
       const text = String(old.text ?? "");
-      const repeat = { minutes: clamp(old.minutes, 1, REPEAT_LIMITS.minutes, 15), lines: clamp(old.lines, 0, REPEAT_LIMITS.lines, 5), when: old.when === "always" ? "always" : "live", enabled: old.enabled !== false };
+      const repeat = { minutes: clamp(old.minutes, 1, REPEAT_LIMITS.minutes, 15), lines: clamp(old.lines, 0, REPEAT_LIMITS.lines, 5), enabled: old.enabled !== false };
       const period = readPeriod(old.period);
       const mate = text && cfg.custom.find((c) => c.timerOnly !== true && String(c.text ?? "") === text && !readRepeat(c.repeat) && JSON.stringify(readPeriod(c.period)) === JSON.stringify(period) && (c.enabled !== false || old.enabled === false));
       if (mate) {

@@ -47,7 +47,7 @@ function world(o = {}) {
     ...(o.planning ? [{ key: "planning", module: "planning", basePath: "planning", name: "Planning" }] : []),
     ...(o.instances ?? []),
   ];
-  const settings = { onlyWhenLive: true, timezone: "Europe/Paris", ...o.settings };
+  const settings = { onlyWhenLive: true, timezone: "Europe/Paris", ...o.settings };   // onlyWhenLive: the old setting (before 1.27.0), still stored on older sites; inert
   const topics = {
     "social.stat": o.followers === undefined ? [{ id: "twitch-channel:emma:followers", platform: "twitch", account: "emma", metric: "followers", value: 1234 }] : o.followers === null ? [] : [{ id: "x", platform: "twitch", account: "emma", metric: "followers", value: o.followers }],
     "planning.slot": o.slots ?? [],
@@ -414,18 +414,18 @@ test("valeur indisponible = repli lisible : pas de titre, pas de followers, pas 
   assert.ok(!/undefined|null|NaN|[{}]/.test(sent(tw)[0]));
 });
 
-test("protections : ne répond que pendant le direct (réglable), jamais dans le doute ; la raison est au journal", async () => {
-  const off = world({ tw: { live: { channel: "emma", configured: true, known: true, live: false } } });
-  const r = await say(off.ctx, "!jeu");
-  assert.deepEqual([r.result, r.reason], ["refused", "offline"]);
-  assert.equal(off.tw.chat.length, 0);
-  const unknown = world({ tw: { live: { channel: "emma", configured: true, known: false, live: false } } });
-  assert.equal((await say(unknown.ctx, "!jeu")).reason, "live_unknown");
-  const always = world({ settings: { onlyWhenLive: false }, tw: { live: { channel: "emma", configured: true, known: true, live: false } } });
-  await say(always.ctx, "!jeu");
-  assert.equal(always.tw.chat.length, 1, "« toujours répondre » : répond hors direct");
-  assert.equal(always.tw.chat[0].message, `On joue à ${fr.fb_jeu}.`);
-  assert.equal((await logOf(off.ctx))[0].reason, "offline");
+test("1.27.0: a command answers live or not, even when Twitch cannot tell; an old « onlyWhenLive » stored (true or false) changes nothing; old journal reasons still read", async () => {
+  const answered = async (live, settings = {}) => {
+    const w = world({ settings, tw: { live: { channel: "emma", configured: true, known: live !== null, live: live === true, title: live ? "Le titre" : "", game: live ? "Le jeu" : null } } });
+    const r = await say(w.ctx, "!jeu");
+    return [r.result, r.reason, w.tw.chat.map((m) => m.message)];
+  };
+  assert.deepEqual(await answered(false), ["sent", "ok", [`On joue à ${fr.fb_jeu}.`]], "offline (the old setting is stored true by the test world): answered, with the readable fallback");
+  assert.deepEqual(await answered(null), ["sent", "ok", [`On joue à ${fr.fb_jeu}.`]], "Twitch cannot tell: answered");
+  assert.deepEqual(await answered(true), ["sent", "ok", ["On joue à Le jeu."]], "live: the same as before");
+  assert.deepEqual(await answered(false, { onlyWhenLive: false }), await answered(false, { onlyWhenLive: true }), "the stored value is inert");
+  assert.ok(!(await import("../modules/twitch-bot/settings.mjs")).settingsOf(world().ctx).hasOwnProperty("onlyWhenLive"), "never read");
+  for (const k of ["reason_offline", "reason_live_unknown"]) assert.ok(fr[k] && en[k] && !/réglage|setting/i.test(fr[k] + en[k]), `${k}: an old journal line still reads, without pointing to a setting that is gone`);
 });
 
 test("délais : global par commande ET par personne, réglables par défaut et par commande ; un refus ne démarre pas le délai", async () => {
@@ -839,9 +839,9 @@ test("page : l'écoute du chat en trois états, avec pourquoi et quoi faire en m
   let b = await A.panel(listening.ctx, { query: {} });
   assert.equal(b.filter((x) => x.type === "banner").length, 0);
   let c = connOf(b);
-  assert.deepEqual([c.state, c.summary, c.reason, c.primary, c.setup, c.edit], ["configured", "Répond pendant vos directs", undefined, undefined, undefined, { href: "?tab=settings" }]);
+  assert.deepEqual([c.state, c.summary, c.reason, c.primary, c.setup, c.edit], ["configured", fr.top_listening, undefined, undefined, undefined, { href: "?tab=settings" }]);
   await S.updateState(listening.ctx, (d) => { d.lastMessageAt = NOW - 60_000; });
-  assert.match(connOf(await A.panel(listening.ctx, { query: {} })).summary, /^Répond pendant vos directs · Dernier message /);
+  assert.match(connOf(await A.panel(listening.ctx, { query: {} })).summary, /^Dernier message /, "1.27.0: no « during your streams » any more: the bot answers live or not");
   const cases = [
     [{ tw: { mainStatus: "none" } }, "listen_need_connect", "notConfigured", "main=1"], [{ tw: { mainStatus: "reconnect" } }, "listen_need_reconnect", "degraded", "main=1"], [{ tw: { mainScopes: ["user:read:chat"] } }, "listen_need_more", "degraded", "main=1"],
     [{ tw: { ready: false } }, "listen_creds_missing", "notConfigured", null], [{ siteUrl: "http://localhost:3000" }, "listen_site_private", "degraded", null],
@@ -903,7 +903,7 @@ test("page : le compte du bot (réglage) est une ligne de la carte : mise en pla
   assert.match(c.setup.find((x) => x.type === "html" && x.html.includes("data-twitch-connect")).html, /bot=1/);
   const ok = await listeningWorld({ settings: { replyAs: "bot" }, tw: { botStatus: "ok", botScopes: [...es.SCOPES.bot], mainScopes: [...es.SCOPES.own] } });
   const c2 = connOf(await A.panel(ok.ctx, { query: {} }));
-  assert.equal(c2.state, "configured"); assert.match(c2.summary, /^Répond avec monbot · Répond pendant vos directs/);
+  assert.equal(c2.state, "configured"); assert.equal(c2.summary, "Répond avec monbot");
   assert.deepEqual(c2.menu.map((m) => [m.label, m.action, m.danger]), [["Déconnecter le compte du bot", "disconnectBot", true]]);
   assert.ok(c2.menu[0].confirm.length > 20, "dit ce qui sera perdu");
   assert.ok(!JSON.stringify(await A.panel(ok.ctx, { query: {} })).includes("Compte bot connecté"), "plus de bandeau de bonne nouvelle");
@@ -1043,10 +1043,10 @@ test("page : créer une commande — la fenêtre est là, une erreur dit quoi fa
   const b = await A.panel(ctx, { query: { new: "1" } });
   const form = formsOf(b, "create")[0];
   assert.deepEqual([form.presentation, form.title, form.submitLabel, form.cancelHref, form.tab], ["dialog", fr.new_title, fr.new_btn, "?tab=use", undefined]);
-  assert.deepEqual(form.fields.map((f) => f.name), ["name", "text", "role", "mediaVisual", "aliases", "cdGlobal", "cdUser", "period", "repeatOn", "repeatEvery", "repeatLines", "repeatWhen", "timerOnly"]);
+  assert.deepEqual(form.fields.map((f) => f.name), ["name", "text", "role", "mediaVisual", "aliases", "cdGlobal", "cdUser", "period", "repeatOn", "repeatEvery", "repeatLines", "timerOnly"]);
   assert.equal(form.fields.find((f) => f.name === "role").options.length, 4);
   assert.deepEqual(shownFields(form).map((f) => f.name), ["name", "text", "role"], "trois champs visibles");
-  assert.deepEqual(foldedFields(form).map((f) => f.name), ["mediaVisual", "aliases", "cdGlobal", "cdUser", "period", "repeatOn", "repeatEvery", "repeatLines", "repeatWhen", "timerOnly"], "le reste sous « Plus d'options »");
+  assert.deepEqual(foldedFields(form).map((f) => f.name), ["mediaVisual", "aliases", "cdGlobal", "cdUser", "period", "repeatOn", "repeatEvery", "repeatLines", "timerOnly"], "le reste sous « Plus d'options »");
   assert.equal(foldedFields(form).some((f) => (f.value ?? "") !== "" && f.value !== "0" && f.value !== "off"), false, "rien de réglé : « Plus d'options » reste fermé");
   assert.match(form.fields.find((f) => f.name === "text").help, /\{utilisateur\} \{cible\}.*\{jeu\} \{titre\} \{uptime\} \{followers\} \{viewers\} \{prochain_stream\}/, "les morceaux disponibles sont dits dans l'aide du texte");
   const v = { name: "merch", aliases: "", text: "Boutique", role: "everyone", cdGlobal: "", cdUser: "" };
@@ -1169,7 +1169,7 @@ test("MCP : lister montre toutes les commandes et l'arrêt d'urgence ; créer et
 
 test("manifeste : valide, 1.2.2, minCore 0.2.2 (onglets, réglage « choix parmi »), plateforme Twitch, dépend du Connecteur Twitch (v3) et de Ma Chaîne Twitch seulement (aucune dépendance forte à Sponsors ni Planning), consomme les sujets optionnels", () => {
   const r = parseManifest(manifest); assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.deepEqual([manifest.id, manifest.version, manifest.minCore, manifest.platform, manifest.instances, manifest.dataVersion], ["twitch-bot", "1.26.2", "0.36.0", "twitch", "multiple", 6]);
+  assert.deepEqual([manifest.id, manifest.version, manifest.minCore, manifest.platform, manifest.instances, manifest.dataVersion], ["twitch-bot", "1.27.0", "0.36.0", "twitch", "multiple", 6]);
   assert.deepEqual(manifest.requires, [{ service: "twitch.api", min: 3 }, { service: "twitch.live" }, { service: "home-assistant.bridge", optional: true }, { service: "streamerbot.bridge", optional: true }, { service: "audience.draw", min: 1, optional: true }, { service: "alerts.show", min: 1, optional: true }]);
   assert.deepEqual(manifest.settings.find((s) => s.key === "channel"), { ...manifest.settings.find((s) => s.key === "channel"), type: "choice", source: { kind: "providers", service: "twitch.live" }, fromText: true, refersTo: "channel", optional: true, advanced: true });
   assert.equal(typeof def.migrations[2], "function"); assert.equal(typeof def.migrations[3], "function"); assert.equal(typeof def.migrations[4], "function");
@@ -1184,11 +1184,11 @@ test("manifeste : valide, 1.2.2, minCore 0.2.2 (onglets, réglage « choix parmi
     if (s.advanced) assert.ok(s.default !== undefined || s.optional, `${s.key} : un réglage avancé a un défaut (ou est facultatif)`);
     assert.ok(s.label.fr && s.label.en && s.help.fr && s.help.en, s.key);
   }
-  assert.deepEqual(manifest.settings.filter((s) => !s.advanced).map((s) => s.key), ["rewardsNotice", "stopMods", "onlyWhenLive", "chatManage", "chatShare", "sponsorPromo", "timezone"], "mode simple : cinq réglages pour les commandes (dont la gestion depuis le chat, le partage du chat et le signal aux sponsors, éteints par défaut), deux pour les récompenses (onglet Récompenses)");
+  assert.deepEqual(manifest.settings.filter((s) => !s.advanced).map((s) => s.key), ["rewardsNotice", "stopMods", "chatManage", "chatShare", "sponsorPromo", "timezone"], "mode simple : quatre réglages pour les commandes (dont la gestion depuis le chat, le partage du chat et le signal aux sponsors, éteints par défaut), deux pour les récompenses (onglet Récompenses)");
   for (const k of ["replyAs", "prefix", "cooldownGlobal", "cooldownUser", "maxPer30s", "toleranceMinutes", "channel", "ignoredBots", "rewardWaitSeconds", "extraActions", "showKeys", "fetchHosts"]) assert.equal(manifest.settings.find((s) => s.key === k).advanced, true, k);
   const declared = new Set(manifest.settings.map((s) => s.key));
   for (const m of source.matchAll(/ctx\.setting\("([A-Za-z0-9_]+)"\)/g)) assert.ok(declared.has(m[1]), m[1]);
-  assert.equal(manifest.settings.find((s) => s.key === "onlyWhenLive").default, true, "ne répond que quand le live tourne, par défaut");
+  assert.equal(manifest.settings.find((s) => s.key === "onlyWhenLive"), undefined, "1.27.0: the bot answers live or not, no setting");
   assert.equal(manifest.settings.find((s) => s.key === "prefix").default, "!");
 });
 

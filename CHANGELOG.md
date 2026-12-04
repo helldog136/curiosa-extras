@@ -4,6 +4,26 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.121.0 — 2026-12-04
+
+*In short: the Twitch bot now works whether or not you are live. Commands, timers, word triggers and giveaway entries answer outside your streams too, so you can try them without going live. Channel point rewards and Home Assistant still check that you are live.*
+
+### Improvements
+
+- **Twitch bot 1.27.0: commands, timers, word triggers and giveaway entries work outside your streams too.** You can test the bot without going live.
+- **Twitch bot: one setting less.** "Answer only while I am live" is gone from the settings, and "When it repeats" (live only / always) is gone from the repeat of a command. The setting was on by default: if your bot answered only while you were live, it now answers outside your streams too, and there is no setting to go back. If you counted on the bot staying quiet offline, that is no longer the case: press "Emergency stop" on the bot page (and "Switch answers back on" to resume), or turn off the switch of a command, word or timer in its list. A timer saved as "live only" now runs like "always".
+- **Twitch bot: channel point rewards and Home Assistant keep their "live" check.** Offline, a home reward is still refused ("not live") and its points are given back, so your audience cannot switch your lights on outside a stream.
+- **Twitch bot: the card "Chat for other modules" no longer turns "Degraded" when the chat stays quiet for 10 minutes.** A quiet chat is normal, live or not.
+
+### Known limits
+
+- Same as 1.120.0: the "Copy" button and some buttons of the core's cards are smaller than the 44 px target in the On-screen chat page (core 0.58, card T-042); not checked with a real Twitch bot nor in a real OBS.
+- Your AI assistant can still send the old `repeatWhen` / `when` of a timer: it is accepted and ignored.
+
+### For developers
+
+- `twitch-bot` 1.26.2 to 1.27.0: removed the setting `onlyWhenLive` (a stored value is inert, never read, never rewritten), the live guards of commands, words and giveaway, `liveGate` and `timing.liveStaleMs`, the repeat field `when`, the form field `repeatWhen`, the admin summary "Answers during your streams" and the degraded state `silent` of the chat sharing. `readRepeat` reads an old `repeat.when` and ignores it; the document is not modified on reading; MCP schemas keep `repeatWhen` / `when` described "Ignored (deprecated)". `readLive` and `liveState` stay (variables `{game}`, `{title}`, `{uptime}`, `{viewers}`); `redeem.mjs`, `rewards.mjs`, `rewardsService.mjs` and the `rw_*` texts are unchanged. `chat.status` never sends `no_message` any more (still in the closed list for consumers of an older bot).
+
 ## 1.120.0 — 2026-12-04
 
 *In short: the On-screen chat no longer asks for a size or saves its look. You build a link (font, colours, direction, number of messages…), copy it into OBS, and set the size of the source in OBS; the chat follows it. One link per scene.*

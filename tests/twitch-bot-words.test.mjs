@@ -69,14 +69,15 @@ test("guards: own message, other bots, commands, another channel, shared chat, e
   assert.notEqual((await say(b, "quoi", { chatterId: "555" }, NOW + 5)).result, "sent", "the account that speaks for the bot never triggers");
 });
 
-test("guards: emergency stop, only while live, who may trigger, rate valve, cooldowns (trigger and person), 1 out of N with a seeded random", async () => {
+test("guards: emergency stop, live or not (1.27.0), who may trigger, rate valve, cooldowns (trigger and person), 1 out of N with a seeded random", async () => {
   let w = await setup();
   await S.setMuted(w.ctx, true);
   assert.equal((await say(w, "quoi")).reason, "muted"); assert.equal(sent(w.tw).length, 0);
-  w = await setup({ tw: { live: { channel: "emma", configured: true, known: true, live: false } } });
-  assert.equal((await say(w, "quoi")).reason, "offline");
-  w = await setup({ settings: { onlyWhenLive: false }, tw: { live: { channel: "emma", configured: true, known: true, live: false } } });
-  assert.equal((await say(w, "quoi")).result, "sent", "the setting is reused");
+  for (const live of [{ known: true, live: false }, { known: false, live: false }, { known: true, live: true }]) {   // offline, unknown, live: the same answer (the old setting stored true is inert)
+    w = await setup({ settings: { onlyWhenLive: true }, tw: { live: { channel: "emma", configured: true, ...live } } });
+    const r = await say(w, "quoi");
+    assert.deepEqual([r.result, sent(w.tw).length], ["sent", 1], JSON.stringify(live));
+  }
   w = await setup({}, [{ words: "quoi", text: "Feur", role: "mods" }]);
   assert.equal((await say(w, "quoi")).reason, "role");
   assert.equal((await say(w, "quoi", { badges: ["moderator"] }, NOW + 1)).result, "sent");

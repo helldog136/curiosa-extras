@@ -190,11 +190,6 @@ export async function processChat(ctx, chat, { now = Date.now(), state = null, d
   if (await mutedP) return log("refused", "muted");
   if (cmd.state === "outside") return log("refused", "outside", { reopen: reopenIso(cmd.period, now, s.timeZone) });   // hors période : se réactive tout seul, la commande reste visible
   if (cmd.state !== "on") return log("refused", REASONS[cmd.state] ?? "hidden", cmd.why ? { detail: cmd.why } : {});
-  if (s.onlyWhenLive) {
-    const live = await src.liveGate(ctx, channel);
-    if (!live?.known) return log("refused", "live_unknown");
-    if (!live.live) return log("refused", "offline");
-  }
   if (levelOf(chat) < ROLE_LEVEL[cmd.role]) return log("refused", "role");
   // Collaboration mode: the delays are longer (a command still answers, only less often); a reply to a command is never muted.
   const cs = collab.effective(await stateP, now);
@@ -228,7 +223,7 @@ export async function processChat(ctx, chat, { now = Date.now(), state = null, d
 
 /**
  * A chat message that is not a command: does it contain a word of a trigger? Silent for everything that is not a match (no reading beyond the cached configuration).
- * Guards, in this order: another channel's message, our own message, a known bot, no trigger matches; then, for a match only: the bot is ready, the emergency stop, "only while live",
+ * Guards, in this order: another channel's message, our own message, a known bot, no trigger matches; then, for a match only: the bot is ready, the emergency stop,
  * who may trigger it, collaboration mode (word triggers stay quiet unless the trigger says otherwise), the wait of the trigger, "1 time out of N", the valve of the whole bot.
  * Only what was answered or failed is written in the journal (a word said all the time would drown it).
  */
@@ -249,7 +244,6 @@ async function processWords(ctx, s, chat, text, { now, state, deferLog, random }
   if (s.replyAs === "bot" && chat.chatterId === diag.senderId) return { handled: false, why: "own" };   // the account that speaks for the bot never triggers a word
   const stateDoc = state ?? await st.readState(ctx);
   if (stateDoc.muted === true) return refuse("muted");
-  if (s.onlyWhenLive) { const live = await src.liveGate(ctx, diag.channel ?? null); if (!live?.known || !live.live) return refuse("offline"); }
   if (levelOf(chat) < ROLE_LEVEL[hit.role]) return refuse("role");
   const cs = collab.effective(stateDoc, now);
   if (cs.on && !hit.collab) return refuse("quiet");   // collaboration mode: an answer nobody asked for stays quiet

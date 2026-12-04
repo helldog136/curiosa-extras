@@ -88,14 +88,16 @@ test("niveau (all, sub, mod) : le bot compare lui-même aux badges et transmet l
   assert.deepEqual([await lv("all", []), await lv("sub", []), await lv("sub", ["subscriber"]), await lv("sub", ["moderator"]), await lv("mod", ["subscriber"]), await lv("mod", ["moderator"]), await lv("mod", ["broadcaster"]), await lv("all", ["founder"])], ["all", null, "sub", "mod", null, "mod", "mod", "sub"]);
 });
 
-test("arrêt d'urgence, hors direct (réglage actif) et bot pas prêt : rien n'est envoyé ; réglage « seulement en direct » éteint : on inscrit hors direct", async () => {
+test("emergency stop and bot not ready: nothing is sent; live or not (1.27.0), the entry goes through, even with an old « onlyWhenLive » stored", async () => {
   const offline = { channel: "emma", configured: true, known: true, live: false, title: "", game: "", startedAt: null };
   const a = mk(); await S.setMuted(a.ctx, true);
   assert.equal((await say(a.ctx, "!tirage")).why, "muted"); assert.equal(a.f.entries.length, 0);
-  const b = mk({ tw: { live: offline } });
-  assert.equal((await say(b.ctx, "!tirage")).why, "offline");
-  const c = mk({ tw: { live: offline }, settings: { onlyWhenLive: false } });
+  const b = mk({ tw: { live: offline }, settings: { onlyWhenLive: true } });   // the old setting, still stored: inert
+  assert.equal((await say(b.ctx, "!tirage")).entered, true, "offline: the entry goes through");
+  assert.equal(b.f.entries.length, 1);
+  const c = mk();   // live: the same
   assert.equal((await say(c.ctx, "!tirage")).entered, true);
+  assert.equal(c.f.entries.length, 1);
   assert.equal((await say(mk({ tw: { mainStatus: "none" } }).ctx, "!tirage")).why, "not_ready");
   assert.equal((await say(mk().ctx, "!tirage", { broadcasterId: "999" })).why, "not_ready");
   for (const over of [{ foreign: true }, { login: "nightbot" }]) assert.equal((await say(mk().ctx, "!tirage", over)).why, "ignored");

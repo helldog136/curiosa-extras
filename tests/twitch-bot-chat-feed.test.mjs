@@ -435,7 +435,7 @@ test("page : la vérification à l'ouverture crée les abonnements ; l'action «
 /* ───────────── Manifeste, textes ───────────── */
 
 test("manifeste : version 1.26.1, sujets fournis, deux réglages éteints par défaut, au plus 7 réglages simples, pas de nouvelle autorisation, FR/EN à parité", () => {
-  assert.equal(manifest.version, "1.26.2");
+  assert.equal(manifest.version, "1.27.0");
   assert.equal(manifest.minCore, "0.36.0");
   const provided = manifest.provides.map((p) => p.topic);
   for (const t of ["chat.message", "chat.remove", "chat.clear", "chat.status", "sponsor.promo", "home.actions", "streamerbot.actions"]) assert.ok(provided.includes(t), t);
@@ -481,17 +481,16 @@ test("lecture par le module : `exports` rend les mêmes enregistrements à l'heu
   assert.deepEqual(await def.exports["sponsor.promo"](ctx, {}), []);
 });
 
-test("page : abonnements en place mais aucun message depuis plus de 10 minutes en direct → Dégradé avec « Vérifier maintenant » ; hors direct ou message récent → Configuré", async () => {
-  const w = await listeningFeed();
-  await S.updateState(w.ctx, (d) => { d.feedSub = { code: "listening", since: Date.now() - 30 * 60_000, at: Date.now() }; d.lastMessageAt = Date.now() - 20 * 60_000; });
-  const c = connOf(await A.panel(w.ctx, { query: {} }), "share");
-  assert.equal(c.state, "degraded"); assert.match(c.reason, /Aucun message reçu depuis 10 minutes/);
-  assert.deepEqual(c.primary, { label: "Vérifier maintenant", action: "checkShare" });
-  await S.updateState(w.ctx, (d) => { d.lastMessageAt = Date.now() - 60_000; });
-  assert.equal(connOf(await A.panel(w.ctx, { query: {} }), "share").state, "configured");
-  const off = await listeningFeed({ tw: { live: { channel: "emma", configured: true, known: true, live: false } } });
-  await S.updateState(off.ctx, (d) => { d.feedSub = { code: "listening", since: Date.now() - 30 * 60_000, at: Date.now() }; d.lastMessageAt = Date.now() - 20 * 60_000; });
-  assert.equal(connOf(await A.panel(off.ctx, { query: {} }), "share").state, "configured", "hors direct, le silence est normal");
+test("1.27.0: subscriptions in place and no message for 20 minutes, live or not → Configured (a quiet chat is never « degraded »); the reason is gone from the texts", async () => {
+  for (const live of [true, false]) {
+    const w = await listeningFeed({ tw: { live: { channel: "emma", configured: true, known: true, live } } });
+    await S.updateState(w.ctx, (d) => { d.feedSub = { code: "listening", since: Date.now() - 30 * 60_000, at: Date.now() }; d.lastMessageAt = Date.now() - 20 * 60_000; });
+    const c = connOf(await A.panel(w.ctx, { query: {} }), "share");
+    assert.deepEqual([c.state, c.reason], ["configured", undefined], `live: ${live}`);
+    assert.deepEqual([(await status(w.ctx))[0].state, (await status(w.ctx))[0].reason], ["configured", ""], `chat.status, live: ${live}`);
+  }
+  assert.ok(!("share_silent" in fr) && !("share_silent" in en));
+  assert.ok(!Object.values(F.REASONS).includes("no_message"), "no longer sent");
 });
 
 test("frags : « t: » et « e: » se relisent sans perte ; un texte qui contient « e: » ou « : » reste intact ; une emote au nom piégé ne casse rien ; tout est de type simple", async () => {
@@ -545,7 +544,7 @@ test("chat.status : réglage éteint → un seul enregistrement « off », rien 
   assert.deepEqual([r[0].sharing, r[0].state, r[0].reason], [false, "off", ""]);
 });
 
-test("chat.status : le même état que la carte d'admin (configuré, dégradé de chaque cause, silence en direct, chat non connecté)", async () => {
+test("chat.status : le même état que la carte d'admin (configuré, dégradé de chaque cause, chat calme, chat non connecté)", async () => {
   const REASON = { need_scope: "permission_missing", refused: "refused", twitch_down: "twitch_down", twitch_busy: "twitch_busy", pending: "waiting_twitch" };
   const cardOf = async (w) => connOf(await A.panel(w.ctx, { query: {} }), "share");
   const same = async (w) => { const c = await cardOf(w), r = (await status(w.ctx))[0]; assert.equal(r.state, { configured: "configured", degraded: "degraded", notConfigured: "not_configured" }[c.state], "carte et sujet disent la même chose"); };
@@ -559,10 +558,10 @@ test("chat.status : le même état que la carte d'admin (configuré, dégradé d
     r = (await status(w.ctx))[0];
     assert.deepEqual([r.state, r.reason], ["degraded", reason], code); await same(w);
   }
-  const silent = await listeningFeed();
-  await S.updateState(silent.ctx, (d) => { d.feedSub = { code: "listening", since: Date.now() - 30 * 60_000, at: Date.now() }; d.lastMessageAt = Date.now() - 20 * 60_000; });
-  r = (await status(silent.ctx))[0];
-  assert.deepEqual([r.state, r.reason], ["degraded", "no_message"]); await same(silent);
+  const quiet = await listeningFeed();   // 1.27.0: a quiet chat is configured, live or not
+  await S.updateState(quiet.ctx, (d) => { d.feedSub = { code: "listening", since: Date.now() - 30 * 60_000, at: Date.now() }; d.lastMessageAt = Date.now() - 20 * 60_000; });
+  r = (await status(quiet.ctx))[0];
+  assert.deepEqual([r.state, r.reason], ["configured", ""]); await same(quiet);
   const nc = feedWorld({ tw: { mainStatus: "none" } });
   r = (await status(nc.ctx))[0];
   assert.deepEqual([r.sharing, r.state, r.reason], [true, "not_configured", "chat_not_connected"], "le chat n'est pas connecté : la carte dit « Non configuré »");
