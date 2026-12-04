@@ -23,7 +23,6 @@
   "sourceSteps": "Then, in the Twitch bot, tick « Make the chat available to other modules ».",
   "sourceSummary": "Messages received from {bot}",
   "sourceOpen": "Open the Twitch bot",
-  "sourceNothing": "No chat message received since the site started.",
   "sourceShare": "The chat comes in when « Make the chat available to other modules » is ticked in the Twitch bot.",
   "sizeTitle": "OBS source size",
   "size_col": "Side column",
@@ -65,5 +64,16 @@
   "pubPageTitleAlone": "Chat",
   "pubSlow": "Slow connection: messages may arrive late.",
   "pubEmpty": "The chat is quiet.",
-  "sourceFailed": "The Twitch bot does not answer when this module reads the chat."
+  "sourceFailed": "The Twitch bot does not answer when this module reads the chat.",
+  "status_off": "Chat sharing is off in the Twitch bot.",
+  "status_no_message": "No message received for 10 minutes while you are live.",
+  "status_waiting_twitch": "Twitch has not confirmed the chat reading yet.",
+  "status_permission_missing": "A Twitch permission is missing: connect the account again in the Twitch bot.",
+  "status_refused": "Twitch refused the chat reading.",
+  "status_twitch_down": "Twitch does not answer.",
+  "status_twitch_busy": "Twitch gets too many requests.",
+  "status_chat_not_connected": "The Twitch chat is not connected in the Twitch bot.",
+  "status_unknown": "The Twitch bot reports a problem with chat sharing.",
+  "sourceUpdate": "The Twitch bot needs version 1.26.1 or later to tell the state of the sharing.",
+  "sourceUpdateButton": "Update the Twitch bot"
 }

@@ -1,7 +1,7 @@
 ## New module On-screen chat 1.0.0 / Nouveau module Affichage du chat 1.0.0
 
-*EN: On-screen chat 1.0.0 (new module, first version). For Curiosa 0.48.0 or later, with the Twitch bot 1.26.0 or later.*
-*FR : Affichage du chat 1.0.0 (nouveau module, première version). Pour Curiosa 0.48.0 ou plus, avec le Bot Twitch 1.26.0 ou plus.*
+*EN: On-screen chat 1.0.0 (new module, first version). For Curiosa 0.48.0 or later, with the Twitch bot 1.26.1 or later (1.26.0: without the state of the sharing).*
+*FR : Affichage du chat 1.0.0 (nouveau module, première version). Pour Curiosa 0.48.0 ou plus, avec le Bot Twitch 1.26.1 ou plus (1.26.0 : sans l'état du partage).*
 
 ### What changes for you / Ce qui change pour vous
 
@@ -16,7 +16,7 @@
 
 ### For developers
 
-- New module `chat-overlay` 1.0.0 (`minCore` 0.48.0, type `overlay`, `instances: multiple`, permissions `routes`, `storage`, `overlay`, `admin`, `topics`, `secrets`). Consumes `chat.message`, `chat.remove`, `chat.clear` (twitch-bot 1.26.0, `docs/TOPICS.md`). Without a provider the feeds are empty and the page says « Not configured ».
+- New module `chat-overlay` 1.0.0 (`minCore` 0.48.0, type `overlay`, `instances: multiple`, permissions `routes`, `storage`, `overlay`, `admin`, `topics`, `secrets`). Consumes `chat.message`, `chat.remove`, `chat.clear` (twitch-bot 1.26.0) and `chat.status` (twitch-bot 1.26.1, `docs/TOPICS.md`): the admin state (configured, degraded, not configured, sharing off) comes from `chat.status`, its reason from a closed list in plain words; with 1.26.0 (topic absent) a received message still shows « Configured », otherwise the page asks to update the bot. The feed never reads `chat.status`.
 - OBS address `/overlays/<key>?k=<secret>&size=col|band|full|free`: the secret is sealed with `ctx.api.secrets`, checked against a SHA-256 hash in constant time; a wrong secret gives an empty page. Routes: `feed` (`k=` or `pub=1`, `since=`; JSON `{ now, msgs, rm, clear }`, `no-store`, 150 per minute per visitor fingerprint) and `chat` (the phone page, 404 while off, strict `Content-Security-Policy` with a nonce).
 - The chat is untrusted: checked again on the server (ids, `#RRGGBB` colours, known badges, emote ids `[A-Za-z0-9_]`, 40/60/300 bounds, control and direction characters removed) and in the browser, written with `textContent` only. Emote pictures are built from the id with one constant template (`EMOTE_URL` in `feed.mjs`, `static/dark/1.0`, checked against Twitch's documentation). The person `key` and the `login` never leave the server: a removal by key becomes a list of message ids.
 - Engine ported from the T-040 design (container units, ResizeObserver fit, line clamp, 120 ms fade, nothing under reduced motion); a JS fallback computes the text size where container units are missing. Tests: `tests/chat-overlay.test.mjs`, `tests/chat-overlay-browser.test.mjs` (real Chromium, four sizes).

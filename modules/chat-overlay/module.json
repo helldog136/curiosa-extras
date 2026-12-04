@@ -112,6 +112,33 @@
           "required": true
         }
       ]
+    },
+    {
+      "topic": "chat.status",
+      "label": {
+        "fr": "L'état du partage du chat (du Bot Twitch 1.26.1 ou plus)",
+        "en": "The state of chat sharing (from the Twitch bot 1.26.1 or later)"
+      },
+      "schema": [
+        {
+          "key": "ts",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "key": "sharing",
+          "type": "boolean"
+        },
+        {
+          "key": "state",
+          "type": "string",
+          "required": true
+        },
+        {
+          "key": "reason",
+          "type": "string"
+        }
+      ]
     }
   ],
   "settings": [

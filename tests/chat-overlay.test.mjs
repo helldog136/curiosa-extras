@@ -22,9 +22,9 @@ const A = await import("../modules/chat-overlay/admin.mjs");
 let seq = 0;
 const BOT = { id: "id-twitch-bot", key: "twitch-bot", module: "twitch-bot", basePath: null, name: "Bot Twitch", adminPath: "/admin/instances/id-twitch-bot" };
 /** A fresh world: its own instance key (the module keeps a little memory per instance), the bot installed or not, the three topics. */
-function world({ lang = "fr", bot = true, messages = [], removes = [], clears = [], throws = false, settings = {} } = {}) {
+function world({ lang = "fr", bot = true, messages = [], removes = [], clears = [], throws = false, settings = {}, status } = {}) {
   const key = `chat-${++seq}`;
-  const feed = { "chat.message": messages, "chat.remove": removes, "chat.clear": clears };
+  const feed = { "chat.message": messages, "chat.remove": removes, "chat.clear": clears, ...(status !== undefined ? { "chat.status": status } : {}) }; // no `status`: an older bot (topic absent)
   const topics = Object.fromEntries(Object.keys(feed).map((t) => [t, () => { if (throws) throw new Error("provider down"); return feed[t]; }]));
   const ctx = fakeCtx({ key, name: "Chat", locale: lang, messages: lang === "fr" ? fr : en, settings, topics, instances: bot ? [BOT] : [], permissions: manifest.permissions, siteUrl: "https://atelier.example" });
   return { ctx, feed, key };
@@ -41,7 +41,7 @@ test("manifest: valid, an overlay with one instance per scene, the three chat to
   assert.ok(r.ok, r.ok ? "" : r.error);
   assert.equal(manifest.type, "overlay");
   assert.equal(manifest.instances, "multiple");
-  assert.deepEqual(manifest.consumes.map((c) => c.topic), ["chat.message", "chat.remove", "chat.clear"]);
+  assert.deepEqual(manifest.consumes.map((c) => c.topic), ["chat.message", "chat.remove", "chat.clear", "chat.status"]);
   assert.deepEqual([...manifest.permissions].sort(), ["admin", "overlay", "routes", "secrets", "storage", "topics"]);
   const keys = manifest.settings.map((s) => s.key);
   for (const k of keys) assert.ok(sources.includes(`ctx.setting("${k}")`), `setting ${k} declared but never read`);
@@ -247,8 +247,9 @@ test("administration: the three states of the chat source, in the person's words
   assert.equal(conn(notConfigured).state, "notConfigured");
   assert.equal(conn(notConfigured).reason, fr.sourceNoBot);
   const quiet = await A.panel(world({ bot: true }).ctx, { query: {} });
-  assert.equal(conn(quiet).state, "notConfigured");
-  assert.equal(conn(quiet).primary.href, BOT.adminPath);
+  assert.equal(conn(quiet).state, "notConfigured", "an older bot (no chat.status) and no message: the module cannot know, it asks for the update");
+  assert.equal(conn(quiet).reason, fr.sourceUpdate);
+  assert.equal(conn(quiet).primary.href, "/admin/extensions/updates");
   const configured = await A.panel(world({ messages: [msg("m1")] }).ctx, { query: {} });
   assert.equal(conn(configured).state, "configured");
   const degraded = await A.panel(world({ throws: true }).ctx, { query: {} });
@@ -323,4 +324,69 @@ test("hooks: a new instance has its secret at once; a deleted one forgets it", a
   assert.ok(await S.currentSecret(ctx));
   await def.hooks.onInstanceDelete(ctx);
   assert.equal(await S.currentSecret(ctx), null);
+});
+
+/* ───────────── (twitch-bot 1.26.1) The state of the sharing comes from `chat.status` ───────────── */
+
+const st = (state, reason = "", over = {}) => [{ ts: iso(Date.now()), sharing: state !== "off", state, reason, ...over }];
+
+test("chat.status: the four states of the bot become the module's state, in plain words, with the way to the bot page (R33)", async () => {
+  const off = await A.panel(world({ status: st("off") }).ctx, { query: {} });
+  assert.deepEqual([conn(off).state, conn(off).reason, conn(off).primary.href], ["notConfigured", fr.status_off, BOT.adminPath]);
+  const configured = await A.panel(world({ status: st("configured") }).ctx, { query: {} });
+  assert.equal(conn(configured).state, "configured", "configured even before the first message");
+  const degraded = await A.panel(world({ status: st("degraded", "no_message") }).ctx, { query: {} });
+  assert.deepEqual([conn(degraded).state, conn(degraded).reason, conn(degraded).primary.href], ["degraded", fr.status_no_message, BOT.adminPath]);
+  const notConfigured = await A.panel(world({ status: st("not_configured", "chat_not_connected") }).ctx, { query: {} });
+  assert.deepEqual([conn(notConfigured).state, conn(notConfigured).reason], ["notConfigured", fr.status_chat_not_connected]);
+  assertConnectionStates({ notConfigured, configured, degraded }, { skip: ["R33f"] });
+  assertConnectionStates({ notConfigured: off, configured, degraded }, { skip: ["R33f"] });
+  for (const code of ["no_message", "waiting_twitch", "permission_missing", "refused", "twitch_down", "twitch_busy", "chat_not_connected", "unknown"]) {
+    assert.ok(fr[`status_${code}`] && en[`status_${code}`], code);
+    const p = await A.panel(world({ status: st("degraded", code) }).ctx, { query: {} });
+    assert.equal(conn(p).reason, fr[`status_${code}`]);
+    assert.ok(!JSON.stringify(conn(p)).includes(code), "no code is shown");
+  }
+});
+
+test("chat.status: no false state: the status wins over the absence of messages, an unknown reason reads « unknown », a malformed record is ignored", async () => {
+  // sharing off, but old messages still in the buffer: the bot says off, the page says off
+  assert.equal(conn(await A.panel(world({ status: st("off"), messages: [msg("m1")] }).ctx, { query: {} })).state, "notConfigured");
+  // degraded with a reason outside the contract
+  const odd = await A.panel(world({ status: st("degraded", "<b>boom</b>") }).ctx, { query: {} });
+  assert.equal(conn(odd).reason, fr.status_unknown);
+  // a state outside the contract: as if the topic were absent (an older bot): a message received is a fact
+  assert.equal(conn(await A.panel(world({ status: st("on fire"), messages: [msg("m1")] }).ctx, { query: {} })).state, "configured");
+  assert.equal(conn(await A.panel(world({ status: st("on fire") }).ctx, { query: {} })).reason, fr.sourceUpdate);
+  // the newest record wins
+  const two = [{ ts: iso(Date.now() - 60_000), sharing: true, state: "degraded", reason: "refused" }, { ts: iso(Date.now()), sharing: true, state: "configured", reason: "" }];
+  assert.equal(conn(await A.panel(world({ status: two }).ctx, { query: {} })).state, "configured");
+  // an older bot that has sent messages: configured, as before
+  assert.equal(conn(await A.panel(world({ messages: [msg("m1")] }).ctx, { query: {} })).state, "configured");
+});
+
+test("non-regression (D-029): the feed, the removals, the public page and the sizes do not read chat.status and answer exactly as before", async () => {
+  resetLimits();
+  const now = Date.now();
+  const records = () => ({ messages: [msg("m1", { ts: iso(now - 3000) }), msg("m2", { who: "lune_douce", display: "lune_douce", ts: iso(now - 2000) })], removes: [{ id: "m9", key: "", ts: iso(now - 1000) }] });
+  const without = world(records()), withStatus = world({ ...records(), status: st("degraded", "refused") });
+  const answers = [];
+  for (const w of [without, withStatus]) {
+    const k = await secretOf(w.ctx);
+    const body = await (await get(w.ctx, "feed", `?k=${k}&since=0`)).json();
+    delete body.now;
+    answers.push(body);
+    assert.ok(!w.ctx.calls.topics.some(([t]) => t === "chat.status"), "the feed never reads chat.status");
+  }
+  assert.deepEqual(answers[1], answers[0]);
+  assert.deepEqual(answers[0], {
+    msgs: [
+      { i: "m1", t: now - 3000, n: "Camille", c: "#ff4500", b: ["m"], f: [["t", "Salut tout le monde"]] },
+      { i: "m2", t: now - 2000, n: "lune_douce", c: "#ff4500", b: ["m"], f: [["t", "Salut tout le monde"]] },
+    ],
+    rm: ["m9"], clear: 0,
+  });
+  assert.deepEqual(A.dimsOf({ size: "band" }), { size: "band", w: 1920, h: 300 });
+  assert.equal((await get(withStatus.ctx, "chat")).status, 404, "the public page stays off by default");
+  resetLimits();
 });

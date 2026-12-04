@@ -23,7 +23,6 @@
   "sourceSteps": "Ensuite, dans le Bot Twitch, cochez « Rendre le chat disponible pour d'autres modules ».",
   "sourceSummary": "Messages reçus de {bot}",
   "sourceOpen": "Ouvrir le Bot Twitch",
-  "sourceNothing": "Aucun message reçu du chat depuis le démarrage du site.",
   "sourceShare": "Le chat arrive quand « Rendre le chat disponible pour d'autres modules » est coché dans le Bot Twitch.",
   "sizeTitle": "Taille de la source OBS",
   "size_col": "Colonne latérale",
@@ -65,5 +64,16 @@
   "pubPageTitleAlone": "Chat",
   "pubSlow": "Connexion lente : des messages peuvent arriver en retard.",
   "pubEmpty": "Le chat est calme.",
-  "sourceFailed": "Le Bot Twitch ne répond pas quand ce module lit le chat."
+  "sourceFailed": "Le Bot Twitch ne répond pas quand ce module lit le chat.",
+  "status_off": "Le partage du chat est éteint dans le Bot Twitch.",
+  "status_no_message": "Aucun message reçu depuis 10 minutes alors que vous êtes en direct.",
+  "status_waiting_twitch": "Twitch n'a pas encore confirmé la lecture du chat.",
+  "status_permission_missing": "Une autorisation Twitch manque : reconnectez le compte dans le Bot Twitch.",
+  "status_refused": "Twitch a refusé la lecture du chat.",
+  "status_twitch_down": "Twitch ne répond pas.",
+  "status_twitch_busy": "Twitch reçoit trop de demandes.",
+  "status_chat_not_connected": "Le chat Twitch n'est pas connecté dans le Bot Twitch.",
+  "status_unknown": "Le Bot Twitch signale un problème de partage du chat.",
+  "sourceUpdate": "Le Bot Twitch doit passer en version 1.26.1 ou plus pour dire l'état du partage.",
+  "sourceUpdateButton": "Mettre à jour le Bot Twitch"
 }

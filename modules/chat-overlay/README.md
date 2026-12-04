@@ -4,7 +4,7 @@ Shows the chat of your Twitch channel in OBS, at any size, and, if you turn it o
 
 ## What you need
 
-The **Twitch bot** module (version 1.26.0 or later), with « Make the chat available to other modules » ticked in its settings. That setting is off by default. Without it, this module shows an empty chat and its page says so: « Not configured », with a link to the bot.
+The **Twitch bot** module (version 1.26.1 or later; 1.26.0 works but cannot tell the state of the sharing), with « Make the chat available to other modules » ticked in its settings. That setting is off by default. Without it, this module shows an empty chat and its page says so: « Not configured », with a link to the bot. The state shown (configured, degraded with its reason, not configured) is the one the bot gives in `chat.status`.
 
 ## How to use it
 
@@ -36,5 +36,5 @@ Off by default. Once shown, its address is under **Public page for phones**. Any
 
 - Twitch only, through the Twitch bot. Messages of the bot itself, commands (starting with `!`) and known bots are already left out by the bot.
 - The address of emote pictures follows the template of Twitch's documentation (`static-cdn.jtvnw.net/emoticons/v2/<id>/static/dark/1.0`; format `static`, theme `dark`, scale `1.0`). If a picture does not load, the emote's name is written instead.
-- After a restart of the site, the page says « Not configured » until a first message comes in: it cannot know whether the setting of the bot is on.
+- With the Twitch bot 1.26.0 (no `chat.status`), the page cannot know whether the sharing is on: until a first message comes in, it only asks to update the bot.
 - The versions of OBS whose browser does not know container units: the page then computes the text size itself.

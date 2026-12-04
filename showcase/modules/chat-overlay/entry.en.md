@@ -19,7 +19,7 @@ Your Twitch chat in OBS at any size, and on a page for phones if you want.
 
 ## Good to know
 
-- Needs the Twitch bot 1.26.0 or later, with « Make the chat available to other modules » ticked.
+- Needs the Twitch bot 1.26.1 or later, with « Make the chat available to other modules » ticked.
 - The page for phones is off until you show it.
 - Nothing is stored: the chat stays 5 minutes at most, in memory.
 

@@ -37,12 +37,37 @@ async function source(ctx) {
   if (snap.failed) {
     return { type: "connection", id: "source", title: ctx.t("sourceTitle"), state: "degraded", summary: ctx.t("sourceSummary", { bot: bot.name }), reason: ctx.t("sourceFailed"), primary: { label: ctx.t("sourceOpen"), href: bot.adminPath }, edit: { href: bot.adminPath, label: ctx.t("sourceOpen") } };
   }
-  if (snap.msgs.length > 0 || F.lastMessageAt(ctx.instance.key) > 0) return { type: "connection", id: "source", title: ctx.t("sourceTitle"), state: "configured", summary: ctx.t("sourceSummary", { bot: bot.name }), edit: { href: bot.adminPath, label: ctx.t("sourceOpen") } };
-  return {
-    type: "connection", id: "source", title: ctx.t("sourceTitle"), state: "notConfigured", reason: ctx.t("sourceNothing"),
-    primary: { label: ctx.t("sourceOpen"), href: bot.adminPath },
-    setup: [{ type: "markdown", text: ctx.t("sourceShare") }],
-  };
+  const open = { label: ctx.t("sourceOpen"), href: bot.adminPath };
+  const conn = (state, more) => ({ type: "connection", id: "source", title: ctx.t("sourceTitle"), state, ...more });
+  // (twitch-bot 1.26.1) The bot says itself whether the sharing is off, configured or degraded, and why: that is the state shown here.
+  const status = await sharingStatus(ctx);
+  if (status) {
+    if (status.state === "configured") return conn("configured", { summary: ctx.t("sourceSummary", { bot: bot.name }), edit: open });
+    if (status.state === "off") return conn("notConfigured", { reason: ctx.t("status_off"), primary: open, setup: [{ type: "markdown", text: ctx.t("sourceShare") }] });
+    const reason = ctx.t(`status_${status.reason || "unknown"}`);
+    if (status.state === "degraded") return conn("degraded", { summary: ctx.t("sourceSummary", { bot: bot.name }), reason, primary: open, edit: open });
+    return conn("notConfigured", { reason, primary: open });
+  }
+  // An older bot (no `chat.status`): a message received is a fact; with none, the module cannot know the sharing, so it only asks for the update.
+  if (snap.msgs.length > 0 || F.lastMessageAt(ctx.instance.key) > 0) return conn("configured", { summary: ctx.t("sourceSummary", { bot: bot.name }), edit: open });
+  return conn("notConfigured", { reason: ctx.t("sourceUpdate"), primary: { label: ctx.t("sourceUpdateButton"), href: "/admin/extensions/updates" }, setup: [{ type: "markdown", text: ctx.t("sourceShare") }] });
+}
+
+const STATES = ["off", "configured", "degraded", "not_configured"];
+const REASONS = ["no_message", "waiting_twitch", "permission_missing", "refused", "twitch_down", "twitch_busy", "chat_not_connected", "unknown"];
+/**
+ * The record of `chat.status` (twitch-bot 1.26.1): `{ ts, sharing, state, reason }`, the newest one. Checked against the closed lists of the contract: a state or a reason
+ * outside them never shows (an unknown reason reads « unknown »). null when the topic is absent (an older bot), unreadable or malformed.
+ */
+export async function sharingStatus(ctx) {
+  let list;
+  try { list = await ctx.api.topics.collect("chat.status", { limit: 5 }); } catch { return null; }
+  const recs = (Array.isArray(list) ? list : []).filter((r) => r && typeof r === "object" && STATES.includes(r.state));
+  if (!recs.length) return null;
+  const t = (r) => { const ms = Date.parse(String(r.ts ?? "")); return Number.isFinite(ms) ? ms : 0; };
+  const r = recs.sort((a, b) => t(b) - t(a))[0];
+  const reason = r.state === "degraded" || r.state === "not_configured" ? (REASONS.includes(r.reason) ? r.reason : "unknown") : "";
+  return { state: r.state, reason };
 }
 
 export async function panel(ctx, { query = {} } = {}) {
