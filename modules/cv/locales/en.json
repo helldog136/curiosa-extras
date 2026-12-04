@@ -138,9 +138,9 @@
   "pdfButton": "Print or save as PDF",
   "fieldGroup": "Category",
   "fieldGroupIn": "Category ({lang})",
-  "exampleGroup": "Languages",
+  "exampleGroup": "Tools",
   "fieldPrintStyle": "PDF style",
   "printSober": "Plain",
   "printSite": "Site skin",
-  "helpPrintStyle": "Plain looks the same on every site."
+  "helpPrintStyle": "Plain does not depend on your site's skin."
 }

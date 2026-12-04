@@ -1230,11 +1230,11 @@ test("compétences par catégorie : un bloc par catégorie dans l'ordre de la li
   // The skills of the example (no category) are in a block with no title, the others by category.
   assert.match(out, /<div class="cv-group"><ul class="cv-list cv-tags"><li class="cv-tag"><span>Accessibilité<\/span>/);
   assert.match(out, /<h3 class="cv-group-title">Langages<\/h3><ul class="cv-list cv-tags"><li class="cv-tag"><span>HTML<\/span><\/li><li class="cv-tag"><span>CSS<\/span><\/li><\/ul>/);
-  // Plain print: « Langages: HTML, CSS » on one line.
+  // Plain print: « Langages : HTML, CSS » on one line.
   await act(ctx, "saveIdentity", { s: "experience", printStyle: "sober" });
   const flat = plainText(await html(ctx));
-  assert.match(flat, /Langages: HTML, CSS/, flat.slice(flat.indexOf("Compétences"), flat.indexOf("Compétences") + 200));
-  assert.match(flat, /Outils: Git/);
+  assert.match(flat, /Langages : HTML, CSS/, flat.slice(flat.indexOf("Compétences"), flat.indexOf("Compétences") + 200));
+  assert.match(flat, /Outils : Git/);
   // Limits and the editor form.
   const tooLong = await act(ctx, "save", { s: "skills", title_fr: "Rust", text_fr: "x".repeat(41) });
   assert.match(tooLong.errors.text_fr, /40/);

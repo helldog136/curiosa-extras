@@ -138,9 +138,9 @@
   "pdfButton": "Imprimer ou enregistrer en PDF",
   "fieldGroup": "Catégorie",
   "fieldGroupIn": "Catégorie ({lang})",
-  "exampleGroup": "Langages",
+  "exampleGroup": "Outils",
   "fieldPrintStyle": "Style du PDF",
   "printSober": "Sobre",
   "printSite": "Skin du site",
-  "helpPrintStyle": "Sobre : même rendu sur tous les sites."
+  "helpPrintStyle": "Sobre : ne dépend pas du skin du site."
 }

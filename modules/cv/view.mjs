@@ -112,7 +112,7 @@ export function sectionHtml(ctx, { section, rows }, plain = false) {
   else if (section.urlRequired) body = `<ul class="cv-list cv-tags">${tagItems(rows.map((r) => linkHtml(ctx, r)), plain)}</ul>`;
   else if (section.group && rows.some((r) => pick(ctx, r, "text").value)) {
     // Categories written: one block per category (a skill without one goes in a block with no title). Without any category the markup below is the one of 0.1.0.
-    body = groupsOf(ctx, rows).map((g) => `<div class="cv-group">${g.name ? `<h3 class="cv-group-title"${langAttr(ctx, g.lang)}>${esc(g.name)}${plain ? pr(": ") : ""}</h3>` : ""}<ul class="cv-list cv-tags">${tagItems(g.rows.map((r) => tagHtml(ctx, section, r, plain)), plain)}</ul></div>`).join("");
+    body = groupsOf(ctx, rows).map((g) => `<div class="cv-group">${g.name ? `<h3 class="cv-group-title"${langAttr(ctx, g.lang)}>${esc(g.name)}${plain ? pr(String(ctx.locale).startsWith("fr") ? " : " : ": ") : ""}</h3>` : ""}<ul class="cv-list cv-tags">${tagItems(g.rows.map((r) => tagHtml(ctx, section, r, plain)), plain)}</ul></div>`).join("");
   }
   else body = `<ul class="cv-list cv-tags">${tagItems(rows.map((r) => tagHtml(ctx, section, r, plain)), plain)}</ul>`;
   return `<section class="cv-section" aria-labelledby="${id}"><h2 id="${id}">${esc(ctx.t(section.t.tab))}</h2>${body}</section>`;
