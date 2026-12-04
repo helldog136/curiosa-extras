@@ -19,6 +19,7 @@ const TA = await import(`./timersAdmin.mjs${v}`);
 const CO = await import(`./collab.mjs${v}`);
 const COU = await import(`./collabUi.mjs${v}`);
 const W = await import(`./words.mjs${v}`);
+const FEED = await import(`./chatfeed.mjs${v}`);
 const MD = await import(`./media.mjs${v}`);
 
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -93,7 +94,7 @@ async function chatConnection(ctx, info, state) {
   }
   if (code === "listening") return { ...base, state: "configured", summary, menu };
   const failure = sub.failure ? ` ${t(`listen_failure_${sub.failure}`)}` : "";
-  const reason = `${t(`listen_${code}`, { detail: sub.detail ?? "" })}${failure}`;
+  const reason = `${t(`listen_${code}`, { detail: state.feedSub?.detail ?? "" })}${failure}`;
   if (NEEDS_SETUP.has(code)) {
     const setup = code === "need_connect" ? await connectBlocks(ctx, d, "main", { first: true, scopes: await missingFor(ctx, s, d, "main") })
       : code === "bot_need_connect" ? [{ type: "markdown", text: t("bot_help") }, ...(await connectBlocks(ctx, d, "bot", { first: true, scopes: await missingFor(ctx, s, d, "bot") }))]
@@ -116,19 +117,15 @@ async function chatConnection(ctx, info, state) {
  * configured = one line; degraded = the reason and the way out; not configured = the chat itself is not ready (its own card above says what to do).
  */
 async function shareConnection(ctx, info, state) {
-  const t = ctx.t, { s, d } = info, sub = state.feedSub ?? {};
+  const t = ctx.t, { s, d } = info;
   const base = { type: "connection", id: "share", title: t("share_title"), edit: { href: "?tab=settings" } };
-  if (sub.code === "listening") {
-    // Subscribed, but nothing has come in for 10 minutes while the stream is live: degraded, with a way to check again.
-    const last = Math.max(state.lastMessageAt ?? 0, sub.since ?? 0);
-    const live = d.channel && Date.now() - last > 10 * 60_000 ? await src.liveState(ctx, d.channel).catch(() => null) : null;
-    if (live?.live) return { ...base, state: "degraded", summary: t("share_summary"), reason: t("share_silent"), primary: { label: t("conn_check"), action: "checkShare" } };
-    return { ...base, state: "configured", summary: t("share_summary") };
-  }
-  if (sub.code === "need_chat" || d.code !== "ready") return { ...base, state: "notConfigured", reason: t("share_need_chat"), setup: [{ type: "markdown", text: t("share_need_chat_step") }], edit: undefined };
-  const reason = t(`share_${sub.code ?? "unknown"}`, { detail: sub.detail ?? "" });
+  const r = await FEED.shareState(ctx, s, d, state);   // the same decision as the topic `chat.status` (chatfeed.mjs)
+  if (r.state === "configured") return { ...base, state: "configured", summary: t("share_summary") };
+  if (r.state === "degraded" && r.code === "silent") return { ...base, state: "degraded", summary: t("share_summary"), reason: t("share_silent"), primary: { label: t("conn_check"), action: "checkShare" } };
+  if (r.state === "notConfigured") return { ...base, state: "notConfigured", reason: t("share_need_chat"), setup: [{ type: "markdown", text: t("share_need_chat_step") }], edit: undefined };
+  const reason = t(`share_${r.code}`, { detail: state.feedSub?.detail ?? "" });
   let primary = { label: t("conn_check"), action: "checkShare" };
-  if (sub.code === "need_scope") {
+  if (r.code === "need_scope") {
     const target = await connectTarget(ctx, d, "main", { scopes: await missingFor(ctx, s, d, "main") });
     if (target) primary = { label: target.label, href: target.url };
   }

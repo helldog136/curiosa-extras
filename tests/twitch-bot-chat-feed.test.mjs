@@ -434,13 +434,13 @@ test("page : la vérification à l'ouverture crée les abonnements ; l'action «
 
 /* ───────────── Manifeste, textes ───────────── */
 
-test("manifeste : version 1.26.0, sujets fournis, deux réglages éteints par défaut, au plus 7 réglages simples, pas de nouvelle autorisation, FR/EN à parité", () => {
-  assert.equal(manifest.version, "1.26.0");
+test("manifeste : version 1.26.1, sujets fournis, deux réglages éteints par défaut, au plus 7 réglages simples, pas de nouvelle autorisation, FR/EN à parité", () => {
+  assert.equal(manifest.version, "1.26.1");
   assert.equal(manifest.minCore, "0.36.0");
   const provided = manifest.provides.map((p) => p.topic);
-  for (const t of ["chat.message", "chat.remove", "chat.clear", "sponsor.promo", "home.actions", "streamerbot.actions"]) assert.ok(provided.includes(t), t);
+  for (const t of ["chat.message", "chat.remove", "chat.clear", "chat.status", "sponsor.promo", "home.actions", "streamerbot.actions"]) assert.ok(provided.includes(t), t);
   for (const t of manifest.provides) assert.ok(t.label.en && t.label.fr && t.label.en !== t.label.fr, t.topic);
-  for (const t of ["chat.message", "chat.remove", "chat.clear", "sponsor.promo"]) assert.equal(typeof def.exports[t], "function", t);
+  for (const t of ["chat.message", "chat.remove", "chat.clear", "chat.status", "sponsor.promo"]) assert.equal(typeof def.exports[t], "function", t);
   for (const key of ["chatShare", "sponsorPromo"]) {
     const s = manifest.settings.find((x) => x.key === key);
     assert.equal(s.type, "boolean"); assert.equal(s.default, false); assert.ok(!s.advanced);
@@ -531,4 +531,66 @@ test("éteindre le partage vide le tampon : rallumé, rien ne reparaît ; la dé
   for (const l of ["en", "fr"]) { const p = manifest.privacy[l]; assert.ok(p.length <= 500, `${l} : ${p.length}`); assert.match(p, l === "en" ? /display name, text and a code unique to the person/ : /nom affiché, texte et un code propre à la personne/); assert.ok(!/rien gardé/.test(p)); }
   for (const k of ["chatShare", "sponsorPromo"]) for (const l of ["en", "fr"]) assert.ok(!/par défaut|by default|quelques minutes/i.test(manifest.settings.find((x) => x.key === k).help[l]));
   assert.equal(manifest.settings.find((x) => x.key === "sponsorPromo").help.fr, "Envoyé quand la commande d'un partenaire est postée.");
+});
+
+/* ───────────── 1.26.1 : le sujet chat.status ───────────── */
+
+const status = async (ctx) => def.exports["chat.status"](ctx, {});
+const FLAT = ["ts", "sharing", "state", "reason"];
+
+test("chat.status : réglage éteint → un seul enregistrement « off », rien d'autre", async () => {
+  const w = world({});
+  const r = await status(w.ctx);
+  assert.equal(r.length, 1); assert.deepEqual(Object.keys(r[0]), FLAT);
+  assert.deepEqual([r[0].sharing, r[0].state, r[0].reason], [false, "off", ""]);
+});
+
+test("chat.status : le même état que la carte d'admin (configuré, dégradé de chaque cause, silence en direct, chat non connecté)", async () => {
+  const REASON = { need_scope: "permission_missing", refused: "refused", twitch_down: "twitch_down", twitch_busy: "twitch_busy", pending: "waiting_twitch" };
+  const cardOf = async (w) => connOf(await A.panel(w.ctx, { query: {} }), "share");
+  const same = async (w) => { const c = await cardOf(w), r = (await status(w.ctx))[0]; assert.equal(r.state, { configured: "configured", degraded: "degraded", notConfigured: "not_configured" }[c.state], "carte et sujet disent la même chose"); };
+  const ok = await listeningFeed();
+  await S.updateState(ok.ctx, (d) => { d.feedSub = { code: "listening", since: Date.now(), at: Date.now() }; });
+  let r = (await status(ok.ctx))[0];
+  assert.deepEqual([r.sharing, r.state, r.reason], [true, "configured", ""]); await same(ok);
+  for (const [code, reason] of Object.entries(REASON)) {
+    const w = await listeningFeed();
+    await S.updateState(w.ctx, (d) => { d.feedSub = { code, at: Date.now() }; });
+    r = (await status(w.ctx))[0];
+    assert.deepEqual([r.state, r.reason], ["degraded", reason], code); await same(w);
+  }
+  const silent = await listeningFeed();
+  await S.updateState(silent.ctx, (d) => { d.feedSub = { code: "listening", since: Date.now() - 30 * 60_000, at: Date.now() }; d.lastMessageAt = Date.now() - 20 * 60_000; });
+  r = (await status(silent.ctx))[0];
+  assert.deepEqual([r.state, r.reason], ["degraded", "no_message"]); await same(silent);
+  const nc = feedWorld({ tw: { mainStatus: "none" } });
+  r = (await status(nc.ctx))[0];
+  assert.deepEqual([r.sharing, r.state, r.reason], [true, "not_configured", "chat_not_connected"], "le chat n'est pas connecté : la carte dit « Non configuré »");
+  await same(nc); assert.equal((await cardOf(nc)).state, "notConfigured");
+});
+
+test("chat.status : types simples, raison dans la liste fixe, aucun identifiant, rien de gardé", async () => {
+  const w = await listeningFeed();
+  await S.updateState(w.ctx, (d) => { d.feedSub = { code: "refused", at: Date.now(), detail: "secret-detail-98765" }; });
+  const before = JSON.stringify(await S.readState(w.ctx));
+  const r = await status(w.ctx);
+  const json = JSON.stringify(r);
+  assert.ok(!/100|98765|secret|channel|emma|token/i.test(json.replace(/"ts":"[^"]+"/, "")), json);
+  assert.deepEqual(r.map((x) => Object.values(x).map((v) => typeof v)), [["string", "boolean", "string", "string"]]);
+  assert.ok(!Number.isNaN(Date.parse(r[0].ts)));
+  assert.ok(["", ...Object.values(F.REASONS)].includes(r[0].reason));
+  assert.equal(JSON.stringify(await S.readState(w.ctx)), before, "calculé à la lecture : l'état stocké ne bouge pas");
+  const bad = await listeningFeed();
+  await S.updateState(bad.ctx, (d) => { d.feedSub = { code: "weird_code", at: Date.now() }; });
+  assert.equal((await status(bad.ctx))[0].reason, "unknown");
+});
+
+test("chat.status : identité, les autres sujets et le comportement sans le sujet ne changent pas", async () => {
+  const w = feedWorld();
+  const names = Object.keys(def.exports);
+  assert.deepEqual(names.filter((n) => n !== "chat.status"), ["home.actions", "streamerbot.actions", "chat.message", "chat.remove", "chat.clear", "sponsor.promo"]);
+  assert.deepEqual(await def.exports["chat.message"](w.ctx, {}), []);
+  assert.deepEqual(F.counts(w.ctx), { message: 0, remove: 0, clear: 0, promo: 0 }, "lire le statut ne crée rien en mémoire");
+  await status(w.ctx);
+  assert.deepEqual(F.counts(w.ctx), { message: 0, remove: 0, clear: 0, promo: 0 });
 });
