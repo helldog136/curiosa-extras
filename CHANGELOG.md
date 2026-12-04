@@ -4,6 +4,24 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.119.1 — 2026-12-04
+
+*In short: the Twitch bot and the On-screen chat now find each other. The bot offers to add the On-screen chat, and the On-screen chat says why there is no chat and what to do. Nothing else changes.*
+
+### Improvements
+
+- **On-screen chat 1.0.1: when the chat does not show, the page tells you why and what to do.** "The Twitch bot module is not installed" comes with "Add the Twitch bot" (the module's page in the catalogue); "Chat sharing is off in the Twitch bot" comes with "Open the Twitch bot". When all is well, nothing more is written.
+- **Twitch bot 1.26.2: a line to add the On-screen chat.** Under the card "Chat for other modules", "On-screen chat · Add the chat overlay" opens the module's page in the catalogue. It shows only while the chat sharing is on and the module is not installed.
+
+### Known limits
+
+- Same as 1.119.0: some buttons of the On-screen chat admin page are under 44 px (core components, fix planned in core 0.58); not checked with a real Twitch bot nor in a real OBS.
+
+### For developers
+
+- `chat-overlay` 1.0.0 to 1.0.1: `admin.mjs` looks for the Twitch bot with `ctx.api.instances.list({ module: "twitch-bot" })`; when the call fails, nothing is claimed about the bot. The add link is `/admin/extensions/add/details?id=twitch-bot` (the core ignores `?q=`). The feed, the removals, the phone page and the safety rules are unchanged.
+- `twitch-bot` 1.26.1 to 1.26.2: one line under the sharing card, with the same `instances.list` check; no other change (card, topics and switches unchanged).
+
 ## 1.119.0 — 2026-12-04
 
 *In short: a new module, On-screen chat, shows your Twitch chat in OBS at any size, with an optional page for phones. The Sponsor ticker lets you choose how often each sponsor appears, and shows the sponsor the Twitch bot promotes in the chat. The Twitch bot can now share the chat with other modules. Everything new is off by default: your settings are kept and nothing changes until you turn it on.*
