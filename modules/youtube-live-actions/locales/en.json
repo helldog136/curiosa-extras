@@ -154,7 +154,6 @@
   "jr_clear_confirm": "Clear the log? Its {n} events are deleted.",
   "chat_title": "YouTube chat reading",
   "open_settings": "Open the settings",
-  "set_limit": "Set the daily limit",
   "chat_limit": "daily allowance: {used}% of {max}%",
   "house_title": "Home Assistant",
   "house_open": "Open Home Assistant",

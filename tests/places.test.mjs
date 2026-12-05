@@ -52,7 +52,7 @@ const ROLLOUT = {
   "daily-game": ["1.2.3", { daily: "community.games.daily", packs: "community.games.daily" }],
   "directory": ["1.3.0", { main: "content.directory" }],
   "discord-connector": ["1.1.1", { main: "networks.discord" }],
-  "discord-announcer": ["1.5.0", { main: "networks.discord", golive: "live.golive" }],
+  "discord-announcer": ["1.6.0", { main: "networks.discord", golive: "live.golive" }],
   "discord": ["1.5.0", { main: "networks.discord", stats: "networks.stats" }],
   "events": ["1.5.3", { main: "calendar.events", types: "calendar.events.types" }],
   "facebook": ["1.2.1", { main: "networks.accounts" }],
@@ -96,8 +96,8 @@ const ROLLOUT = {
   "videos": ["1.3.0", { main: "content.videos", shelves: "content.videos.shelves" }],
   "x-twitter": ["1.2.1", { main: "networks.accounts" }],
   "youtube-channel": ["1.5.1", { main: "networks.youtube", stats: "networks.stats" }],
-  "youtube-connector": ["1.5.2", { main: "networks.youtube" }],
-  "youtube-live-actions": ["1.4.0", { chat: "live.chat.youtube", alerts: "live.alerts.events" }],
+  "youtube-connector": ["1.6.0", { main: "networks.youtube" }],
+  "youtube-live-actions": ["1.5.0", { chat: "live.chat.youtube", alerts: "live.alerts.events" }],
 };
 const MIGRATED = { ...TWITCH, ...ROLLOUT };
 /** The last release before each migration: what the sites run (or update from). */

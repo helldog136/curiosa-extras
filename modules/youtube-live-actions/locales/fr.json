@@ -154,7 +154,6 @@
   "jr_clear_confirm": "Vider le journal ? Ses {n} évènements sont effacés.",
   "chat_title": "Lecture du chat YouTube",
   "open_settings": "Ouvrir les réglages",
-  "set_limit": "Régler la limite du jour",
   "chat_limit": "limite du jour : {used} % sur {max} %",
   "house_title": "Home Assistant",
   "house_open": "Ouvrir Home Assistant",

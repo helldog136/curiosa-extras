@@ -5,7 +5,6 @@ const S = await import(`./store.mjs${v}`);
 const R = await import(`./rules.mjs${v}`);
 const B = await import(`./bridge.mjs${v}`);
 const E = await import(`./engine.mjs${v}`);
-const { settingsOf } = await import(`./settings.mjs${v}`);
 
 export const SUGGEST_BRIDGE = "home-assistant.bridge";
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -112,7 +111,8 @@ function chatBlock(ctx, o) {
     case "no_channel": return { ...head, state: "notConfigured", reason: t("st_no_channel"), setup: [{ type: "suggestInstall", service: B.LIVE, reason: t("suggest_channel") }] };
     case "ambiguous": return { ...head, state: "notConfigured", reason: t("st_ambiguous"), primary: settings };
     case "unverified": return { ...head, state: "degraded", reason: t("st_unverified"), primary: settings };
-    case "budget": return { ...head, state: "degraded", reason: t("st_budget", { percent: o.s.budgetPercent, when: whenText(ctx, nextReset(o.now), o.now) }), primary: { label: t("set_limit"), href: SETTINGS } };
+    // No button since 1.5.0: the share of the daily limit is fixed, so there is nothing to set; the reason says when reading resumes on its own.
+    case "budget": return { ...head, state: "degraded", reason: t("st_budget", { percent: o.s.budgetPercent, when: whenText(ctx, nextReset(o.now), o.now) }) };
     case "connect": return { ...head, state: "degraded", reason: t("st_connect"), ...connect };
     case "backoff": return { ...head, state: "degraded", reason: errorText(ctx, st.error, o.now), ...(st.error?.code === "chat_denied" ? connect : {}) };
     case "no_chat": return { ...head, state: "degraded", reason: t("st_no_chat", { title }) };

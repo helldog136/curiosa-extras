@@ -16,6 +16,22 @@ const YT_SERVICE = "youtube.live";
 const VIDEO_RE = /^[\w-]{11}$/;
 /** Millisecondes, dans un objet pour que les tests puissent les raccourcir. */
 export const YT = { forceMs: 60_000, waitMs: 8_000, minMinutes: 5, maxMinutes: 60, defaultMinutes: 10 };
+/**
+ * Fixed values (1.6.0). They were settings up to 1.5.0 ("freshHours", "liveCooldownHours", "youtubeCheckMinutes"); they are now `legacySettings`: never shown,
+ * never rewritten, but a value saved by an older version is still read (`timingOf`) and wins, within the same bounds as before.
+ */
+export const FIXED = { freshHours: 24, liveCooldownHours: 2, youtubeCheckMinutes: 10 };
+const legacyNumber = async (ctx, key) => { try { const v = await ctx.legacy?.get(key); return v === null || v === undefined || v === "" ? null : Number(v); } catch { return null; } };
+/** The three timings, in hours / minutes: the value saved by an older version if there is one (bounded as before), else the fixed value. Never throws. */
+export async function timingOf(ctx) {
+  const fresh = await legacyNumber(ctx, "freshHours"), cooldown = await legacyNumber(ctx, "liveCooldownHours"), check = await legacyNumber(ctx, "youtubeCheckMinutes");
+  const minutes = Math.trunc(check);
+  return {
+    freshHours: Math.min(24 * 90, Math.max(1, fresh || FIXED.freshHours)),
+    liveCooldownHours: Number.isFinite(cooldown) ? Math.max(0, cooldown) : FIXED.liveCooldownHours,
+    youtubeCheckMinutes: Number.isFinite(minutes) && minutes >= YT.minMinutes && minutes <= YT.maxMinutes ? minutes : YT.defaultMinutes,
+  };
+}
 
 export const isWebhook = (url) => typeof url === "string" && WEBHOOK.test(url.trim());
 
@@ -89,20 +105,19 @@ async function candidates(ctx) {
 const oneLine = (v, max) => String(v ?? "").normalize("NFKC").replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 // Désactivé par défaut (la propriétaire ne doit pas voir arriver des messages qu'elle n'a pas demandés) : seule la valeur « oui » l'active ; une instance sans valeur compte pour « non ».
 const ytEnabled = (ctx) => ctx.setting("youtubeLive") === true;
-const ytMinutes = (ctx) => { const n = Math.trunc(Number(ctx.setting("youtubeCheckMinutes"))); return Number.isFinite(n) && n >= YT.minMinutes && n <= YT.maxMinutes ? n : YT.defaultMinutes; };
 
 /**
  * Les directs YouTube en cours : [{ videoId, title, startedAt }]. Chaque vérification coûte 2 unités de la limite du jour de YouTube et la tâche passe chaque minute : on ne demande donc
- * qu'une fois toutes les N minutes (réglage, 10 par défaut = 2,9 % de la limite du jour), la réponse est gardée dans le stockage (elle survit à un redémarrage), jamais `fresh`.
+ * qu'une fois toutes les 10 minutes (fixed since 1.6.0, `timingOf` = 2.9 % of the daily limit), la réponse est gardée dans le stockage (elle survit à un redémarrage), jamais `fresh`.
  * Exception : juste avant d'annoncer un direct (`force`), on revérifie si la dernière vérification a plus d'une minute, pour savoir si l'autre plateforme est en direct aussi (un seul message).
  * Sans Chaîne YouTube : aucun appel, rien d'écrit. Panne ou limite atteinte : on note l'heure et on n'insiste pas avant la prochaine échéance. Ne lève jamais.
  */
-async function youtubeLives(ctx, now, { force = false } = {}) {
+async function youtubeLives(ctx, now, { force = false, minutes = YT.defaultMinutes } = {}) {
   try {
     if (typeof ctx.api.services?.callAll !== "function") return [];
     const doc = (await ctx.api.store.list("yt", { limit: 1 }))[0];
     const age = doc ? now - Number(doc.data?.at) : Infinity;
-    if (age >= 0 && age < (force ? YT.forceMs : ytMinutes(ctx) * 60_000)) return Array.isArray(doc.data.lives) ? doc.data.lives : [];
+    if (age >= 0 && age < (force ? YT.forceMs : minutes * 60_000)) return Array.isArray(doc.data.lives) ? doc.data.lives : [];
     let timer;
     const answers = await Promise.race([ctx.api.services.callAll(YT_SERVICE, "current", {}), new Promise((r) => { timer = setTimeout(() => r(null), YT.waitMs); })]).finally(() => clearTimeout(timer)).catch(() => null);
     if (Array.isArray(answers) && answers.length === 0) return [];     // aucune Chaîne YouTube : rien à mémoriser
@@ -155,19 +170,20 @@ async function logSend(ctx, key, subject, result) {
 export async function announce(ctx, now = Date.now()) {
   const url = await webhookOf(ctx);
   if (!isWebhook(url)) return { sent: 0, skipped: 0 };
-  const fresh = Math.min(24 * 90, Math.max(1, Number(ctx.setting("freshHours")) || 24)) * 3600_000;
+  const timing = await timingOf(ctx);
+  const fresh = timing.freshHours * 3600_000;
   const mention = String(ctx.setting("mention") ?? "").trim();
   const prefix = String(ctx.setting("prefix") ?? "📰").trim();
   const known = new Set((await ctx.api.store.list("known", { limit: 5000 })).map((r) => r.data.key));
   let sent = 0, skipped = 0;
   let liveAt = Math.max(0, ...(await ctx.api.store.list("known", { limit: 5000 })).filter((r) => String(r.data.key).startsWith("live:") && r.data.sent).map((r) => r.data.at));
   const cands = await candidates(ctx);
-  const cooldownMs = Math.max(0, Number(ctx.setting("liveCooldownHours") ?? 2)) * 3600_000;
+  const cooldownMs = timing.liveCooldownHours * 3600_000;
   const isFresh = (c) => { const at = Date.parse(c.at ?? ""); return Number.isFinite(at) && now - at <= fresh; };
   if (ytEnabled(ctx)) {
     // YouTube : vérifié toutes les N minutes ; revérifié tout de suite si un direct est sur le point d'être annoncé (pour savoir si les deux plateformes sont en direct).
     const aboutToAnnounce = cands.some((c) => c.live && !known.has(c.key) && isFresh(c)) && !(liveAt && now - liveAt < cooldownMs);
-    cands.push(...youtubeCandidates(await youtubeLives(ctx, now, { force: aboutToAnnounce }), now));
+    cands.push(...youtubeCandidates(await youtubeLives(ctx, now, { force: aboutToAnnounce, minutes: timing.youtubeCheckMinutes }), now));
   }
   const both = ctx.setting("liveBoth") !== "first";
   const handled = new Set();               // les directs déjà dits dans le même message
