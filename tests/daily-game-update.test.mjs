@@ -25,7 +25,7 @@ test("mise à jour dans le même processus : le nouveau code des fichiers voisin
     const messages = JSON.parse(fs.readFileSync(path.join(src, "locales/fr.json"), "utf8"));
     const mk = () => { const c = fakeCtx({ key: "maj", basePath: "jeu", moduleId: "daily-game", locale: "fr", defaultLocale: "fr", locales: ["fr"], messages, permissions: manifest.permissions, settings: { timezone: "UTC" } }); c.can = () => true; return c; };
     const fill = async (c) => { for (let i = 0; i < 7; i++) await c.api.store.add("dg_questions", { type: "quiz", status: "draft", pos: i, by: "admin", d: { tr: { fr: { q: `Q${i}`, a: ["a", "b"] } }, correct: 0 } }); };
-    const one = { state: "draft", q_fr: "Une de trop ?", a1_fr: "a", a2_fr: "b", correct: "1" };
+    const one = { state: "draft", q_fr: "Une de trop ?", answers_fr: "a\nb", correct: "1" };
     const ctx = mk(); await fill(ctx);
     assert.match((await after.adminActions.saveQuestion.run(ctx, one)).error, /La banque est pleine \(7 questions\)/);
     const oldCtx = mk(); await fill(oldCtx);
