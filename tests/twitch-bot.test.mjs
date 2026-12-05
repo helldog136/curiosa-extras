@@ -34,6 +34,10 @@ const CHAT = es.SCOPES.own;
 
 /* ───────────── Le faux monde ───────────── */
 
+// (1.28.0) The five waits and caps are no longer settings: a value saved by an older version is read with `ctx.legacy` (`legacySettings`), like the real core does.
+const SAVED_KEYS = ["cooldownGlobal", "cooldownUser", "maxPer30s", "wordsPerMinute", "toleranceMinutes"];
+const savedAsLegacy = (all) => ({ settings: Object.fromEntries(Object.entries(all).filter(([k]) => !SAVED_KEYS.includes(k))), legacy: Object.fromEntries(SAVED_KEYS.map((k) => [k, all[k] ?? null])) });
+
 /** Un site avec Chaîne Twitch (chaîne « emma », connectée), et, selon les options, Planning, Sponsors, des réseaux. */
 function world(o = {}) {
   S.resetMemory(); SRC.resetSources();
@@ -47,14 +51,14 @@ function world(o = {}) {
     ...(o.planning ? [{ key: "planning", module: "planning", basePath: "planning", name: "Planning" }] : []),
     ...(o.instances ?? []),
   ];
-  const settings = { onlyWhenLive: true, timezone: "Europe/Paris", ...o.settings };   // onlyWhenLive: the old setting (before 1.27.0), still stored on older sites; inert
+  const { settings, legacy } = savedAsLegacy({ onlyWhenLive: true, timezone: "Europe/Paris", ...o.settings });   // onlyWhenLive: the old setting (before 1.27.0), still stored on older sites; inert
   const topics = {
     "social.stat": o.followers === undefined ? [{ id: "twitch-channel:emma:followers", platform: "twitch", account: "emma", metric: "followers", value: 1234 }] : o.followers === null ? [] : [{ id: "x", platform: "twitch", account: "emma", metric: "followers", value: o.followers }],
     "planning.slot": o.slots ?? [],
     "social.link": o.links ?? [],
   };
   const ctx = fakeCtx({
-    key: "bot", moduleId: "twitch-bot", locale: "fr", defaultLocale: "fr", locales: ["fr", "en"], messages: o.locale === "en" ? en : fr, settings, siteUrl: o.siteUrl ?? "https://site.example.org", topics, instances,
+    key: "bot", moduleId: "twitch-bot", locale: "fr", defaultLocale: "fr", locales: ["fr", "en"], messages: o.locale === "en" ? en : fr, settings, legacy, siteUrl: o.siteUrl ?? "https://site.example.org", topics, instances,
     serviceInstances: {
       "twitch.api": [{ instance: "emma", name: "emma", methods: {
         account: (a) => {
@@ -571,7 +575,9 @@ test("réglages dangereux : préfixe invalide → « ! » ; fuseau inconnu → U
   assert.equal(s({ prefix: "?" }).prefix, "?"); assert.equal(s({ prefix: "$$" }).prefix, "$$");
   assert.equal(validPrefix("/"), false);
   assert.equal(s({ timezone: "Pas/Un_Fuseau" }).timeZone, "UTC");
-  assert.deepEqual([s({ cooldownGlobal: -5 }).cdGlobal, s({ cooldownUser: "abc" }).cdUser, s({ toleranceMinutes: 500 }).toleranceMin, s({ maxPer30s: 0 }).maxPerWindow], [20, 60, 10, 12]);
+  const { readSettings } = await import("../modules/twitch-bot/settings.mjs");   // (1.28.0) these four are values saved by an older version: read with ctx.legacy, bounded as before
+  const r = (settings) => readSettings(world({ settings }).ctx);
+  assert.deepEqual([(await r({ cooldownGlobal: -5 })).cdGlobal, (await r({ cooldownUser: "abc" })).cdUser, (await r({ toleranceMinutes: 500 })).toleranceMin, (await r({ maxPer30s: 0 })).maxPerWindow], [20, 60, 10, 12]);
   const utc = world({ planning: true, slots: [{ title: "", start: "2026-10-17T18:30:00Z" }], settings: { timezone: "" } });
   await say(utc.ctx, "!planning");
   assert.equal(sent(utc.tw)[0], "Prochain stream : samedi 17 octobre à 18:30 UTC");
@@ -1169,7 +1175,7 @@ test("MCP : lister montre toutes les commandes et l'arrêt d'urgence ; créer et
 
 test("manifeste : valide, 1.2.2, minCore 0.2.2 (onglets, réglage « choix parmi »), plateforme Twitch, dépend du Connecteur Twitch (v3) et de Ma Chaîne Twitch seulement (aucune dépendance forte à Sponsors ni Planning), consomme les sujets optionnels", () => {
   const r = parseManifest(manifest); assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.deepEqual([manifest.id, manifest.version, manifest.minCore, manifest.platform, manifest.instances, manifest.dataVersion], ["twitch-bot", "1.27.0", "0.36.0", "twitch", "multiple", 6]);
+  assert.deepEqual([manifest.id, manifest.version, manifest.minCore, manifest.platform, manifest.instances, manifest.dataVersion], ["twitch-bot", "1.28.0", "0.36.0", "twitch", "multiple", 6]);
   assert.deepEqual(manifest.requires, [{ service: "twitch.api", min: 3 }, { service: "twitch.live" }, { service: "home-assistant.bridge", optional: true }, { service: "streamerbot.bridge", optional: true }, { service: "audience.draw", min: 1, optional: true }, { service: "alerts.show", min: 1, optional: true }]);
   assert.deepEqual(manifest.settings.find((s) => s.key === "channel"), { ...manifest.settings.find((s) => s.key === "channel"), type: "choice", source: { kind: "providers", service: "twitch.live" }, fromText: true, refersTo: "channel", optional: true, advanced: true });
   assert.equal(typeof def.migrations[2], "function"); assert.equal(typeof def.migrations[3], "function"); assert.equal(typeof def.migrations[4], "function");
@@ -1185,7 +1191,9 @@ test("manifeste : valide, 1.2.2, minCore 0.2.2 (onglets, réglage « choix parmi
     assert.ok(s.label.fr && s.label.en && s.help.fr && s.help.en, s.key);
   }
   assert.deepEqual(manifest.settings.filter((s) => !s.advanced).map((s) => s.key), ["rewardsNotice", "stopMods", "chatManage", "chatShare", "sponsorPromo", "timezone"], "mode simple : quatre réglages pour les commandes (dont la gestion depuis le chat, le partage du chat et le signal aux sponsors, éteints par défaut), deux pour les récompenses (onglet Récompenses)");
-  for (const k of ["replyAs", "prefix", "cooldownGlobal", "cooldownUser", "maxPer30s", "toleranceMinutes", "channel", "ignoredBots", "rewardWaitSeconds", "extraActions", "showKeys", "fetchHosts"]) assert.equal(manifest.settings.find((s) => s.key === k).advanced, true, k);
+  assert.deepEqual(manifest.settings.filter((s) => s.rare).map((s) => s.key), ["rewardsNotice"], "1.28.0: the refund notice is folded under « Plus d'options »");
+  for (const k of ["replyAs", "prefix", "channel", "ignoredBots", "rewardWaitSeconds", "extraActions", "showKeys", "fetchHosts"]) assert.equal(manifest.settings.find((s) => s.key === k).advanced, true, k);
+  assert.deepEqual(manifest.legacySettings, ["cooldownGlobal", "cooldownUser", "maxPer30s", "wordsPerMinute", "toleranceMinutes"].map((key) => ({ key })), "1.28.0: five fixed values, a saved one still read");
   const declared = new Set(manifest.settings.map((s) => s.key));
   for (const m of source.matchAll(/ctx\.setting\("([A-Za-z0-9_]+)"\)/g)) assert.ok(declared.has(m[1]), m[1]);
   assert.equal(manifest.settings.find((s) => s.key === "onlyWhenLive"), undefined, "1.27.0: the bot answers live or not, no setting");

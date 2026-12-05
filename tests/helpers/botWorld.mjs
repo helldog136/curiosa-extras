@@ -16,6 +16,10 @@ export const CHAT = es.SCOPES.own;
 
 /* ───────────── Le faux monde ───────────── */
 
+// (1.28.0) The five waits and caps are no longer settings: a value saved by an older version is read with `ctx.legacy` (`legacySettings`), like the real core does.
+const SAVED_KEYS = ["cooldownGlobal", "cooldownUser", "maxPer30s", "wordsPerMinute", "toleranceMinutes"];
+export const savedAsLegacy = (all) => ({ settings: Object.fromEntries(Object.entries(all).filter(([k]) => !SAVED_KEYS.includes(k))), legacy: Object.fromEntries(SAVED_KEYS.map((k) => [k, all[k] ?? null])) });
+
 /** Un site avec Chaîne Twitch (chaîne « emma », connectée), et, selon les options, Planning, Sponsors, des réseaux. */
 export function world(o = {}) {
   S.resetMemory(); SRC.resetSources();
@@ -29,14 +33,14 @@ export function world(o = {}) {
     ...(o.planning ? [{ key: "planning", module: "planning", basePath: "planning", name: "Planning" }] : []),
     ...(o.instances ?? []),
   ];
-  const settings = { onlyWhenLive: true, timezone: "Europe/Paris", ...o.settings };   // onlyWhenLive: the old setting (before 1.27.0), still stored on older sites; inert
+  const { settings, legacy } = savedAsLegacy({ onlyWhenLive: true, timezone: "Europe/Paris", ...o.settings });   // onlyWhenLive: the old setting (before 1.27.0), still stored on older sites; inert
   const topics = {
     "social.stat": o.followers === undefined ? [{ id: "twitch-channel:emma:followers", platform: "twitch", account: "emma", metric: "followers", value: 1234 }] : o.followers === null ? [] : [{ id: "x", platform: "twitch", account: "emma", metric: "followers", value: o.followers }],
     "planning.slot": o.slots ?? [],
     "social.link": o.links ?? [],
   };
   const ctx = fakeCtx({
-    key: "bot", moduleId: "twitch-bot", ...(o.permissions ? { permissions: o.permissions } : {}), requires: readJson("module.json").requires, installedModules: o.installedModules, ...(o.person !== undefined ? { person: o.person } : {}), locale: "fr", defaultLocale: "fr", locales: ["fr", "en"], messages: o.locale === "en" ? en : fr, logEvents: readJson("module.json").logEvents ?? [], settings, siteUrl: o.siteUrl ?? "https://site.example.org", topics, instances,
+    key: "bot", moduleId: "twitch-bot", ...(o.permissions ? { permissions: o.permissions } : {}), requires: readJson("module.json").requires, installedModules: o.installedModules, ...(o.person !== undefined ? { person: o.person } : {}), locale: "fr", defaultLocale: "fr", locales: ["fr", "en"], messages: o.locale === "en" ? en : fr, logEvents: readJson("module.json").logEvents ?? [], settings, legacy, siteUrl: o.siteUrl ?? "https://site.example.org", topics, instances,
     can: o.can,
     services: { ...(o.draw ? { "audience.draw": o.draw } : {}), ...(o.services ?? {}) },
     serviceInstances: {

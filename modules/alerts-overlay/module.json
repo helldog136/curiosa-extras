@@ -5,7 +5,7 @@
     "en": "Alerts overlay (OBS)",
     "fr": "Overlay alertes (OBS)"
   },
-  "version": "1.22.3",
+  "version": "1.23.0",
   "adminMenu": "Réseaux.Twitch",
   "adminMenuOrder": 50,
   "minCore": "0.36.0",
@@ -86,6 +86,7 @@
       "key": "accentColor",
       "type": "color",
       "default": "theme:accent",
+      "rare": true,
       "group": "appearance",
       "label": {
         "en": "Accent color",
@@ -96,6 +97,7 @@
       "key": "durationSeconds",
       "type": "number",
       "default": 6,
+      "rare": true,
       "label": {
         "en": "Seconds on screen",
         "fr": "Secondes à l'écran"
@@ -105,6 +107,7 @@
       "key": "minGapSeconds",
       "type": "number",
       "default": 1,
+      "rare": true,
       "min": 0,
       "max": 30,
       "unit": {

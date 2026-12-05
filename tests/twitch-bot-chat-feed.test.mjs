@@ -435,7 +435,7 @@ test("page : la vérification à l'ouverture crée les abonnements ; l'action «
 /* ───────────── Manifeste, textes ───────────── */
 
 test("manifeste : version 1.26.1, sujets fournis, deux réglages éteints par défaut, au plus 7 réglages simples, pas de nouvelle autorisation, FR/EN à parité", () => {
-  assert.equal(manifest.version, "1.27.0");
+  assert.equal(manifest.version, "1.28.0");
   assert.equal(manifest.minCore, "0.36.0");
   const provided = manifest.provides.map((p) => p.topic);
   for (const t of ["chat.message", "chat.remove", "chat.clear", "chat.status", "sponsor.promo", "home.actions", "streamerbot.actions"]) assert.ok(provided.includes(t), t);
