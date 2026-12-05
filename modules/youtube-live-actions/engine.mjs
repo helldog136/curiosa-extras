@@ -12,7 +12,7 @@ const R = await import(`./rules.mjs${v}`);
 const C = await import(`./chat.mjs${v}`);
 const EV = await import(`./events.mjs${v}`);
 const B = await import(`./bridge.mjs${v}`);
-const { settingsOf, budgetUnits } = await import(`./settings.mjs${v}`);
+const { readSettings, budgetUnits } = await import(`./settings.mjs${v}`);
 
 /** Millisecondes et bornes, dans un objet pour que les tests puissent les raccourcir. */
 export const timing = {
@@ -170,7 +170,7 @@ export function tick(ctx, { now = Date.now() } = {}) {
   });
 }
 async function tickNow(ctx, now) {
-  const s = settingsOf(ctx);
+  const s = await readSettings(ctx);
   const set = (status, extra = {}) => S.updateState(ctx, (d) => { d.status = status; Object.assign(d, extra); });
   const st = await S.updateState(ctx, (d) => { d.lastBeatAt = now; rollover(d, now); });
   if (!s.readChat) return set("off");
@@ -262,7 +262,7 @@ export async function simulate(ctx, input, { now = Date.now() } = {}) {
   if (!(await B.installed(ctx, B.BRIDGE))) return { ok: false, code: "no_bridge" };
   m.last = now; m.hour.push(now); sims.set(k, m);
   const rules = await S.listRules(ctx);
-  const lines = await handleDonation(ctx, settingsOf(ctx), rules, ev, { now });
+  const lines = await handleDonation(ctx, await readSettings(ctx), rules, ev, { now });
   const added = await S.addJournal(ctx, lines);
   return { ok: true, lines: added };
 }
@@ -271,7 +271,7 @@ export async function simulate(ctx, input, { now = Date.now() } = {}) {
 
 /** Tout ce qu'il faut pour dessiner la page, lu sans rien écrire. */
 export async function overview(ctx, now = Date.now()) {
-  const s = settingsOf(ctx);
+  const s = await readSettings(ctx);
   const [state, rules, journal, house] = await Promise.all([S.readState(ctx), S.listRules(ctx), S.readJournal(ctx), B.houseStatus(ctx)]);
   const day = pacificDay(now);
   const units = state.usage.day === day ? state.usage.units : 0;

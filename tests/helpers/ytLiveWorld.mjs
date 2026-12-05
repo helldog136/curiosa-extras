@@ -40,7 +40,7 @@ export const ALL_RIGHTS = manifest.rights.map((r) => r.id);
 export { CHANNEL };
 
 /**
- * Options : settings, locale, rights, noBridge (Home Assistant absent), noConnector, apiKey (null = pas de clé), twitchLive ({ known, live } ou null), paired (défaut oui),
+ * Options : settings, legacy (values saved by an older version: intervalSec, budgetPercent, maxAgeSec), locale, rights, noBridge (Home Assistant absent), noConnector, apiKey (null = pas de clé), twitchLive ({ known, live } ou null), paired (défaut oui),
  * yt (options du faux YouTube), key (clé d'instance), choice (résolution du réglage « chaîne »).
  */
 export async function world(o = {}) {
@@ -50,7 +50,7 @@ export async function world(o = {}) {
   const realFetch = globalThis.fetch;
   const yt = fakeYoutubeLive(o.yt);
   globalThis.fetch = yt.fetch;
-  const conn = makeConnector({ apiKey: o.apiKey === undefined ? "FAKE-YT-KEY-0001" : o.apiKey, settings: o.connectorSettings ?? {} });
+  const conn = makeConnector({ apiKey: o.apiKey === undefined ? "FAKE-YT-KEY-0001" : o.apiKey, settings: o.connectorSettings ?? {}, ...(o.connectorLegacy ? { legacy: o.connectorLegacy } : {}) });
   const chanCtx = fakeCtx({ moduleId: "youtube-channel", key: "chaine", settings: { channelId: CHANNEL }, services: conn.services, messages: channelMessages, permissions: ["sections", "topics", "admin"] });
   const chanMethods = { current: (a) => channelDef.services["youtube.live"].current(chanCtx, a) };
 
@@ -68,6 +68,7 @@ export async function world(o = {}) {
   const ctx = fakeCtx({
     key: o.key ?? "yt", moduleId: "youtube-live-actions", name: "Actions du live YouTube", basePath: "", locale: o.locale ?? "fr", defaultLocale: "fr", locales: ["fr", "en"],
     messages: messages[o.locale ?? "fr"], settings: { ...defaults, ...o.settings }, permissions: manifest.permissions, siteUrl: "https://site.example.org",
+    legacy: { intervalSec: null, budgetPercent: null, maxAgeSec: null, ...o.legacy },   // 1.5.0: the fixed timings, declared as the real core does (absent = null)
     services: { ...(o.noConnector ? {} : { "youtube.api": conn.methods }), ...(o.noBridge ? {} : { "home-assistant.bridge": bridgeMethods }) },
     serviceInstances: o.noChannel ? {} : { "youtube.live": [{ instance: "chaine", methods: chanMethods }] },
     choices: { channel: o.choice ?? (o.noChannel ? { status: "none" } : { status: "only", id: "id-chaine" }) },

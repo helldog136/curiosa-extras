@@ -47,9 +47,9 @@ test("manifeste : valide, une seule instance, offre youtube.api v1, clé secrèt
   assert.deepEqual(manifest.offers.map((o) => [o.service, o.version, !!o.each]), [["youtube.api", 1, false]]);
   assert.equal(manifest.minCore, "0.36.0");
   assert.ok(!manifest.settings.some((s) => ["apiKey", "oauthClientId", "oauthClientSecret"].includes(s.key)), "the codes are typed in the \"Modify\" windows, not in settings");
-  assert.deepEqual(manifest.legacySettings, [{ key: "apiKey", secret: true }, { key: "oauthClientId" }, { key: "oauthClientSecret", secret: true }]);
+  assert.deepEqual(manifest.legacySettings, [{ key: "apiKey", secret: true }, { key: "oauthClientId" }, { key: "oauthClientSecret", secret: true }, { key: "dailyBudget" }]);
   assert.equal(manifest.dataVersion, 2);
-  assert.ok(manifest.settings.find((s) => s.key === "dailyBudget").advanced, "le budget est un réglage avancé (défaut 9 000)");
+  assert.equal(manifest.settings.some((s) => s.key === "dailyBudget"), false, "1.6.0: the budget is fixed at 9,000, no longer a setting");
   assert.equal(def.tasks, undefined, "aucune tâche en arrière-plan : tout se fait à la demande");
   assert.ok(!/setInterval|\bfetch\(/.test(source), "ni minuteur répétitif, ni fetch direct (ctx.api.net seulement)");
   assert.deepEqual(Object.keys(def.services["youtube.api"]).sort(), ["adopt", "channels", "chatPost", "request", "status"]);
@@ -124,8 +124,8 @@ test("budget : refus propre AVANT l'épuisement (sans réseau), 1 000 unités ga
   const full = makeConnector({ key: "other", rows: { quota: [{ day: today(), used: 9000 }] } });
   assert.equal((await full.methods.request(chReq(CH("b"), { priority: "interactive" }))).error, "quota");
   assert.equal((await full.methods.status()).quota.exhausted, true);
-  const small = makeConnector({ key: "small", settings: { dailyBudget: 100 }, rows: { quota: [{ day: today(), used: 89 }] } });
-  assert.equal((await small.methods.request(chReq(CH("c")))).error, "quota", "budget réglable : 100 → 89 pour les pages, 11 réservées");
+  const small = makeConnector({ key: "small", legacy: { dailyBudget: 100 }, rows: { quota: [{ day: today(), used: 89 }] } });
+  assert.equal((await small.methods.request(chReq(CH("c")))).error, "quota", "a budget saved by an older version is still read: 100 → 89 for the pages, 11 kept");
   const yesterday = makeConnector({ key: "yesterday", rows: { quota: [{ day: "2000-01-01", used: 9000 }] } });
   assert.equal((await yesterday.methods.request(chReq(CH("c")))).ok, true, "un autre jour : compteur remis à zéro");
   assert.equal((await yesterday.methods.status()).quota.used, 1);
@@ -400,4 +400,22 @@ test("SRP : seul le Connecteur YouTube parle à l'interface de données de YouTu
     if (id === "youtube-connector") continue;
     for (const file of fs.readdirSync(`${root}${id}`).filter((x) => x.endsWith(".mjs"))) assert.ok(!fs.readFileSync(`${root}${id}/${file}`, "utf8").includes("googleapis.com"), `${id}/${file} parle à YouTube : passez par le service youtube.api`);
   }
+});
+
+test("1.6.0: the daily allowance is fixed at 9,000; a value saved by an older version is still read (100 to 10,000) and never cleared; a leftover setting is not read", async () => {
+  assert.equal(api.DEFAULT_BUDGET, 9000);
+  const at = async (o) => api.budgetOf(makeConnector({ key: `b${Math.random()}`, ...o }).ctx);
+  assert.equal(await at({}), 9000, "no ctx.legacy (older core): the fixed value");
+  assert.equal(await at({ legacy: { dailyBudget: null } }), 9000, "nothing saved");
+  assert.equal(await at({ legacy: { apiKey: "x" } }), 9000, "undeclared in a fake context: no error");
+  assert.equal(await at({ legacy: { dailyBudget: 2500 } }), 2500, "identity: the saved value wins");
+  assert.equal(await at({ legacy: { dailyBudget: "5000" } }), 5000);
+  assert.equal(await at({ legacy: { dailyBudget: 50 } }), 100, "bounded as before");
+  assert.equal(await at({ legacy: { dailyBudget: 99999 } }), 10000);
+  assert.equal(await at({ legacy: { dailyBudget: "abc" } }), 9000);
+  assert.equal(await at({ settings: { dailyBudget: 100 } }), 9000, "a leftover setting value is not read");
+  // The quota guard is intact: at 9,000 the pages stop, the reserve still serves what a person does.
+  const full = makeConnector({ key: "full16", legacy: { dailyBudget: null }, rows: { quota: [{ day: today(), used: 8000 }] } });
+  assert.equal((await full.methods.request(chReq(CH("z")))).error, "quota", "8,000 used: the pages stop (1,000 kept)");
+  assert.deepEqual(full.ctx.calls.legacyCleared, [], "the saved budget is never cleared");
 });
