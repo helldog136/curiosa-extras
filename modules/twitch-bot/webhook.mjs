@@ -2,7 +2,7 @@
 // et le traitement du message se fait ensuite, sans faire attendre Twitch (qui coupe un abonnement dont le site répond trop lentement ou en erreur).
 const v = new URL(import.meta.url).search; // la version du module se propage aux fichiers voisins (sinon l'ancien code resterait en cache après une mise à jour)
 const es = await import(`./eventsub.mjs${v}`);
-const { settingsOf } = await import(`./settings.mjs${v}`);
+const { readSettings } = await import(`./settings.mjs${v}`);
 const { readState, updateState, seenBefore } = await import(`./state.mjs${v}`);
 const { processChat } = await import(`./engine.mjs${v}`);
 const { processTimers } = await import(`./timers.mjs${v}`);
@@ -34,7 +34,7 @@ export async function handle(request, ctx, { now = Date.now() } = {}) {
     const raw = await request.text();
     if (raw.length > MAX_BODY) return { response: reply(413, "Too large"), done: none };
     const state = await readState(ctx);
-    const s = settingsOf(ctx);
+    const s = await readSettings(ctx);   // the age limit of a message (anti-replay): fixed at 10 min since 1.28.0, a lower value saved by an older version still applies
     const v = es.verify({ secret: state.secret, headers: request.headers, rawBody: raw, now, maxAgeMs: s.toleranceMin * 60_000 });
     if (!v.ok) {
       const done = noteRejected(ctx, v.reason, now).catch(() => {});
