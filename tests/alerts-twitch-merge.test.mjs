@@ -20,6 +20,8 @@ const def = index.default;
 const tw = await import("../modules/alerts-overlay/twitch.mjs");
 const home = await import("../modules/alerts-overlay/twitch/home.mjs");
 const opts = await import("../modules/alerts-overlay/options.mjs");
+const TS = await import("../modules/alerts-overlay/twitch/settings.mjs");
+const HE = await import("../modules/alerts-overlay/twitch/health.mjs");
 const bridge = (await import("../modules/twitch-events/index.mjs")).default;
 const bridgeMan = json(new URL("../modules/twitch-events/module.json", import.meta.url).pathname);
 const bridgeEn = json(new URL("../modules/twitch-events/locales/en.json", import.meta.url).pathname);
@@ -177,6 +179,7 @@ test("upgrade from the real 1.94.0: before the hand-over the new overlay keeps s
   assert.deepEqual(S.enabledOf(state), OLD.evS.enabledOf(oldState));
   assert.equal(state.dockSecret, old.dockKey);
   assert.deepEqual(state.options, { retentionDays: 60, healthMail: false, silentHours: 5 });
+  assert.equal(TS.settingsOf(ctx).silentHours, 5, "1.23.0: the silence warning handed over by Twitch activity is still read (identity), though it is no longer a field");
   assert.ok(oldState.retired && oldState.retired.by === "alerts-overlay", "Twitch activity is retired");
   // the subscriptions: the old address is gone, the new one holds every type that is on (no 409, nothing "taken")
   const cbs = old.twFake.subs.map((x) => x.transport.callback);
@@ -360,10 +363,43 @@ test("the copy that listens: one Twitch events tab (one alert switch per type, t
   const optionsForm = (await def.adminPanel(w.ctx, { query: { journal: "1" } })).find((b) => b.action === "saveJournal");
   assert.equal(optionsForm.presentation, "dialog");
   assert.ok(optionsForm.fields.every((f) => !f.folded) && optionsForm.fields.length <= 5);
+  assert.deepEqual(optionsForm.fields.map((f) => f.name), ["retentionDays", "healthMail"], "1.23.0: two fields, the silence warning is fixed (3 h)");
   assert.ok((await def.adminActions.saveJournal(w.ctx, { retentionDays: "400", silentHours: "2" })).errors.retentionDays);
-  assert.ok((await def.adminActions.saveJournal(w.ctx, { retentionDays: "90", silentHours: "2", healthMail: "on" })).ok);
-  assert.deepEqual((await S.readState(w.ctx)).options, { retentionDays: 90, silentHours: 2, healthMail: true });
+  assert.ok((await def.adminActions.saveJournal(w.ctx, { retentionDays: "90", silentHours: "2", healthMail: "on" })).ok, "an old form that still sends silentHours is accepted");
+  assert.deepEqual((await S.readState(w.ctx)).options, { retentionDays: 90, healthMail: true }, "1.23.0: silentHours is no longer saved from the window");
   assertAdminPageErgonomics(page, { errors: [(await def.adminActions.saveJournal(w.ctx, { retentionDays: "x", silentHours: "1" })).errors.retentionDays] });
+});
+
+test("1.23.0 identity: the silence warning is fixed at 3 h; a value saved before (6 h, or 0 = never) is still read, applied and never rewritten by the window", async () => {
+  const HOUR = 3_600_000, live = { liveSince: NOW, lastEventAt: NOW, types: { online: { code: "listening" }, offline: { code: "listening" } } };
+  const w = world({ locale: "en" });
+  await S.ensureSecret(w.ctx);
+  await TS.loadOptions(w.ctx);
+  assert.equal(TS.settingsOf(w.ctx).silentHours, 3, "nothing saved: 3 hours");
+  assert.deepEqual([HE.silent(live, TS.settingsOf(w.ctx), NOW + 2 * HOUR), HE.silent(live, TS.settingsOf(w.ctx), NOW + 4 * HOUR)], [false, true]);
+  await S.updateState(w.ctx, (d) => { d.options = { retentionDays: 30, healthMail: true, silentHours: 6 }; });
+  await TS.loadOptions(w.ctx);
+  assert.equal(TS.settingsOf(w.ctx).silentHours, 6, "a saved 6 h stays 6 h");
+  assert.deepEqual([HE.silent(live, TS.settingsOf(w.ctx), NOW + 4 * HOUR), HE.silent(live, TS.settingsOf(w.ctx), NOW + 7 * HOUR)], [false, true]);
+  assert.equal(HE.assess({ listen: { code: "listening" }, ...live }, TS.settingsOf(w.ctx), NOW + 7 * HOUR), "silent", "the degraded state « silent » stays");
+  assert.ok((await def.adminActions.saveJournal(w.ctx, { retentionDays: "45", healthMail: "on" })).ok);
+  assert.deepEqual((await S.readState(w.ctx)).options, { retentionDays: 45, healthMail: true, silentHours: 6 }, "the window never rewrites it");
+  const page = await def.adminPanel(w.ctx, { query: {} });
+  assert.ok(page.some((b) => b.type === "markdown" && b.text === "Journal kept 45 days · e-mail if listening stops"), page.filter((b) => b.type === "markdown").map((b) => b.text).join(" | "));
+  await S.updateState(w.ctx, (d) => { d.options.silentHours = 0; });
+  await TS.loadOptions(w.ctx);
+  assert.equal(HE.silent(live, TS.settingsOf(w.ctx), NOW + 99 * HOUR), false, "a saved 0 (never) is still honoured");
+  for (const k of ["opt_silent", "opt_silent_help", "opt_sum_silent", "opt_unit_hours"]) assert.equal(en[k], undefined, k);
+  assert.ok(en.health_silent.includes("{n}"));
+});
+
+test("1.23.0: the accent colour, the seconds on screen and the pause between two alerts are folded (rare) and stay in their places", () => {
+  for (const [k, place] of [["accentColor", "events"], ["durationSeconds", "events"], ["minGapSeconds", "rules"]]) {
+    const s = manifest.settings.find((x) => x.key === k);
+    assert.deepEqual([s.rare, s.advanced], [true, undefined], k);
+    assert.ok(manifest.places.find((p) => p.id === place).settings.includes(k), k);
+  }
+  assert.equal(manifest.version, "1.23.0");
 });
 
 test("R33: in the three states of the listening, no filled form, no sentence about what is absent, an empty journal is one sentence and its one action", async () => {

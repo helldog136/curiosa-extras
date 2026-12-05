@@ -6,7 +6,7 @@
     "en": "Twitch bot",
     "fr": "Bot Twitch"
   },
-  "version": "1.27.0",
+  "version": "1.28.0",
   "adminMenu": "Réseaux.Twitch",
   "adminMenuOrder": 60,
   "platform": "twitch",
@@ -419,6 +419,7 @@
       "type": "boolean",
       "default": false,
       "tab": "rewards",
+      "rare": true,
       "label": {
         "en": "Tell the chat when points are given back",
         "fr": "Prévenir le chat quand des points sont rendus"
@@ -611,78 +612,6 @@
       }
     },
     {
-      "key": "cooldownGlobal",
-      "type": "number",
-      "default": 20,
-      "advanced": true,
-      "label": {
-        "en": "Default wait between two answers of a command (seconds)",
-        "fr": "Attente par défaut entre deux réponses (secondes)"
-      },
-      "help": {
-        "en": "Everyone together: a command answers at most once per this delay. Each command can have its own.",
-        "fr": "Tout le monde ensemble : une commande répond au plus une fois par ce délai. Chaque commande peut avoir le sien."
-      }
-    },
-    {
-      "key": "cooldownUser",
-      "type": "number",
-      "default": 60,
-      "advanced": true,
-      "label": {
-        "en": "Default wait for each person (seconds)",
-        "fr": "Attente par défaut pour chaque personne (secondes)"
-      },
-      "help": {
-        "en": "The same person must wait this long before the same command answers them again.",
-        "fr": "Une même personne doit attendre ce délai avant que la même commande lui réponde de nouveau."
-      }
-    },
-    {
-      "key": "maxPer30s",
-      "type": "number",
-      "default": 12,
-      "advanced": true,
-      "label": {
-        "en": "Answers allowed per 30 seconds, all commands together",
-        "fr": "Réponses par 30 secondes, toutes commandes confondues"
-      },
-      "help": {
-        "en": "From 1 to 18. Twitch limits what a chat account may send: stay well under it.",
-        "fr": "De 1 à 18. Twitch limite ce qu'un compte peut envoyer dans le chat : restez bien en dessous."
-      }
-    },
-    {
-      "key": "wordsPerMinute",
-      "type": "number",
-      "default": 6,
-      "min": 1,
-      "max": 30,
-      "advanced": true,
-      "label": {
-        "en": "Automatic answers to words per minute",
-        "fr": "Réponses automatiques aux mots par minute"
-      },
-      "help": {
-        "en": "From 1 to 30. A safety valve: over this number, words stay silent until the minute is over.",
-        "fr": "De 1 à 30. Une soupape : au-delà, les mots restent silencieux jusqu'à la fin de la minute."
-      }
-    },
-    {
-      "key": "toleranceMinutes",
-      "type": "number",
-      "default": 10,
-      "advanced": true,
-      "label": {
-        "en": "Age beyond which a message from Twitch is refused (minutes)",
-        "fr": "Âge au-delà duquel un message de Twitch est refusé (minutes)"
-      },
-      "help": {
-        "en": "From 1 to 10. Protects against messages replayed later. Lower it only if your server's clock is very accurate.",
-        "fr": "De 1 à 10. Protège contre les messages rejoués plus tard. Ne baissez que si l'horloge de votre serveur est très juste."
-      }
-    },
-    {
       "key": "ignoredBots",
       "type": "textarea",
       "advanced": true,
@@ -709,6 +638,23 @@
         "en": "One website name per line, for example api.example.org. Empty means {urlfetch} is switched off. Only https, never a private address, no redirection followed, 3 seconds, 400 characters.",
         "fr": "Un nom de site par ligne, par exemple api.example.org. Vide, {urlfetch} est éteint. Seulement en https, jamais une adresse privée, aucune redirection suivie, 3 secondes, 400 caractères."
       }
+    }
+  ],
+  "legacySettings": [
+    {
+      "key": "cooldownGlobal"
+    },
+    {
+      "key": "cooldownUser"
+    },
+    {
+      "key": "maxPer30s"
+    },
+    {
+      "key": "wordsPerMinute"
+    },
+    {
+      "key": "toleranceMinutes"
     }
   ],
   "mcp": [

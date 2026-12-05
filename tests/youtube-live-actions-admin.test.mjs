@@ -313,3 +313,21 @@ test("règle neuve : les champs repliés arrivent vides (le repli reste fermé) 
   const saved = (await S.listRules(w.ctx)).find((x) => x.name === "Vite");
   assert.deepEqual([saved.currency, saved.cooldownSec], ["EUR", 30]);
 });
+
+test("1.5.0: the share of the daily limit is fixed, so the degraded state « budget » says when reading resumes and offers no button; the status tool still gives the share in force", async () => {
+  for (const [locale, legacy, percent] of [["fr", {}, 50], ["en", {}, 50], ["fr", { budgetPercent: 5 }, 5]]) {
+    const w = await world({ locale, legacy });
+    w.yt.goLive();
+    await w.read();
+    await S.updateState(w.ctx, (d) => { d.usage.units = 4999; });
+    assert.equal((await w.read(16_000)).status, "budget");
+    const chat = (await w.panel()).find((b) => b.type === "connection" && b.id === "chat");
+    assert.equal(chat.state, "degraded");
+    assert.equal(chat.primary, undefined, "no button: there is no setting to change any more");
+    assert.ok(!chat.setup && !chat.menu, "nothing else to click either");
+    assert.ok(chat.reason.includes(`${percent}`), chat.reason);
+    assert.doesNotMatch(chat.reason, /réglage|setting/i, "the reason does not point to a setting that is gone");
+    assert.deepEqual((await def.mcp.youtube_live_status(w.ctx)).limit.budgetPercent, percent, "the tool shows the share in force (fixed, or the saved value)");
+    w.done();
+  }
+});

@@ -74,9 +74,9 @@ async function withConsole(fn) {
 
 test("manifeste 1.3.0 : valide, secret saisi par la propriétaire, écriture désactivée par défaut et avancée, aucun outil MCP, onglets inchangés, service youtube.api v1", () => {
   const r = parseManifest(manifest); assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.equal(manifest.version, "1.5.2");
+  assert.equal(manifest.version, "1.6.0");
   const by = (k) => manifest.settings.find((s) => s.key === k);
-  assert.deepEqual(manifest.legacySettings.map((x) => [x.key, !!x.secret]), [["apiKey", true], ["oauthClientId", false], ["oauthClientSecret", true]], "typed in the \"Modify\" windows since 1.5.0");
+  assert.deepEqual(manifest.legacySettings.map((x) => [x.key, !!x.secret]), [["apiKey", true], ["oauthClientId", false], ["oauthClientSecret", true], ["dailyBudget", false]], "typed in the \"Modify\" windows since 1.5.0; dailyBudget fixed since 1.6.0");
   assert.ok(!by("oauthClientId") && !by("oauthClientSecret") && !by("apiKey"));
   assert.equal(by("chatReply").type, "boolean"); assert.equal(by("chatReply").default, false, "désactivé par défaut"); assert.equal(by("chatReply").advanced, true, "réglage avancé");
   assert.equal(manifest.mcp, undefined, "aucun outil pour l'assistant : rien de la connexion ne lui est exposé");
@@ -600,7 +600,7 @@ test("écriture : limite de débit — 3 secondes entre deux messages, 30 par he
   assert.equal(g.calls.chatInsert.length, 30);
   // Budget : 100 unités par jour, 11 gardées → 4 messages de 20 unités (80), le cinquième est refusé avant de partir.
   api.resetState(); g = fakeGoogle(); globalThis.fetch = g.fetch;
-  const b = await writer({ dailyBudget: 100 });
+  const b = mk({ chatReply: true }, { ctx: { legacy: { dailyBudget: 100 } } }); await connect(b);   // a value saved by an older version (1.6.0: still read)
   const base = (await b.methods.status()).quota.used;
   let sent = 0, refused;
   for (let i = 0; i < 6; i++) { tick(3100); const r = await b.methods.chatPost({ liveChatId: CHAT, text: `b${i}` }); if (r.ok) sent++; else { refused = r; break; } }

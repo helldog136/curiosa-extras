@@ -188,6 +188,20 @@ test("page rouverte en plein direct : les dons trop anciens ne rallument rien (u
   w.done();
 });
 
+test("1.5.0: the replay guard is intact at the fixed 120 s (a donation 121 s old turns nothing on); a value saved by an older version is still honoured (identity)", async () => {
+  for (const [legacy, sent, old] of [[{}, 1, 2], [{ maxAgeSec: 600 }, 2, 1], [{ maxAgeSec: 30 }, 0, 3]]) {
+    const w = await world({ legacy });
+    await rule(w, { cooldownSec: "0" });
+    live(w);
+    w.yt.say(sc(w, { id: "a100", at: Date.now() - 100_000 }), sc(w, { id: "a121", at: Date.now() - 121_000 }), sc(w, { id: "a20m", at: Date.now() - 20 * 60_000 }));
+    await w.read();
+    const lines = await w.journal();
+    assert.equal(lines.filter((l) => l.status === "sent").length, sent, JSON.stringify(legacy));
+    assert.equal(lines.find((l) => l.kind === "system" && l.event === "old")?.count, old, JSON.stringify(legacy));
+    w.done();
+  }
+});
+
 /* ───────────── « !stop » / « !start » ───────────── */
 
 const cmd = (w, text, o) => w.yt.text({ text, at: Date.now(), ...o });
@@ -294,9 +308,9 @@ test("cadence : jamais avant le réglage, et jamais avant pollingIntervalMillis 
   assert.match(w.yt.calls.chat[1].pageToken, /^t\d+$/, "le curseur de la page précédente est repris");
   assert.ok(w.yt.calls.chat.every((c) => c.maxResults === 500));
   w.done();
-  const w2 = await world({ yt: { pollingMs: 1000 }, settings: { intervalSec: 5 } });
+  const w2 = await world({ yt: { pollingMs: 1000 }, legacy: { intervalSec: 5 } });   // a value saved by an older version (1.5.0: fixed at 15 s otherwise)
   live(w2);
-  await w2.read(); await w2.read(4_900); assert.equal(w2.yt.calls.chat.length, 1, "le réglage borne aussi (5 s au plus souvent)");
+  await w2.read(); await w2.read(4_900); assert.equal(w2.yt.calls.chat.length, 1, "the saved value still bounds it (5 s at most often)");
   await w2.read(200); assert.equal(w2.yt.calls.chat.length, 2);
   w2.done();
 });
@@ -344,7 +358,7 @@ test("direct sans chat : « pas de chat », aucune lecture ; direct terminé : r
 /* ───────────── Limite du jour de YouTube ───────────── */
 
 test("coût compté (5 par lecture, 2 par recherche) ; à la part du jour atteinte, la lecture s'arrête doucement, sans appel, et reprend le lendemain", async () => {
-  const w = await world({ settings: { budgetPercent: 5 } });   // 5 % = 500 unités
+  const w = await world({ legacy: { budgetPercent: 5 } });   // 5 % = 500 unités, a value saved by an older version (identity)
   live(w);
   await w.read();
   let st = await w.state();

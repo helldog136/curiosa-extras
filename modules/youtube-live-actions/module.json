@@ -6,7 +6,7 @@
     "fr": "Actions du live YouTube",
     "en": "YouTube live actions"
   },
-  "version": "1.4.0",
+  "version": "1.5.0",
   "adminMenu": "Réseaux.YouTube",
   "platform": "youtube",
   "description": {
@@ -161,9 +161,6 @@
         "readWithoutHouse",
         "ifRefused",
         "thanks",
-        "intervalSec",
-        "budgetPercent",
-        "maxAgeSec",
         "extraCurrencies"
       ],
       "seeAlso": [
@@ -255,7 +252,8 @@
       "help": {
         "fr": "Pour seulement afficher les alertes à l'écran. Le chat est lu (même limite du jour) ; le journal note « Affiché en alerte seulement ».",
         "en": "To only show on-screen alerts. The chat is read (same daily allowance); the log notes “Shown as an alert only”."
-      }
+      },
+      "rare": true
     },
     {
       "key": "ifRefused",
@@ -284,7 +282,8 @@
       "help": {
         "fr": "Si Home Assistant refuse le message (mot interdit, lien…), les lumières et les autres règles jouent quand même.",
         "en": "If Home Assistant refuses the message (banned word, link…), the lights and the other rules still play."
-      }
+      },
+      "rare": true
     },
     {
       "key": "thanks",
@@ -298,48 +297,6 @@
       "help": {
         "fr": "Dite à voix haute quand une règle de voix n'a pas de message à lire, ou si vous avez choisi « un merci à la place ».",
         "en": "Said aloud when a voice rule has no message to read, or if you chose “a thank-you instead”."
-      }
-    },
-    {
-      "key": "intervalSec",
-      "type": "number",
-      "default": 15,
-      "advanced": true,
-      "label": {
-        "fr": "Lire le chat au plus souvent toutes les (secondes)",
-        "en": "Read the chat at most every (seconds)"
-      },
-      "help": {
-        "fr": "Entre 5 et 60. À 15 secondes, la lecture consomme 12 % de la limite du jour de YouTube par heure de direct. Si YouTube demande d'aller plus lentement, le site le fait.",
-        "en": "Between 5 and 60. At 15 seconds, reading uses 12% of YouTube's daily allowance per hour of live. If YouTube asks to go slower, the site does."
-      }
-    },
-    {
-      "key": "budgetPercent",
-      "type": "number",
-      "default": 50,
-      "advanced": true,
-      "label": {
-        "fr": "Part de la limite du jour de YouTube utilisable (%)",
-        "en": "Share of YouTube's daily limit that can be used (%)"
-      },
-      "help": {
-        "fr": "Entre 5 et 90. Au-delà, la lecture s'arrête doucement jusqu'à la remise à zéro. Le reste de la limite sert aux autres modules YouTube du site.",
-        "en": "Between 5 and 90. Past it, reading stops gently until the reset. The rest of the limit is for the site's other YouTube modules."
-      }
-    },
-    {
-      "key": "maxAgeSec",
-      "type": "number",
-      "default": 120,
-      "advanced": true,
-      "label": {
-        "fr": "Ignorer les dons plus anciens que (secondes)",
-        "en": "Ignore donations older than (seconds)"
-      },
-      "help": {
-        "fr": "Entre 30 et 600. Quand vous ouvrez la page en plein direct, un don d'il y a vingt minutes ne doit pas allumer vos lumières maintenant.",
-        "en": "Between 30 and 600. When you open the page mid-live, a donation from twenty minutes ago must not turn your lights on now."
       }
     },
     {
@@ -439,6 +396,17 @@
         "fr": "Dons et adhésions de votre direct YouTube (pour l'overlay d'alertes)",
         "en": "Donations and memberships on your YouTube live (for the alerts overlay)"
       }
+    }
+  ],
+  "legacySettings": [
+    {
+      "key": "intervalSec"
+    },
+    {
+      "key": "budgetPercent"
+    },
+    {
+      "key": "maxAgeSec"
     }
   ]
 }

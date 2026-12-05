@@ -13,10 +13,11 @@ const svc = (extra = {}) => ({ "alerts.show": { list: () => ({ items: [{ id: "m1
 const act = (w, name, v) => A.actions[name](w.ctx, v);
 const withWord = async (o = {}) => { const w = world({ locale: "en", services: svc(), ...o }); const r = await act(w, "createWord", { words: "quoi, koi", text: "Feur", role: "everyone" }); assert.ok(r.ok, JSON.stringify(r)); return w; };
 
-test("manifest: 1.17.0, optional alerts.show, advanced valve setting, FR/EN parity", () => {
-  assert.equal(manifest.version, "1.27.0");
+test("manifest: 1.17.0, optional alerts.show, the valve of 6 answers per minute (a fixed value since 1.28.0), FR/EN parity", async () => {
+  assert.equal(manifest.version, "1.28.0");
   assert.deepEqual(manifest.requires.find((r) => r.service === "alerts.show"), { service: "alerts.show", min: 1, optional: true });
-  const s = manifest.settings.find((x) => x.key === "wordsPerMinute"); assert.deepEqual([s.default, s.advanced, s.min, s.max], [6, true, 1, 30]);
+  assert.equal(manifest.settings.find((x) => x.key === "wordsPerMinute"), undefined); assert.ok(manifest.legacySettings.some((x) => x.key === "wordsPerMinute"));
+  assert.equal((await import("../modules/twitch-bot/settings.mjs")).FIXED.wordsPerMinute, 6);
   assert.deepEqual(Object.keys(en).sort(), Object.keys(fr).sort());
   for (const k of Object.keys(en)) assert.deepEqual([...String(en[k]).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort(), [...String(fr[k]).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort(), k);
 });

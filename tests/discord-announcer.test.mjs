@@ -25,7 +25,8 @@ function mockFetch(handler = () => ({ ok: true, status: 204 })) {
   return calls;
 }
 // The sending address is no longer a setting: a site that still holds it as one hands it over (see "hand-over" below), so the tests start from that state.
-const ctxWith = (topics, { webhookUrl = HOOK, ...settings } = {}) => fakeCtx({ key: "discord", messages: readJson("locales/en.json"), settings, legacy: { webhookUrl }, topics });
+// Since 1.6.0 the three timings are fixed and their former settings are `legacySettings` too: declared (absent = null), like the real core does.
+const ctxWith = (topics, { webhookUrl = HOOK, legacy = {}, ...settings } = {}) => fakeCtx({ key: "discord", messages: readJson("locales/en.json"), settings, legacy: { webhookUrl, freshHours: null, liveCooldownHours: null, youtubeCheckMinutes: null, ...legacy }, topics });
 const entry = (title, path, publishedAt) => ({ title, path, publishedAt, source: { instance: "blog", module: "blog", name: "Blog" } });
 
 test("manifeste valide, réglages lus déclarés, parité en/fr, clés ctx.t existantes", () => {
@@ -162,7 +163,7 @@ test("the sending address lives in the store: handed over once from the former s
   assert.deepEqual(ctx.calls.legacyCleared, ["webhookUrl"]);
   assert.equal(await mod.webhookOf(ctx), HOOK, "second read: from the store");
   assert.equal(manifestJson.settings.some((s) => s.key === "webhookUrl"), false);
-  assert.deepEqual(manifestJson.legacySettings, [{ key: "webhookUrl", secret: true }]);
+  assert.deepEqual(manifestJson.legacySettings, [{ key: "webhookUrl", secret: true }, { key: "freshHours" }, { key: "liveCooldownHours" }, { key: "youtubeCheckMinutes" }]);
   assert.equal(manifestJson.places.some((p) => (p.settings ?? []).includes("webhookUrl")), false);
 });
 
@@ -185,4 +186,37 @@ test("the window \"Edit\": the address shows as kept, an empty field keeps it, a
   const first = (await def.adminPanel(empty, { query: { edit: "webhook" } })).find((b) => b.type === "adminForm");
   assert.equal(first.fields[0].valueHint, undefined, "nothing set: an empty field, no \"leave empty\" sentence");
   assert.match((await def.adminActions.saveWebhook(empty, { webhookUrl: "" })).errors.webhookUrl, /Paste/);
+});
+
+test("1.6.0: the three timings are fixed (24 h, 2 h, 10 min), gone from the settings and the places; a value saved by an older version is still read, never cleared", async () => {
+  const keys = ["freshHours", "liveCooldownHours", "youtubeCheckMinutes"];
+  assert.equal(manifestJson.version, "1.6.0");
+  for (const k of keys) {
+    assert.equal(manifestJson.settings.some((s) => s.key === k), false, k);
+    assert.equal(manifestJson.places.some((p) => (p.settings ?? []).includes(k)), false, k);
+  }
+  assert.deepEqual(mod.FIXED, { freshHours: 24, liveCooldownHours: 2, youtubeCheckMinutes: 10 });
+  assert.deepEqual(await mod.timingOf(ctxWith({})), { freshHours: 24, liveCooldownHours: 2, youtubeCheckMinutes: 10 }, "nothing saved: the fixed values");
+  assert.deepEqual(await mod.timingOf(fakeCtx({ key: "old-core" })), { freshHours: 24, liveCooldownHours: 2, youtubeCheckMinutes: 10 }, "no ctx.legacy: the fixed values, no error");
+  assert.deepEqual(await mod.timingOf(ctxWith({}, { legacy: { freshHours: 200, liveCooldownHours: 6, youtubeCheckMinutes: 30 } })), { freshHours: 200, liveCooldownHours: 6, youtubeCheckMinutes: 30 }, "identity: saved values win");
+  assert.deepEqual(await mod.timingOf(ctxWith({}, { legacy: { freshHours: "abc", liveCooldownHours: "abc", youtubeCheckMinutes: 9999 } })), { freshHours: 24, liveCooldownHours: 2, youtubeCheckMinutes: 10 }, "unreadable values: the fixed ones, the guards stay on");
+  // Identity: an item 30 h old is announced with a saved 48 h window, and skipped (seen, not announced) with the fixed 24 h.
+  const calls = mockFetch();
+  const old = { "core.entry": [entry("Trente heures", "/blog/trente", ago(30))] };
+  assert.deepEqual(await mod.announce(ctxWith(old), NOW), { sent: 0, skipped: 1 });
+  const kept = ctxWith(old, { legacy: { freshHours: 48 } });
+  assert.deepEqual(await mod.announce(kept, NOW), { sent: 1, skipped: 0 });
+  assert.equal(calls.length, 1);
+  assert.deepEqual(kept.calls.legacyCleared, ["webhookUrl"], "only the address is handed over; the saved timings are never cleared");
+});
+
+test("1.6.0: the anti-duplicate guard between two lives stays (fixed 2 h), and a saved longer delay is still honoured", async () => {
+  mockFetch();
+  const live = (id, at) => ({ id, title: "Soirée jeux", url: "https://twitch.tv/moi", startedAt: new Date(at).toISOString(), game: "Zelda", source: {} });
+  for (const [legacy, at, sent] of [[{}, NOW + 90 * 60_000, 0], [{}, NOW + 3 * 3600_000, 1], [{ liveCooldownHours: 6 }, NOW + 3 * 3600_000, 0], [{ liveCooldownHours: 6 }, NOW + 7 * 3600_000, 1]]) {
+    const ctx = ctxWith({ "stream.live": [live("s1", NOW - 60_000)] }, { legacy });
+    assert.equal((await mod.announce(ctx, NOW)).sent, 1);
+    ctx.api.topics.collect = async (t) => (t === "stream.live" ? [live("s2", at)] : []);
+    assert.equal((await mod.announce(ctx, at + 60_000)).sent, sent, `${JSON.stringify(legacy)} ${(at - NOW) / 60_000} min`);
+  }
 });

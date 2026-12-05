@@ -40,11 +40,11 @@ afterEach(() => { globalThis.fetch = realFetch; mock.timers.reset(); });
 
 const live = (id, o = {}) => ({ id, title: "Soirée jeux", url: "https://twitch.tv/moi", startedAt: iso(NOW - 6 * 60_000), game: "Zelda", source: {}, ...o });
 /** locale : "fr" ou "en" ; twitch : liste de directs Twitch ; youtube : false = Chaîne YouTube non installée ; settings : réglages. */
-function site({ twitch = [], youtube = true, settings = {}, locale = "fr", extra = {} } = {}) {
+function site({ twitch = [], youtube = true, settings = {}, legacy = {}, locale = "fr", extra = {} } = {}) {
   const conn = makeConnector({ apiKey: "FAKE-YT-KEY-0001" });
   const cctx = fakeCtx({ moduleId: "youtube-channel", key: "chaine", settings: { channelId: CHANNEL }, services: conn.services, messages: channelMessages, permissions: ["sections", "topics", "admin"] });
   const methods = { current: (a) => channelDef.services["youtube.live"].current(cctx, a) };
-  return fakeCtx({ key: "discord", locale, messages: readJson(`locales/${locale}.json`), settings: { youtubeLive: true, ...settings }, legacy: { webhookUrl: HOOK }, topics: { "stream.live": () => twitch, ...extra },
+  return fakeCtx({ key: "discord", locale, messages: readJson(`locales/${locale}.json`), settings: { youtubeLive: true, ...settings }, legacy: { webhookUrl: HOOK, freshHours: null, liveCooldownHours: null, youtubeCheckMinutes: null, ...legacy }, topics: { "stream.live": () => twitch, ...extra },
     ...(youtube ? { serviceInstances: { "youtube.live": [{ instance: "chaine", name: "Chaîne YouTube", methods }] } } : {}) });
 }
 const goLive = (o = {}) => yt.goLive({ videoId: "LIVEvideo01", title: "Direct YouTube", startedAt: iso(NOW - 4 * 60_000), ...o });
@@ -52,13 +52,13 @@ const goLive = (o = {}) => yt.goLive({ videoId: "LIVEvideo01", title: "Direct Yo
 const announce = (ctx, ms = 0) => { mock.timers.setTime(NOW + ms); return mod.announce(ctx, NOW + ms); };
 const MIN = 60_000;
 
-test("manifeste : version mineure, Chaîne YouTube FACULTATIVE, réglages simples (annonce YouTube oui, « les deux » = un message, texte vide), vérification avancée 10 min, parité fr/en, clés existantes", () => {
+test("manifeste : version mineure, Chaîne YouTube FACULTATIVE, réglages simples (annonce YouTube oui, « les deux » = un message, texte vide), vérification fixe 10 min, parité fr/en, clés existantes", () => {
   const r = parseManifest(manifest); assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.equal(manifest.version, "1.5.0");
+  assert.equal(manifest.version, "1.6.0");
   assert.deepEqual(manifest.requires.map((x) => [x.service, x.optional]), [["youtube.live", true]]);
   const set = Object.fromEntries(manifest.settings.map((x) => [x.key, x]));
   assert.equal(set.youtubeLive.default, false); assert.equal(set.liveBoth.default, "both"); assert.equal(set.liveText.default, ""); assert.equal(set.liveText.optional, true);
-  assert.equal(set.youtubeCheckMinutes.default, 10); assert.equal(set.youtubeCheckMinutes.advanced, true);
+  assert.equal(set.youtubeCheckMinutes, undefined, "1.6.0: fixed at 10 minutes, no longer a setting");
   assert.deepEqual(set.liveBoth.options.map((o) => o.value), ["both", "first"]);
   for (const k of ["youtubeLive", "liveBoth"]) assert.ok(!set[k].advanced, k);
   assert.equal(set.liveText.advanced, true, "le texte de l'annonce est un réglage avancé : ses {accolades} ne s'affichent pas en mode simple");
@@ -161,10 +161,10 @@ test("quota : une vérification YouTube (2 appels) toutes les 10 minutes au plus
   assert.ok(24 * 6 * 2 <= 288);
 });
 
-test("réglage « minutes entre deux vérifications » : 5 à 60, valeur absurde → 10", async () => {
-  for (const [v, checks] of [[5, 12], [60, 1], [1, 6], [9999, 6], ["abc", 6], [0, 6]]) {
+test("minutes between two checks: fixed at 10 (1.6.0); a value saved by an older version (5 to 60) is still read, an absurd one → 10", async () => {
+  for (const [v, checks] of [[null, 6], [5, 12], [60, 1], [1, 6], [9999, 6], ["abc", 6], [0, 6]]) {
     wireFetch(); channelLive.resetLive(); connectorApi.resetState();
-    const ctx = site({ settings: { youtubeCheckMinutes: v } });
+    const ctx = site({ legacy: { youtubeCheckMinutes: v }, settings: { youtubeCheckMinutes: 5 } });   // a leftover setting value is not read: only the saved (legacy) one
     for (let i = 0; i < 60; i++) await announce(ctx, i * MIN);
     assert.equal(yt.calls.detect / 2, checks, String(v));
   }
