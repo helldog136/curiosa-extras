@@ -13,6 +13,13 @@ Authorization: Bearer <sending token>
 `kind`: `follow`, `sub`, `raid`, `alert` (the text is shown as is, never interpreted as HTML). With no token set, nothing can push; the admin panel has a **test** button.
 The stream lives in memory in the server process (a single server, like the standard installation).
 
+## Fewer settings (version 1.23.0)
+
+- **The silence warning is fixed at 3 hours.** The window "Journal and e-mails" has two fields now (how long the journal is kept, the e-mails); its summary line no longer names the silence. The warning itself does not change: live with no event for 3 hours, the connection card says "Degraded" with the reason, and the e-mail goes out as before.
+- **A value saved before is kept.** A `silentHours` already in the options of the listening (0 to 48, 0 = never) is still read and still applies; saving the window never rewrites it. The hand-over from Twitch activity still copies it (`twitch/home.mjs`).
+- **Three settings are folded under "Advanced settings"**: the accent colour, the seconds on screen and the pause between two alerts. They work as before and stay in their sections of the Live page. The duration of one alert type (`durationSeconds` of the assistant tools `alert_template_update` and `reaction_set`) is unchanged.
+- For developers: `SILENT` (0 to 48, default 3) and `settingsOf` (twitch/settings.mjs) are unchanged; `health.silent` still reads `silentHours`. `accentColor`, `durationSeconds` and `minGapSeconds` are `rare` (they stay in the places `events` and `rules`). Text keys removed: `opt_silent`, `opt_silent_help`, `opt_sum_silent`, `opt_unit_hours`.
+
 ## Twitch activity is part of this module (version 1.18.0)
 
 Until 1.17.0 a second module, **Twitch activity** (`twitch-events`), received the Twitch events and edited this overlay's reactions through a protocol between the two modules
@@ -33,7 +40,7 @@ What Twitch activity offered to others stays offered here: the topic `twitch.eve
 **Settings that moved.** The four Twitch options of the overlay (*Play a sound with each alert*, *Show the messages that come with an alert*, *Names to ignore*,
 *Wait to group bursts*) were settings shown in the Twitch tab even without Twitch. Data version 2 copies them once into the store (`options.mjs`, collection
 `twitchOptions`, `ctx.legacy` then cleared); they are a form of the Twitch events tab now. *Pause between two alerts* and *Volume of the sounds* apply to the media too:
-they went to the Settings tab (same keys, nothing to migrate). The journal options of Twitch activity (*Keep the journal for*, the e-mails, the silence warning) are a
+they went to the Settings tab (same keys, nothing to migrate). The journal options of Twitch activity (*Keep the journal for*, the e-mails; the silence warning until 1.22.3) are a
 window of the first tab, opened by "Journal and e-mails" under a one-line summary (stored in the state of the listening); the choice of the Twitch channel stays a setting (advanced, asked with several channels only).
 
 ### Taking over Twitch activity (once)
@@ -329,7 +336,7 @@ A compact page for **OBS > Docks > Custom browser docks**, with the same secret 
   - 50 lines a gap at most; the outcome is in the state (`catchup`), the page and `twitch_events_status`. A retry cannot add the same line twice (stable keys).
   - **Cannot be recovered** (Twitch gives nothing to read afterwards): gifts, bits, raids, hype trains, stream start and end, reward redemptions. They are lost for good if missed. Said here, not hidden.
   - The alerts overlay keeps a `missed` line up to an hour (a normal line only 5 minutes).
-- **Silence while live**: live (a `stream.online` received) with no event for N hours (advanced setting, 3 by default, 0 = never): the page warns (a quiet stream is normal: it asks to check) and the badge shows 1.
+- **Silence while live**: live (a `stream.online` received) with no event for 3 hours (fixed since 1.23.0; a value saved before, 0 to 48, 0 = never, is still read): the page warns (a quiet stream is normal: it asks to check) and the badge shows 1.
 - **Active warning**: when something that worked stops (token to renew, subscription revoked, site not reachable by Twitch, Twitch down for 30 minutes, silence while live; a missing permission only after a day), **one e-mail to the owner of the site** (site e-mail, `ctx.api.mail`, nothing rebuilt), after a grace delay of 10 minutes, again after 24 hours if it is still there, and once when everything is back. None for a fresh install that never worked, none if the setting is off, and the page says when the site has no e-mail set up. Also: the badge of the administration, `twitch_events_status` (health, since when, warned by e-mail or not, last catch-up). No viewer data in the mail.
 - **During a site update or restart**: the webhook answers `503` with `Retry-After: 30` when it cannot store (never a lost event: the message is stored once whenever it comes, a retry is not mistaken for a duplicate), the pages read their state on demand and keep nothing in memory that matters (the journal, the pause and the ids already shown are in storage).
 - Tests: `tests/twitch-events-robust.test.mjs` and the end-to-end `tests/twitch-alerts-e2e.test.mjs`, with a fake Twitch that signs like the real one: follow, sub, resub, a gift bomb (the gift and its 25 gifted subs), raid, bits, hype train, a message delivered twice, a restart in the middle, an expired token, a revoked subscription, a burst of 150 follows.

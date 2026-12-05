@@ -3,7 +3,7 @@
 // Pensée pour une personne qui n'est pas technicienne : des phrases, pas de jargon, et chaque problème dit quoi faire.
 const v = new URL(import.meta.url).search; // la version du module se propage aux fichiers voisins (sinon l'ancien code resterait en cache après une mise à jour)
 const { catalog, loadConfig, proposeNetwork, saveCommand, saveSourced, removeCustom } = await import(`./commands.mjs${v}`);
-const { settingsOf } = await import(`./settings.mjs${v}`);
+const { settingsOf, readSettings } = await import(`./settings.mjs${v}`);
 const src = await import(`./sources.mjs${v}`);
 const st = await import(`./state.mjs${v}`);
 const { diagnose, ensureListening, ensureRedeemListening, ensureFeedListening, missingFor } = await import(`./listen.mjs${v}`);
@@ -43,7 +43,7 @@ export { saveError };
 
 /** Tout ce que la page et les actions ont besoin de savoir, lu une fois. */
 export async function context(ctx, { declare = true } = {}) {
-  const s = settingsOf(ctx);
+  const s = await readSettings(ctx);
   const d = await diagnose(ctx, s, { declare });
   const sources = await src.gather(ctx, d.channel ?? null);
   const cfg = (await loadConfig(ctx)).data;

@@ -5,7 +5,7 @@ const v = new URL(import.meta.url).search; // the version of the module spreads 
 const es = await import(`./eventsub.mjs${v}`);
 const st = await import(`./state.mjs${v}`);
 const pub = await import(`./publish.mjs${v}`);
-const { settingsOf, loadOptions, saveOptions, RETENTION, SILENT } = await import(`./settings.mjs${v}`);
+const { settingsOf, loadOptions, saveOptions, RETENTION } = await import(`./settings.mjs${v}`);
 const { diagnose, declareScopes, retryType } = await import(`./listen.mjs${v}`);
 const cycle = await import(`./cycle.mjs${v}`);
 const { API } = await import(`./channel.mjs${v}`);
@@ -110,13 +110,16 @@ async function statusBlocks(ctx, d, state) {
 
 /* ───────────── The pages ───────────── */
 
-/** One line that says what the journal options are now (they are changed in a window, R33): how long it is kept, the e-mail, the silence alarm. */
+/** One line that says what the journal options are now (they are changed in a window, R33): how long it is kept, the e-mail. */
 function optionsSummary(ctx, s) {
   const t = ctx.t;
-  return [t("opt_sum_days", { n: s.retentionDays }), ...(s.healthMail ? [t("opt_sum_mail")] : []), ...(s.silentHours > 0 ? [t("opt_sum_silent", { n: s.silentHours })] : [])].join(" · ");
+  return [t("opt_sum_days", { n: s.retentionDays }), ...(s.healthMail ? [t("opt_sum_mail")] : [])].join(" · ");
 }
 
-/** The window of the journal's options (`?journal=1`): how long the journal is kept, and the e-mails when the listening stops. Three fields, all filled, so they show only here. */
+/**
+ * The window of the journal's options (`?journal=1`): how long the journal is kept, and the e-mails when the listening stops. Two fields, both filled, so they show only here.
+ * (1.23.0) The silence alarm is no longer a field: 3 hours (`SILENT.def`); a value saved before (`options.silentHours`, 0 to 48) is still read and never rewritten.
+ */
 function optionsDialog(ctx, s) {
   const t = ctx.t;
   return {
@@ -124,7 +127,6 @@ function optionsDialog(ctx, s) {
     fields: [
       { name: "retentionDays", kind: "number", label: t("opt_retention"), min: RETENTION.min, max: RETENTION.max, step: 1, unit: t("opt_unit_days"), value: s.retentionDays, help: t("opt_retention_help") },
       { name: "healthMail", kind: "switch", label: t("opt_mail"), value: s.healthMail ? "on" : "", help: t("opt_mail_help") },
-      { name: "silentHours", kind: "number", label: t("opt_silent"), min: SILENT.min, max: SILENT.max, step: 1, unit: t("opt_unit_hours"), value: s.silentHours, help: t("opt_silent_help") },
     ],
   };
 }
@@ -249,9 +251,9 @@ export const actions = {
   async saveJournal(ctx, values) {
     const t = ctx.t, errors = {};
     const num = (key, lo, hi) => { const raw = String(values[key] ?? "").trim(), n = Number(raw); if (raw === "" || !Number.isInteger(n) || n < lo || n > hi) errors[key] = t("opt_err_range", { min: lo, max: hi }); return n; };
-    const retentionDays = num("retentionDays", RETENTION.min, RETENTION.max), silentHours = num("silentHours", SILENT.min, SILENT.max);
+    const retentionDays = num("retentionDays", RETENTION.min, RETENTION.max);
     if (Object.keys(errors).length) return { errors };
-    await saveOptions(ctx, { retentionDays, silentHours, healthMail: values.healthMail === "on" });
+    await saveOptions(ctx, { retentionDays, healthMail: values.healthMail === "on" });   // (1.23.0) a saved `silentHours` is kept as it is (`saveOptions` merges)
     return { ok: t("opt_saved") };
   },
   /** A new dock address: the old one stops at once. */

@@ -6,7 +6,7 @@
 // Où vit quoi : le réglage (`repeat`) est dans le document `botConfig`, sur la commande ; l'état (dernier envoi, lignes comptées) dans le document `botTimers`, par commande, borné à 20.
 // Les lignes sont comptées en mémoire et écrites au plus toutes les 10 secondes. L'ancienne liste `timers` du document est inerte depuis la migration (voir timersMigrate.mjs) : jamais lue ici.
 const v = new URL(import.meta.url).search; // la version du module se propage aux fichiers voisins (sinon l'ancien code resterait en cache après une mise à jour)
-const { settingsOf } = await import(`./settings.mjs${v}`);
+const { readSettings } = await import(`./settings.mjs${v}`);
 const C = await import(`./commands.mjs${v}`);
 const { loadConfig, mutate, configVersion, catalog, saveCommand, BUILTINS, readRepeat, MAX_REPEATS, REPEAT_LIMITS } = C;
 const { used } = await import(`./variables.mjs${v}`);
@@ -104,7 +104,7 @@ export async function processTimers(ctx, chat, { now = Date.now(), commandSent =
 }
 async function pass(ctx, chat, { now, commandSent, tick }) {
   try {
-    const s = settingsOf(ctx), m = of(ctx);
+    const s = await readSettings(ctx), m = of(ctx);
     if (!tick && (chat.foreign || st.isOwnMessage(ctx, chat.messageId) || s.bots.has(chat.login))) return { sent: false, why: "ignored" };
     const timers = await timersNow(ctx, m, now);
     if (!timers.length) return { sent: false, why: "none" };
@@ -185,7 +185,7 @@ async function deliver(ctx, s, d, timer, { now, ids, force = false }) {
 
 /** « Envoyer maintenant » : sans attendre l'intervalle ni les lignes ; mais jamais pendant l'arrêt d'urgence, ni si le bot n'est pas prêt, ni au-delà de la limite de réponses. */
 export async function sendNow(ctx, key, { now = Date.now() } = {}) {
-  const s = settingsOf(ctx), m = of(ctx);
+  const s = await readSettings(ctx), m = of(ctx);
   const cfg = (await loadConfig(ctx)).data;
   if (!catalog(cfg, { partners: { installed: false, items: [] }, networks: { items: [] }, planning: {}, followers: {} }, ctx.t).some((c) => c.key === key && c.repeat)) return { ok: false, code: "unknown" };
   const d = await diagnose(ctx, s, { declare: false });

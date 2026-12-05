@@ -91,7 +91,7 @@ Vos viewers dépensent leurs points de chaîne pour déclencher quelque chose. *
 
 Pour commencer : activer les récompenses, autoriser Twitch (une fois, le chat n'est pas coupé), créer « Rouge » avec « Changer la couleur des lumières » puis la couleur rouge.
 
-**Ce qui se passe quand un viewer prend une récompense** : l'échange est noté **une seule fois**, puis l'action est lancée. Si la maison accepte, **les points sont validés** quand elle a joué l'action ; si elle refuse (maison coupée, pas en direct, message refusé par la modération, trop de demandes…) ou n'a rien fait dans le délai (2 minutes par défaut), **les points sont rendus**. Un message dans le chat peut prévenir le viewer (réglage « Prévenir le chat quand des points sont rendus », désactivé par défaut).
+**Ce qui se passe quand un viewer prend une récompense** : l'échange est noté **une seule fois**, puis l'action est lancée. Si la maison accepte, **les points sont validés** quand elle a joué l'action ; si elle refuse (maison coupée, pas en direct, message refusé par la modération, trop de demandes…) ou n'a rien fait dans le délai (2 minutes par défaut), **les points sont rendus**. Un message dans le chat peut prévenir le viewer (réglage « Prévenir le chat quand des points sont rendus », désactivé par défaut, rangé sous « Réglages avancés » de l'onglet « Récompenses » depuis la 1.28.0).
 - **Peu de choses tournent en arrière-plan** : les résultats de la maison sont relus quelques secondes après l'échange (cinq relectures espacées au plus), à chaque évènement de Twitch, à l'ouverture de l'onglet et par la tâche d'une minute.
 - **Hors direct, ou quand la maison est coupée**, les récompenses de la maison sont **mises en pause chez Twitch**, et remises en vente toutes seules ensuite (seulement celles que Curiosa a mises en pause : une pause que vous avez faite reste).
 - **`!stop`** dans le chat coupe la maison (vous et l'équipe de modération que vous nommez dans les réglages), **`!start`** la rebranche (vous uniquement). Sans le Connecteur Home Assistant, le bot le dit poliment.
@@ -102,9 +102,10 @@ Pour commencer : activer les récompenses, autoriser Twitch (une fois, le chat n
 
 ## Les protections
 - **En direct ou pas** (1.27.0) : les commandes, les timers, les mots déclencheurs et les inscriptions au tirage marchent aussi hors direct ; il n'y a plus de réglage pour cela (une valeur enregistrée par une ancienne version est ignorée). Pour faire taire le bot hors direct : « Arrêt d'urgence » sur la page du bot (« Réactiver les réponses » pour le relancer), ou l'interrupteur de la commande, du mot ou du timer dans sa liste. **Les récompenses en points de chaîne et Home Assistant gardent leur contrôle « en direct »** : hors direct, une récompense de la maison est refusée (« pas en direct ») et ses points sont rendus, comme avant.
-- Une **attente** entre deux réponses d'une même commande, et une autre pour chaque personne.
+- Une **attente** entre deux réponses d'une même commande (20 secondes par défaut), et une autre pour chaque personne (60 secondes par défaut). Chaque commande peut avoir les siennes.
 - Il **ne répond jamais à lui-même ni aux autres bots**, et ses réponses ne peuvent pas déclencher une autre commande.
-- Une **limite de réponses** par tranche de 30 secondes, bien en dessous de ce que Twitch tolère.
+- Une **limite de réponses** : 12 par tranche de 30 secondes, bien en dessous de ce que Twitch tolère. Les mots déclencheurs ont en plus leur propre limite : 6 réponses par minute pour tout le bot.
+- Un message de Twitch de plus de 10 minutes est refusé : un message rejoué plus tard n'est jamais traité.
 - Une réponse ne commence jamais par `/` ni par un point, et ne dépasse jamais 500 caractères.
 - Chaque commande a un rôle : tout le monde, personnes abonnées, équipe de modération ou seulement vous.
 
@@ -127,7 +128,13 @@ Des outils, **aucune écriture accordée d'office** (administration → accès d
 Les périodes se donnent sous la forme `11-01` (chaque année) ou `2026-11-01` (une seule fois).
 
 ## Réglages avancés
-Réservés au mode avancé : le **signe des commandes** (`!` par défaut), un **compte bot séparé** pour que ce soit un autre compte Twitch qui réponde (vous le connectez sur la page du bot), les attentes par défaut, la limite de réponses, l'âge maximum d'un message de Twitch, la chaîne servie si votre site en a plusieurs (un choix dans la liste de vos « Ma Chaîne Twitch » ; un pseudo tapé avant la version 1.2.0 continue de servir), des bots supplémentaires à ignorer, et la liste des sites que `{urlfetch}` peut lire.
+Réservés au mode avancé : le **signe des commandes** (`!` par défaut), un **compte bot séparé** pour que ce soit un autre compte Twitch qui réponde (vous le connectez sur la page du bot), la chaîne servie si votre site en a plusieurs (un choix dans la liste de vos « Ma Chaîne Twitch » ; un pseudo tapé avant la version 1.2.0 continue de servir), des bots supplémentaires à ignorer, et la liste des sites que `{urlfetch}` peut lire.
+
+## Moins de réglages (1.28.0)
+- Cinq réglages avancés deviennent des valeurs fixes : l'attente par défaut entre deux réponses d'une commande (20 secondes), l'attente par défaut pour chaque personne (60 secondes), la limite de réponses (12 par 30 secondes), la limite des mots déclencheurs (6 réponses par minute) et l'âge maximum d'un message de Twitch (10 minutes).
+- Les protections restent les mêmes. Les attentes propres à chaque commande se règlent toujours dans sa fenêtre.
+- Si vous aviez changé l'une de ces valeurs, elle est toujours lue et s'applique toujours, dans les mêmes limites qu'avant. Elle n'est jamais réécrite. Un âge maximum plus court que 10 minutes, par exemple 3 minutes, reste donc de 3 minutes.
+- « Prévenir le chat quand des points sont rendus » passe sous « Réglages avancés » dans l'onglet « Récompenses ». Il marche comme avant.
 
 ## À savoir
 - Le bot a besoin que **votre site soit joignable depuis Internet en `https://`** : Twitch envoie chaque message du chat à votre site. Un site en test sur votre ordinateur ne peut pas le recevoir ; la page vous le dit.
@@ -152,7 +159,7 @@ The bot answers a chat command in about one round trip to Twitch. What used to c
 - **A task runs every minute** (`tick`): it keeps the readings warm, sends a repeat that asks for chat lines already counted at its time, and re-reads the rewards. A silent chat still gets nothing.
 - **A home reward is validated by itself** a few seconds after the home answered (re-reads at 1.5, 4, 9, 20 and 45 s), instead of at the next event from Twitch.
 
-What stays outside the code: the time Twitch takes to pass each chat message on to the site is Twitch's own; the default of 12 replies per 30 seconds (Twitch allows 20, and 100 for the channel owner and moderators) is a setting.
+What stays outside the code: the time Twitch takes to pass each chat message on to the site is Twitch's own; the cap of 12 replies per 30 seconds (Twitch allows 20, and 100 for the channel owner and moderators) is a fixed value since 1.28.0 (a value saved by an older version, 1 to 18, still applies).
 
 ## Edit windows (1.12.0)
 
@@ -198,7 +205,7 @@ When you stream with other people in a **shared chat**, the bot should not fill 
 - **Words.** A word trigger answers when a chat message contains a word, without any `!` (the classic: "quoi" gets "Feur"). It lives in the same table as the commands, with the badge "Word" and the filter chip of the same name. Matching is a **whole word**, capitals, accents, punctuation and links ignored: "quoi", "QUOI", "quoi ?!" match; "quoicoubeh", "quoiii" and "pourquoi" do not. The folded option "Inside words" matches inside words. No pattern is exposed.
 - First time: "Add an example" opens the window of a word with "quoi" and "Feur" already written.
 - **Never triggered by**: a message that starts with the command sign, the bot's own messages and echoes of its own texts, known bots, another channel's messages (shared chat), the account that speaks for the bot, a person who may not trigger it, a trigger in its wait, the emergency stop, a stream that is off (setting "Answer only while I am live"). Collaboration mode keeps words quiet unless the trigger is ticked "Also answer in collaboration mode".
-- **Anti-spam**: wait of 30 s for everyone and 60 s per person (per trigger), a valve of 6 automatic answers per minute for the whole bot (advanced setting), and "One time out of" N (1 to 20).
+- **Anti-spam**: wait of 30 s for everyone and 60 s per person (per trigger), a valve of 6 automatic answers per minute for the whole bot (fixed since 1.28.0), and "One time out of" N (1 to 20).
 - **On stream.** Folded in the window of a command or a word: a picture, GIF or video and/or a sound, for 2 to 60 seconds. The files come from the **Media** tab of the alerts overlay (one place to send and name them); the bot only picks one. The media go through the alerts queue (pause, skip, "Empty the queue"). Without the alerts overlay the choice says so and the command only answers in the chat. A media never writes in the chat.
 - **Alerts overlay installed but not set up (1.20.0, core 0.15.0).** The window of a command or a word then has a "Set up Alerts overlay" button beside its main button (the administration team; permission `instances.setup`); what was typed stays. When the overlay is not installed, the page shows the core's install suggestion.
 - **Assistants.** `bot_commands_list`, `bot_command_create` and `bot_command_update` handle `kind: "word"` and `onStreamPicture`, `onStreamSound` (names from the library, never uploads). Write tools stay off by default.
@@ -245,3 +252,8 @@ On the page of the bot, once the setting is on, a card "Chat for other modules" 
 En français : une ligne « Ajouter le module Affichage du chat » sous la carte « Chat pour d'autres modules », seulement quand le partage est allumé et que le module `chat-overlay` n'est pas installé.
 
 Under the card "Chat for other modules" the page adds ONE line with a link to `/admin/extensions/add/details?id=chat-overlay` (the module's sheet in the catalogue, the address `chat-overlay` itself uses for the bot). It is drawn only when the sharing is on (the only moment when the chat is shared and nobody may be reading it) and `ctx.api.instances.list({ module: "chat-overlay" })` finds nothing. Once the module is installed, the sharing is off, or the list cannot be read, nothing is drawn: when everything is in place the page stays quiet (R33). The card, its state, the topics and the switches are unchanged.
+
+## Fewer settings (1.28.0)
+En français : voir « Moins de réglages (1.28.0) » plus haut.
+
+`cooldownGlobal` (20 s), `cooldownUser` (60 s), `maxPer30s` (12), `wordsPerMinute` (6) and `toleranceMinutes` (10 min, its former maximum) are no longer settings: they are `legacySettings` (never shown, never rewritten nor cleared). `readSettings(ctx)` (settings.mjs) reads them with `ctx.legacy.get`, bounded exactly as before (0 to 3,600 s, 0 to 3,600 s, 1 to 18, 1 to 30, 1 to 10 min), and falls back to `FIXED`; the values read are kept in the memory of the instance for one minute (`limitsOf`), so the chat path does not query the database for each message. Without `ctx.legacy` (older core) the fixed values apply. The paths that send or check a message (`processChat`, the timers, "Send now", the door that receives the messages from Twitch, the admin context) use `readSettings`; `settingsOf` stays synchronous and gives the values read last, else the fixed ones. A leftover value of the same key in `ctx.setting` is not read. `rewardsNotice` is `rare` (folded under "Advanced settings" of the Rewards tab). MCP: no tool takes or returns these five values; the per-command waits (`delayAllSeconds`, `delayPerPersonSeconds`) and the signature of the remote are unchanged. The unused import of `settingsOf` in timersAdmin.mjs is removed.
