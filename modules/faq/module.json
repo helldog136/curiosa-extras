@@ -5,7 +5,7 @@
     "fr": "Questions fréquentes",
     "en": "FAQ"
   },
-  "version": "1.2.0",
+  "version": "1.3.0",
   "minCore": "0.6.0",
   "description": {
     "fr": "Une page de questions et réponses rangées par thèmes, qui s'ouvrent et se referment, avec recherche, avis « Cela m'a été utile » et une boîte pour les questions du public.",
@@ -135,7 +135,8 @@
       "help": {
         "fr": "Chaque personne peut noter une réponse. Vous voyez les résultats ; le public voit seulement le nombre de personnes aidées.",
         "en": "Each visitor can rate an answer. You see the results; visitors only see how many people were helped."
-      }
+      },
+      "rare": true
     },
     {
       "key": "fallback",
@@ -148,7 +149,8 @@
       "help": {
         "fr": "Quand une question n'existe pas dans la langue de la personne qui visite, elle est montrée dans l'autre langue, avec une mention. Décoché : elle est cachée à cette personne.",
         "en": "When a question does not exist in the visitor's language, it is shown in the other language, with a note. Unticked: it is hidden from that visitor."
-      }
+      },
+      "rare": true
     },
     {
       "key": "markup",
@@ -161,7 +163,8 @@
       "help": {
         "fr": "Ajoute à la page une description lisible par Google et les autres moteurs. Seules les questions publiées et visibles sur la page y figurent.",
         "en": "Adds to the page a description that Google and other engines can read. Only published questions that are visible on the page are included."
-      }
+      },
+      "rare": true
     },
     {
       "key": "notify",
@@ -174,7 +177,8 @@
       "help": {
         "fr": "Au plus un e-mail toutes les 6 heures. Demande l'envoi d'e-mails réglé dans les Réglages du site.",
         "en": "At most one e-mail every 6 hours. Needs e-mail sending set up in the site settings."
-      }
+      },
+      "rare": true
     },
     {
       "key": "footerLink",
@@ -187,7 +191,8 @@
       "help": {
         "fr": "Un petit lien vers cette page, en bas de chaque page du site.",
         "en": "A small link to this page, at the bottom of every page of the site."
-      }
+      },
+      "rare": true
     },
     {
       "key": "retentionDays",

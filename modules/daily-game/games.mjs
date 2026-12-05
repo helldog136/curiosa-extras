@@ -117,35 +117,34 @@ const quiz = {
     for (const l of locales) {
       const lang = languageName(l, ctx.locale);
       const qq = clean(values[`q_${l}`], LIMITS.text);
-      // Les réponses viennent d'un seul champ (une par ligne) ; les anciens champs a1_fr… sont encore lus (appels existants, tests).
-      const asLines = values[`answers_${l}`] !== undefined;
-      const ak = (n) => (asLines ? `answers_${l}` : `a${n}_${l}`);
-      const lines = asLines ? String(values[`answers_${l}`] ?? "").split(/\r?\n/).map((x) => clean(x, LIMITS.choice)).filter(Boolean) : [];
-      const raw = asLines ? [0, 1, 2, 3].map((i) => lines[i] ?? "") : [1, 2, 3, 4].map((n) => clean(values[`a${n}_${l}`], LIMITS.choice));
+      // Les réponses viennent d'un seul champ (une par ligne).
+      const key = `answers_${l}`;
+      const lines = String(values[key] ?? "").split(/\r?\n/).map((x) => clean(x, LIMITS.choice)).filter(Boolean);
+      const raw = [0, 1, 2, 3].map((i) => lines[i] ?? "");
       const e = clean(values[`e_${l}`], LIMITS.text, true);
       const alt = clean(values[`alt_${l}`], LIMITS.alt);
       if (!qq && !raw.some(Boolean) && !e && !lines.length) continue;
-      if (lines.length > LIMITS.choices) errors[ak(1)] = ctx.t("errTooMany", { max: LIMITS.choices, lang });
+      if (lines.length > LIMITS.choices) errors[key] = ctx.t("errTooMany", { max: LIMITS.choices, lang });
       let last = -1;
       raw.forEach((a, i) => { if (a) last = i; });
       let gap = false;
-      for (let i = 0; i < last; i++) if (!raw[i]) { errors[ak(i + 1)] = ctx.t("errGap", { n: i + 1, lang }); gap = true; break; }
+      for (let i = 0; i < last; i++) if (!raw[i]) { errors[key] = ctx.t("errGap", { n: i + 1, lang }); gap = true; break; }
       const answers = raw.slice(0, last + 1);
       if (!gap) {
         const seen = new Map();
         answers.forEach((a, i) => {
           const k = a.toLowerCase();
-          if (seen.has(k) && !errors[ak(i + 1)]) errors[ak(i + 1)] = ctx.t("errSame", { n: seen.get(k) + 1, lang });
+          if (seen.has(k) && !errors[key]) errors[key] = ctx.t("errSame", { n: seen.get(k) + 1, lang });
           else seen.set(k, i);
         });
       }
       if (published) {
         if (!qq) errors[`q_${l}`] = ctx.t("errQuestion", { lang });
-        if (answers.length < 2 && !errors[ak(Math.max(1, answers.length + 1))]) errors[ak(Math.max(1, answers.length + 1))] = ctx.t("errTwoAnswers", { lang });
+        if (answers.length < 2 && !errors[key]) errors[key] = ctx.t("errTwoAnswers", { lang });
       }
       if (published && qq && answers.length >= 2 && !gap) {
         if (first === null) first = { l, count: answers.length };
-        else if (first.count !== answers.length && !errors[ak(1)]) errors[ak(1)] = ctx.t("errCount", { lang, n: answers.length, other: languageName(first.l, ctx.locale), m: first.count });
+        else if (first.count !== answers.length && !errors[key]) errors[key] = ctx.t("errCount", { lang, n: answers.length, other: languageName(first.l, ctx.locale), m: first.count });
       }
       tr[l] = { q: qq, a: answers, e, alt };
     }

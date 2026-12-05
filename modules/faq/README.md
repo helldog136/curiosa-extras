@@ -35,6 +35,9 @@ Tout marche sans rien régler. Pour changer :
 
 - **Texte d'introduction** (facultatif), affiché au-dessus des questions.
 - **Laisser le public poser une question** (oui).
+
+Les cinq réglages suivants sont repliés sous **« Plus d'options »** (version 1.3.0) ; ils marchent comme avant et gardent leur valeur :
+
 - **Proposer « Cela m'a été utile / Pas vraiment »** (oui).
 - **Montrer aussi les questions écrites dans une autre langue** (oui).
 - **Aider les moteurs de recherche à comprendre vos questions** (oui) : la page décrit ses questions publiées à Google et aux autres moteurs.
