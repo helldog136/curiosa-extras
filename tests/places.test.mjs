@@ -49,14 +49,14 @@ const ROLLOUT = {
   "contacts": ["2.8.0", { main: "community.contacts" }],
   "content-planner": ["1.2.0", { main: "calendar.notebook" }],
   "countdown": ["1.4.3", { main: "calendar.countdowns" }],
-  "daily-game": ["1.2.3", { daily: "community.games.daily", packs: "community.games.daily" }],
+  "daily-game": ["1.3.0", { daily: "community.games.daily", packs: "community.games.daily" }],
   "directory": ["1.3.0", { main: "content.directory" }],
   "discord-connector": ["1.1.1", { main: "networks.discord" }],
   "discord-announcer": ["1.6.0", { main: "networks.discord", golive: "live.golive" }],
   "discord": ["1.5.0", { main: "networks.discord", stats: "networks.stats" }],
   "events": ["1.5.3", { main: "calendar.events", types: "calendar.events.types" }],
   "facebook": ["1.2.1", { main: "networks.accounts" }],
-  "faq": ["1.2.0", { main: "content.faq", inbox: "content.faq.inbox" }],
+  "faq": ["1.3.0", { main: "content.faq", inbox: "content.faq.inbox" }],
   "gallery": ["1.3.2", { main: "content.galleries", takedowns: "content.galleries.takedowns" }],
   "game-covers": ["1.6.0", { covers: "community.games.covers", kept: "community.games.covers" }],
   "game-suggestions": ["1.11.4", { main: "community.games" }],
@@ -74,7 +74,7 @@ const ROLLOUT = {
   "partnerships": ["2.6.1", { main: "community.partners" }],
   "patreon": ["1.2.1", { main: "networks.accounts" }],
   "pinterest": ["1.2.1", { main: "networks.accounts" }],
-  "planning": ["2.10.0", { main: "calendar.schedule", look: "calendar.schedule.look" }],
+  "planning": ["2.11.0", { main: "calendar.schedule", look: "calendar.schedule.look" }],
   "platform-links": ["1.2.2", { main: "networks.accounts.other" }],
   "polls": ["1.9.3", { polls: "live.participation.polls", screen: "live.participation.polls" }],
   "press-kit": ["1.2.0", { main: "content.press-kit" }],
@@ -265,6 +265,8 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     const old = before[id], now = manifests[id];
     assert.ok(old, `${id} exists at ${BEFORE(id)}`);
     const { places, version, minCore: nowCore, ...rest } = now;
+    if (id === "faq") rest.settings = rest.settings.map((f) => { if (!["votes", "fallback", "markup", "notify", "footerLink"].includes(f.key)) return f; const { rare, ...o } = f; return o; }); // 1.3.0 (T-048 C): five settings are folded under "More options" (rare)
+    if (id === "planning") rest.settings = rest.settings.map((f) => { if (!["density", "showRelative", "showCovers"].includes(f.key)) return f; const { advanced, ...o } = f; return o; }); // 2.11.0 (T-048 C): three look settings are advanced
     if (id === "planning") { rest.requires = rest.requires.filter((r) => r.service !== "discord.api"); rest.settings = rest.settings.filter((s) => !s.key.startsWith("discord")); }   // 2.10.0: the optional Discord connector
     const { version: oldVersion, minCore: oldCore, ...oldRest } = old;
     assert.ok(nowCore === oldCore || nowCore === "0.36.0" || (id === "contacts" && nowCore === "0.38.0") || LIVE_SEARCH_CORE[id] === nowCore || (id === "sponsor-ticker" && nowCore === "0.57.0"), `${id}: minCore only moves for the connection block (0.36.0) or the live search (0.6.0)`);
@@ -362,7 +364,6 @@ test("kit: places.valid and compat.minCore pass for the migrated modules; places
     commissions: ['section "main" (community.commissions) shows 6 fields (R4: 5 visible at most, fold the rare ones)'],
     "daily-game": ['section "daily" (community.games.daily) shows 9 simple settings (R5: 7 at most)'],
     directory: ['section "main" (content.directory) shows 7 fields (R4: 5 visible at most, fold the rare ones)'],
-    faq: ['section "main" (content.faq) shows 7 fields (R4: 5 visible at most, fold the rare ones)'],
     hero: ['section "banner" (site.home.banners) shows 9 simple settings (R5: 7 at most)'],
     "maze-overlay": ['section "look" (obs.overlays.maze) shows 6 fields (R4: 5 visible at most, fold the rare ones)'],
     polls: ['section "polls" (live.participation.polls) shows 6 fields (R4: 5 visible at most, fold the rare ones)'],

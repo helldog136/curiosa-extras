@@ -5,7 +5,7 @@
     "en": "Stream schedule",
     "fr": "Planning des streams"
   },
-  "version": "2.10.0",
+  "version": "2.11.0",
   "menuGroup": "tools",
   "minCore": "0.11.0",
   "description": {
@@ -525,7 +525,8 @@
             "fr": "Compacte"
           }
         }
-      ]
+      ],
+      "advanced": true
     },
     {
       "key": "showCovers",
@@ -536,7 +537,8 @@
       "label": {
         "en": "Show game covers",
         "fr": "Afficher les jaquettes des jeux"
-      }
+      },
+      "advanced": true
     },
     {
       "key": "showPartnerPhotos",
@@ -563,7 +565,8 @@
       "label": {
         "en": "Show “In 3 h”, “Tomorrow”…",
         "fr": "Afficher « Dans 3 h », « Demain »…"
-      }
+      },
+      "advanced": true
     },
     {
       "key": "hourFormat",

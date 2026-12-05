@@ -11,7 +11,7 @@ const panel = (ctx, query = {}) => def.adminPanel(ctx, { query });
 const qs = (ctx) => rows(ctx, "dg_questions");
 const tables = (blocks) => blocks.filter((b) => b.type === "table");
 const form = (blocks, action) => blocks.find((b) => b.type === "adminForm" && b.action === action);
-const good = (extra = {}) => ({ state: "published", q_fr: "Quelle couleur donne le bleu et le jaune ?", a1_fr: "Le vert", a2_fr: "Le violet", a3_fr: "L'orange", correct: "1", e_fr: "Le bleu et le jaune donnent du vert.", ...extra });
+const good = (extra = {}) => ({ state: "published", q_fr: "Quelle couleur donne le bleu et le jaune ?", answers_fr: "Le vert\nLe violet\nL'orange", correct: "1", e_fr: "Le bleu et le jaune donnent du vert.", ...extra });
 const csv = (...lines) => `${lines.join("\r\n")}\r\n`;
 
 test("départ : « Par où commencer ? » propose les gabarits ; seuls ceux qui peuvent écrire ET publier le voient", async () => {
@@ -101,9 +101,9 @@ test("question : écrite, publiée, modifiée ; l'ordre et l'origine sont gardé
 test("question : deux langues — même nombre de réponses", async () => {
   clockAt(NOON);
   const ctx = ctxFor();
-  assert.ok((await act(ctx, "saveQuestion", good({ q_en: "Which colour?", a1_en: "Green", a2_en: "Purple", a3_en: "Orange" }))).ok);
-  const bad = await act(ctx, "saveQuestion", good({ q_en: "Which colour?", a1_en: "Green", a2_en: "Purple" }));
-  assert.match(bad.errors.a1_en, /En anglais, il y a 2 réponses mais 3 en français/);
+  assert.ok((await act(ctx, "saveQuestion", good({ q_en: "Which colour?", answers_en: "Green\nPurple\nOrange" }))).ok);
+  const bad = await act(ctx, "saveQuestion", good({ q_en: "Which colour?", answers_en: "Green\nPurple" }));
+  assert.match(bad.errors.answers_en, /En anglais, il y a 2 réponses mais 3 en français/);
   assert.equal(qs(ctx).length, 1);
 });
 
@@ -112,20 +112,19 @@ test("erreurs sous le bon champ, avec un exemple, et rien n'est enregistré", as
   const ctx = ctxFor();
   const check = async (values, field, re) => { const r = await act(ctx, "saveQuestion", values); assert.ok(r.errors?.[field], `${field} : ${JSON.stringify(r)}`); assert.match(r.errors[field], re); assert.equal(r.ok, undefined); };
   await check(good({ q_fr: "" }), "q_fr", /Écrivez la question en français, par exemple/);
-  await check(good({ a1_fr: "", a2_fr: "", a3_fr: "" }), "a1_fr", /Il faut au moins deux réponses en français/);
-  await check(good({ a2_fr: "" }), "a2_fr", /Remplissez les réponses dans l'ordre : la réponse 2 est vide/);
-  await check(good({ a2_fr: "le vert" }), "a2_fr", /même que la réponse 1/);
+  await check(good({ answers_fr: "" }), "answers_fr", /Il faut au moins deux réponses en français/);
+  await check(good({ answers_fr: "Le vert\nle vert\nL'orange" }), "answers_fr", /même que la réponse 1/);
   await check(good({ correct: "4" }), "correct", /La bonne réponse est la n° 4, mais il n'y a que 3 réponses/);
   await check(good({ correct: "" }), "correct", /Choisissez la bonne réponse/);
   await check(good({ image: "https://autre.example/x.png" }), "image", /image envoyée sur ce site/);
   await check(good({ image: "/uploads/chat.png" }), "alt_fr", /Décrivez l'image en français/);
   await check(good({ date: "2026-02-30" }), "date", /vraie date, par exemple 2026-12-31/);
   await check(good({ date: "2026-10-01" }), "date", /à partir d'aujourd'hui/);
-  await check(good({ q_fr: "", a1_fr: "", a2_fr: "", a3_fr: "", e_fr: "" }), "q_fr", /Écrivez au moins une question/);
+  await check(good({ q_fr: "", answers_fr: "", e_fr: "" }), "q_fr", /Écrivez au moins une question/);
   await check(good({ lvl: "extreme" }), "lvl", /Choisissez un niveau/);
   assert.equal(qs(ctx).length, 0);
   assert.ok((await act(ctx, "saveQuestion", { state: "draft", q_fr: "À finir", correct: "1" })).ok);
-  assert.ok((await act(ctx, "saveQuestion", good({ q_fr: "x".repeat(900), a1_fr: "y".repeat(900) }))).ok);
+  assert.ok((await act(ctx, "saveQuestion", good({ q_fr: "x".repeat(900), answers_fr: `${"y".repeat(900)}\nLe violet` }))).ok);
   assert.equal(qs(ctx)[1].d.tr.fr.q.length, 300);
   assert.equal(qs(ctx)[1].d.tr.fr.a[0].length, 120);
   assert.ok((await act(ctx, "saveQuestion", good({ q_fr: "Avec image ?", image: "/uploads/chat.png", alt_fr: "Un chat noir" }))).ok);
@@ -146,7 +145,7 @@ test("droits : sans le droit de publier, tout reste en brouillon ; chaque action
 test("publier, retirer, supprimer : une question incomplète ne se publie pas", async () => {
   clockAt(NOON);
   const ctx = ctxFor();
-  await act(ctx, "saveQuestion", { state: "draft", q_fr: "À finir", a1_fr: "Seule réponse", correct: "1" });
+  await act(ctx, "saveQuestion", { state: "draft", q_fr: "À finir", answers_fr: "Seule réponse", correct: "1" });
   const id = qs(ctx)[0].id;
   assert.match((await act(ctx, "publish", { id })).error, /n'est pas complète/);
   await act(ctx, "saveQuestion", { ...good({ state: "draft" }), id });
