@@ -6,7 +6,7 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 ## 1.124.0 — 2026-12-05
 
-*In short: fewer settings on screen for the FAQ, the stream schedule and the daily game. Five settings of the FAQ are folded under "Advanced settings" and three look settings of the stream schedule move to advanced mode. Nothing is removed and every value you chose is kept.*
+*In short: fewer settings on screen for the FAQ, the stream schedule and the daily game. Five settings of the FAQ are folded under "Advanced settings" and three look settings of the stream schedule move to advanced mode. No setting is removed and every value you chose is kept.*
 
 ### Improvements
 
