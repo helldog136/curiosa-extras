@@ -200,8 +200,13 @@ async function saveQuota(ctx, st) {
     q.id = await ctx.api.store.add(QUOTA, data);
   } catch { /* le compteur en mémoire reste juste ; il sera réécrit au prochain appel */ }
 }
-export function budgetOf(ctx) {
-  const n = Number(ctx.setting("dailyBudget"));
+/**
+ * The share of YouTube's daily limit the site may use. Fixed at DEFAULT_BUDGET (9,000) since 1.6.0: `dailyBudget` is no longer a setting but a `legacySettings`
+ * key, never shown nor rewritten; a value saved by an older version is still read here and wins (100 to 10,000, as before). Never throws.
+ */
+export async function budgetOf(ctx) {
+  let n = NaN;
+  try { const v = await ctx.legacy?.get("dailyBudget"); if (v !== null && v !== undefined && v !== "") n = Number(v); } catch { /* not declared: the fixed value */ }
   return Math.min(DAILY_QUOTA, Math.max(100, Number.isFinite(n) && n > 0 ? Math.floor(n) : DEFAULT_BUDGET));
 }
 /** Part du budget réservée aux demandes faites par une personne (panneau d'administration…) : 1 000 sur 9 000. */
@@ -256,7 +261,7 @@ export async function request(ctx, args = {}) {
   // Budget : la demande est réservée AVANT l'appel (deux demandes simultanées ne peuvent pas dépasser ensemble), et rendue si rien n'est parti.
   const q = await quotaOf(ctx, st, now);
   const interactive = args.priority === "interactive";
-  const budget = budgetOf(ctx);
+  const budget = await budgetOf(ctx);
   const limit = interactive ? budget : budget - reserveOf(budget);
   if (q.used + cost > limit) return fallback("quota", { retryAt: nextPacificMidnight(now), budget: true });
   q.used += cost;
@@ -340,7 +345,7 @@ export async function chatPost(ctx, args = {}) {
   if (st.posts.length && now - st.posts[st.posts.length - 1] < LIMITS.postGapMs) return { ok: false, error: "rate", retryAt: st.posts[st.posts.length - 1] + LIMITS.postGapMs };
   if (st.posts.length >= LIMITS.postPerHour) return { ok: false, error: "rate", retryAt: st.posts[0] + 3_600_000 };
   const q = await quotaOf(ctx, st, now);
-  const budget = budgetOf(ctx);
+  const budget = await budgetOf(ctx);
   if (q.used + CHAT_POST_COST > budget - reserveOf(budget)) return { ok: false, error: "quota", retryAt: nextPacificMidnight(now), budget: true };
   q.used += CHAT_POST_COST;
   st.posts.push(now);
@@ -476,7 +481,7 @@ export async function status(ctx) {
   const key = await currentKey(ctx);
   const st = stateOf(ctx);
   const q = await quotaOf(ctx, st, now);
-  const budget = budgetOf(ctx);
+  const budget = await budgetOf(ctx);
   const resetAt = nextPacificMidnight(now);
   const keyState = !key ? "missing" : refused(st, fingerprint(key), now) ? "refused" : "set";
   let c = null;

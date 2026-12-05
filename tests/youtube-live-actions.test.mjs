@@ -13,7 +13,7 @@ const DIR = new URL("../modules/youtube-live-actions", import.meta.url).pathname
 test("le manifeste est valide et déclare ce qu'il faut : une seule instance, cœur 0.2.6, besoins facultatifs, sujet consommé, aucun minuteur", () => {
   const r = parseManifest(manifest);
   assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.equal(manifest.id, "youtube-live-actions"); assert.equal(manifest.version, "1.4.0"); assert.equal(manifest.instances, "single"); assert.equal(manifest.minCore, "0.36.0");
+  assert.equal(manifest.id, "youtube-live-actions"); assert.equal(manifest.version, "1.5.0"); assert.equal(manifest.instances, "single"); assert.equal(manifest.minCore, "0.36.0");
   assert.equal(manifest.platform, "youtube"); assert.equal(manifest.type, "integration"); assert.equal(manifest.page, false);
   assert.deepEqual(manifest.requires.map((x) => [x.service, !!x.optional]).sort(), [["home-assistant.bridge", true], ["youtube.api", true], ["youtube.live", true]]);
   assert.deepEqual(manifest.consumes.map((x) => x.topic), ["ha.result"]);
@@ -50,17 +50,43 @@ test("outils pour les assistants : noms courts, trois lectures accordées d'offi
   assert.equal(manifest.mcp.length, 4, "aucun outil ne coupe, ne reprend, n'écrit une règle ou ne lit le chat");
 });
 
-test("réglages : valeurs par défaut sensées, avancés marqués, bornes respectées même avec des valeurs absurdes", () => {
+test("réglages : valeurs par défaut sensées, avancés marqués, bornes respectées même avec des valeurs absurdes", async () => {
   const set = (k) => manifest.settings.find((s) => s.key === k);
   assert.equal(set("readChat").default, true); assert.equal(set("modsStop").default, true); assert.equal(set("ifRefused").default, "silent");
-  assert.equal(set("budgetPercent").default, 50); assert.equal(set("intervalSec").default, 15); assert.equal(set("maxAgeSec").default, 120);
-  for (const k of ["thanks", "intervalSec", "budgetPercent", "maxAgeSec", "extraCurrencies"]) assert.equal(set(k).advanced, true, k);
-  const ctx = (settings) => ({ setting: (k) => settings[k] });
+  for (const k of ["thanks", "extraCurrencies"]) assert.equal(set(k).advanced, true, k);
+  const ctx = (settings, legacy) => ({ setting: (k) => settings[k], ...(legacy ? { legacy: { get: async (k) => legacy[k] ?? null } } : {}) });
   const d = SET.settingsOf(ctx({}));
   assert.equal(d.intervalMs, 15_000); assert.equal(d.budgetPercent, 50); assert.equal(d.maxAgeMs, 120_000); assert.equal(d.ifRefused, "silent"); assert.equal(d.readChat, true);
-  const wild = SET.settingsOf(ctx({ intervalSec: "0", budgetPercent: 5000, maxAgeSec: "abc", thanks: "<b>x</b>\n\nmerci", ifRefused: "n'importe quoi", extraCurrencies: "PLN" }));
+  const wild = await SET.readSettings(ctx({ thanks: "<b>x</b>\n\nmerci", ifRefused: "n'importe quoi", extraCurrencies: "PLN" }, { intervalSec: "0", budgetPercent: 5000, maxAgeSec: "abc" }));
   assert.equal(wild.intervalMs, 15_000); assert.equal(wild.budgetPercent, 50); assert.equal(wild.maxAgeMs, 120_000); assert.equal(wild.ifRefused, "silent"); assert.ok(!/[<>]/.test(wild.thanks));
   assert.equal(SET.budgetUnits(wild), 5000);
+});
+
+test("1.5.0 : intervalle, part de la limite et âge maximal d'un don sont fixes (15 s, 50 %, 120 s), hors du manifeste et des places ; une valeur enregistrée par une version précédente est toujours lue (identité)", async () => {
+  const keys = ["intervalSec", "budgetPercent", "maxAgeSec"];
+  for (const k of keys) {
+    assert.equal(manifest.settings.some((s) => s.key === k), false, k);
+    assert.equal(manifest.places.some((p) => (p.settings ?? []).includes(k)), false, k);
+  }
+  assert.deepEqual(manifest.legacySettings, keys.map((key) => ({ key })));
+  assert.deepEqual(SET.LEGACY_KEYS, keys);
+  // Repliées sous « Plus d'options », jamais figées : deux vraies capacités.
+  const set = (k) => manifest.settings.find((s) => s.key === k);
+  assert.equal(set("ifRefused").rare, true); assert.deepEqual(set("ifRefused").options.map((o) => o.value), ["silent", "thanks"]);
+  assert.equal(set("readWithoutHouse").rare, true); assert.equal(set("readWithoutHouse").default, false);
+  const ctx = (legacy) => ({ setting: () => undefined, ...(legacy === undefined ? {} : { legacy: { get: async (k) => { if (!(k in legacy)) throw new Error("undeclared"); return legacy[k]; } } }) });
+  for (const c of [ctx(), ctx({}), ctx({ intervalSec: null, budgetPercent: null, maxAgeSec: null })]) {
+    const s = await SET.readSettings(c);
+    assert.deepEqual([s.intervalMs, s.budgetPercent, s.maxAgeMs], [15_000, 50, 120_000], "nothing saved, an older core, an undeclared key: the fixed values, no error");
+  }
+  const kept = await SET.readSettings(ctx({ intervalSec: 30, budgetPercent: 20, maxAgeSec: 600 }));
+  assert.deepEqual([kept.intervalMs, kept.budgetPercent, kept.maxAgeMs], [30_000, 20, 600_000], "identity: the saved values win");
+  const strings = await SET.readSettings(ctx({ intervalSec: "5", budgetPercent: "90", maxAgeSec: "30" }));
+  assert.deepEqual([strings.intervalMs, strings.budgetPercent, strings.maxAgeMs], [5_000, 90, 30_000]);
+  // A leftover setting value (not a legacy one) is not read: only ctx.legacy is.
+  const leftover = await SET.readSettings({ setting: (k) => ({ intervalSec: 5, budgetPercent: 5, maxAgeSec: 600 })[k] });
+  assert.deepEqual([leftover.intervalMs, leftover.budgetPercent, leftover.maxAgeMs], [15_000, 50, 120_000]);
+  assert.ok(!Object.keys(messages.fr).includes("set_limit") && !Object.keys(messages.en).includes("set_limit"), "the button text is gone with the button");
 });
 
 /* ───────────── Règles ───────────── */

@@ -19,7 +19,7 @@ const done = () => { globalThis.fetch = realFetch; };
 test("connecteur : version 1.3.0 (1.2.0 + connexion au compte), manifeste valide, coûts anciens inchangés (search.list reste exclu), le chat coûte 5", () => {
   const manifest = JSON.parse(fs.readFileSync(new URL("../modules/youtube-connector/module.json", import.meta.url), "utf8"));
   assert.ok(parseManifest(manifest).ok);
-  assert.equal(manifest.version, "1.5.2");
+  assert.equal(manifest.version, "1.6.0");
   assert.deepEqual(api.COSTS, { "channels.list": 1, "playlistItems.list": 1, "videos.list": 1 });
   assert.equal(api.LIVE_CHAT_COST, 5);
   assert.equal(api.normalize("search.list", { q: "x" }), null);
@@ -94,7 +94,7 @@ test("une vraie clé refusée, ou la limite du jour de YouTube, gardent leur com
 });
 
 test("budget du connecteur : un appel de chat qui dépasserait la part accordée est refusé AVANT de partir", async () => {
-  const c = setup({ settings: { dailyBudget: 100 } });   // 100 unités, dont 11 gardées pour l'administration
+  const c = setup({ legacy: { dailyBudget: 100 } });   // 100 unités, dont 11 gardées pour l'administration (a value saved by an older version: still read since 1.6.0)
   for (let i = 0; i < 17; i++) assert.equal((await c.methods.request(chatReq({ pageToken: `t${i}` }))).ok, true, `appel ${i}`);   // 85 unités
   const before = yt.calls.chat.length;
   const r = await c.methods.request(chatReq({ pageToken: "t99" }));
