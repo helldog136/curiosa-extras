@@ -9,7 +9,7 @@ import { performance } from "node:perf_hooks";
 import { fakeCtx } from "./fakeCtx.mjs";
 import { fakeTwitch } from "./fakeTwitch.mjs";
 import { connector } from "./twitchConnector.mjs";
-import { es, S, SRC, fr } from "./botWorld.mjs";
+import { es, S, SRC, fr, savedAsLegacy } from "./botWorld.mjs";
 import fs from "node:fs";
 
 const DIR = new URL("../../modules/twitch-bot", import.meta.url).pathname;
@@ -42,7 +42,8 @@ export const BROADCASTER = "100";
 
 /**
  * `commands`: custom commands of the bot configuration ([{ name, text }]).
- * `settings`: bot settings (cooldowns are 0 and the rate limit is the maximum by default so that every message can answer).
+ * `settings`: bot settings (cooldowns are 0 and the rate limit is the maximum by default so that every message can answer; since 1.28.0 these three are values saved
+ * by an older version, read through `ctx.legacy`).
  * `streams`: what Twitch says about the channel (default: live, playing "Zelda").
  */
 export async function latencyWorld({ storeMs = 0, serviceMs = 0, topicMs = 0, helixMs = 0, settings = {}, commands, streams, extraConnections = 0, slowTopics = {} } = {}) {
@@ -96,7 +97,7 @@ export async function latencyWorld({ storeMs = 0, serviceMs = 0, topicMs = 0, he
   const sponsors = [];
   const ctx = fakeCtx({
     key: "bot", moduleId: "twitch-bot", locale: "fr", defaultLocale: "fr", locales: ["fr", "en"], messages: fr, logEvents: manifest.logEvents ?? [], siteUrl: "https://site.example.org",
-    settings: { onlyWhenLive: true /* the old setting (before 1.27.0), still stored: inert */, timezone: "Europe/Paris", cooldownGlobal: 0, cooldownUser: 0, maxPer30s: 18, ...settings },
+    ...savedAsLegacy({ onlyWhenLive: true /* the old setting (before 1.27.0), still stored: inert */, timezone: "Europe/Paris", cooldownGlobal: 0, cooldownUser: 0, maxPer30s: 18, ...settings }),
     topics: { "social.stat": [{ id: "x", platform: "twitch", account: "emma", metric: "followers", value: 1234 }], "planning.slot": [], "social.link": [], "ha.state": [], "ha.result": [] },
     instances: [{ key: "calendar", module: "calendar-manual", basePath: "calendar", name: "Calendar" }, { key: "sponsors", module: "sponsors", basePath: "sponsors", name: "Sponsors" }],
     services: {},

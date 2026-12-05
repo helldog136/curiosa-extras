@@ -7,7 +7,6 @@ const T = await import(`./timers.mjs${v}`);
 const { saveCommand, removeCustom, MAX_REPEATS, REPEAT_LIMITS } = await import(`./commands.mjs${v}`);
 const { saveError } = await import(`./errors.mjs${v}`);
 const { used } = await import(`./variables.mjs${v}`);
-const { settingsOf } = await import(`./settings.mjs${v}`);
 const K = await import(`./adminkit.mjs${v}`);
 const CU = await import(`./commandsUi.mjs${v}`);
 const F = await import(`./formsUi.mjs${v}`);

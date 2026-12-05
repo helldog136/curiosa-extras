@@ -2,7 +2,7 @@
 // Ce fichier ne connaît pas les détails de Twitch (eventsub.mjs) ni les autres modules (sources.mjs).
 const v = new URL(import.meta.url).search; // la version du module se propage aux fichiers voisins (sinon l'ancien code resterait en cache après une mise à jour)
 const { levelOf } = await import(`./eventsub.mjs${v}`);
-const { settingsOf } = await import(`./settings.mjs${v}`);
+const { settingsOf, readSettings } = await import(`./settings.mjs${v}`);
 const { catalog, loadConfigCached, norm, ROLE_LEVEL } = await import(`./commands.mjs${v}`);
 const { renderRich, used, pseudo, clean, plain, parseRandom } = await import(`./variables.mjs${v}`);
 const { calc } = await import(`./calc.mjs${v}`);
@@ -136,7 +136,7 @@ export function needsOf(cmd) {
  * the promise of that write is in `result.logged` (the caller awaits it before it returns: nothing is lost).
  */
 export async function processChat(ctx, chat, { now = Date.now(), state = null, deferLog = false, random = Math.random } = {}) {
-  const s = settingsOf(ctx);
+  const s = await readSettings(ctx);   // the fixed waits and caps (1.28.0), a value saved by an older version included
   const text = chat.text.trim();
   // Not a command: it may still contain a word that triggers an answer (words.mjs). A message that starts with the command sign is never a word trigger.
   if (!s.prefix || !text.startsWith(s.prefix)) return processWords(ctx, s, chat, text, { now, state, deferLog, random });
