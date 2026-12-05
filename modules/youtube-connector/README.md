@@ -6,7 +6,7 @@ Garde **la clé YouTube de votre site à un seul endroit**. Vous la saisissez un
 
 - **Access code**: free. In the [Google console](https://console.cloud.google.com/apis/library/youtube.googleapis.com), enable “YouTube Data v3”, create a key under “Credentials”, click **Register the access code** and paste it. If one of your YouTube channels already had a key, it is carried over: nothing to retype.
 - **Google client ID** and **client secret** (optional): only to connect your YouTube account (see below), typed in the **Register the client ID** window.
-- **Daily allowance used by the site**: fixed at 9,000 since 1.6.0 (it was an advanced setting). A value saved by an older version is kept and still read (100 to 10,000); nothing to do.
+- **Part de la limite du jour utilisée par le site** : fixée à 9 000 depuis la 1.6.0 (c'était un réglage avancé). Une valeur enregistrée par une version précédente est conservée et toujours lue (de 100 à 10 000), jamais réécrite.
 - **Laisser le site répondre dans le chat de votre direct** (mode avancé) : **désactivé par défaut**.
 
 ## La limite du jour de YouTube

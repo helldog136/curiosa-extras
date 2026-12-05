@@ -6,7 +6,7 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 ## 1.122.0 — 2026-12-05
 
-*In short: fewer settings to understand for YouTube and Discord announcements. Seven technical settings (delays, limits) become fixed values, and two choices are folded under "More options". Your own values are kept, the protections do not change, and nothing is lost.*
+*In short: fewer settings to understand for YouTube and Discord announcements. Seven technical settings (delays, limits) become fixed values, and two choices are folded under "More options". Your own values are kept and the protections do not change.*
 
 ### Improvements
 

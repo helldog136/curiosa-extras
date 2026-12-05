@@ -37,14 +37,14 @@ Two cards, each in one of the three states written by the core (Configured, Degr
 
 ## La limite du jour de YouTube
 
-YouTube donne 10 000 unités par jour à la clé du site. Lire le chat d'un direct en coûte 5 à chaque lecture : environ **12 % de la limite par heure** à une lecture toutes les 15 secondes. The chat card shows it on one line (“daily allowance: N% of 50%”). Le module **s'arrête doucement** à 50 % de la limite du jour (fixed since 1.5.0), pour laisser de la place aux autres modules YouTube, et reprend à la remise à zéro. Chercher un direct (chaque minute tant que la page est ouverte hors direct, soit environ 1 % de la limite par heure) coûte 2 unités.
+YouTube donne 10 000 unités par jour à la clé du site. Lire le chat d'un direct en coûte 5 à chaque lecture : environ **12 % de la limite par heure** à une lecture toutes les 15 secondes. La carte du chat l'affiche sur une ligne (« limite du jour : N % sur 50 % »). Le module **s'arrête doucement** à 50 % de la limite du jour (valeur fixe depuis la 1.5.0), pour laisser de la place aux autres modules YouTube, et reprend à la remise à zéro. Chercher un direct (chaque minute tant que la page est ouverte hors direct, soit environ 1 % de la limite par heure) coûte 2 unités.
 
 ## Alertes à l'écran (OBS), version 1.1.0
 
 Le module **publie** les Super Chats, Super Stickers, adhésions et adhésions offertes qu'il voit dans le chat (sujet `live.event`) ; l'**Overlay alertes (OBS)** peut les afficher (il les lit s'il est installé, aucun des deux n'a besoin de l'autre). Que le don déclenche une règle ou non.
 
 - Réglage **Laisser l'overlay d'alertes afficher les dons** (oui par défaut ; sans l'overlay, il ne fait rien).
-- Réglage **Lire le chat même sans Home Assistant (alertes OBS seulement)** (non par défaut ; folded under “More options” since 1.5.0) : pour qui veut seulement les alertes à l'écran. Le chat est alors lu comme d'habitude (même limite du jour, page « En direct » ouverte) et les dons sont notés « Affiché en alerte seulement » dans le journal. Par défaut, sans Home Assistant, rien n'est lu, comme avant.
+- Réglage **Lire le chat même sans Home Assistant (alertes OBS seulement)** (non par défaut ; sous « Plus d'options » depuis la 1.5.0) : pour qui veut seulement les alertes à l'écran. Le chat est alors lu comme d'habitude (même limite du jour, page « En direct » ouverte) et les dons sont notés « Affiché en alerte seulement » dans le journal. Par défaut, sans Home Assistant, rien n'est lu, comme avant.
 - **Comme pour les actions, le chat n'est lu que page « En direct » ouverte** : pas de page ouverte, pas d'alerte. L'overlay ne déclenche jamais cette lecture.
 - Les alertes vivent **en mémoire**, 15 minutes au plus, 50 au plus : rien sur le disque, rien à effacer. Un montant n'est jamais publié sans sa devise, et jamais converti.
 
@@ -52,9 +52,9 @@ Le module **publie** les Super Chats, Super Stickers, adhésions et adhésions o
 
 - **Chaîne YouTube** : rien à choisir s'il n'y en a qu'une.
 - **Lire le chat pendant le direct** (oui) ; **l'équipe de modération YouTube peut écrire !stop** (oui).
-- Under “More options” (since 1.5.0): **if a Super Chat message is refused** (do not read it / only say a thank-you) and **read the chat even without Home Assistant** (no).
+- Sous « Plus d'options » (depuis la 1.5.0) : **si le message d'un Super Chat est refusé** (ne pas le lire / dire seulement un merci) et **lire le chat même sans Home Assistant** (non).
 - Options avancées : phrase de remerciement, autres devises.
-- **Fixed values (1.5.0)**: the chat is read at most every 15 s, the module uses at most 50 % of YouTube's daily limit, and a donation older than 120 s is never replayed (opening the page mid-live never turns your lights on for an old donation). These were advanced settings; a value saved by an older version is kept and still read (same bounds: 5–60 s, 5–90 %, 30–600 s), never rewritten. Nothing to do. When the share of the day is used up, the chat card says “Degraded” with the time reading resumes, and no longer offers a button to change the limit.
+- **Valeurs fixes (1.5.0)** : le chat est lu au plus toutes les 15 s, le module utilise au plus 50 % de la limite du jour de YouTube, et un don de plus de 120 s n'est jamais rejoué (ouvrir la page en plein direct n'allume jamais vos lumières pour un ancien don). C'étaient des réglages avancés ; une valeur enregistrée par une version précédente est conservée et toujours lue (mêmes bornes : 5–60 s, 5–90 %, 30–600 s), jamais réécrite. Quand la part du jour est utilisée, la carte du chat dit « Dégradé » avec l'heure de reprise de la lecture, sans bouton pour changer la limite.
 
 ## Droits
 
