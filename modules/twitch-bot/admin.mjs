@@ -88,7 +88,8 @@ async function chatConnection(ctx, info, state) {
   const base = { type: "connection", id: "chat", title: t("conn_title"), edit: { href: "?tab=settings" } };
   const botLogin = s.replyAs === "bot" && (d.bot?.status === "ok" || d.bot?.status === "more") ? d.bot.login ?? "" : "";
   const menu = botLogin ? [{ label: t("bot_disconnect"), action: "disconnectBot", confirm: t("bot_disconnect_confirm"), danger: true }] : [];
-  const summary = [botLogin ? t("conn_via_bot", { login: botLogin }) : "", t(s.onlyWhenLive ? "top_live_only" : "top_always"), state.lastMessageAt ? t("top_last", { when: fmt(state.lastMessageAt) }) : ""].filter(Boolean).join(" · ");
+  // Who answers and the last message; with neither, one plain line (since 1.27.0 there is no "live only" to tell).
+  const summary = [botLogin ? t("conn_via_bot", { login: botLogin }) : "", state.lastMessageAt ? t("top_last", { when: fmt(state.lastMessageAt) }) : ""].filter(Boolean).join(" · ") || t("top_listening");
   if (state.muted === true) {
     return { ...base, state: "degraded", summary, reason: t(state.mutedBy === "remote" ? "conn_muted_remote" : "conn_muted"), ...(state.mutedAt ? { since: new Date(state.mutedAt).toISOString() } : {}), primary: { label: t("mute_off_btn"), action: "unmute" }, menu };
   }
@@ -121,7 +122,6 @@ async function shareConnection(ctx, info, state) {
   const base = { type: "connection", id: "share", title: t("share_title"), edit: { href: "?tab=settings" } };
   const r = await FEED.shareState(ctx, s, d, state);   // the same decision as the topic `chat.status` (chatfeed.mjs)
   if (r.state === "configured") return { ...base, state: "configured", summary: t("share_summary") };
-  if (r.state === "degraded" && r.code === "silent") return { ...base, state: "degraded", summary: t("share_summary"), reason: t("share_silent"), primary: { label: t("conn_check"), action: "checkShare" } };
   if (r.state === "notConfigured") return { ...base, state: "notConfigured", reason: t("share_need_chat"), setup: [{ type: "markdown", text: t("share_need_chat_step") }], edit: undefined };
   const reason = t(`share_${r.code}`, { detail: state.feedSub?.detail ?? "" });
   let primary = { label: t("conn_check"), action: "checkShare" };
@@ -257,7 +257,7 @@ const wordFailed = (ctx, r) => { const f = WORD_FIELD[r.code] ?? (r.code.startsW
 const failed = (ctx, r) => (FIELD_OF[r.code] ? { errors: { [FIELD_OF[r.code]]: saveError(ctx, r) } } : r.code?.startsWith("media_") && r.field === "mediaFiles" ? { errors: { mediaFiles: saveError(ctx, r) } } : { error: saveError(ctx, r) });
 const can = (ctx) => typeof ctx.can === "function" && ctx.can("timers.manage") === true;
 /**
- * Les champs « Répéter automatiquement » du formulaire (interrupteur, durée en secondes, minimum de lignes, quand) → { repeat } ou { bad }. Rien n'est envoyé quand le formulaire n'a pas ces champs
+ * Les champs « Répéter automatiquement » du formulaire (interrupteur, durée en secondes, minimum de lignes) → { repeat } ou { bad }. Rien n'est envoyé quand le formulaire n'a pas ces champs
  * (la fiche d'un partenaire) ; une commande sans répétition et un interrupteur éteint : rien ne change. Éteint sur une commande qui se répète : elle est mise en pause (ses réglages restent).
  * Sans le droit « timers.manage », la répétition n'est pas modifiable depuis ce formulaire.
  */
@@ -268,7 +268,7 @@ function repeatOf(ctx, v, cur) {
   if (!cur && !on) return {};
   const raw = v.repeatEvery === undefined || v.repeatEvery === "" ? undefined : Number(v.repeatEvery);
   if (raw !== undefined && (!Number.isInteger(raw / 60) || raw < 60)) return { bad: failed(ctx, { code: "timer_minutes" }) };
-  return { repeat: { ...(raw !== undefined ? { minutes: raw / 60 } : {}), ...(v.repeatLines !== undefined ? { lines: v.repeatLines } : {}), ...(v.repeatWhen ? { when: v.repeatWhen } : {}), enabled: on } };
+  return { repeat: { ...(raw !== undefined ? { minutes: raw / 60 } : {}), ...(v.repeatLines !== undefined ? { lines: v.repeatLines } : {}), enabled: on } };   // an old `repeatWhen` field (before 1.27.0) is ignored
 }
 /** Le champ « période » du formulaire (celui du cœur : 11-01/11-30 ou 2026-11-01/2026-11-30 ; l'ancienne écriture 01/11 - 30/11 est encore lue) → { period } ou { bad } (la phrase d'erreur va sous le champ). Absent : rien ne change. */
 function periodOf(ctx, v) {

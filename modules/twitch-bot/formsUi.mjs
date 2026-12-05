@@ -2,7 +2,7 @@
 // FENÊTRE au-dessus de la page (`presentation: "dialog"`, cœur 0.6.7) : c'est un formulaire du cœur, avec ses seuls contrôles (champs nommés, erreurs sous le champ, « Plus d'options »
 // pour les champs rares). Aucun script de la page n'y touche.
 const v = new URL(import.meta.url).search; // la version du module se propage aux fichiers voisins (sinon l'ancien code resterait en cache après une mise à jour)
-const { ROLES, REPEAT_LIMITS, REPEAT_WHEN } = await import(`./commands.mjs${v}`);
+const { ROLES, REPEAT_LIMITS } = await import(`./commands.mjs${v}`);
 
 export const roleOptions = (t) => ROLES.map((r) => ({ value: r, label: t(`role_${r}`) }));
 
@@ -19,7 +19,6 @@ export function repeatFields(ctx, view, kind, intent = false) {
     { name: "repeatOn", label: t("rep_on"), kind: "switch", value: (r ? r.enabled : intent) ? "on" : "", help: t("rep_on_help"), folded: true },
     { name: "repeatEvery", label: t("rep_every"), kind: "duration", min: 60, max: REPEAT_LIMITS.minutes * 60, value: r ? r.minutes * 60 : "", help: t("rep_every_help"), example: t("rep_every_example"), folded: true },
     { name: "repeatLines", label: t("rep_lines_title"), kind: "number", value: r ? r.lines : "", placeholder: "5", min: 0, max: REPEAT_LIMITS.lines, step: 1, unit: t("unit_messages"), help: t("rep_lines_help"), folded: true },
-    { name: "repeatWhen", label: t("rep_when"), kind: "segmented", value: r ? r.when : "", options: REPEAT_WHEN.map((w) => ({ value: w, label: t(`tm_when_${w}`) })), help: t("rep_when_help"), folded: true },
     ...(kind === "custom" ? [timerOnlyField(ctx, view.timerOnly === true, { folded: true })] : []),
   ];
 }

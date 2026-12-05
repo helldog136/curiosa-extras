@@ -47,18 +47,18 @@ test("latency: with no wait on the database or Twitch at all, the bot's own work
   assert.ok(times[5] < 40, `median ${times[5].toFixed(1)} ms`);
 });
 
-test("latency: a quiet chat is answered from the last snapshot and never waits for Twitch (the live check refreshes in the background)", async () => {
+test("latency: a quiet chat is answered from the last snapshot and never waits for Twitch (1.27.0: no live check at all for a command that does not talk about the live)", async () => {
   SRC.timing.ttlMs = 1;
   const w = await make({ ...LIGHT });
   await w.say("!discord", "etoile_nord");
   await sleep(5); w.expireChannel();   // everything is now older than its freshness window, as after a minute of silence
   w.lat.streamsMs = 400;                                      // and Twitch is slow right now
-  const helix = w.stamps.helix;
+  const streams = w.stamps.streams;
   const r = await w.say("!discord", "lune_douce", { waitDone: false });
   await r.finish;
   assert.ok(replied(r) && r.sentAt - r.t0 < 250, `reply ${r.sentAt - r.t0} ms`);
   await sleep(600);
-  assert.ok(w.stamps.helix - helix >= 2, "the live state was refreshed in the background (GET /streams) after the reply");
+  assert.equal(w.stamps.streams - streams, 0, "the live state is never asked of Twitch for a command that does not need it");
 });
 
 test("latency: a command that does not mention the calendar never waits for the calendar module", async () => {
@@ -156,7 +156,7 @@ test("behaviour: replies come out in the order the messages arrived", async () =
   assert.deepEqual(log.map((x) => x.user), [...users].reverse(), "the journal lists them newest first, none missing");
 });
 
-test("behaviour: permissions, silence outside the live and the emergency stop are unchanged", async () => {
+test("behaviour: permissions and the emergency stop are unchanged; outside the live the bot answers too (1.27.0)", async () => {
   const w = await make({ ...LIGHT, commands: [{ name: "modo", text: "ok {utilisateur}", extra: { role: "mods" } }, { name: "tous", text: "salut {utilisateur}" }] });
   assert.equal((await w.say("!modo", "lune_douce")).sent.length, 0);
   assert.equal((await S.readLog(w.ctx))[0].reason, "role");
@@ -167,8 +167,8 @@ test("behaviour: permissions, silence outside the live and the emergency stop ar
   await S.setMuted(w.ctx, false);
   w.tw.state.streams = [];   // not live any more: Twitch answers with no stream
   const off = await make({ ...LIGHT, streams: [] });
-  assert.equal((await off.say("!discord", "camille")).sent.length, 0);
-  assert.equal((await S.readLog(off.ctx))[0].reason, "offline");
+  assert.equal((await off.say("!discord", "camille")).sent.length, 1, "offline: answered");
+  assert.equal((await S.readLog(off.ctx))[0].reason, "ok");
 });
 
 test("behaviour: a message delivered twice by Twitch is answered once; a message received while the accounts are not ready is refused with a reason, then the next one works", async () => {

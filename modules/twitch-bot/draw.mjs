@@ -2,13 +2,12 @@
 // le pseudo d'une personne qui a tapé EXACTEMENT le mot-clé du tirage (`enter({ pseudo, platform: "twitch", login, role })`, `role` : all, sub ou mod selon les badges). Participation possède les pseudos, le tirage et le résultat.
 // Règles : réponse de `status()` gardée 10 s, appel borné à 1,5 s, jamais bloquant, jamais d'erreur visible ; le bot ne répond JAMAIS dans le chat pour une participation ;
 // une participation n'est envoyée qu'une fois par personne et par tirage (mémoire de 5 000 pseudos au plus, effacée quand le tirage se ferme) ; rien n'est envoyé pendant
-// l'arrêt d'urgence, ni hors direct si le réglage « seulement en direct » est actif ; rien de ce que les gens écrivent n'est gardé.
+// l'arrêt d'urgence (live or not, since 1.27.0) ; rien de ce que les gens écrivent n'est gardé.
 const v = new URL(import.meta.url).search; // la version du module se propage aux fichiers voisins (sinon l'ancien code resterait en cache après une mise à jour)
 const { settingsOf } = await import(`./settings.mjs${v}`);
 const { levelOf } = await import(`./eventsub.mjs${v}`);
 const { pseudo } = await import(`./variables.mjs${v}`);
 const st = await import(`./state.mjs${v}`);
-const src = await import(`./sources.mjs${v}`);
 const { diagnoseFast } = await import(`./listen.mjs${v}`);
 
 export const SERVICE = "audience.draw";
@@ -63,7 +62,6 @@ export async function feedDraw(ctx, chat, { now = Date.now() } = {}) {
     const d = await diagnoseFast(ctx, s);
     if (d.code !== "ready" || chat.broadcasterId !== d.broadcasterId) return { entered: false, why: "not_ready" };
     if (await st.isMuted(ctx)) return { entered: false, why: "muted" };
-    if (s.onlyWhenLive) { const live = await src.liveGate(ctx, d.channel); if (!live?.known || !live.live) return { entered: false, why: "offline" }; }
     m.entered.add(chat.chatterId);
     await bounded(Promise.resolve(ctx.api.services.call(SERVICE, "enter", { pseudo: pseudo(chat.name || chat.login), platform: "twitch", login: chat.login, role })), DRAW_LIMITS.callMs, null).catch(() => null);   // la réponse est ignorée
     return { entered: true };

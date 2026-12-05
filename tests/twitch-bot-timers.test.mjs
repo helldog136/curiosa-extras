@@ -1,5 +1,5 @@
 // Bot Twitch : les timers. Aucun minuteur de fond : un timer n'est regardé qu'à l'arrivée d'un message du chat. On vérifie l'intervalle, le nombre de lignes, l'ordre,
-// l'arrêt d'urgence, le direct, la limite de réponses, l'état borné, « Envoyer maintenant », la saisie et la période de validité des timers.
+// l'arrêt d'urgence, live or not (1.27.0), la limite de réponses, l'état borné, « Envoyer maintenant », la saisie et la période de validité des timers.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -102,28 +102,30 @@ test("le bot coupé ou pas prêt : un timer n'écrit jamais ; un message d'une a
   assert.equal(w.tw.chat.length, 0);
 });
 
-test("en direct seulement : rien hors direct (les lignes ne comptent pas) ; le début du direct repart de zéro ; « toujours » écrit hors direct", async () => {
-  const { ctx, tw } = fresh({ tw: { live: { channel: "emma", configured: true, known: true, live: false, title: "", game: "", startedAt: null } } });
-  const A_ = await add(ctx, "Live", { minutes: 1, lines: 2, when: "live" });
-  const B_ = await add(ctx, "Toujours", { minutes: 1, lines: 2, when: "always" });
-  void A_; void B_;
-  await line(ctx, NOW);
-  await lines(ctx, 5, NOW + 3 * MIN);
-  assert.deepEqual(texts(tw), ["Message Toujours"], "hors direct, seul le timer « toujours » écrit");
+test("1.27.0: a repeat runs live or not; an old command saved with repeat.when \"live\" or \"always\" is read without error, runs like \"always\", and is never rewritten", async () => {
+  const offline = { channel: "emma", configured: true, known: true, live: false, title: "", game: "", startedAt: null };
   const live = { channel: "emma", configured: true, known: true, live: true, title: "T", game: "G", startedAt: new Date(NOW).toISOString() };
-  const w = tw; void w;
-  SRC.resetSources();
-  const live2 = fresh();
-  await add(live2.ctx, "Live", { minutes: 1, lines: 2, when: "live" });
-  live2.tw.live = { ...live, live: false };
-  await line(live2.ctx, NOW);
-  await lines(live2.ctx, 10, NOW + 2 * MIN);
-  assert.equal(live2.tw.chat.length, 0);
-  live2.tw.live = live; SRC.resetSources();
-  assert.equal((await line(live2.ctx, NOW + 3 * MIN)).sent, false, "le direct vient de commencer : on repart de zéro");
-  await lines(live2.ctx, 2, NOW + 3 * MIN + 1);
-  assert.equal(live2.tw.chat.length, 0, "l'intervalle repart du début du direct");
-  assert.equal((await line(live2.ctx, NOW + 4 * MIN + 10)).sent, true);
+  const run = async (state) => {
+    SRC.resetSources();
+    const w = fresh({ tw: { live: state } });
+    // written as a 1.26 site wrote it (never through the checks of today)
+    await C.mutate(w.ctx, (cfg) => {
+      cfg.custom.push({ id: "old1", name: "live", aliases: [], text: "Message Live", role: "everyone", enabled: true, cdGlobal: null, cdUser: null, repeat: { minutes: 1, lines: 2, when: "live", enabled: true } });
+      cfg.custom.push({ id: "old2", name: "toujours", aliases: [], text: "Message Toujours", role: "everyone", enabled: true, cdGlobal: null, cdUser: null, repeat: { minutes: 1, lines: 2, when: "always", enabled: true } });
+      return { ok: true };
+    });
+    const before = JSON.stringify((await C.loadConfig(w.ctx)).data.custom);
+    await line(w.ctx, NOW);
+    await lines(w.ctx, 5, NOW + 3 * MIN);
+    await lines(w.ctx, 5, NOW + 6 * MIN);
+    assert.equal(JSON.stringify((await C.loadConfig(w.ctx)).data.custom), before, "the document is not modified by reading or running it (the old `when` stays, inert)");
+    assert.deepEqual((await A.context(w.ctx, { declare: false })).list.filter((c) => c.repeat).map((c) => c.repeat), [{ minutes: 1, lines: 2, enabled: true }, { minutes: 1, lines: 2, enabled: true }], "read without `when`");
+    return texts(w.tw).sort();
+  };
+  const off = await run(offline);
+  assert.deepEqual(off, ["Message Live", "Message Live", "Message Toujours", "Message Toujours"].sort(), "offline: both old timers write, the old « live only » too");
+  assert.deepEqual(await run(live), off, "live: exactly the same");
+  assert.deepEqual(await run({ ...offline, known: false }), off, "Twitch cannot tell: the same");
 });
 
 test("limite de réponses du bot : un timer ne dépasse jamais la limite, et ne se perd pas (il écrit au message suivant)", async () => {
@@ -245,7 +247,7 @@ test("« Ajouter un timer » : créer une nouvelle commande (nom + réponse), er
   assert.equal(ok.ok, ctx.t("tm_created"));
   assert.equal(ok.redirect, undefined, "un succès ferme la fenêtre : le tableau montre la nouvelle ligne, sans recharger la page");
   const c = (await C.loadConfig(ctx)).data.custom[0];
-  assert.deepEqual([c.name, c.timerOnly, c.repeat], ["discord", undefined, { minutes: 15, lines: 5, when: "live", enabled: true }]);
+  assert.deepEqual([c.name, c.timerOnly, c.repeat], ["discord", undefined, { minutes: 15, lines: 5, enabled: true }]);
   const err = async (over) => (await TA.actions.timerNew.run(ctx, { name: "Autre", text: "Salut", ...over }));
   assert.match((await err({ name: "discord" })).errors.name, /discord/, "nom déjà pris : sous le champ");
   assert.match((await err({ name: "!!" })).errors.name, /./, "nom invalide : sous le champ");
@@ -268,7 +270,7 @@ test("réglage sur la page d'une commande : durée en secondes (minutes entière
   const base = { key, name: "rappel", text: "Message Rappel", role: "everyone", aliases: "", repeatOn: "on", repeatEvery: "1200", repeatLines: "4", repeatWhen: "always" };
   const cmd = async () => (await C.loadConfig(ctx)).data.custom[0];
   assert.equal((await A.actions.save(ctx, { ...base, repeatEvery: "3600", repeatLines: "0", repeatWhen: "live" })).ok, ctx.t("saved"));
-  assert.deepEqual((await cmd()).repeat, { minutes: 60, lines: 0, when: "live", enabled: true });
+  assert.deepEqual((await cmd()).repeat, { minutes: 60, lines: 0, enabled: true }, "an old repeatWhen field sent by a form is ignored");
   assert.match((await A.actions.save(ctx, { ...base, repeatEvery: "30" })).errors.repeatEvery, /entre 1 et 1440.*15/);
   assert.match((await A.actions.save(ctx, { ...base, repeatEvery: "90000" })).errors.repeatEvery, /entre 1 et 1440/);
   assert.match((await A.actions.save(ctx, { ...base, repeatLines: "201" })).errors.repeatLines, /entre 0 et 200.*5/);
@@ -276,7 +278,7 @@ test("réglage sur la page d'une commande : durée en secondes (minutes entière
   // interrupteur éteint (absent du formulaire) : pause, les réglages restent
   const { repeatOn, ...off } = base;
   assert.equal((await A.actions.save(ctx, { ...off, repeatEvery: "3600", repeatLines: "0" })).ok, ctx.t("saved"));
-  assert.deepEqual((await cmd()).repeat, { minutes: 60, lines: 0, when: "always", enabled: false });
+  assert.deepEqual((await cmd()).repeat, { minutes: 60, lines: 0, enabled: false });
   // réservée au timer : refusée sans aucune répétition
   const info = await A.context(ctx, { declare: false });
   await C.saveCommand(ctx, { kind: "custom" }, { name: "ordinaire", text: "Texte" }, info.env);
@@ -382,7 +384,9 @@ test("outils : lister, créer, modifier un timer (= une commande qui se répète
   assert.deepEqual((await tools.timers_list(ctx, {})).timers, []);
   assert.deepEqual(await tools.timer_create(ctx, { name: "Rappel", text: "Suivez {chaine}", everyMinutes: 20, minChatLines: 4, when: "always" }), { created: true, name: "Rappel" });
   const l = await tools.timers_list(ctx, {});
-  assert.deepEqual(l.timers[0], { name: "Rappel", command: "rappel", text: "Suivez {chaine}", everyMinutes: 20, minChatLines: 4, when: "always", enabled: true, timerOnly: true });
+  assert.deepEqual(l.timers[0], { name: "Rappel", command: "rappel", text: "Suivez {chaine}", everyMinutes: 20, minChatLines: 4, enabled: true, timerOnly: true }, "`when` was accepted and ignored; it is not shown any more");
+  assert.equal(JSON.stringify((await C.loadConfig(ctx)).data).includes('"when"'), false, "never written");
+  assert.deepEqual(await tools.timer_update(ctx, { name: "Rappel", when: "live" }), { updated: false, name: "Rappel", note: "Ignored (deprecated): timers now always run, live or not." }, "only the deprecated field: accepted, nothing changes");
   assert.equal(l.maximum, 20);
   assert.deepEqual(await tools.timer_update(ctx, { name: "rappel", enabled: false, everyMinutes: 30 }), { updated: true, name: "Rappel" });
   assert.deepEqual([(await tools.timers_list(ctx, {})).timers[0].enabled, (await tools.timers_list(ctx, {})).timers[0].everyMinutes], [false, 30]);
@@ -393,7 +397,10 @@ test("outils : lister, créer, modifier un timer (= une commande qui se répète
   // les outils de commandes lisent et écrivent la répétition
   await tools.bot_command_create(ctx, { name: "merch", text: "La boutique", repeatEveryMinutes: 45, repeatMinChatLines: 2, repeatWhen: "always" });
   const merch = (await tools.bot_commands_list(ctx, {})).commands.find((c) => c.name === "merch");
-  assert.deepEqual([merch.repeatEveryMinutes, merch.repeatMinChatLines, merch.repeatWhen, merch.repeatEnabled], [45, 2, "always", true]);
+  assert.deepEqual([merch.repeatEveryMinutes, merch.repeatMinChatLines, merch.repeatWhen, merch.repeatEnabled], [45, 2, undefined, true], "repeatWhen accepted, ignored, not shown");
+  assert.equal((await tools.bot_command_update(ctx, { name: "merch", repeatWhen: "live" })).updated, false, "only the deprecated field: accepted, nothing changes");
+  await tools.bot_command_update(ctx, { name: "merch", repeatWhen: "live", repeatMinChatLines: 3 });
+  assert.equal(JSON.stringify((await C.loadConfig(ctx)).data).includes('"when"'), false, "never written");
   await tools.bot_command_update(ctx, { name: "jeu", repeatEveryMinutes: 10 });
   assert.equal((await tools.timers_list(ctx, {})).timers.length, 3);
   await tools.bot_command_update(ctx, { name: "merch", clearRepeat: true });
@@ -404,6 +411,7 @@ test("outils : lister, créer, modifier un timer (= une commande qui se répète
   assert.equal(m.timers_list.readOnly, true);
   for (const k of ["timer_create", "timer_update"]) assert.deepEqual([m[k].default, m[k].readOnly, !!m[k].destructive], [false, undefined, false], k);
   for (const k of ["bot_command_create", "bot_command_update"]) for (const p of ["repeatEveryMinutes", "repeatMinChatLines", "repeatWhen", "repeatEnabled", "timerOnly"]) assert.ok(m[k].input.properties[p], `${k}.${p}`);
+  for (const [k, p] of [["bot_command_create", "repeatWhen"], ["bot_command_update", "repeatWhen"], ["timer_create", "when"], ["timer_update", "when"]]) assert.match(m[k].input.properties[p].description, /^Ignored \(deprecated\)/, `${k}.${p}: kept in the schema for older callers, said to be ignored`);
 });
 
 /* ───────────── Par la porte d'entrée : chaque message de Twitch évalue les timers ───────────── */

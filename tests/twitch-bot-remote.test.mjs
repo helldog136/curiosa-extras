@@ -22,7 +22,7 @@ const botPanel = (panels) => panels.find((p) => p.id === "id-bot");
 
 test("manifest: the bot offers audience.remote (one panel per bot), declares its journal events, adds no permission, no route and no right", () => {
   const r = parseManifest(manifest); assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.equal(manifest.version, "1.26.2"); assert.equal(manifest.minCore, "0.36.0");
+  assert.equal(manifest.version, "1.27.0"); assert.equal(manifest.minCore, "0.36.0");
   assert.deepEqual(manifest.offers[0], { service: "audience.remote", version: 1, each: true });
   assert.deepEqual(manifest.offers.slice(1).map((o) => o.service), ["twitch.rewards"], "(1.22.0) and the creation of a reward for Twitch activity");
   assert.deepEqual(manifest.permissions, ["routes", "storage", "admin", "topics", "mcp", "instances.setup"], "no new permission");
@@ -397,4 +397,15 @@ test("texts: ergonomics rules on the words of the panel, in both languages (no j
   for (const k of rcKeys(botFr)) assert.doesNotMatch(botFr[k], /\btu\b|\bton\b|\bta\b|\btes\b|!/, `fr ${k}: vouvoiement, no exclamation`);
   for (const k of rcKeys(botEn)) assert.doesNotMatch(botEn[k], /!|\bPlease\b/, `en ${k}`);
   for (const e of manifest.logEvents.filter((x) => /^(bot|command)\./.test(x.key))) for (const l of ["fr", "en"]) { assert.deepEqual(forbiddenWords(e.label[l], "twitch-bot"), [], e.key); assert.deepEqual(toneProblems(e.label[l], l), [], e.key); }
+});
+
+test("1.27.0: the « still the one we added » signature reads the repeat as the bot does: an old `when` left in the document changes nothing; a real change still does", async () => {
+  const { signature } = await import("../modules/twitch-bot/remote.mjs");
+  const doc = { id: "q1", name: "hello", text: "Hi", enabled: true, role: "everyone", aliases: [] };
+  const rep = { minutes: 5, lines: 0, enabled: true };
+  assert.equal(signature({ ...doc, repeat: { ...rep, when: "live" } }), signature({ ...doc, repeat: rep }));
+  assert.equal(signature({ ...doc, repeat: { ...rep, when: "always" } }), signature({ ...doc, repeat: rep }));
+  assert.equal(signature(doc), signature({ ...doc, repeat: null }), "no repeat: the same as before 1.27.0 (signatures already stored stay valid)");
+  assert.equal(signature(doc), JSON.stringify(["hello", "Hi", true, "everyone", [], null, null, null, null, false]), "the stored form of a quick-added command did not change");
+  assert.notEqual(signature({ ...doc, repeat: { ...rep, minutes: 6 } }), signature({ ...doc, repeat: rep }), "a real change of the repeat still counts");
 });

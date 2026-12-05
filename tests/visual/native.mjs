@@ -42,7 +42,7 @@ function world(o = {}) {
   const wants = [];
   const ctx = fakeCtx({
     key: "bot", moduleId: "twitch-bot", locale: o.locale ?? "fr", defaultLocale: "fr", locales: ["fr", "en"], messages: o.locale === "en" ? en : fr, siteUrl: "https://site.example.org",
-    settings: { onlyWhenLive: true, timezone: "Europe/Paris", ...o.settings },
+    settings: { timezone: "Europe/Paris", ...o.settings },
     topics: { "social.stat": [], "planning.slot": [], "social.link": [], ...(ha ? ha.topics : { "ha.result": [], "ha.state": [] }) },
     services: ha ? { "home-assistant.bridge": ha.methods } : {},
     serviceInstances: {

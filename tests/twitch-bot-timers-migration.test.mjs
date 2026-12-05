@@ -46,13 +46,13 @@ test("migration : chaque ancien timer devient une commande réservée au timer o
   }
   // rattaché : la commande à vous garde son rôle, son attente, son nom ; elle gagne la répétition
   const t9 = cfg.custom.find((c) => c.id === "c2");
-  assert.deepEqual([t9.name, t9.role, t9.cdGlobal, t9.timerOnly, t9.repeat], ["boutique", "mods", 5, undefined, { minutes: 25, lines: 5, when: "live", enabled: true }]);
+  assert.deepEqual([t9.name, t9.role, t9.cdGlobal, t9.timerOnly, t9.repeat], ["boutique", "mods", 5, undefined, { minutes: 25, lines: 5, enabled: true }]);
   assert.equal(cfg.timers.find((x) => x.id === "t9").migrated.into, "custom:c2");
   // créées : message mot pour mot, rythme, état, période ; réservées au timer ; titres gardés
   const d1 = cfg.custom.find((c) => c.id === "t1");
-  assert.deepEqual([d1.title, d1.text, d1.timerOnly, d1.repeat, d1.enabled, d1.role], ["Rappel du Discord", LEGACY[0].text, true, { minutes: 20, lines: 5, when: "live", enabled: true }, true, "everyone"]);
+  assert.deepEqual([d1.title, d1.text, d1.timerOnly, d1.repeat, d1.enabled, d1.role], ["Rappel du Discord", LEGACY[0].text, true, { minutes: 20, lines: 5, enabled: true }, true, "everyone"]);
   assert.equal(cfg.custom.find((c) => c.id === "t2").repeat.enabled, false, "un timer désactivé reste en pause");
-  assert.equal(cfg.custom.find((c) => c.id === "t2").repeat.when, "always");
+  assert.ok(cfg.custom.every((c) => !c.repeat || !("when" in c.repeat)), "1.27.0: the migration writes no `when` (a repeat always runs)");
   assert.deepEqual(cfg.custom.find((c) => c.id === "t4").period, yearly([21, 6], [21, 9]), "la période suit");
   assert.equal(cfg.custom.find((c) => c.id === "t8").text, "x".repeat(2000), "un message très long n'est pas coupé");
   assert.equal(cfg.custom.find((c) => c.id === "t7").text, "", "un message vide n'est pas perdu");

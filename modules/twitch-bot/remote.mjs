@@ -11,7 +11,7 @@
 const v = new URL(import.meta.url).search; // the version of the module spreads to the neighbouring files (otherwise the old code would stay cached after an update)
 const st = await import(`./state.mjs${v}`);
 const { settingsOf } = await import(`./settings.mjs${v}`);
-const { loadConfig, loadConfigCached, saveCommand, removeCustom, norm, NAME_RE } = await import(`./commands.mjs${v}`);
+const { loadConfig, loadConfigCached, saveCommand, removeCustom, norm, readRepeat, NAME_RE } = await import(`./commands.mjs${v}`);
 const { used } = await import(`./variables.mjs${v}`);
 const { saveError } = await import(`./errors.mjs${v}`);
 const { noSources } = await import(`./sources.mjs${v}`);
@@ -24,8 +24,11 @@ const SWITCH_FIELD = "tg";
 const COLLAB_FIELD = "tg1";
 
 const no = (error, message, field) => ({ ok: false, error, message, ...(field ? { field } : {}) });
-/** What makes a quick-added command "still the one we added": if the person changed anything in the administration, the undo button disappears. */
-const signature = (c) => JSON.stringify([c.name, c.text, c.enabled !== false, c.role ?? "everyone", c.aliases ?? [], c.cdGlobal ?? null, c.cdUser ?? null, c.period ?? null, c.repeat ?? null, c.timerOnly === true]);
+/**
+ * What makes a quick-added command "still the one we added": if the person changed anything in the administration, the undo button disappears.
+ * The repeat is read as the bot reads it (`readRepeat`): an old `when` left in the document (before 1.27.0) changes nothing.
+ */
+export const signature = (c) => JSON.stringify([c.name, c.text, c.enabled !== false, c.role ?? "everyone", c.aliases ?? [], c.cdGlobal ?? null, c.cdUser ?? null, c.period ?? null, readRepeat(c.repeat), c.timerOnly === true]);
 
 /** The quick-added commands that still exist and were not changed since (the last three, newest first). */
 async function recentOf(ctx, state) {

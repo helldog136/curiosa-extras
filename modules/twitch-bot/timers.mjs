@@ -1,5 +1,5 @@
 // Les timers : une COMMANDE qui se répète toute seule. Dans l'administration, un timer est un réglage d'une commande (« Répéter automatiquement » : toutes les N minutes, après au moins N lignes
-// de chat, en direct seulement ou toujours). À chaque échéance, le bot exécute la commande comme si on l'avait tapée : sa réponse, sa période d'activité, son état (désactivée, en pause…).
+// de chat). Since 1.27.0 a repeat runs whether the channel is live or not. À chaque échéance, le bot exécute la commande comme si on l'avait tapée : sa réponse, sa période d'activité, son état (désactivée, en pause…).
 // AUCUNE boucle de fond : une répétition est regardée à l'arrivée d'un message du chat, et chaque minute par la tâche `tick` (qui n'envoie que celles dont les lignes de chat sont déjà comptées) (Twitch appelle le site à chaque message). Un chat silencieux n'envoie donc rien,
 // et c'est voulu. À chaque message : on compte la ligne, on cherche la première répétition due (intervalle écoulé ET assez de lignes depuis son dernier envoi), et on en envoie UNE SEULE
 // (les autres attendent le message suivant). Jamais pendant l'arrêt d'urgence, jamais si le bot n'est pas prêt, jamais au-delà de la limite de réponses.
@@ -8,7 +8,7 @@
 const v = new URL(import.meta.url).search; // la version du module se propage aux fichiers voisins (sinon l'ancien code resterait en cache après une mise à jour)
 const { settingsOf } = await import(`./settings.mjs${v}`);
 const C = await import(`./commands.mjs${v}`);
-const { loadConfig, mutate, configVersion, catalog, saveCommand, BUILTINS, readRepeat, MAX_REPEATS, REPEAT_LIMITS, REPEAT_WHEN } = C;
+const { loadConfig, mutate, configVersion, catalog, saveCommand, BUILTINS, readRepeat, MAX_REPEATS, REPEAT_LIMITS } = C;
 const { used } = await import(`./variables.mjs${v}`);
 const { readPeriod, isOpen } = await import(`./period.mjs${v}`);
 const st = await import(`./state.mjs${v}`);
@@ -21,7 +21,6 @@ const { migrateTimers, needsMigration } = await import(`./timersMigrate.mjs${v}`
 
 export const MAX_TIMERS = MAX_REPEATS;
 export const LIMITS = { minutes: REPEAT_LIMITS.minutes, lines: REPEAT_LIMITS.lines };
-export const WHEN = REPEAT_WHEN;
 const FLUSH_MS = 10_000, READY_MS = 60_000, FAIL_MS = 30_000, CACHE_MS = 10_000;
 const rec = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
 /** What is written down for one timer (the thinning counter only while it counts something). */
@@ -48,7 +47,7 @@ export async function setRepeat(ctx, c, repeat, env) {
 
 const mem = new Map();
 export const resetTimersMemory = () => mem.clear();
-const of = (ctx) => { const k = ctx.instance.key; if (!mem.has(k)) mem.set(k, { loaded: null, items: new Map(), flushedAt: 0, dirty: false, ready: null, live: null, wasLive: null, fail: new Map(), cache: null }); return mem.get(k); };
+const of = (ctx) => { const k = ctx.instance.key; if (!mem.has(k)) mem.set(k, { loaded: null, items: new Map(), flushedAt: 0, dirty: false, ready: null, fail: new Map(), cache: null }); return mem.get(k); };
 
 async function load(ctx, m) {
   if (m.loaded) return m.loaded;
@@ -81,7 +80,7 @@ async function timersNow(ctx, m, now) {
     m.migrating = true;
     try { await migrateTimers(ctx); cfg = (await loadConfig(ctx)).data; } catch { /* au pire, au message suivant */ m.migrating = false; }
   }
-  const list = repeatEntries(cfg).map((e) => ({ id: e.key, minutes: e.repeat.minutes, lines: e.repeat.lines, when: e.repeat.when, period: e.period }));
+  const list = repeatEntries(cfg).map((e) => ({ id: e.key, minutes: e.repeat.minutes, lines: e.repeat.lines, period: e.period }));
   m.cache = { ver, until: now + CACHE_MS, list };
   return list;
 }
@@ -111,21 +110,13 @@ async function pass(ctx, chat, { now, commandSent, tick }) {
     if (!timers.length) return { sent: false, why: "none" };
     await load(ctx, m);
     const ids = timers.map((x) => x.id);
-    let d = null, muted = false, liveNow = null;
-    const needsLive = timers.some((x) => x.when === "live");
-    if (needsLive) {
-      d = await readyNow(ctx, s, m, now);
-      if (d.code === "ready" && (tick || chat.broadcasterId === d.broadcasterId)) { const l = await src.liveState(ctx, d.channel); liveNow = l?.known === true && l.live === true; }
-    }
-    const started = needsLive && liveNow === true && m.wasLive === false;
-    if (needsLive && liveNow !== null) m.wasLive = liveNow;
+    let d = null, muted = false;
     const open = new Map(timers.map((x) => [x.id, isOpen(readPeriod(x.period), now, s.timeZone)]));   // hors période : le timer ne compte rien et n'écrit rien (aucune rafale à la réouverture)
     for (const x of timers) {
       let it = m.items.get(x.id);
       if (!it) { it = { lastAt: now, lines: 0 }; m.items.set(x.id, it); m.dirty = true; }
       if (!open.get(x.id)) { it.lastAt = now; it.lines = 0; if (!it.closed) { it.closed = true; m.dirty = true; } continue; }   // hors période : on note qu'il est fermé
       if (it.closed) { it.closed = false; it.lastAt = now; it.lines = 0; m.dirty = true; continue; }   // il vient de rouvrir : on repart de zéro, pas de rafale
-      if (x.when === "live" && (liveNow !== true || started)) { it.lastAt = now; it.lines = 0; m.dirty = true; continue; }   // hors direct, ou le direct vient de commencer : on repart de zéro
       if (!tick) { it.lines = Math.min(it.lines + 1, 1_000_000); m.dirty = true; }   // the one-minute task counts no line
     }
     // With no message at hand (the one-minute task), only a repeat that asks for chat lines — already counted since its last send — can go out: a chat that stayed silent still sends nothing.
@@ -146,7 +137,6 @@ async function pass(ctx, chat, { now, commandSent, tick }) {
           if (!cs.on) for (const it of m.items.values()) if (it.thin !== undefined) { delete it.thin; delete it.thinSince; m.dirty = true; }   // the mode is off: the counters start again next time
           let pick = null, thinned = 0;
           for (const x of due) {
-            if (x.when === "live" && liveNow !== true) continue;
             const it = m.items.get(x.id);
             if (cs.on && cs.mode === "thin") {
               if (it.thinSince !== cs.since) { it.thin = 0; it.thinSince = cs.since; }   // a new run of the mode: a new count
@@ -193,7 +183,7 @@ async function deliver(ctx, s, d, timer, { now, ids, force = false }) {
   return { sent: true, timer: key, text };
 }
 
-/** « Envoyer maintenant » : sans attendre l'intervalle, les lignes ni le direct ; mais jamais pendant l'arrêt d'urgence, ni si le bot n'est pas prêt, ni au-delà de la limite de réponses. */
+/** « Envoyer maintenant » : sans attendre l'intervalle ni les lignes ; mais jamais pendant l'arrêt d'urgence, ni si le bot n'est pas prêt, ni au-delà de la limite de réponses. */
 export async function sendNow(ctx, key, { now = Date.now() } = {}) {
   const s = settingsOf(ctx), m = of(ctx);
   const cfg = (await loadConfig(ctx)).data;

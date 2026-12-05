@@ -6,7 +6,7 @@
     "en": "Twitch bot",
     "fr": "Bot Twitch"
   },
-  "version": "1.26.2",
+  "version": "1.27.0",
   "adminMenu": "Réseaux.Twitch",
   "adminMenuOrder": 60,
   "platform": "twitch",
@@ -495,19 +495,6 @@
       }
     },
     {
-      "key": "onlyWhenLive",
-      "type": "boolean",
-      "default": true,
-      "label": {
-        "en": "Answer only while I am live",
-        "fr": "Répondre seulement quand je suis en direct"
-      },
-      "help": {
-        "en": "Untick it to answer all the time, even when your stream is off.",
-        "fr": "Décochez pour répondre tout le temps, même quand votre stream est éteint."
-      }
-    },
-    {
       "key": "chatManage",
       "type": "boolean",
       "default": false,
@@ -729,7 +716,7 @@
       "name": "bot_commands_list",
       "readOnly": true,
       "default": false,
-      "description": "List the chat commands of the Twitch bot: custom, ready-made, partner and network ones, plus the command prefix and whether the emergency switch has muted the bot. For each command: kind, name, aliases, reply text (with {variables}), enabled, who may use it (everyone, subscribers, mods, owner), state (on, off, hidden when something is missing, missing when the source is gone) and the delays in seconds (null = the default). Use it to answer 'what commands does my bot have?' before changing anything. Commands with an automatic repeat also give repeatEveryMinutes, repeatMinChatLines, repeatWhen and repeatEnabled; a command only for the timer has timerOnly true and a title. Also gives collaborationMode. Also the word triggers (kind word) and what each shows on stream (onStream, by name), plus onStreamLibrary: the names that can be chosen (null without the alerts overlay).",
+      "description": "List the chat commands of the Twitch bot: custom, ready-made, partner and network ones, plus the command prefix and whether the emergency switch has muted the bot. For each command: kind, name, aliases, reply text (with {variables}), enabled, who may use it (everyone, subscribers, mods, owner), state (on, off, hidden when something is missing, missing when the source is gone) and the delays in seconds (null = the default). Use it to answer 'what commands does my bot have?' before changing anything. Commands with an automatic repeat also give repeatEveryMinutes, repeatMinChatLines and repeatEnabled (a repeat runs whether the stream is live or not); a command only for the timer has timerOnly true and a title. Also gives collaborationMode. Also the word triggers (kind word) and what each shows on stream (onStream, by name), plus onStreamLibrary: the names that can be chosen (null without the alerts overlay).",
       "input": {
         "type": "object",
         "properties": {
@@ -831,7 +818,7 @@
               "live",
               "always"
             ],
-            "description": "With the repeat: 'live' (only while the stream is live, default) or 'always'."
+            "description": "Ignored (deprecated): timers now always run, live or not. Accepted for older callers, never stored."
           },
           "repeatEnabled": {
             "type": "boolean",
@@ -917,7 +904,7 @@
     {
       "name": "bot_command_update",
       "default": false,
-      "description": "Change an existing chat command, found by its current name or alias (without the prefix): custom, ready-made, partner or network commands that are already set up. Only the fields you give change. Same rules as for creation (variables, collisions, no leading / or .). It can also enable or disable a command. It cannot delete anything and cannot send messages. It can also set the automatic repeat of the command (what used to be a timer): repeatEveryMinutes, repeatMinChatLines, repeatWhen, repeatEnabled, clearRepeat and timerOnly. It also sets what a command or word shows on stream (onStreamPicture, onStreamSound, onStreamSeconds, clearOnStream) and changes word triggers (kind 'word', words, match, answerOneTimeOutOf, alsoInCollaborationMode).",
+      "description": "Change an existing chat command, found by its current name or alias (without the prefix): custom, ready-made, partner or network commands that are already set up. Only the fields you give change. Same rules as for creation (variables, collisions, no leading / or .). It can also enable or disable a command. It cannot delete anything and cannot send messages. It can also set the automatic repeat of the command (what used to be a timer): repeatEveryMinutes, repeatMinChatLines, repeatEnabled, clearRepeat and timerOnly (repeatWhen is ignored: a repeat runs whether the stream is live or not). It also sets what a command or word shows on stream (onStreamPicture, onStreamSound, onStreamSeconds, clearOnStream) and changes word triggers (kind 'word', words, match, answerOneTimeOutOf, alsoInCollaborationMode).",
       "input": {
         "type": "object",
         "required": [
@@ -1008,7 +995,7 @@
               "live",
               "always"
             ],
-            "description": "With the repeat: 'live' (only while the stream is live, default) or 'always'."
+            "description": "Ignored (deprecated): timers now always run, live or not. Accepted for older callers, never stored."
           },
           "repeatEnabled": {
             "type": "boolean",
@@ -1247,7 +1234,7 @@
       "name": "timers_list",
       "readOnly": true,
       "default": false,
-      "description": "List the automatic repeats of the Twitch bot (the chat timers): each one is a command the bot runs by itself. For each: name (title or command word), command, message, every how many minutes, how many chat lines at least since the last time, whether it works only while live, and whether it is enabled. A timer is only checked when a chat message arrives (there is no background clock), so it needs an active chat. Same data as bot_commands_list, restricted to repeating commands.",
+      "description": "List the automatic repeats of the Twitch bot (the chat timers): each one is a command the bot runs by itself. For each: name (title or command word), command, message, every how many minutes, how many chat lines at least since the last time, and whether it is enabled. A timer runs whether the stream is live or not. A timer is only checked when a chat message arrives (there is no background clock), so it needs an active chat. Same data as bot_commands_list, restricted to repeating commands.",
       "input": {
         "type": "object",
         "properties": {}
@@ -1307,7 +1294,7 @@
               "live",
               "always"
             ],
-            "description": "live = only while the stream is live (default), always."
+            "description": "Ignored (deprecated): timers now always run, live or not. Accepted for older callers, never stored."
           },
           "enabled": {
             "type": "boolean",
@@ -1374,7 +1361,8 @@
             "enum": [
               "live",
               "always"
-            ]
+            ],
+            "description": "Ignored (deprecated): timers now always run, live or not. Accepted for older callers, never stored."
           },
           "enabled": {
             "type": "boolean"
@@ -1479,12 +1467,12 @@
       "file": "previews/reglages.webp",
       "type": "admin",
       "caption": {
-        "fr": "Les réglages du bot tiennent en trois cases et champs. Le reste est déjà réglé pour vous.",
-        "en": "The bot settings fit in three fields. Everything else is already set for you."
+        "fr": "Les réglages du bot tiennent en quatre cases et champs. Le reste est déjà réglé pour vous.",
+        "en": "The bot settings fit in four fields. Everything else is already set for you."
       },
       "alt": {
-        "fr": "Onglet Réglages du bot avec trois réglages : répondre seulement en direct, gestion des commandes depuis le chat, fuseau horaire.",
-        "en": "Bot Settings tab with three settings: answer only when live, manage commands from the chat, time zone."
+        "fr": "Onglet Réglages du bot avec quatre réglages : gestion des commandes depuis le chat, chat disponible pour d'autres modules, signal à l'overlay sponsors, fuseau horaire.",
+        "en": "Bot Settings tab with four settings: manage commands from the chat, chat available to other modules, signal to the sponsors overlay, time zone."
       }
     }
   ],

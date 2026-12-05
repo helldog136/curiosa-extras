@@ -26,7 +26,7 @@ function periodOf(ctx, a) {
   if (!p.ok) throw expose(saveError(ctx, { code: "period", field: p.field, reason: p.reason, month: p.month, day: p.day }));
   return { period: p.value };
 }
-const repeatView = (c) => (c.repeat ? { repeatEveryMinutes: c.repeat.minutes, repeatMinChatLines: c.repeat.lines, repeatWhen: c.repeat.when === "always" ? "always" : "live only", repeatEnabled: c.repeat.enabled } : {});
+const repeatView = (c) => (c.repeat ? { repeatEveryMinutes: c.repeat.minutes, repeatMinChatLines: c.repeat.lines, repeatEnabled: c.repeat.enabled } : {});
 const view = (c) => ({
   ...(c.timerOnly ? { timerOnly: true, title: c.title } : {}), ...repeatView(c),
   kind: c.kind, name: c.name, aliases: c.aliases, text: c.text, enabled: c.enabled, role: c.role,
@@ -85,12 +85,11 @@ const changes = (a) => {
   Object.assign(f, repeatChanges(a));
   return f;
 };
-/** repeatEveryMinutes / repeatMinChatLines / repeatWhen / repeatEnabled / clearRepeat / timerOnly des outils → les champs `repeat` et `timerOnly` d'une commande. */
+/** repeatEveryMinutes / repeatMinChatLines / repeatEnabled / clearRepeat / timerOnly of the tools → the fields `repeat` and `timerOnly` of a command. `repeatWhen` (deprecated in 1.27.0) is accepted and ignored. */
 function repeatChanges(a) {
   const f = {}, r = {};
   if (a.repeatEveryMinutes !== undefined) r.minutes = a.repeatEveryMinutes;
   if (a.repeatMinChatLines !== undefined) r.lines = a.repeatMinChatLines;
-  if (a.repeatWhen !== undefined) r.when = a.repeatWhen === "always" ? "always" : "live";
   if (a.repeatEnabled !== undefined) r.enabled = a.repeatEnabled === true;
   if (Object.keys(r).length) f.repeat = r;
   if (a.clearRepeat === true) f.repeat = null;
@@ -114,7 +113,9 @@ async function withName(ctx, s, a, fields) {
 const refuse = (ctx, r) => { const f = RA.failure(ctx, r); throw expose(f.error ?? Object.values(f.errors ?? {})[0] ?? ctx.t("rw_err_twitch")); };
 
 /** L'ancienne forme d'un timer pour les outils `timers_list`, `timer_create`, `timer_update` (leurs noms ne changent pas) : une commande qui se répète. */
-const timerView = (c) => ({ ...periodView(c.period), name: c.title || c.name, command: c.name, text: c.text, everyMinutes: c.repeat.minutes, minChatLines: c.repeat.lines, when: c.repeat.when === "always" ? "always" : "live only", enabled: c.repeat.enabled !== false, ...(c.timerOnly ? { timerOnly: true } : {}) });
+const timerView = (c) => ({ ...periodView(c.period), name: c.title || c.name, command: c.name, text: c.text, everyMinutes: c.repeat.minutes, minChatLines: c.repeat.lines, enabled: c.repeat.enabled !== false, ...(c.timerOnly ? { timerOnly: true } : {}) });
+/** The answer to a call that only sends `when` / `repeatWhen` (deprecated in 1.27.0). */
+const DEPRECATED_WHEN = "Ignored (deprecated): timers now always run, live or not.";
 const timerOf = (list, name) => list.find((c) => c.repeat && [c.title, c.name].some((x) => x && x.toLowerCase() === String(name).toLowerCase()));
 
 export default {
@@ -129,7 +130,7 @@ export default {
     if (!title) throw expose(saveError(ctx, { code: "timer_name" }));
     const taken = new Set([...takenWords(info.list).keys(), ...RESERVED]);
     const name = freeName(slugName(title, "timer"), taken);
-    const repeat = { minutes: args.everyMinutes, lines: args.minChatLines, when: args.when === "always" ? "always" : "live", enabled: args.enabled !== false };
+    const repeat = { minutes: args.everyMinutes, lines: args.minChatLines, enabled: args.enabled !== false };   // `when` (deprecated in 1.27.0) is ignored: a timer always runs
     const r = await saveCommand(ctx, { kind: "custom" }, { name, text: args.text, role: "everyone", enabled: true, timerOnly: true, repeat, ...periodOf(ctx, args) }, info.env);
     if (r.ok === false) throw expose(saveError(ctx, r));
     await mutate(ctx, (cfg) => { const c = cfg.custom.find((x) => `custom:${x.id}` === r.key); if (c) c.title = title; return { ok: true }; });
@@ -143,14 +144,16 @@ export default {
     if (args.text !== undefined) f.text = args.text;
     const rp = {};
     for (const [k, to] of [["everyMinutes", "minutes"], ["minChatLines", "lines"], ["enabled", "enabled"]]) if (args[k] !== undefined) rp[to] = args[k];
-    if (args.when !== undefined) rp.when = args.when === "always" ? "always" : "live";
     if (Object.keys(rp).length) f.repeat = rp;
     if (args.newName !== undefined) {
       if (cur.timerOnly) { const t2 = String(args.newName).replace(/\s+/g, " ").trim().slice(0, 40); if (!t2) throw expose(saveError(ctx, { code: "timer_name" })); const other = timerOf(info.list, t2); if (other && other.key !== cur.key) throw expose(saveError(ctx, { code: "timer_dup" })); await mutate(ctx, (cfg) => { const c = cfg.custom.find((x) => `custom:${x.id}` === cur.key); if (c) c.title = t2; return { ok: true }; }); f.title = t2; }
       else f.name = args.newName;
     }
     const { title, ...fields } = f;
-    if (!Object.keys(fields).length && title === undefined) throw expose("nothing to change");
+    if (!Object.keys(fields).length && title === undefined) {
+      if (args.when !== undefined) return { updated: false, name: cur.title || cur.name, note: DEPRECATED_WHEN };   // only the deprecated field: accepted, nothing to write
+      throw expose("nothing to change");
+    }
     if (Object.keys(fields).length) {
       const r = cur.kind === "partner" || cur.kind === "network" ? await saveSourced(ctx, cur.kind, cur.id, fields, info.env) : await saveCommand(ctx, { kind: cur.kind, id: cur.id }, fields, info.env);
       if (r.ok === false) throw expose(saveError(ctx, r));
@@ -207,7 +210,10 @@ export default {
       return { updated: true, words: f.words ? W.parseWords(f.words).words : w.words };
     }
     const f = { ...changes(args), ...periodOf(ctx, args), ...(await mediaChange({ ...args, ctx })) };
-    if (!Object.keys(f).length) throw expose("nothing to change");
+    if (!Object.keys(f).length) {
+      if (args.repeatWhen !== undefined) return { updated: false, name: c.name, note: DEPRECATED_WHEN };   // only the deprecated field: accepted, nothing to write
+      throw expose("nothing to change");
+    }
     const r = c.kind === "partner" || c.kind === "network" ? await saveSourced(ctx, c.kind, c.id, f, info.env) : await saveCommand(ctx, { kind: c.kind, id: c.id }, f, info.env);
     if (r.ok === false) throw expose(saveError(ctx, r));
     if (f.media) await declare(ctx, c.key, "command", `${info.s.prefix}${f.name ?? c.name}`, f.text ?? c.text, await info.library());

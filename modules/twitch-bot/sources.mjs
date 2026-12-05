@@ -10,9 +10,8 @@ const { stripScheme } = await import(`./commands.mjs${v}`);
  *   ttlMs       : a reading is "fresh" for this long;
  *   staleMs     : planning, partners, networks and followers rarely change: past `ttlMs`, the previous reading answers AT ONCE (up to `staleMs`) and is renewed in the background,
  *                 instead of making the person who typed a command wait while the other modules answer;
- *   liveStaleMs : same principle for the "only when live" check alone (never for {jeu}, {titre}… which need a fresh reading).
  */
-export const timing = { collectMs: 5000, ttlMs: 15_000, staleMs: 600_000, liveStaleMs: 60_000, retryMs: 3_000 };
+export const timing = { collectMs: 5000, ttlMs: 15_000, staleMs: 600_000, retryMs: 3_000 };
 const within = (p, ms, fallback) => { let timer; const late = new Promise((resolve) => { timer = setTimeout(() => resolve(fallback), ms); timer.unref?.(); }); return Promise.race([p, late]).finally(() => clearTimeout(timer)); };
 const cache = new Map();     // key → { value, at, until }
 const flights = new Map();   // key → reading in progress (two simultaneous requests share it)
@@ -63,11 +62,6 @@ const readLive = (ctx, channel) => async () => {
 };
 /** A FRESH reading (at most `ttlMs` old): for what the reply says ({jeu}, {titre}, {uptime}, {viewers}). */
 export const liveState = (ctx, channel) => cached(ctx, `live|${channel}`, readLive(ctx, channel));
-/**
- * For the "only when live" check alone: a reading under a minute old is enough and answers without waiting for Twitch (renewed in the background);
- * the answer comes in a few milliseconds instead of a round trip to Twitch for every command of a quiet chat.
- */
-export const liveGate = (ctx, channel) => cached(ctx, `live|${channel}`, readLive(ctx, channel), { stale: timing.liveStaleMs });
 
 /** Le nombre de followers publié par Chaîne Twitch (chiffre `followers` de la chaîne), ou null s'il n'est pas disponible (suivi des statistiques éteint, chaîne non connectée…). */
 export const followersCount = (ctx, channel) => slow(ctx, `followers|${channel}`, async () => {
