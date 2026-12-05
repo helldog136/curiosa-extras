@@ -4,6 +4,24 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.124.0 — 2026-12-05
+
+*In short: fewer settings on screen for the FAQ, the stream schedule and the daily game. Five settings of the FAQ are folded under "Advanced settings" and three look settings of the stream schedule move to advanced mode. No setting is removed and every value you chose is kept.*
+
+### Improvements
+
+- **FAQ 1.3.0: five settings are folded under "Advanced settings".** "It helped / Not really" buttons, questions written in another language, help for search engines, an e-mail when a new question arrives, and a link in the site footer. "Let visitors ask a question" stays visible. Everything works as before.
+- **Stream schedule 2.11.0: three look settings move to advanced mode**: density, "In 3 h"-style indications and game covers. Same default values and same effect on the page, the home block and the overlay elements. The choice of the look stays visible.
+- **Daily game 1.3.0: nothing changes on screen.** The form that adds a question no longer accepts the former one-field-per-answer layout: answers are one field, one per line, as the page has shown for a long time. Saved questions are unchanged.
+
+### Known limits
+
+- Same as 1.123.0 (Twitch and OBS not checked with real traffic). The folded settings were checked by tests, not on a real screen.
+
+### For developers
+
+- `faq` 1.2.x to 1.3.0: `votes`, `fallback`, `markup`, `notify`, `footerLink` are `rare`. `planning` to 2.11.0: `density`, `showRelative`, `showCovers` are `advanced`; the reference file `tests/golden/planning-1.25.0.json` follows the manifest. `daily-game` to 1.3.0: `quiz.fromForm` reads `answers_<lang>` only (the `a1_fr`… branch is removed); `gameType` is untouched. New tests: `faq-fold-rare`, `planning-fold-look`, `daily-game-answers-field`.
+
 ## 1.123.0 — 2026-12-05
 
 *In short: fewer settings to understand for the Twitch bot and the alerts overlay. Five technical settings of the bot and the silence warning of the alerts become fixed values, and four settings are folded under "Advanced settings". Your own values are kept and the protections do not change.*

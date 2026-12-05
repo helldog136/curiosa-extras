@@ -25,7 +25,7 @@ Un petit jeu **une fois par jour**, pour donner au public une raison de revenir 
 Deux packs de 30 questions, **chacune en français et en anglais** : *Culture jeu vidéo* et *Culture du streaming*. Ils ne contiennent aucun nom de marque, de personne ou de site. Une fois activé, un pack se modifie comme vos propres questions ; le retirer supprime ses questions.
 
 ## Réglages
-Ordre des questions (dans l'ordre par défaut) · fuseau horaire · chronomètre (proposé et coché / décoché / absent) · bouton « Copier le résultat » (oui) · **classement de la semaine** (non) · état du jeu sur le bloc d'accueil (oui) · « Mes mots » (nom du jeu, texte d'introduction, texte du bouton, phrase de série, message « revenez demain »). En mode avancé : secondes du bonus de rapidité (15), réponses permises par personne et par heure (40), type de jeu (quiz).
+Ordre des questions (dans l'ordre par défaut) · fuseau horaire · chronomètre (proposé et coché / décoché / absent) · bouton « Copier le résultat » (oui) · **classement de la semaine** (non) · état du jeu sur le bloc d'accueil (oui) · « Mes mots » (nom du jeu, texte d'introduction, texte du bouton, phrase de série, message « revenez demain »). En mode avancé : secondes du bonus de rapidité (15), réponses permises par personne et par heure (40), type de jeu (quiz, le seul pour l'instant).
 
 ## Plusieurs jeux
 On peut créer **plusieurs instances** : un quiz par thème, chacun avec sa page, ses questions, son ordre, ses mots et sa série séparée dans le navigateur.
@@ -51,6 +51,7 @@ Pas de compte, pas de classement par défaut, pas de jeu d'image ni de mot du jo
 
 ## Pour qui développe
 - **Types de jeu** : `games.mjs` contient la table des types (`registerGameType`). Le quiz est le premier. Pour en ajouter un : écrire un objet qui respecte le contrat décrit en tête de `games.mjs`, ajouter une option au réglage `gameType` de `module.json` et les textes de `locales/`, ajouter l'entrée du type dans `TYPES` de `client.mjs` (lire la réponse, montrer le résultat), puis régénérer `scripts/daily-game.js` (copie exacte de `CLIENT_JS`). Le choix de la question du jour, la série, le partage, le classement, le planning, l'import et les packs marchent sans autre changement.
+- **Formulaire de question** (1.3.0) : les réponses viennent d'un seul champ `answers_<langue>` (une par ligne). Les anciens champs `a1_fr`, `a2_fr`… ne sont plus lus ; les questions déjà enregistrées ne changent pas.
 - **Choix de la question du jour** (`plan.mjs`) : fonctions pures. Question planifiée à la date, sinon tirage dans un « sac » (dans l'ordre ou au hasard déterministe selon la date et une graine), figé dans l'historique à la première visite du jour (400 jours gardés).
 - **Routes** : `answer` (POST, juge la réponse), `board` (POST, classement), `card.js` (GET, petit script du bloc d'accueil). Limites par personne (empreinte du cœur) et limite globale, piège à robots, corps bornés.
 - **Service facultatif** `audience.session` : pseudo, une participation par jour (`claim`), limites. Sans lui, pas de classement, et le module marche seul.
