@@ -6,14 +6,14 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 ## 1.123.0 — 2026-12-05
 
-*In short: fewer settings to understand for the Twitch bot and the alerts overlay. Five technical settings of the bot and the silence warning of the alerts become fixed values, and four settings are folded under "More options". Your own values are kept and the protections do not change.*
+*In short: fewer settings to understand for the Twitch bot and the alerts overlay. Five technical settings of the bot and the silence warning of the alerts become fixed values, and four settings are folded under "Advanced settings". Your own values are kept and the protections do not change.*
 
 ### Improvements
 
 - **Twitch bot 1.28.0: five advanced settings less, with a fixed value instead.** Default wait between two answers of a command (20 seconds), default wait for each person (60 seconds), at most 12 answers per 30 seconds, at most 6 word-trigger answers per minute, a message from Twitch older than 10 minutes is refused. The waits of each command are still set in its window. If you had changed one of these settings, your value is still read and still applies, within the same limits as before; it is never rewritten (a shorter age limit, for example 3 minutes, stays 3 minutes).
-- **Twitch bot: "Tell the chat when points are given back" is folded under "More options"** in the Rewards tab. It works as before.
+- **Twitch bot: "Tell the chat when points are given back" is folded under "Advanced settings"** in the Rewards tab. It works as before.
 - **Alerts overlay 1.23.0: the silence warning is fixed at 3 hours.** The window "Journal and e-mails" has two fields now. A value you had chosen (0 to 48 hours) is still read and still applies; the warning, the "Degraded" state and the e-mail do not change.
-- **Alerts overlay: three settings are folded under "More options"**: the accent colour, the seconds on screen and the pause between two alerts. They work as before.
+- **Alerts overlay: three settings are folded under "Advanced settings"**: the accent colour, the seconds on screen and the pause between two alerts. They work as before.
 - **The protections do not change.** A replayed message from Twitch is still refused, the bot still stays far below Twitch's limit, and word triggers still cannot flood the chat. Channel point rewards and Home Assistant keep their "live" check.
 
 ### Known limits

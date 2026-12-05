@@ -11,12 +11,12 @@
 - **FR : vos anciennes valeurs sont conservées.** Si vous aviez changé l'un de ces réglages, votre valeur est toujours lue et s'applique toujours, dans les mêmes limites qu'avant. Elle n'est jamais réécrite. Un âge maximum plus court, par exemple 3 minutes, reste de 3 minutes.
 - **EN: the protections do not change.** A replayed message from Twitch is still refused, the bot still stays far below Twitch's limit, and word triggers still cannot flood the chat.
 - **FR : les protections ne changent pas.** Un message de Twitch rejoué est toujours refusé, le bot reste toujours loin de la limite de Twitch, et les mots déclencheurs ne peuvent toujours pas inonder le chat.
-- **EN: Twitch bot, "Tell the chat when points are given back" is folded under "More options"** in the Rewards tab. It works as before.
-- **FR : Bot Twitch, « Prévenir le chat quand des points sont rendus » passe sous « Plus d'options »** dans l'onglet « Récompenses ». Il marche comme avant.
+- **EN: Twitch bot, "Tell the chat when points are given back" is folded under "Advanced settings"** in the Rewards tab. It works as before.
+- **FR : Bot Twitch, « Prévenir le chat quand des points sont rendus » passe sous « Réglages avancés »** dans l'onglet « Récompenses ». Il marche comme avant.
 - **EN: Alerts overlay, the silence warning is fixed at 3 hours.** The window "Journal and e-mails" has two fields now. A value you had chosen (0 to 48 hours) is still read and still applies; the warning, the "Degraded" state and the e-mail do not change.
 - **FR : Overlay alertes, l'alerte de silence est fixée à 3 heures.** La fenêtre « Journal et e-mails » a maintenant deux champs. Une valeur que vous aviez choisie (0 à 48 heures) est toujours lue et s'applique toujours ; l'alerte, l'état « Dégradé » et l'e-mail ne changent pas.
-- **EN: Alerts overlay, three settings are folded under "More options"**: the accent colour, the seconds on screen and the pause between two alerts. They work as before.
-- **FR : Overlay alertes, trois réglages passent sous « Plus d'options »** : la couleur d'accent, les secondes à l'écran et la pause entre deux alertes. Ils marchent comme avant.
+- **EN: Alerts overlay, three settings are folded under "Advanced settings"**: the accent colour, the seconds on screen and the pause between two alerts. They work as before.
+- **FR : Overlay alertes, trois réglages passent sous « Réglages avancés »** : la couleur d'accent, les secondes à l'écran et la pause entre deux alertes. Ils marchent comme avant.
 
 ### For developers / Pour les développeurs
 

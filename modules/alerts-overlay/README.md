@@ -17,7 +17,7 @@ The stream lives in memory in the server process (a single server, like the stan
 
 - **The silence warning is fixed at 3 hours.** The window "Journal and e-mails" has two fields now (how long the journal is kept, the e-mails); its summary line no longer names the silence. The warning itself does not change: live with no event for 3 hours, the connection card says "Degraded" with the reason, and the e-mail goes out as before.
 - **A value saved before is kept.** A `silentHours` already in the options of the listening (0 to 48, 0 = never) is still read and still applies; saving the window never rewrites it. The hand-over from Twitch activity still copies it (`twitch/home.mjs`).
-- **Three settings are folded under "More options"**: the accent colour, the seconds on screen and the pause between two alerts. They work as before and stay in their sections of the Live page. The duration of one alert type (`durationSeconds` of the assistant tools `alert_template_update` and `reaction_set`) is unchanged.
+- **Three settings are folded under "Advanced settings"**: the accent colour, the seconds on screen and the pause between two alerts. They work as before and stay in their sections of the Live page. The duration of one alert type (`durationSeconds` of the assistant tools `alert_template_update` and `reaction_set`) is unchanged.
 - For developers: `SILENT` (0 to 48, default 3) and `settingsOf` (twitch/settings.mjs) are unchanged; `health.silent` still reads `silentHours`. `accentColor`, `durationSeconds` and `minGapSeconds` are `rare` (they stay in the places `events` and `rules`). Text keys removed: `opt_silent`, `opt_silent_help`, `opt_sum_silent`, `opt_unit_hours`.
 
 ## Twitch activity is part of this module (version 1.18.0)
