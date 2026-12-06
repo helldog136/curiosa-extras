@@ -51,11 +51,11 @@ async function product(ctx, over = {}) {
   assert.ok(r.value, JSON.stringify(r.errors));
   return D.getProduct(ctx, await D.saveProduct(ctx, null, r.value));
 }
-const SUBJECT = { name: "Atelier Lune Douce", address: "1 Example street\n1000 Brussels", email: "Contact@Example.org", vatStatus: "subject", vatNumber: "BE0000000000", legalForm: "Sole proprietorship", companyNumber: "0000.000.000", mediation: "Mediation body Etoile Nord, 2 Example street, 1000 Brussels", privacyUrl: "https://example.org/privacy" };
+const SUBJECT = { name: "Atelier Lune Douce", address: "1 Example street\n1000 Brussels", email: "Contact@Example.org", sellerKind: "business", vatStatus: "subject", vatNumber: "BE0000000000", legalForm: "Sole proprietorship", companyNumber: "0000.000.000", mediation: "Mediation body Etoile Nord, 2 Example street, 1000 Brussels", privacyUrl: "https://example.org/privacy" };
 
 // ── 1. The seller's legal identity ──────────────────────────────────────────────────────────────────────────────
 test("identity: the VAT status has no default and is a choice of two; the number is asked only for «subject»; rare details are optional and bounded", () => {
-  const base = { name: "Atelier Lune Douce", address: "1 Example street, 1000 Brussels", email: "contact@example.org" };
+  const base = { name: "Atelier Lune Douce", address: "1 Example street, 1000 Brussels", email: "contact@example.org", sellerKind: "person" };
   assert.deepEqual(Object.keys(St.normaliseSeller(base).errors), ["vatStatus"], "the status must be chosen");
   assert.deepEqual(Object.keys(St.normaliseSeller({ ...base, vatStatus: "exempt" }).errors), ["vatStatus"], "only the two choices");
   assert.deepEqual(Object.keys(St.normaliseSeller({ ...base, vatStatus: "subject" }).errors), ["vatNumber"]);
@@ -66,7 +66,7 @@ test("identity: the VAT status has no default and is a choice of two; the number
   assert.equal(franchise.vatNumber, "", "a number typed for a seller who is not subject to VAT is not kept");
   assert.equal(St.normaliseSeller({ ...base, vatStatus: "franchise", privacyUrl: "http://example.org/p" }).errors.privacyUrl, "privacyUrl", "https only");
   assert.equal(St.normaliseSeller({ ...base, vatStatus: "franchise", privacyUrl: "https://user:pw@example.org/p" }).errors.privacyUrl, "privacyUrl", "no credentials in an address");
-  const long = St.normaliseSeller({ ...base, vatStatus: "franchise", legalForm: "x".repeat(500), companyNumber: "y".repeat(500), mediation: "z".repeat(5000) }).value;
+  const long = St.normaliseSeller({ ...base, sellerKind: "business", vatStatus: "franchise", legalForm: "x".repeat(500), companyNumber: "y".repeat(500), mediation: "z".repeat(5000) }).value;
   assert.deepEqual([long.legalForm.length, long.companyNumber.length, long.mediation.length], [80, 40, 600]);
   assert.equal(St.normaliseSeller({ ...base, vatStatus: "franchise" }).value.legalForm, "", "optional");
 });
@@ -74,8 +74,9 @@ test("identity: complete only with the VAT status; a seller saved before has con
   const ctx = mk({ seller: false });
   assert.equal(await St.readIdentity(ctx), null);
   ctx.api.store.seed([{ collection: "config", key: "seller", data: { name: "Atelier Lune Douce", address: "1 Example street, 1000 Brussels", email: "contact@example.org" } }]);
-  assert.ok(await St.readSeller(ctx), "step 1 is done with the contact details");
+  assert.ok(await St.readSeller(ctx), "the contact details are there");
   assert.equal(await St.readIdentity(ctx), null, "but the identity is not complete");
+  assert.deepEqual(await St.sellerStep(ctx), { done: false, partial: true }, "step 1 is not «done» with the contact details only: it is to complete");
   assert.equal(await St.legalDone(ctx), false);
   assert.ok((await def.adminActions.saveSeller.run(ctx, SUBJECT)).ok);
   const id = await St.readIdentity(ctx);
@@ -84,12 +85,14 @@ test("identity: complete only with the VAT status; a seller saved before has con
   damaged.api.store.seed([{ collection: "config", key: "seller", data: { ...SUBJECT, vatNumber: "" } }]);
   assert.equal(await St.readIdentity(damaged), null, "«subject» without a number counts as not done");
 });
-test("identity window: five fields in sight (name, address, e-mail, VAT status, VAT number), the rest folded, each free field with an example, no promise about tax", async () => {
+test("identity window: five fields in sight (name, address, e-mail, how you sell, VAT status), the rest folded, each free field with an example, no promise about tax", async () => {
   const ctx = mk({ seller: false });
   const dlg = form(await blocksOf(ctx, { seller: "1" }));
   const shown = dlg.fields.filter((f) => !f.folded);
-  assert.deepEqual(shown.map((f) => f.name), ["name", "address", "email", "vatStatus", "vatNumber"]);
-  assert.deepEqual(dlg.fields.filter((f) => f.folded).map((f) => f.name), ["legalForm", "companyNumber", "mediation", "privacyUrl"]);
+  assert.deepEqual(shown.map((f) => f.name), ["name", "address", "email", "sellerKind", "vatStatus"]);
+  assert.deepEqual(dlg.fields.filter((f) => f.folded).map((f) => f.name), ["vatNumber", "companyNumber", "legalForm", "mediation", "privacyUrl"]);
+  const kind = dlg.fields.find((f) => f.name === "sellerKind");
+  assert.equal(kind.kind, "segmented"); assert.deepEqual(kind.options.map((o) => o.label), ["A business", "A person"]); assert.equal(kind.value, "", "nothing chosen for the person");
   const vat = dlg.fields.find((f) => f.name === "vatStatus");
   assert.equal(vat.kind, "segmented"); assert.deepEqual(vat.options.map((o) => o.label), ["Subject to VAT", "Not subject to VAT (franchise)"]); assert.equal(vat.value, "", "nothing chosen for the person");
   assert.ok(dlg.fields.filter((f) => f.kind !== "segmented").every((f) => f.example), "an example under every free field");
@@ -142,7 +145,7 @@ test("generation: the VAT status, the delivery and the optional lines each chang
   const nt = Legal.generate("notice", "en", f1), tt = Legal.generate("terms", "en", f1);
   assert.match(nt, /VAT: not applicable \(franchise\)/); assert.doesNotMatch(nt, /VAT number|Legal form|Company number/);
   assert.match(tt, /not subject to VAT, so no VAT is added/);
-  assert.doesNotMatch(nt + tt, /Mediation body|privacy/i, "no mediation line and no privacy link when the seller wrote none");
+  assert.doesNotMatch(nt + tt, /Mediation body|https:\/\/example\.org\/privacy|turn to this body/i, "no dispute resolution line and no privacy link when the seller wrote none");
   assert.match(Legal.generate("terms", "en", await factsOf(ctx, IDENT)), /They include VAT\./);
   await Ship.saveConfig(ctx, Ship.normaliseConfig("none", { pickupInfo: "Saturdays at the market" }).value);
   assert.match(Legal.generate("terms", "en", await factsOf(ctx, IDENT)), /picked up in person\. Saturdays at the market/);
@@ -438,10 +441,12 @@ test("setup assistant: step 3 is done only with the complete identity AND both p
   assert.equal((await St.setup(ctx, { fresh: true })).opens, false);
   ctx.api.store.seed([{ collection: "config", key: "seller", data: { name: "Atelier Lune Douce", address: "1 Example street, 1000 Brussels", email: "contact@example.org" } }]);
   let s = await St.setup(ctx, { fresh: true });
-  assert.deepEqual(s.steps.map((x) => x.done), [true, true, false], "contact details and payment done, the pages not");
+  assert.deepEqual(s.steps.map((x) => x.done), [false, true, false], "the contact details alone are not a complete identity: step 1 is not done, the pages cannot be written");
   assert.equal(s.opens, false); assert.equal(await St.openState(ctx), "notSetUp");
   let blocks = await blocksOf(ctx);
-  assert.match(tableOf(blocks, "Step").rows[2][1].title, /VAT status to your details first/, "the reason is on the pill, the way is the details link");
+  assert.deepEqual(steps(blocks).map((r) => r[1]), ["To complete", "Done", "To do"], "step 1 says «To complete», not «Done»");
+  assert.match(tableOf(blocks, "Step").rows[0][1].title, /how you sell/, "the reason is on the pill");
+  assert.match(tableOf(blocks, "Step").rows[2][1].title, /Complete your details first/, "the reason is on the pill, the way is the details link");
   assert.deepEqual(blocks.flatMap((b) => b.items ?? []).map((i) => i.label).filter((l) => /Publish/.test(l)), [], "no page window before the details are complete");
   assert.ok((await def.adminActions.saveSeller.run(ctx, SUBJECT)).ok);
   blocks = await blocksOf(ctx);
@@ -527,18 +532,141 @@ test("N3: saving the details or a page drops the kept answer, and the answer is 
   assert.ok(!memo.has(a.instance.key), "a published page: the same");
 });
 
+
+// ── 8b. A4b: the order button, the information given before the contract, the company number ──────────────────
+test("checkout button: it says the order carries an obligation to pay, in both languages, from the one text key the browser script reads", async () => {
+  assert.equal(en.placeOrder, "Order with obligation to pay"); assert.equal(fr.placeOrder, "Commande avec obligation de paiement");
+  for (const l of [en, fr]) { assert.ok(l.placeOrder.length <= 60); assert.deepEqual(labelProblems(l.placeOrder), []); assert.doesNotMatch(l.errTerms, /place the order|passez la commande/i, "the error does not name the old button"); }
+  const ctx = mk();
+  const p = await html(ctx);
+  assert.ok(p.includes(en.placeOrder), "the page hands the label to the script");
+  assert.match(fs.readFileSync(`${DIR}/scripts/shop.js`, "utf8"), /text: T\.order/, "the script uses it, nothing else says «place»");
+  const frPage = await html(mk({ locale: "fr" }));
+  assert.ok(frPage.includes(fr.placeOrder));
+  const all = JSON.stringify([en, fr]);
+  assert.doesNotMatch(all, /Place the order|Passer la commande/);
+});
+test("terms: a model withdrawal form is there, filled with the seller's name, address and e-mail, with blanks for the customer, in both languages", async () => {
+  const ctx = mk();
+  const facts = await factsOf(ctx, IDENT);
+  const terms = Legal.generateAll("terms", facts);
+  assert.match(terms.en, /Model withdrawal form/); assert.match(terms.fr, /Modèle de formulaire de rétractation/);
+  assert.match(terms.en, /To: Atelier Lune Douce, 1 Example street, 1000 Brussels, contact@example\.org/);
+  assert.match(terms.fr, /À l'attention de Atelier Lune Douce, 1 Example street, 1000 Brussels, contact@example\.org/);
+  for (const [t, labels] of [[terms.en, ["Order number: [order number]", "Name: [your name]", "Address: [your address]", "Date: [date]"]], [terms.fr, ["Numéro de commande : [numéro de commande]", "Nom : [votre nom]", "Adresse : [votre adresse]", "Date : [date]"]]]) for (const x of labels) assert.ok(t.includes(x), x);
+  assert.doesNotMatch(terms.en + terms.fr, /\[\[/, "single brackets only: the form is not an unfilled marker, the page can be published");
+  assert.equal(Legal.normaliseText(terms.en).value, terms.en); assert.equal(Legal.normaliseText(terms.fr).value, terms.fr);
+  assert.doesNotMatch(Legal.generate("notice", "en", facts), /withdrawal form/, "the form belongs to the terms");
+  assert.match(Legal.renderText(terms.en), /Order number: \[order number\]/, "it is shown on the public page");
+});
+test("notice: the dispute resolution body is the seller's words, introduced by one line, and nothing at all when it is empty", async () => {
+  const ctx = mk();
+  const withBody = Legal.generate("notice", "en", await factsOf(ctx, IDENT));
+  assert.match(withBody, /you may turn to this body\.\n\nMediation body Etoile Nord/);
+  assert.match(Legal.generate("notice", "fr", await factsOf(ctx, IDENT)), /vous adresser à cet organisme\.\n\nMediation body Etoile Nord/);
+  for (const lang of Legal.LANGS) for (const doc of Legal.DOCS) {
+    const none = Legal.generate(doc, lang, await factsOf(ctx, { ...IDENT, mediation: "   " }));
+    assert.doesNotMatch(none, /turn to this body|adresser à cet organisme|Mediation body/, `${doc} ${lang}: no line, no placeholder`);
+    assert.doesNotMatch(none, /\{\w+\}/, "no unfilled variable");
+  }
+  assert.equal(en.fMediation, "Dispute resolution body"); assert.equal(fr.fMediation, "Organisme de règlement des litiges");
+});
+test("privacy text: who is responsible, why, who receives the data, how long (the setting), the rights and how to use them, the right to complain; the same in both languages", async () => {
+  const ctx = mk({ settings: { retentionDays: 45 } });
+  await Ship.saveConfig(ctx, Ship.normaliseConfig("flat", { flat: "5.00" }).value);
+  const facts = await factsOf(ctx, IDENT);
+  for (const doc of Legal.DOCS) {
+    const e = Legal.generate(doc, "en", facts), f = Legal.generate(doc, "fr", facts);
+    assert.match(e, /Who is responsible for your data: Atelier Lune Douce, 1 Example street, 1000 Brussels\. Contact: contact@example\.org/); assert.match(f, /Responsable de vos données : Atelier Lune Douce/);
+    assert.match(e, /process your order, deliver it, take your payment and keep our accounts/); assert.match(f, /traiter votre commande, la livrer, encaisser le paiement et tenir notre comptabilité/);
+    assert.match(e, /the site host, the site's mail sender and the carrier that brings your order/); assert.match(f, /à l'hébergeur du site, à son envoi de courriels et au transporteur qui apporte votre commande/); assert.doesNotMatch(e, /share them only/); assert.doesNotMatch(f, /ne les transmettons qu/);
+    assert.match(e, /erase them 45 days after the order/, "the retention is the setting in force"); assert.match(f, /effaçons 45 jours après/);
+    assert.match(e, /a payment is waiting for a refund/); assert.match(f, /un paiement attend un remboursement/);
+    assert.match(e, /right to see, correct or erase your data, and to object[^]*write to contact@example\.org/); assert.match(f, /droit de consulter, corriger ou effacer vos données, et de vous opposer[^]*écrivez à contact@example\.org/);
+    assert.match(e, /complain to the data protection authority of your country/); assert.match(f, /plainte auprès de l'autorité de protection des données de votre pays/);
+  }
+  await Ship.saveConfig(ctx, Ship.normaliseConfig("none", { pickupInfo: "Saturdays at the market" }).value);
+  const pickup = Legal.generate("terms", "en", await factsOf(ctx, IDENT));
+  assert.match(pickup, /site host and the site's mail sender/); assert.doesNotMatch(pickup, /share them only/); assert.doesNotMatch(pickup, /carrier/, "no carrier is named for a pickup-only shop");
+  for (const k of ["lg_data_controller", "lg_data_purposes", "lg_data_recipients", "lg_data_recipients_pickup", "lg_data_rights", "lg_data_authority", "lg_dispute", "lg_t_wf_intro", "lg_t_wf"]) assert.ok(en[k] && fr[k], k);
+  assert.doesNotMatch(JSON.stringify([en, fr]), /lawyer|accountant|avocat\b|comptable\b/i, "no named role in a public repository");
+});
+test("public privacy text (module.json): the same facts in both languages, the cart cookie holds no personal data, a payment waiting for a refund holds the data", () => {
+  const { en: pe, fr: pf } = manifest.privacy;
+  assert.match(pe, /holds no personal data/); assert.match(pf, /il ne contient aucune donnée personnelle/, "the French text keeps the sentence the English one has");
+  assert.match(pe, /a payment waiting for a refund/); assert.match(pf, /un paiement qui attend un remboursement/);
+  assert.match(pe, /dispute/); assert.match(pf, /litige/);
+  assert.doesNotMatch(JSON.stringify([en, fr, manifest.privacy]), /pour de vrai|for real\b/i, "a neutral phrase, not a familiar one");
+});
+test("README: the export leaves out the private note", () => {
+  const readme = fs.readFileSync(`${DIR}/README.md`, "utf8");
+  assert.match(readme, /The private note is NOT in the export/);
+  assert.doesNotMatch(readme, /sell for real|lawyer|accountant/i);
+});
+
+// ── 8c. Business or person, the company number, the exact state of step 1 ─────────────────────────────────────
+test("business or person: a two-choice control with no default; a business must give its company number; a person's number is never kept", () => {
+  const base = { name: "Atelier Lune Douce", address: "1 Example street, 1000 Brussels", email: "contact@example.org", vatStatus: "franchise" };
+  assert.deepEqual(Object.keys(St.normaliseSeller(base).errors), ["sellerKind"], "nothing chosen for the person");
+  assert.deepEqual(Object.keys(St.normaliseSeller({ ...base, sellerKind: "company" }).errors), ["sellerKind"], "only the two choices");
+  const noNumber = St.normaliseSeller({ ...base, sellerKind: "business", companyNumber: "  " });
+  assert.deepEqual(Object.keys(noNumber.errors), ["companyNumber"], "a business cannot open the shop without a company number");
+  assert.equal(noNumber.errors.companyNumber, "companyNumber");
+  assert.equal(St.normaliseSeller({ ...base, sellerKind: "business", companyNumber: "0000.000.000", legalForm: "Sole proprietorship" }).value.companyNumber, "0000.000.000");
+  const person = St.normaliseSeller({ ...base, sellerKind: "person", companyNumber: "0000.000.000", legalForm: "Sole proprietorship" }).value;
+  assert.deepEqual([person.sellerKind, person.companyNumber, person.legalForm], ["person", "", ""], "hidden and cleared for a person");
+  for (const l of [en, fr]) assert.match(l.errSeller_companyNumber, /0000\.000\.000/, "the message has an example");
+});
+test("step 1 states are exact: «To do» with nothing, «To complete» with contact details but no identity or no company number, «Done» only with the whole identity", async () => {
+  const ctx = mk({ seller: false, legal: false });
+  const first = async () => { const b = await blocksOf(ctx); return tableOf(b, "Step")?.rows[0].map((c) => cellText(c)); };
+  assert.equal((await first())[1], "To do");
+  // saved before this task: no «how you sell»
+  ctx.api.store.seed([{ collection: "config", key: "seller", data: { name: "Atelier Lune Douce", address: "1 Example street, 1000 Brussels", email: "contact@example.org", vatStatus: "franchise" } }]);
+  assert.equal((await first())[1], "To complete");
+  assert.equal((await St.setup(ctx, { fresh: true })).steps[0].done, false);
+  // a business without a company number stored (a damaged document)
+  const row = (await ctx.api.store.page("config", { limit: 20 })).items.find((r) => r.key === "seller");
+  await ctx.api.store.update(row.id, { name: "Atelier Lune Douce", address: "1 Example street, 1000 Brussels", email: "contact@example.org", vatStatus: "franchise", sellerKind: "business", companyNumber: "" });
+  assert.equal((await first())[1], "To complete", "a business without its number is not done");
+  assert.equal(await St.openState(ctx), "notSetUp");
+  const refused = await def.adminActions.saveSeller.run(ctx, { name: "Atelier Lune Douce", address: "1 Example street, 1000 Brussels", email: "contact@example.org", sellerKind: "business", vatStatus: "franchise" });
+  assert.match(refused.errors.companyNumber, /for example 0000\.000\.000/); assert.equal((await first())[1], "To complete");
+  assert.ok((await def.adminActions.saveSeller.run(ctx, { name: "Atelier Lune Douce", address: "1 Example street, 1000 Brussels", email: "contact@example.org", sellerKind: "business", companyNumber: "0000.000.000", vatStatus: "franchise" })).ok);
+  assert.equal((await first())[1], "Done");
+  assert.ok((await def.adminActions.saveSeller.run(ctx, { name: "Atelier Lune Douce", address: "1 Example street, 1000 Brussels", email: "contact@example.org", sellerKind: "person", vatStatus: "franchise" })).ok);
+  assert.equal((await first())[1], "Done", "a person needs no company number");
+  assert.equal((await St.readIdentity(ctx)).companyNumber, "");
+  const notice = Legal.generate("notice", "en", await factsOf(ctx, await St.readIdentity(ctx)));
+  assert.doesNotMatch(notice, /Company number/, "no number line for a person");
+});
+test("«Details changed» also follows the identity (how you sell, the e-mail) and the retention setting", async () => {
+  const ctx = mk({ legal: false });
+  await def.adminActions.saveSeller.run(ctx, SUBJECT);
+  for (const d of Legal.DOCS) { const f = form(await blocksOf(ctx, { legal: d })); assert.ok((await def.adminActions.saveLegal.run(ctx, { id: d, textEn: valueOf(f, "textEn"), textFr: valueOf(f, "textFr") })).ok); }
+  const states = async () => legalRows(await blocksOf(ctx)).rows.map((r) => cellText(r[1]));
+  assert.deepEqual(await states(), ["Published", "Published"]);
+  await def.adminActions.saveSeller.run(ctx, { ...SUBJECT, email: "other@example.org" });
+  assert.deepEqual(await states(), ["Details changed", "Details changed"], "the identity moved");
+  await def.adminActions.saveSeller.run(ctx, SUBJECT);
+  assert.deepEqual(await states(), ["Published", "Published"], "back to the same facts");
+  const longer = mk({ store: ctx.api.store, settings: { retentionDays: 90 } });
+  longer.can = ctx.can;
+  assert.deepEqual(legalRows(await blocksOf(longer)).rows.map((r) => cellText(r[1])), ["Details changed", "Details changed"], "the retention setting moved");
+});
+
 // ── 9. Texts ────────────────────────────────────────────────────────────────────────────────────────────────────
 test("texts: English and French have the same keys and the same {variables}; every label is short and without a trailing colon; the admin words avoid the words of code", () => {
   assert.deepEqual(Object.keys(en).sort(), Object.keys(fr).sort());
   const vars = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join();
   for (const k of Object.keys(en)) assert.equal(vars(fr[k]), vars(en[k]), k);
-  const labels = ["fVatStatus", "vat_subject", "vat_franchise", "fVatNumber", "fLegalForm", "fCompanyNumber", "fMediation", "fPrivacyUrl", "fTextEn", "fTextFr", "publish_notice", "publish_terms", "legalRewrite", "legalTemplateTag", "legalState_published", "legalState_changed", "legalState_none", "legal_notice", "legal_terms", "colPage", "colSaved", "legalTitle", "acceptTerms", "readTerms"];
+  const labels = ["fVatStatus", "vat_subject", "vat_franchise", "fVatNumber", "fLegalForm", "fCompanyNumber", "fMediation", "fPrivacyUrl", "fTextEn", "fTextFr", "publish_notice", "publish_terms", "legalRewrite", "legalTemplateTag", "legalState_published", "legalState_changed", "legalState_none", "legal_notice", "legal_terms", "colPage", "colSaved", "legalTitle", "acceptTerms", "readTerms", "placeOrder", "fSellerKind", "kind_business", "kind_person", "stepPartial", "companyNumberHelp"];
   for (const k of labels) for (const l of [en, fr]) {
     assert.ok(l[k].length <= 60, `${k}: ${l[k].length} characters`);
     assert.deepEqual(labelProblems(l[k]), [], k);
     assert.deepEqual(forbiddenWords(l[k], "shop"), [], k);
   }
-  for (const k of ["legalTemplateTip", "legalChangedTip", "legalNeedsIdentity", "legalTipIdentity", "vatNumberHelp", "exMediation"]) for (const l of [en, fr]) assert.deepEqual(toneProblems(l[k], l === en ? "en" : "fr"), [], k);
-  assert.ok(en.vatNumberHelp.length <= 60 && fr.vatNumberHelp.length <= 60, "a visible help is one short line");
+  for (const k of ["legalTemplateTip", "legalChangedTip", "legalNeedsIdentity", "legalTipIdentity", "vatNumberHelp", "exMediation", "stepPartialTip", "errSeller_sellerKind", "errSeller_companyNumber", "errTerms"]) for (const l of [en, fr]) assert.deepEqual(toneProblems(l[k], l === en ? "en" : "fr"), [], k);
+  assert.ok([en, fr].every((l) => l.vatNumberHelp.length <= 60 && l.companyNumberHelp.length <= 60), "a visible help is one short line");
   assert.doesNotMatch(JSON.stringify({ r: manifest.rights, s: manifest.settings, l: manifest.logEvents }), /legal|terms/i, "no new right, setting or journal event: only the privacy text mentions the accepted terms");
 });

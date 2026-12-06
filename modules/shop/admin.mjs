@@ -91,12 +91,14 @@ function stateBlock(ctx, status, manage, setup) {
 async function setupBlocks(ctx, setup) {
   const done = Object.fromEntries(setup.steps.map((x) => [x.id, x.done]));
   const identity = await St.readIdentity(ctx);
-  const tip = (id) => (id === "legal" && !identity && done.seller ? ctx.t("legalTipIdentity") : undefined);
+  const partial = setup.steps.find((x) => x.id === "seller")?.partial === true;
+  const tip = (id) => (id === "legal" && !identity ? ctx.t("legalTipIdentity") : id === "seller" && partial ? ctx.t("stepPartialTip") : undefined);
+  const stateOf = (x) => (x.done ? { text: ctx.t("stepDone"), badge: "ok" } : { text: ctx.t(x.partial ? "stepPartial" : "stepTodo"), badge: "warn", ...(tip(x.id) ? { title: tip(x.id) } : {}) });
   const blocks = [
     { type: "heading", text: ctx.t("setupTitle") },
-    { type: "table", columns: [ctx.t("colStep"), ctx.t("colState")], rows: setup.steps.map((x, i) => [`${i + 1}. ${ctx.t(`step_${x.id}`)}`, { text: ctx.t(x.done ? "stepDone" : "stepTodo"), badge: x.done ? "ok" : "warn", ...(!x.done && tip(x.id) ? { title: tip(x.id) } : {}) }]) },
+    { type: "table", columns: [ctx.t("colStep"), ctx.t("colState")], rows: setup.steps.map((x, i) => [`${i + 1}. ${ctx.t(`step_${x.id}`)}`, stateOf(x)]) },
   ];
-  const links = [{ label: ctx.t(done.seller ? "editSeller" : "addSeller"), href: "?seller=1", presentation: "dialog" }];
+  const links = [{ label: ctx.t(done.seller || partial ? "editSeller" : "addSeller"), href: "?seller=1", presentation: "dialog" }];
   // Step 3: each page still to publish has its own way in (only once the details are complete: the texts are written from them).
   if (!done.legal && identity) for (const d of Legal.DOCS) if (!(await Legal.current(ctx, d))) links.push({ label: ctx.t(`publish_${d}`), href: `?legal=${d}`, presentation: "dialog" });
   blocks.push({ type: "links", items: links });
@@ -118,10 +120,11 @@ async function sellerDialog(ctx) {
       { name: "name", label: ctx.t("fSellerName"), required: true, value: cur.name ?? "", example: ctx.t("exSellerName") },
       { name: "address", label: ctx.t("fSellerAddress"), kind: "textarea", required: true, value: cur.address ?? "", example: ctx.t("exSellerAddress") },
       { name: "email", label: ctx.t("fSellerEmail"), kind: "email", required: true, value: cur.email ?? "", example: "contact@example.org" },
+      { name: "sellerKind", label: ctx.t("fSellerKind"), kind: "segmented", required: true, value: cur.sellerKind ?? "", options: St.SELLER_KINDS.map((x) => ({ value: x, label: ctx.t(`kind_${x}`) })) },
       { name: "vatStatus", label: ctx.t("fVatStatus"), kind: "segmented", required: true, value: cur.vatStatus ?? "", options: St.VAT_STATUSES.map((x) => ({ value: x, label: ctx.t(`vat_${x}`) })) },
-      { name: "vatNumber", label: ctx.t("fVatNumber"), value: cur.vatNumber ?? "", example: "BE0000000000", help: ctx.t("vatNumberHelp") },
+      { name: "vatNumber", label: ctx.t("fVatNumber"), value: cur.vatNumber ?? "", example: "BE0000000000", help: ctx.t("vatNumberHelp"), folded: true },
+      { name: "companyNumber", label: ctx.t("fCompanyNumber"), value: cur.companyNumber ?? "", example: "0000.000.000", help: ctx.t("companyNumberHelp"), folded: true },
       { name: "legalForm", label: ctx.t("fLegalForm"), value: cur.legalForm ?? "", example: ctx.t("exLegalForm"), folded: true },
-      { name: "companyNumber", label: ctx.t("fCompanyNumber"), value: cur.companyNumber ?? "", example: "0000.000.000", folded: true },
       { name: "mediation", label: ctx.t("fMediation"), kind: "textarea", value: cur.mediation ?? "", example: ctx.t("exMediation"), folded: true },
       { name: "privacyUrl", label: ctx.t("fPrivacyUrl"), kind: "url", value: cur.privacyUrl ?? "", example: "https://example.org/privacy", folded: true },
     ],
@@ -130,7 +133,7 @@ async function sellerDialog(ctx) {
 /** What the window shows for the details a seller saved before the legal pages existed: the stored rare details, as they are. */
 async function rareDetails(ctx) {
   const d = (await ctx.api.store.getByKey("config", "seller"))?.data ?? {};
-  return { vatStatus: St.VAT_STATUSES.includes(d.vatStatus) ? d.vatStatus : "", vatNumber: String(d.vatNumber ?? ""), legalForm: String(d.legalForm ?? ""), companyNumber: String(d.companyNumber ?? ""), mediation: String(d.mediation ?? ""), privacyUrl: String(d.privacyUrl ?? "") };
+  return { sellerKind: St.SELLER_KINDS.includes(d.sellerKind) ? d.sellerKind : "", vatStatus: St.VAT_STATUSES.includes(d.vatStatus) ? d.vatStatus : "", vatNumber: String(d.vatNumber ?? ""), legalForm: String(d.legalForm ?? ""), companyNumber: String(d.companyNumber ?? ""), mediation: String(d.mediation ?? ""), privacyUrl: String(d.privacyUrl ?? "") };
 }
 
 // ── The legal pages ─────────────────────────────────────────────────────────────────────────────────────────────

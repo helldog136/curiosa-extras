@@ -185,15 +185,15 @@ test("setup assistant: three steps, each done or to do, the shop stays closed un
   // step 1 through the window
   const dlg = (await blocksOf(ctx, { seller: "1" })).find((b) => b.type === "adminForm");
   assert.equal(dlg.presentation, "dialog"); assert.equal(dlg.cancelHref, "?"); assert.equal(dlg.action, "saveSeller"); assert.equal(dlg.submitLabel, "Save your details");
-  assert.deepEqual(dlg.fields.filter((f) => !f.folded).map((f) => f.name), ["name", "address", "email", "vatStatus", "vatNumber"], "five fields in sight");
-  assert.deepEqual(dlg.fields.filter((f) => f.folded).map((f) => f.name), ["legalForm", "companyNumber", "mediation", "privacyUrl"], "the rare details are folded");
+  assert.deepEqual(dlg.fields.filter((f) => !f.folded).map((f) => f.name), ["name", "address", "email", "sellerKind", "vatStatus"], "five fields in sight");
+  assert.deepEqual(dlg.fields.filter((f) => f.folded).map((f) => f.name), ["vatNumber", "companyNumber", "legalForm", "mediation", "privacyUrl"], "the rare details are folded");
   assert.ok(dlg.fields.slice(0, 3).every((f) => f.required && f.example));
   assert.deepEqual(problems([dlg]), []);
   const bad = await def.adminActions.saveSeller.run(ctx, { name: "", address: "x", email: "nope" });
-  assert.deepEqual(Object.keys(bad.errors).sort(), ["address", "email", "name", "vatStatus"]);
+  assert.deepEqual(Object.keys(bad.errors).sort(), ["address", "email", "name", "sellerKind", "vatStatus"]);
   for (const m of Object.values(bad.errors)) assert.match(m, /for example/);
   assert.equal(await St.readSeller(ctx), null, "nothing stored on an error");
-  const ok = await def.adminActions.saveSeller.run(ctx, { name: "  Atelier   Lune Douce ", address: "1 Example street\n1000 Brussels", email: "Contact@Example.org", vatStatus: "franchise" });
+  const ok = await def.adminActions.saveSeller.run(ctx, { name: "  Atelier   Lune Douce ", address: "1 Example street\n1000 Brussels", email: "Contact@Example.org", sellerKind: "person", vatStatus: "franchise" });
   assert.ok(ok.ok, JSON.stringify(ok));
   assert.deepEqual(await St.readSeller(ctx), { name: "Atelier Lune Douce", address: "1 Example street\n1000 Brussels", email: "contact@example.org" });
   blocks = await blocksOf(ctx);
