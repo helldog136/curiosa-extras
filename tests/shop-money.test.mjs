@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
 import { memStore } from "./helpers/contactsStore.mjs";
+import { LEGAL_SEED, TERMS_ID } from "./helpers/shopOpen.mjs";
 
 const { priceOrder } = await import("../modules/shop/money.mjs");
 const L = await import("../modules/shop/lib.mjs");
@@ -55,6 +56,7 @@ let n = 0;
 function mk() {
   const ctx = fakeCtx({ key: `sm${++n}`, basePath: "shop", moduleId: "shop", locale: "en", defaultLocale: "en", locales: ["en", "fr"], messages: en, settings: {} });
   ctx.api.store = memStore({ start: Date.now() - 3_600_000 });
+  ctx.api.store.seed(LEGAL_SEED);   // the terms of sale are published: an order needs them
   ctx.instance.id = `inst${n}`;
   ctx.can = () => true;
   return ctx;
@@ -79,7 +81,7 @@ test("through the real checkout: the stored order has the same total, tax and li
       assert.ok(c.token, JSON.stringify(c)); token = c.token;
       wanted.push({ unit: p.variants[0].price, qty, taxRate: p.taxRate ?? 0 });
     }
-    const res = await O.checkout(ctx, token, { name: "Camille", email: `camille${i}@example.org`, address: "1 Example street, 1000 Brussels, Belgium", country }, Date.now());
+    const res = await O.checkout(ctx, token, { name: "Camille", email: `camille${i}@example.org`, address: "1 Example street, 1000 Brussels, Belgium", country, terms: TERMS_ID }, Date.now());
     assert.ok(res.ok, JSON.stringify(res));
     const q = Ship.quote(cfg, country);
     const was = oldTotals(wanted, q);
@@ -118,7 +120,7 @@ test("pricing never reads a price from the browser: a product's stored price is 
   const pr = D.normaliseProduct({ title: "Plush fox", price: "12.50", stockMode: "unlimited", published: "on" });
   const p = await D.getProduct(ctx, await D.saveProduct(ctx, null, pr.value));
   const c = await C.addToCart(ctx, null, { productId: p.id, variantId: "v1", qty: 2, price: 1, unit: 1, total: 1 }, Date.now());
-  const res = await O.checkout(ctx, c.token, { name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium" }, Date.now());
+  const res = await O.checkout(ctx, c.token, { name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID }, Date.now());
   assert.equal((await D.getOrder(ctx, res.orderId)).total, 2500);
 });
 
@@ -155,5 +157,5 @@ test("cost and margin are dormant: the seller's form cannot set them, no screen 
   const row = (await D.listProducts(ctx))[0];
   assert.deepEqual([row.costCents, row.marginBp], [null, 2000], "a forged field of the form is ignored");
   for (const f of ["public.mjs", "cart.mjs", "orders.mjs", "mail.mjs", "routes.mjs", "payments.mjs", "stock.mjs"]) assert.doesNotMatch(fs.readFileSync(new URL(`../modules/shop/${f}`, import.meta.url), "utf8"), /costCents|marginBp|costOf|marginOf/, `${f} does not use them`);
-  for (const lang of ["en", "fr"]) assert.doesNotMatch(fs.readFileSync(new URL(`../modules/shop/locales/${lang}.json`, import.meta.url), "utf8"), /margin|marge|cost|coût|revient/i, "no text about them");
+  for (const lang of ["en", "fr"]) assert.doesNotMatch(fs.readFileSync(new URL(`../modules/shop/locales/${lang}.json`, import.meta.url), "utf8"), /margin|marge|cost price|cost of goods|prix de revient|coût de revient/i, "no text about them (the cost of delivery is not the cost price of a product)");
 });

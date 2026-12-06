@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
 import { memStore } from "./helpers/contactsStore.mjs";
-import { openShop } from "./helpers/shopOpen.mjs";
+import { openShop, TERMS_ID } from "./helpers/shopOpen.mjs";
 import { adminPageErgonomicsProblems } from "./helpers/ergonomics.mjs";
 import { cellText } from "@/core/adminkit/table";
 import { decideAdminAction } from "@/core/modules/adminActionAccess";
@@ -25,7 +25,7 @@ const M = await import("../modules/shop/mail.mjs");
 
 let n = 0;
 /** A shop context with one fake payment module (`calls` lists the payment pages it was asked for). `ready: false`: the module is installed but its code is missing. */
-function mk({ rights = ["manage", "email.view", "setup"], locale = "en", mailConfigured = true, ready = true, seller = true, store } = {}) {
+function mk({ rights = ["manage", "email.view", "setup"], locale = "en", mailConfigured = true, ready = true, seller = true, legal = true, store } = {}) {
   const calls = [];
   const methods = {
     describe: () => ({ ready, name: "Fake", mode: "test" }),
@@ -34,14 +34,14 @@ function mk({ rights = ["manage", "email.view", "setup"], locale = "en", mailCon
   };
   const ctx = fakeCtx({ mailConfigured, key: `op${++n}`, basePath: "shop", moduleId: "shop", locale, defaultLocale: "en", locales: ["en", "fr"], messages: locale === "en" ? en : fr, settings: {}, logEvents: manifest.logEvents, site: { name: "Atelier", tagline: "", logo: null }, serviceInstances: { "payment.provider": [{ instance: `fake${n}`, name: "Fake", methods }] } });
   ctx.api.store = store ?? memStore({ start: Date.now() - 3_600_000 });
-  openShop(ctx, { seller: seller && !store, payment: false });
+  openShop(ctx, { seller: seller && !store, payment: false, legal: legal && !store });
   ctx.instance.id = `oid${n}`;
   const set = new Set(rights);
   ctx.can = (r) => set.has(r);
   ctx.paymentPages = calls;
   return ctx;
 }
-const good = { name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium" };
+const good = { name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID };
 async function product(ctx, over = {}) {
   const r = D.normaliseProduct({ title: "Plush fox", price: "12.50", stockMode: "tracked", onHand: "5", published: "on", ...over });
   assert.ok(r.value, JSON.stringify(r.errors));
@@ -169,10 +169,10 @@ test("closed for another reason says so with a pill and a tooltip, and offers no
 
 // ── The setup assistant ─────────────────────────────────────────────────────────────────────────────────────────
 const steps = (blocks) => tableOf(blocks, "Step")?.rows.map((r) => [r[0], cellText(r[1]), r[1].badge]);
-test("setup assistant: three steps, each done or to do, the shop stays closed until the first two are done, and the card goes when all three are", async () => {
-  const ctx = mk({ seller: false, ready: false });
+test("setup assistant: three steps, each done or to do, the shop stays closed until all three are done, and the card goes when they are", async () => {
+  const ctx = mk({ seller: false, ready: false, legal: false });
   let blocks = await blocksOf(ctx);
-  assert.deepEqual(steps(blocks), [["1. Your details", "To do", "warn"], ["2. Payment", "To do", "warn"], ["3. Legal texts", "To do", "warn"]]);
+  assert.deepEqual(steps(blocks), [["1. Your details", "To do", "warn"], ["2. Payment", "To do", "warn"], ["3. Legal pages", "To do", "warn"]]);
   assert.ok(headings(blocks).includes("Set up the shop"));
   assert.match(blocks.flatMap((b) => b.items ?? []).map((i) => i.label).join("|"), /Add your details/);
   assert.match(blocks.flatMap((b) => b.items ?? []).map((i) => i.label).join("|"), /Open Fake/, "the payment module that is installed but not ready: one link to it");
@@ -185,13 +185,15 @@ test("setup assistant: three steps, each done or to do, the shop stays closed un
   // step 1 through the window
   const dlg = (await blocksOf(ctx, { seller: "1" })).find((b) => b.type === "adminForm");
   assert.equal(dlg.presentation, "dialog"); assert.equal(dlg.cancelHref, "?"); assert.equal(dlg.action, "saveSeller"); assert.equal(dlg.submitLabel, "Save your details");
-  assert.deepEqual(dlg.fields.map((f) => f.name), ["name", "address", "email"]); assert.ok(dlg.fields.every((f) => f.required && f.example));
+  assert.deepEqual(dlg.fields.filter((f) => !f.folded).map((f) => f.name), ["name", "address", "email", "vatStatus", "vatNumber"], "five fields in sight");
+  assert.deepEqual(dlg.fields.filter((f) => f.folded).map((f) => f.name), ["legalForm", "companyNumber", "mediation", "privacyUrl"], "the rare details are folded");
+  assert.ok(dlg.fields.slice(0, 3).every((f) => f.required && f.example));
   assert.deepEqual(problems([dlg]), []);
   const bad = await def.adminActions.saveSeller.run(ctx, { name: "", address: "x", email: "nope" });
-  assert.deepEqual(Object.keys(bad.errors).sort(), ["address", "email", "name"]);
+  assert.deepEqual(Object.keys(bad.errors).sort(), ["address", "email", "name", "vatStatus"]);
   for (const m of Object.values(bad.errors)) assert.match(m, /for example/);
   assert.equal(await St.readSeller(ctx), null, "nothing stored on an error");
-  const ok = await def.adminActions.saveSeller.run(ctx, { name: "  Atelier   Lune Douce ", address: "1 Example street\n1000 Brussels", email: "Contact@Example.org" });
+  const ok = await def.adminActions.saveSeller.run(ctx, { name: "  Atelier   Lune Douce ", address: "1 Example street\n1000 Brussels", email: "Contact@Example.org", vatStatus: "franchise" });
   assert.ok(ok.ok, JSON.stringify(ok));
   assert.deepEqual(await St.readSeller(ctx), { name: "Atelier Lune Douce", address: "1 Example street\n1000 Brussels", email: "contact@example.org" });
   blocks = await blocksOf(ctx);
@@ -200,20 +202,28 @@ test("setup assistant: three steps, each done or to do, the shop stays closed un
   assert.equal((await dlgValue(ctx, "name")), "Atelier Lune Douce", "the window shows what is saved");
   assert.match(await html(ctx), /The shop is closed\./, "step 2 is still to do");
 
-  // step 2: the payment module becomes ready
+  // step 2: the payment module becomes ready; step 3 (the two legal pages) is still to do and has its own way in
   const ready = mk({ store: ctx.api.store });
   ready.can = ctx.can;
   blocks = await blocksOf(ready);
-  assert.deepEqual(steps(blocks).map((s) => s.slice(1)), [["Done", "ok"], ["Done", "ok"], ["To do", "warn"]], "step 3 cannot be done yet: it stays to do");
-  assert.equal(blocks.find((b) => b.type === "heading" && b.text === "Set up the shop") !== undefined, true);
-  assert.match(tableOf(blocks, "Step").rows[2][1].title, /later version/);
-  assert.match(await html(ready), /Plush fox/, "steps 1 and 2 done: the shop is open");
-  assert.equal((await def.routes.add(post("add", { productId: p.id, variantId: "v1", qty: "1" }), ready)).status, 200);
+  assert.deepEqual(steps(blocks).map((s) => s.slice(1)), [["Done", "ok"], ["Done", "ok"], ["To do", "warn"]]);
+  assert.match(blocks.flatMap((b) => b.items ?? []).map((i) => i.label).join("|"), /Publish the legal notice\|Publish the terms of sale/);
+  assert.match(await html(ready), /The shop is closed\./, "closed until the three steps are done");
+  assert.equal((await def.routes.add(post("add", { productId: p.id, variantId: "v1", qty: "1" }), ready)).status, 503);
+  assert.deepEqual(problems(blocks), []);
 
-  // step 3 written by a later task: the card goes
-  ready.api.store.seed([{ collection: "config", key: "legal", data: { ready: true } }]);
+  // step 3: both pages published, the card goes and the shop opens
+  const pages = async (doc) => { const f = (await blocksOf(ready, { legal: doc })).find((b) => b.type === "adminForm"); return { id: doc, textEn: f.fields.find((x) => x.name === "textEn").value, textFr: f.fields.find((x) => x.name === "textFr").value }; };
+  const first = await def.adminActions.saveLegal.run(ready, await pages("notice"));
+  assert.ok(first.ok, JSON.stringify(first));
   blocks = await blocksOf(ready);
-  assert.equal(tableOf(blocks, "Step"), undefined); assert.ok(!headings(blocks).includes("Set up the shop"));
+  assert.deepEqual(steps(blocks).map((s) => s.slice(1)), [["Done", "ok"], ["Done", "ok"], ["To do", "warn"]], "one page is not enough");
+  assert.match(await html(ready), /The shop is closed\./);
+  assert.ok((await def.adminActions.saveLegal.run(ready, await pages("terms"))).ok);
+  blocks = await blocksOf(ready);
+  assert.equal(tableOf(blocks, "Step"), undefined); assert.ok(!headings(blocks).includes("Set up the shop"), "the card is gone when all three are done");
+  assert.match(await html(ready), /Plush fox/, "the shop is open");
+  assert.equal((await def.routes.add(post("add", { productId: p.id, variantId: "v1", qty: "1" }), ready)).status, 200);
   assert.deepEqual(problems(blocks), []);
 });
 async function dlgValue(ctx, name) { return (await blocksOf(ctx, { seller: "1" })).find((b) => b.type === "adminForm").fields.find((f) => f.name === name).value; }
@@ -238,7 +248,7 @@ const may = (user, name, mod = "shop", actions = def.adminActions) => { const d 
 test("rights: each action asks for a right the module declares; managing keeps the product and order work; the setup and the payment are for the Administration by default", () => {
   const ids = new Set(manifest.rights.map((r) => r.id));
   for (const [name, a] of Object.entries(def.adminActions)) { assert.equal(typeof a.run, "function", name); assert.ok(ids.has(a.right), `${name} asks for « ${a.right} », which the manifest declares`); }
-  assert.equal(def.adminActions.saveSeller.right, "setup");
+  assert.equal(def.adminActions.saveSeller.right, "setup"); assert.equal(def.adminActions.saveLegal.right, "setup", "the legal pages reuse the right to set up the shop");
   for (const name of ["saveProduct", "saveStock", "saveVariant", "deleteVariant", "setPublished", "deleteProduct", "addExample", "saveShipping", "markPaid", "resendLink", "setState", "pauseShop", "reopenShop"]) assert.equal(def.adminActions[name].right, "manage", name);
   const setup = manifest.rights.find((r) => r.id === "setup");
   assert.deepEqual(setup.default, { admin: true, editor: false }); assert.equal(setup.sensitive, true);
@@ -247,12 +257,13 @@ test("rights: each action asks for a right the module declares; managing keeps t
   for (const name of Object.keys(def.adminActions)) assert.equal(may(admin, name), true, `Administration: ${name}`);
   for (const name of Object.keys(def.adminActions)) assert.equal(may(editor, name), false, `Editorial role without the rights: ${name}`);
   for (const name of Object.keys(def.adminActions)) assert.equal(may(reader, name), false, `a custom role with only the right to open: ${name}`);
-  for (const name of Object.keys(def.adminActions)) assert.equal(may(manager, name), name !== "saveSeller", `a custom role with the single right « manage »: ${name}`);
-  for (const name of Object.keys(def.adminActions)) assert.equal(may(setter, name), name === "saveSeller", `a custom role with the single right « set up »: ${name}`);
+  for (const name of Object.keys(def.adminActions)) assert.equal(may(manager, name), !["saveSeller", "saveLegal"].includes(name), `a custom role with the single right « manage »: ${name}`);
+  for (const name of Object.keys(def.adminActions)) assert.equal(may(setter, name), ["saveSeller", "saveLegal"].includes(name), `a custom role with the single right « set up »: ${name}`);
 });
 test("rights: the page shows each person only what they can use, and a refusal says who can help", async () => {
   const full = await blocksOf(mk());
-  assert.ok(tableOf(full, "Step") && stateButtons(full).length === 1);
+  assert.ok(!tableOf(full, "Step") && stateButtons(full).length === 1, "set up: no assistant, the pause control");
+  assert.ok(tableOf(await blocksOf(mk({ legal: false })), "Step"), "not set up: the assistant");
   const manager = await blocksOf(mk({ rights: ["manage"] }));
   assert.equal(tableOf(manager, "Step"), undefined); assert.deepEqual(stateButtons(manager), ["Pause the shop"]);
   const reader = await blocksOf(mk({ rights: [] }));
@@ -281,9 +292,10 @@ test("the page opens with what needs a decision, then Products, Orders, Shipping
   const flagged = banners.find((b) => /need your attention/.test(b.text));
   assert.equal(flagged.href, `?order=${r.orderId}`, "the banner leads to the order to look at");
   assert.ok(!banners.some((b) => /Low stock|Shipping is not set up|Test mode/.test(b.text)), "the three boxes that asked for nothing are gone");
-  for (const b of banners.filter((x) => !/not set up/.test(x.text))) assert.ok(b.href, `« ${b.text} » has a way to act`);
-  const mail = blocks.at(blocks.indexOf(banners.find((b) => /E-mail sending is not set up/.test(b.text))) + 1);
-  assert.equal(mail.type, "links"); assert.equal(mail.items[0].label, "Set up e-mail sending", "the e-mail banner is followed by its action");
+  assert.ok(!banners.some((b) => /not set up/.test(b.text)), "N2: the e-mail box is gone (the pill says it in its tooltip)");
+  for (const b of banners) assert.ok(b.href, `« ${b.text} » has a way to act`);
+  const mail = blocks.find((b) => b.type === "links" && b.items.some((i) => i.label === "Set up e-mail sending"));
+  assert.equal(mail.items[0].href, "/admin/settings", "the person who can fix it gets the way to do it");
   assert.deepEqual(problems(blocks), []);
 });
 test("a low stock is one word next to the switch of the line, and a tooltip-free pill for people who cannot change it", async () => {

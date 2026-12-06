@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
 import { memStore } from "./helpers/contactsStore.mjs";
-import { openShop } from "./helpers/shopOpen.mjs";
+import { openShop, TERMS_ID } from "./helpers/shopOpen.mjs";
 
 const DIR = new URL("../modules/shop", import.meta.url).pathname;
 const en = JSON.parse(fs.readFileSync(`${DIR}/locales/en.json`, "utf8")), fr = JSON.parse(fs.readFileSync(`${DIR}/locales/fr.json`, "utf8"));
@@ -28,7 +28,7 @@ function mk({ settings = {}, mailResult = { ok: true }, mailConfigured = true, l
   return ctx;
 }
 let addr = 0;
-const form = () => ({ name: "Camille", email: `camille${++addr}@example.org`, address: "1 Example street, 1000 Brussels, Belgium" });
+const form = () => ({ name: "Camille", email: `camille${++addr}@example.org`, address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID });
 async function product(ctx, over = {}) {
   const r = D.normaliseProduct({ title: "Plush fox", price: "12.50", stockMode: "tracked", onHand: "50", published: "on", ...over });
   return D.getProduct(ctx, await D.saveProduct(ctx, null, r.value));
