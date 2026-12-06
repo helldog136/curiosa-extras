@@ -10,6 +10,7 @@
 - **EN: this tool shows a row as soon as the access allows it; it is never granted by default.** There is no "approve in one click" request for it yet: ticking the tool for an access is your approval. **FR : cet outil affiche une ligne dès que l'accès le permet ; il n'est jamais accordé par défaut.** Il n'existe pas encore de demande « à approuver en un clic » pour lui : cocher l'outil sur un accès vaut approbation.
 
 - **EN: the tool acts at once even with "Ask me first", and it also shows a row you hid yourself; this is written in its description, and each call leaves a line in the history (row id and list, no text).** **FR : l'outil agit aussitôt même avec « Demandez-moi d'abord », et il affiche aussi une ligne que vous avez masquée vous-même ; c'est écrit dans sa description, et chaque appel laisse une ligne dans l'historique (identifiant de la ligne et liste, aucun texte).**
+- **EN: the résumé now uses the full width of the page content.** Before, it stopped at a narrower column than the menu and the header of the site. Lines of text keep a comfortable reading length. **FR : le CV occupe maintenant toute la largeur du contenu de la page.** Avant, il s'arrêtait à une colonne plus étroite que le menu et l'en-tête du site. Les lignes de texte gardent une longueur de lecture confortable.
 
 ### For developers
 
