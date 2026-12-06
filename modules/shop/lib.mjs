@@ -28,9 +28,14 @@ export const LIMITS = {
   paymentAttempts: 5,         // payment pages created for one order
   notifyMinGapMs: 5000,       // one provider notification per payment per 5 seconds is enough: it only triggers a state read
   pollBatch: 20, pollMinGapMs: 120_000, pollWindowMs: 3 * 24 * 3_600_000,
+  refundsPerOrder: 20,                // refunds written in one order's journal
+  openRefundMaxDays: 45,              // a refund the provider never confirms stops holding the erasure after this long
+  erasePerPass: 100,                  // orders erased in one scheduled pass (the rest waits for the next one)
+  exportsPerHour: 20,                 // customer data exports for the whole shop
 };
-/** Days an order's personal data is kept after the order ends. The legal pages say it; the setting itself comes with the order-data task, until then this default is the one written. */
-export const RETENTION_DEFAULT_DAYS = 30;
+/** Days an order's personal data is kept after the order ends (delivered, cancelled or expired). The setting `retentionDays` (advanced) sets it between the floor and the ceiling; the legal pages say the number set. */
+export const RETENTION_DEFAULT_DAYS = 30, RETENTION_MIN_DAYS = 14, RETENTION_MAX_DAYS = 400;
+export const retentionDaysOf = (ctx) => num(ctx.setting("retentionDays"), RETENTION_DEFAULT_DAYS, RETENTION_MIN_DAYS, RETENTION_MAX_DAYS);
 export const ORDER_STATES = ["awaiting_payment", "paid", "paid_to_resolve", "preparing", "shipped", "delivered", "cancelled", "expired"];
 /** Allowed manual moves made by the seller. `paid` is reached through markPaid (it re-checks the stock). */
 export const NEXT_STATES = {
@@ -47,6 +52,8 @@ export const NEXT_STATES = {
  */
 export const DEFAULT_LABEL = "{default}";
 export const labelOf = (ctx, variant) => (variant?.label === DEFAULT_LABEL ? ctx.t("firstOption") : String(variant?.label ?? ""));
+/** Why a refund is made: a code, never free text, so the journal of an order never holds a name or a sentence about a person. */
+export const REFUND_REASONS = ["customer_request", "damaged", "unavailable", "duplicate_payment", "other"];
 export const CURRENCIES = ["EUR", "USD", "GBP", "CHF", "CAD", "AUD"];
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);

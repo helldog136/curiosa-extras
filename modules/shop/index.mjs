@@ -10,6 +10,8 @@ const R = (await import(`./routes.mjs${v}`)).default;
 const A = await import(`./admin.mjs${v}`);
 const Pay = await import(`./payments.mjs${v}`);
 const Mail = await import(`./mail.mjs${v}`);
+const Ret = await import(`./retention.mjs${v}`);
+const X = await import(`./export.mjs${v}`);
 
 /** Housekeeping, safe to replay: dead carts, old dead reservations, orders whose hold ended. */
 export async function cleanup(ctx, now = Date.now()) {
@@ -22,7 +24,8 @@ export default {
   adminPanel: A.adminPanel,
   adminActions: A.adminActions,
   adminBadge: A.adminBadge,
+  adminDownloads: X.adminDownloads,
   services: { "payment.consumer": { notify: (ctx, args) => Pay.consumer.notify(ctx, args) } },
-  tasks: { cleanup: { everyMinutes: 5, run: (ctx) => cleanup(ctx) }, payments: { everyMinutes: 5, run: (ctx) => Pay.pollOpenPayments(ctx) }, mail: { everyMinutes: 2, run: (ctx) => Mail.flush(ctx) } },
+  tasks: { cleanup: { everyMinutes: 5, run: (ctx) => cleanup(ctx) }, payments: { everyMinutes: 5, run: async (ctx) => { await Pay.pollOpenPayments(ctx); await Pay.pollOtherAttempts(ctx); } }, retention: { everyMinutes: 60, run: (ctx) => Ret.runRetention(ctx) }, mail: { everyMinutes: 2, run: (ctx) => Mail.flush(ctx) } },
   hooks: { async onInstanceDelete(ctx) { L.forgetInstance(ctx.instance.key); } },
 };

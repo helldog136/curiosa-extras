@@ -370,7 +370,7 @@ test("a wrong amount is never accepted, and a payment for a cancelled order is f
     await fm.deliver(ref, hook(mol));
     let o = await reload(shop, b.orderId);
     assert.equal(o.state, "awaiting_payment"); assert.equal(o.flag, "payment_mismatch");
-    assert.match(JSON.stringify(await shopDef.adminPanel(shop, { query: { order: b.orderId } })), /amount paid is not/);
+    assert.match(JSON.stringify(await shopDef.adminPanel(shop, {})), /amount paid is not/, "the list says why the order is to check");
 
     const c = await buy(shop, await product(shop, { title: "Plush hare" }));
     const cref = await refOf(shop, c.orderId);
