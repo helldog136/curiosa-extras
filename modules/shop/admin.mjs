@@ -1,5 +1,5 @@
-// Shop (EXPERIMENTAL prototype): administration. Three views in one panel: orders (opens first), products, product sheet / order sheet.
-// Not yet audited against docs/ERGONOMIE-ADMIN.md (see README): no dialog editing, no inline stock edit, no wizard.
+// Shop (EXPERIMENTAL prototype): administration. Views of one panel: orders (opens first), shipping, products (a list with search, filter, on-sale switch and windows),
+// the variants of one product (`?variants=<product>`, one window per variant), the sheet of one order.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const { esc, formatMoney, currencyOf, idOk, num, ORDER_STATES, NEXT_STATES, mailReady } = await import(`./lib.mjs${v}`);
 const L = await import(`./lib.mjs${v}`);
@@ -18,6 +18,7 @@ const centsToText = (c) => `${Math.floor(c / 100)}.${String(c % 100).padStart(2,
 export async function adminPanel(ctx, { query } = {}) {
   const q = query && typeof query === "object" ? query : {};
   if (idOk(one(q.order))) return orderSheet(ctx, one(q.order));
+  if (idOk(one(q.variants))) return variantsPage(ctx, one(q.variants), one(q.variant));
   // A product or its stock is edited in a window above the list (the list keeps its search and place); the address stays the source of truth.
   const dialog = one(q.edit) === "new" || idOk(one(q.edit)) ? await productDialog(ctx, one(q.edit)) : idOk(one(q.stock)) ? await stockDialog(ctx, one(q.stock)) : Ship.MODES.includes(one(q.shipping)) ? await shippingDialog(ctx, one(q.shipping)) : [];
   return [...dialog, ...(await overview(ctx))];
@@ -39,7 +40,6 @@ async function overview(ctx) {
   if (lowList.length) blocks.push({ type: "banner", tone: "warning", text: ctx.t("lowStockBanner", { list: lowList.slice(0, 5).join(", ") }) });
   const mailStats = await Mail.stats(ctx);
   if (mailStats.failed) blocks.push({ type: "banner", tone: "warning", text: ctx.t("mailFailedBanner", { n: mailStats.failed }) });
-  else if (mailStats.oldest !== null && Date.now() - mailStats.oldest > 15 * 60_000) blocks.push({ type: "banner", tone: "info", text: ctx.t("mailWaitingBanner", { n: mailStats.waiting }) });
   const providers = await P.readyProviders(ctx);
   const installed = providers.length ? [] : await P.installedProviders(ctx);
   if (!providers.length && installed.length) blocks.push({ type: "banner", tone: "warning", text: ctx.t("providerNotReady") }, { type: "links", items: installed.map((x) => ({ label: ctx.t("openProvider", { name: x.name }), href: `/admin/instances/${x.id}` })) });
@@ -59,14 +59,32 @@ async function overview(ctx) {
   });
   blocks.push(...(await shippingSection(ctx, manage, currency)));
   blocks.push({ type: "heading", text: ctx.t("productsTitle") });
+  if (manage) blocks.push({ type: "links", items: [{ label: ctx.t("addProduct"), href: "?edit=new", presentation: "dialog" }] });
   blocks.push({
     type: "table", columns: [ctx.t("colProduct"), ctx.t("colPrice"), ctx.t("colStock"), ctx.t("colStatus")], searchable: true, filters: [{ column: 3 }], truncate: [0], pageSize: 50,
     empty: ctx.t("productsEmpty"), rowIds: products.map((p) => p.id),
-    rows: products.map((p) => [p.photos?.length ? { text: p.title, image: { src: `${p.photos[0].src}?c=1_1_0.5_0.5_ffffff`, alt: p.photos[0].alt || p.title } } : p.title, formatMoney(p.variants[0].price, currency, ctx.locale), p.variants.map((v) => { const a = stockOf.get(`${p.id}:${v.id}`); return a.available === Infinity ? "∞" : String(a.available); }).join(" / "), manage ? { text: ctx.t(p.status === "published" ? "published" : "draft"), switch: { on: p.status === "published", action: "setPublished", label: ctx.t("onSaleSwitch", { name: p.title }), onText: ctx.t("published"), offText: ctx.t("draft") } } : { text: ctx.t(p.status === "published" ? "published" : "draft"), badge: p.status === "published" ? "ok" : "neutral" }]),
-    rowActions: manage ? [{ label: ctx.t("edit"), href: "?edit={id}", presentation: "dialog" }, { label: ctx.t("changeStock"), href: "?stock={id}", presentation: "dialog" }] : [],
+    rows: products.map((p) => productRow(ctx, p, stockOf, currency, manage)),
+    rowActions: manage ? [{ label: ctx.t("edit"), href: "?edit={id}", presentation: "dialog" }, { label: ctx.t("changeStock"), href: "?stock={id}", presentation: "dialog" }, { label: ctx.t("variantsAction"), href: "?variants={id}", inMenu: true }] : [],
   });
-  if (manage) blocks.push({ type: "links", items: [{ label: ctx.t("addProduct"), href: "?edit=new", presentation: "dialog" }] });
+  // The first time: one click puts a paused sample product in the list, to see how a product looks and to try the shop with.
+  if (manage && !products.length) blocks.push({ type: "adminForm", action: "addExample", submitLabel: ctx.t("addExample"), submitStyle: "secondary", fields: [{ name: "id", kind: "hidden", value: "" }] });
   return blocks;
+}
+
+/** One line of the products list: what tells the products apart (name, price, stock) and the on-sale switch, which writes no state word (R37). */
+function productRow(ctx, p, stockOf, currency, manage) {
+  const money = (c) => formatMoney(c, currency, ctx.locale), many = p.variants.length > 1;
+  const prices = p.variants.map((x) => x.price), low = Math.min(...prices);
+  const price = many && prices.some((x) => x !== low) ? ctx.t("priceFrom", { price: money(low) }) : money(low);
+  const shown = p.variants.map((x) => ({ x, a: stockOf.get(`${p.id}:${x.id}`) }));
+  const unlimited = shown.some(({ a }) => a.available === Infinity);
+  const stock = { text: unlimited ? "∞" : String(shown.reduce((n, { a }) => n + a.available, 0)), ...(many ? { title: shown.map(({ x, a }) => `${x.label}: ${a.available === Infinity ? "∞" : a.available}`).join(" · ") } : {}) };
+  const on = p.status === "published";
+  const name = p.photos?.length ? { text: p.title, image: { src: `${p.photos[0].src}?c=1_1_0.5_0.5_ffffff`, alt: p.photos[0].alt || p.title } } : p.title;
+  const status = ctx.t(on ? "published" : "paused");
+  return [name, price, stock, manage
+    ? { text: status, switch: { on, action: "setPublished", label: ctx.t("onSaleSwitch", { name: p.title }), onText: ctx.t("published"), offText: ctx.t("paused"), ...(on ? {} : { note: status }) } }
+    : { text: status, badge: on ? "ok" : "neutral" }];
 }
 
 /** Where the seller says how delivery is charged: the present setup in one line, and one window per mode (each window shows only what that mode needs). */
@@ -98,37 +116,38 @@ async function shippingDialog(ctx, mode) {
   return [{ type: "adminForm", presentation: "dialog", action: "saveShipping", cancelHref: "?", title: ctx.t(`shipMode_${mode}`), submitLabel: ctx.t("saveShipping"), fields }];
 }
 
+/**
+ * The window of a product. The short path is a name, a price and a number in stock; everything else is folded. A product with variants has its prices and stocks
+ * in its variants (`?variants=<id>`), so its window asks for the name and the folded details only.
+ */
 async function productDialog(ctx, id) {
   const p = id === "new" ? null : await D.getProduct(ctx, id);
   if (id !== "new" && !p) return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }];
   if (!can(ctx, "manage")) return [];
-  const v0 = p?.variants[0];
-  const more = p?.variants.slice(1).map((v) => `${v.label} | ${centsToText(v.price)} | ${v.onHand}`).join("\n") ?? "";
+  const v0 = p?.variants[0], many = (p?.variants.length ?? 1) > 1;
   const counted = !p || v0.stockMode === "tracked";            // "pieces in stock" means nothing for a one-of-a-kind or unlimited product that already exists
   return [{
-    type: "adminForm", presentation: "dialog", action: "saveProduct", cancelHref: "?", title: ctx.t(p ? "editProduct" : "newProduct"), submitLabel: ctx.t("saveProduct"),
+    type: "adminForm", presentation: "dialog", action: "saveProduct", cancelHref: "?", title: ctx.t(p ? "editProduct" : "newProduct"), submitLabel: ctx.t(p ? "saveProduct" : "addProductSubmit"),
     ...(p ? { secondaryAction: { label: ctx.t("deleteProduct"), action: "deleteProduct", confirm: ctx.t("deleteConfirm") } } : {}),
     fields: [
       { name: "id", kind: "hidden", value: p?.id ?? "" },
       { name: "title", label: ctx.t("fTitle"), required: true, value: p?.title ?? "", example: ctx.t("exTitle") },
-      { name: "price", label: ctx.t("fPrice"), required: true, value: v0 ? centsToText(v0.price) : "", example: "12.50" },
-      { name: "photos", label: ctx.t("fPhotos"), kind: "gallery", accept: ["image"], max: L.LIMITS.photos, itemLabel: true, value: JSON.stringify((p?.photos ?? []).map((x) => ({ src: x.src, label: x.alt }))) },
-      { name: "stockMode", label: ctx.t("fStockMode"), kind: "segmented", value: v0?.stockMode ?? "tracked", options: [{ value: "tracked", label: ctx.t("modeTracked") }, { value: "single", label: ctx.t("modeSingle") }, { value: "unlimited", label: ctx.t("modeUnlimited") }] },
-      ...(counted ? [{ name: "onHand", label: ctx.t("fOnHand"), kind: "number", min: 0, max: 100000, value: String(v0?.onHand ?? 1), unit: ctx.t("pieces") }] : []),
+      ...(many ? [] : [{ name: "price", label: ctx.t("fPrice"), required: true, value: v0 ? centsToText(v0.price) : "", example: "12.50" }]),
+      ...(many || !counted ? [] : [{ name: "onHand", label: ctx.t("fOnHand"), kind: "number", min: 0, max: 100000, value: String(v0?.onHand ?? 1), unit: ctx.t("pieces") }]),
+      ...(many ? [] : [{ name: "stockMode", label: ctx.t("fStockMode"), kind: "segmented", value: v0?.stockMode ?? "tracked", options: [{ value: "tracked", label: ctx.t("modeTracked") }, { value: "single", label: ctx.t("modeSingle") }, { value: "unlimited", label: ctx.t("modeUnlimited") }], folded: true }]),
+      { name: "photos", label: ctx.t("fPhotos"), kind: "gallery", accept: ["image"], max: L.LIMITS.photos, itemLabel: true, value: JSON.stringify((p?.photos ?? []).map((x) => ({ src: x.src, label: x.alt }))), folded: true },
       { name: "description", label: ctx.t("fDescription"), kind: "textarea", value: p?.description ?? "", folded: true },
       { name: "taxRate", label: ctx.t("fTaxRate"), kind: "number", min: 0, max: 100, step: 0.01, unit: "%", value: p && p.taxRate ? String(p.taxRate / 100) : "", folded: true },
-      { name: "firstLabel", label: ctx.t("fFirstLabel"), value: p && p.variants.length > 1 ? v0.label : "", folded: true },
-      { name: "variants", label: ctx.t("fVariants"), kind: "textarea", value: more, example: "Large | 24.00 | 3", folded: true },
     ],
   }];
 }
 
-/** One field and one click: the quickest way to say "I made five more". */
+/** One field and one click: the quickest way to say "I made five more". A product nobody counts has no number to change: its window opens instead, where the way it is counted lives. */
 async function stockDialog(ctx, id) {
   const p = await D.getProduct(ctx, id);
   if (!p) return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }];
   if (!can(ctx, "manage")) return [];
-  if (p.variants.every((v) => v.stockMode === "unlimited")) return [{ type: "banner", tone: "info", text: ctx.t("noStockLimit") }];
+  if (p.variants.every((v) => v.stockMode === "unlimited")) return productDialog(ctx, id);
   const first = p.variants.find((v) => v.stockMode !== "unlimited");
   const pick = p.variants.filter((v) => v.stockMode !== "unlimited");
   return [{
@@ -137,6 +156,44 @@ async function stockDialog(ctx, id) {
       { name: "id", kind: "hidden", value: p.id },
       ...(pick.length > 1 ? [{ name: "variant", label: ctx.t("fVariantPick"), kind: "select", value: first.id, options: pick.map((v) => ({ value: v.id, label: `${v.label || p.title} (${v.onHand})` })) }] : [{ name: "variant", kind: "hidden", value: first.id }]),
       { name: "onHand", label: ctx.t("fOnHand"), kind: "number", min: 0, max: 100000, value: String(first.onHand), unit: ctx.t("pieces") },
+    ],
+  }];
+}
+
+/** The variants of one product: one line each, one small window each (name, price, stock). A product with a single line has none: it is simple, its price and stock are its own. */
+async function variantsPage(ctx, id, variantId) {
+  const p = await D.getProduct(ctx, id);
+  const back = { type: "links", items: [{ label: ctx.t("back"), href: "?" }] };
+  if (!p) return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }, back];
+  const manage = can(ctx, "manage"), money = (c) => formatMoney(c, currencyOf(ctx), ctx.locale), here = `?variants=${p.id}`;
+  const blocks = [];
+  if (manage && (variantId === "new" || idOk(variantId))) blocks.push(...variantDialog(ctx, p, variantId, here));
+  const list = p.variants.length > 1 ? p.variants : [];
+  const rows = [];
+  for (const v of list) { const a = await S.availability(ctx, p, v); rows.push([v.label, money(v.price), a.available === Infinity ? "∞" : String(a.available)]); }
+  blocks.push({ type: "heading", text: ctx.t("variantsTitle", { name: p.title }) }, { type: "links", items: [{ label: ctx.t("back"), href: "?" }, ...(manage ? [{ label: ctx.t("addVariant"), href: `${here}&variant=new`, presentation: "dialog" }] : [])] });
+  blocks.push({
+    type: "table", columns: [ctx.t("colVariant"), ctx.t("colPrice"), ctx.t("colStock")], searchable: true, truncate: [0], pageSize: 50, empty: ctx.t("variantsEmpty"),
+    rowIds: list.map((v) => v.id), rows,
+    rowActions: manage ? [{ label: ctx.t("edit"), href: `${here}&variant={id}`, presentation: "dialog" }] : [],
+  });
+  return blocks;
+}
+
+/** The window of one variant. A variant that is the product alone (a product without variants) is not edited here: it has its own window. */
+function variantDialog(ctx, p, variantId, here) {
+  const v = variantId === "new" ? null : p.variants.find((x) => x.id === variantId);
+  if (variantId !== "new" && (!v || p.variants.length < 2)) return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }];
+  const base = p.variants[0];
+  return [{
+    type: "adminForm", presentation: "dialog", action: "saveVariant", cancelHref: here, title: ctx.t(v ? "editVariant" : "newVariant"), submitLabel: ctx.t(v ? "saveVariant" : "addVariantSubmit"),
+    ...(v ? { secondaryAction: { label: ctx.t("deleteVariant"), action: "deleteVariant", confirm: ctx.t("deleteVariantConfirm") } } : {}),
+    fields: [
+      { name: "id", kind: "hidden", value: p.id },
+      { name: "variant", kind: "hidden", value: v?.id ?? "" },
+      { name: "label", label: ctx.t("fVariantLabel"), required: true, value: v?.label ?? "", example: ctx.t("exVariantLabel") },
+      { name: "price", label: ctx.t("fPrice"), required: true, value: centsToText((v ?? base).price), example: "24.00" },
+      ...((v ? v.stockMode === "tracked" : base.stockMode !== "single") ? [{ name: "onHand", label: ctx.t("fOnHand"), kind: "number", min: 0, max: 100000, value: String(v ? v.onHand : 1), unit: ctx.t("pieces") }] : []),
     ],
   }];
 }
@@ -168,7 +225,10 @@ export const adminActions = {
     if (!can(ctx, "manage")) return fail(ctx, "noRight");
     const id = idOk(values.id) ? values.id : "";
     const existing = id ? await D.getProduct(ctx, id) : null;
-    const r = D.normaliseProduct({ ...values, costCents: undefined, marginBp: undefined }, existing);   // cost and margin are dormant in this version: nothing the browser sends can set them
+    // A product with variants has its price and stock in them: the window did not ask for these, so they stay as they are; the variants are never sent by this window.
+    const v0 = existing?.variants[0], multi = existing && existing.variants.length > 1;
+    const input = multi ? { ...values, price: centsToText(v0.price), stockMode: v0.stockMode, onHand: String(v0.onHand), firstLabel: undefined } : values;
+    const r = D.normaliseProduct({ ...input, variants: undefined, costCents: undefined, marginBp: undefined }, existing);   // cost and margin are dormant in this version: nothing the browser sends can set them
     if (r.errors) return { errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, ctx.t(`err_${code.startsWith("line") ? "variants" : code === "too many" ? "variants" : code}`, { line: code.replace("line ", "") })])) };
     // Photos: keep (claim) the new files, then release the ones taken out. A file that cannot be kept is said under the field, nothing is saved.
     const before = new Set((existing?.photos ?? []).map((x) => x.src)), after = new Set(r.value.photos.map((x) => x.src));
@@ -196,6 +256,33 @@ export const adminActions = {
     if (raw === "" || !Number.isInteger(n) || n < 0 || n > 100000) return { errors: { onHand: ctx.t("err_stock") } };   // an empty field is not zero: it would silently empty the stock
     const ok = await D.setOnHand(ctx, values.id, idOk(values.variant) ? values.variant : "v1", n);
     return ok ? { ok: ctx.t("saved") } : fail(ctx, "saveFailed");
+  },
+  /** One click, a paused sample product: to see what a product looks like and to try the shop with. Only while the shop has none. */
+  async addExample(ctx) {
+    if (!can(ctx, "manage")) return fail(ctx, "noRight");
+    if ((await ctx.api.store.count("products")) > 0) return { ok: ctx.t("saved"), redirect: "?" };
+    const r = D.normaliseProduct({ title: ctx.t("exampleTitle"), description: ctx.t("exampleDescription"), price: "12.50", stockMode: "tracked", onHand: "10", published: "" });
+    if (!r.value || !(await D.saveProduct(ctx, null, r.value))) return fail(ctx, "saveFailed");
+    return { ok: ctx.t("exampleAdded"), redirect: "?" };
+  },
+  /** Add or change one variant of a product: a name, a price, a stock. The other variants and the product's own data are not touched. */
+  async saveVariant(ctx, values) {
+    if (!can(ctx, "manage") || !idOk(values.id)) return fail(ctx, "noRight");
+    const p = await D.getProduct(ctx, values.id);
+    if (!p) return fail(ctx, "notFound");
+    const base = idOk(values.variant) ? p.variants.find((x) => x.id === values.variant) : null;
+    if (values.variant && !base) return fail(ctx, "notFound");
+    const r = D.normaliseVariant(values, p, base ?? null);
+    if (r.errors) return { errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, ctx.t(`err_${code}`, { max: L.LIMITS.variantsPerProduct })])) };
+    return (await D.saveVariants(ctx, p, D.withVariant(p, r.value, ctx.t("firstOption")))) ? { ok: ctx.t("saved") } : fail(ctx, "saveFailed");
+  },
+  async deleteVariant(ctx, values) {
+    if (!can(ctx, "manage") || !idOk(values.id) || !idOk(values.variant)) return fail(ctx, "noRight");
+    const p = await D.getProduct(ctx, values.id);
+    const v = p?.variants.find((x) => x.id === values.variant);
+    if (!p || !v || p.variants.length < 2) return { ok: ctx.t("deleted") };
+    if ((await S.readAll(ctx, p.id, v.id)).some((r) => r.data.state === "held" && r.data.expiresAt > Date.now())) return fail(ctx, "errDeleteVariantBusy");   // in a cart or an order waiting for payment
+    return (await D.saveVariants(ctx, p, D.withoutVariant(p, v.id))) ? { ok: ctx.t("deleted") } : fail(ctx, "saveFailed");
   },
   /** Take a product on or off sale from the list: the action says the state wanted, it never flips (a double click cannot undo itself). */
   async setPublished(ctx, values) {

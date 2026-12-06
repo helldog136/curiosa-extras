@@ -411,7 +411,7 @@ test("a product opens in a window above the list: precise button, one separate d
   assert.equal(fresh.secondaryAction, undefined, "nothing to delete in a new product");
   assert.equal(fresh.title, "New product");
   const list = tableOf(await def.adminPanel(ctx, { query: {} }), "Product");
-  assert.deepEqual(list.rowActions.map((a) => [a.label, a.presentation]), [["Edit", "dialog"], ["Change stock", "dialog"]]);
+  assert.deepEqual(list.rowActions.map((a) => [a.label, a.presentation, a.inMenu]), [["Edit", "dialog", undefined], ["Change stock", "dialog", undefined], ["Variants", undefined, true]], "two visible actions, the rest in the menu");
   const add = (await def.adminPanel(ctx, { query: {} })).filter((b) => b.type === "links").flatMap((b) => b.items).find((i) => i.label === "Add a product");
   assert.equal(add.presentation, "dialog");
 });
@@ -441,7 +441,9 @@ test("stock in one field: a window with one number, the right option, checked bo
   assert.ok((await def.adminActions.saveStock(viewer, { id: p.id, variant: "v1", onHand: "50" })).error);
   assert.equal((await D.getProduct(ctx, p.id)).variants[0].onHand, 3);
   const unl = await product(ctx, { title: "Sticker", stockMode: "unlimited" });
-  assert.match(JSON.stringify(await def.adminPanel(ctx, { query: { stock: unl.id } })), /no stock limit/);
+  const unlWindow = (await def.adminPanel(ctx, { query: { stock: unl.id } })).find((b) => b.type === "adminForm");
+  assert.equal(unlWindow.action, "saveProduct", "nothing to count: the product window opens, no banner that asks for nothing");
+  assert.ok(unlWindow.fields.some((f) => f.name === "stockMode"));
   const held = await C.addToCart(ctx, null, { productId: single.id, variantId: "v1", qty: 3 }, Date.now());
   assert.equal(held.ok, true);
   assert.ok((await def.adminActions.saveStock(ctx, { id: single.id, variant: "v1", onHand: "10" })).ok);
@@ -452,7 +454,7 @@ test("on sale or not, from the list: the switch says the state wanted, never fli
   const p = await product(ctx);
   const cell = () => tableOf(ctx._last, "Product").rows[0][3];
   ctx._last = await def.adminPanel(ctx, { query: {} });
-  assert.equal(cell().switch.action, "setPublished"); assert.equal(cell().switch.on, true); assert.match(cell().switch.label, /Plush fox on sale/);
+  assert.equal(cell().switch.action, "setPublished"); assert.equal(cell().switch.on, true); assert.equal(cell().switch.label, "Product Plush fox", "the label names the object; the core adds the state to the accessible name");
   assert.ok((await def.adminActions.setPublished(ctx, { id: p.id, enabled: "0" })).ok);
   assert.ok((await def.adminActions.setPublished(ctx, { id: p.id, enabled: "0" })).ok, "a double click does not undo itself");
   assert.equal((await D.getProduct(ctx, p.id)).status, "draft");
