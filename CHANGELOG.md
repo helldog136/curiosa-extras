@@ -25,7 +25,7 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 ### For developers
 
 - `cv` 0.2.x to 0.3.0. Sorting: `compareByDate`, `orderRows`, `loadOrdered` in `modules/cv/data.mjs`; `loadRows` keeps the position order. Display: one markup and one of two sheets (`sheetOf(look)`), identical print rules; the classes of 0.2.x (`cv-item`, `cv-period`…) are gone, stored data is untouched. Settings `order`, `look`, `overview`, `periodFormat`; new optional row field `tech` (also in `experience.csv`, last column). See `docs/changelog-parts/cv-sort.md`.
-- Behind the scenes, not published and not installable: the modules `shop` and `payment-mollie` stay in `catalogue/unpublished.json`.
+- Behind the scenes: the modules `shop` and `payment-mollie` stay in `catalogue/unpublished.json` and are not offered in the catalogue.
 
 ## 1.124.0 — 2026-12-05
 
