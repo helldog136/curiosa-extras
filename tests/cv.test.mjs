@@ -85,7 +85,7 @@ test("un lien exige une adresse ; une langue a un niveau (courant par défaut) ;
 });
 
 test("ordre : monter, descendre (au clavier comme à la souris), sans glisser-déposer ; les bouts ne bougent pas", async () => {
-  const ctx = ctxFor();
+  const ctx = ctxFor({ settings: { order: "manual" } });  // "Manual": the order of 0.2.x (the default "By date" is in cv-sort.test.mjs)
   for (const t of ["Un", "Deux", "Trois"]) await act(ctx, "save", { s: "experience", title_fr: t });
   const order = () => exp(ctx).sort((a, b) => a.pos - b.pos).map((r) => r.tr.fr.title);
   assert.deepEqual(order(), ["Un", "Deux", "Trois"]);
@@ -226,7 +226,7 @@ test("refus d'écriture sans droit : un accès qui n'a que la lecture ne voit pa
 });
 
 test("une ligne ajoutée par l'IA est masquée par défaut ; la personne l'affiche avec l'interrupteur, sans mot d'état répété", async () => {
-  const ctx = mcpCtx();
+  const ctx = mcpCtx({ settings: { order: "manual" } });  // "Manual": the row added by the assistant stays second, whatever its period
   await act(ctx, "save", { s: "experience", title_fr: "Poste de la personne" });
   const added = await tool(ctx, "cv_row_add", { section: "experience", title: "Poste proposé par l'IA", org: "Atelier Exemple", period: "2020-01-01/" }, ALL);
   assert.equal(added.shown, false);

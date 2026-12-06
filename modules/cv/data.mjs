@@ -1,16 +1,16 @@
-// Curriculum vitae : les données (stockage de l'instance). Cinq collections, une par liste (voir sections.mjs) :
+// Curriculum vitae: the data (storage of the instance). Five collections, one per list (see sections.mjs):
 //   cv_experience / cv_education / cv_skills / cv_languages / cv_links
-//   { s, pos, tr: { fr: { title, text }, en: { … } }, org?, place?, period?: "AAAA-MM-JJ/AAAA-MM-JJ" ou "AAAA-MM-JJ/" (en cours), level?, url?, shown?: false }
-// `shown: false` = la ligne est masquée du CV (une ligne ajoutée ou modifiée par une IA l'est tant que la personne ne l'a pas affichée). Absent = affichée : les lignes de l'éditeur n'écrivent rien.
-// Et une sixième collection, `cv_identity` : UNE fiche { name, tr: { fr: { title } }, summary: { fr: "…" }, place, email, emailState, phone, phoneState, profile, profileState } (voir `shapeIdentity`).
-// Chaque ligne lue est remise en forme : une sauvegarde ancienne ou abîmée ne fait jamais planter une page.
+//   { s, pos, tr: { fr: { title, text }, en: { … } }, org?, place?, period?: "YYYY-MM-DD/YYYY-MM-DD" or "YYYY-MM-DD/" (ongoing), level?, url?, shown?: false }
+// `shown: false` = the row is hidden from the résumé (a row added or changed by an assistant is, until the person shows it). Absent = shown: the editor rows write nothing.
+// And a sixth collection, `cv_identity`: ONE sheet { name, tr: { fr: { title } }, summary: { fr: "…" }, place, email, emailState, phone, phoneState, profile, profileState } (see `shapeIdentity`).
+// Every row read is reshaped: an old or damaged backup never breaks a page.
 
-// Chaque fichier voisin est importé AVEC la version du fichier principal : sinon une mise à jour à chaud garderait l'ancien (voir docs/HOT-UPDATE.md).
+// Each neighbouring file is imported WITH the version of the main file: otherwise a hot update would keep the old one (see docs/HOT-UPDATE.md).
 const v = new URL(import.meta.url).search;
 const { LIMITS, clean, isLocale, safeUrl, parsePeriod, periodText, emailOf, phoneOf, stateOf } = await import(`./text.mjs${v}`);
 const { SECTIONS } = await import(`./sections.mjs${v}`);
 
-/** Une ligne remise en forme. */
+/** A reshaped row. */
 export function shape(section, r) {
   const tr = {};
   for (const [l, t] of Object.entries(r.data?.tr ?? {}).slice(0, 12)) {
@@ -34,14 +34,43 @@ export function shape(section, r) {
   };
 }
 
-export async function loadRows(ctx, section) {
-  const rows = await ctx.api.store.list(section.collection, { limit: LIMITS.rows + 20 });
-  return rows.map((r) => shape(section, r)).sort((a, b) => a.pos - b.pos || a.createdAt - b.createdAt);
+const byPos = (a, b) => a.pos - b.pos || a.createdAt - b.createdAt;
+
+/**
+ * The automatic order of a list with periods, newest first: ongoing rows ("YYYY-MM-DD/") first, then end date descending, start date descending,
+ * `pos`, creation time; rows without a period come after, in `pos` order. Pure: ISO dates compare as text.
+ */
+export function compareByDate(a, b) {
+  if (!a.period || !b.period) return a.period ? -1 : b.period ? 1 : byPos(a, b);
+  const ongoing = (r) => !r.period.to;
+  if (ongoing(a) !== ongoing(b)) return ongoing(a) ? -1 : 1;
+  const desc = (x, y) => (x < y ? 1 : x > y ? -1 : 0);
+  return desc(a.period.to, b.period.to) || desc(a.period.from, b.period.from) || byPos(a, b);
 }
 
-/** Ce qui part dans le stockage : jamais une valeur non nettoyée. */
+/** The order the person chose: "date" (the default, also for any other value) or "manual" (`pos`, set with Move up / Move down). */
+export const orderModeOf = (ctx) => (ctx.setting("order") === "manual" ? "manual" : "date");
+
+/** Does the list follow the dates? Only lists with periods (experience, education), and only in "date" mode. Skills, languages and links always keep `pos`. */
+export const byDate = (ctx, section) => !!section.period && orderModeOf(ctx) === "date";
+
+/** The one sort shared by the editor, the public page, the PDF and the assistant tools. */
+export const orderRows = (rows, section, mode) => [...rows].sort(section.period && mode === "date" ? compareByDate : byPos);
+
+/** The rows in `pos` order, whatever the setting: what writes (add, move, renumber) must work on. */
+export async function loadRows(ctx, section) {
+  const rows = await ctx.api.store.list(section.collection, { limit: LIMITS.rows + 20 });
+  return rows.map((r) => shape(section, r)).sort(byPos);
+}
+
+/** The rows in the order they are shown: by date or by `pos` according to the setting "Order of positions". Nothing stored changes. */
+export async function loadOrdered(ctx, section) {
+  return orderRows(await loadRows(ctx, section), section, orderModeOf(ctx));
+}
+
+/** What goes to storage: never an uncleaned value. */
 export function toData(section, row) {
-  // `s` : la liste d'origine (un identifiant seul ne dit pas dans quelle collection la ligne vit : les boutons de ligne n'envoient que l'identifiant).
+  // `s`: the list of origin (an id alone does not say which collection the row lives in: the row buttons send only the id).
   const data = { s: section.id, pos: row.pos, tr: row.tr };
   if (section.org && row.org) data.org = row.org;
   if (section.place && row.place) data.place = row.place;
@@ -59,7 +88,7 @@ export async function addRow(ctx, section, row) {
   return ctx.api.store.add(section.collection, toData(section, { ...row, pos }));
 }
 
-/** Modifier une ligne garde sa place et son état affiché / masqué, sauf si l'appelant dit `shown` (une IA masque la ligne qu'elle modifie). */
+/** Editing a row keeps its place and its shown / hidden state, unless the caller says `shown` (an assistant hides the row it edits). */
 export async function updateRow(ctx, section, id, row) {
   const rows = await loadRows(ctx, section);
   const current = rows.find((r) => r.id === id);
@@ -67,7 +96,7 @@ export async function updateRow(ctx, section, id, row) {
   return ctx.api.store.update(id, toData(section, { ...row, pos: current.pos, shown: row.shown ?? current.shown }));
 }
 
-/** Affiche (true) ou masque (false) une ligne : l'état voulu est dit, jamais inversé. */
+/** Shows (true) or hides (false) a row: the wanted state is given, never toggled. */
 export async function setShown(ctx, section, id, shown) {
   const rows = await loadRows(ctx, section);
   const current = rows.find((r) => r.id === id);
@@ -77,7 +106,7 @@ export async function setShown(ctx, section, id, shown) {
 
 export async function removeRow(ctx, id) { await ctx.api.store.remove(id); }
 
-/** Un cran vers le haut (−1) ou vers le bas (+1) : les positions sont renumérotées 1, 2, 3… puis les deux voisines échangent leur place. */
+/** One step up (−1) or down (+1): positions are renumbered 1, 2, 3… then the two neighbours swap. */
 export async function moveRow(ctx, section, id, step) {
   const rows = await loadRows(ctx, section);
   const i = rows.findIndex((r) => r.id === id);
@@ -94,11 +123,11 @@ export async function countAll(ctx) {
   return n;
 }
 
-// ── L'identité : une seule fiche, remise en forme à chaque lecture ───────────────────────
+// ── The identity: one sheet, reshaped at every read ──────────────────────────────────────
 
 export const IDENTITY = "cv_identity";
 
-/** La fiche d'identité remise en forme (jamais une valeur non nettoyée) ; une coordonnée est « masquée » tant qu'on ne lui a pas donné un autre état. */
+/** The identity sheet, reshaped (never an uncleaned value); a contact detail is "hidden" until it is given another state. */
 export function shapeIdentity(d) {
   const tr = {};
   for (const [l, t] of Object.entries(d?.tr ?? {}).slice(0, 12)) {
@@ -133,7 +162,7 @@ export async function loadIdentity(ctx) {
   return shapeIdentity(rec?.data);
 }
 
-/** Écrit la fiche ; une fiche vide est retirée (on revient à « aucune identité »). */
+/** Writes the sheet; an empty sheet is removed (back to "no identity"). */
 export async function saveIdentity(ctx, identity) {
   const data = shapeIdentity(identity);
   const [rec] = await ctx.api.store.list(IDENTITY, { limit: 1 });

@@ -5,7 +5,7 @@ Un CV que vous tenez à jour : votre nom, postes, formations, compétences, lang
 - Écrivez votre nom, votre métier et un court résumé. Ajoutez une réalisation en puce, une par ligne.
 - Ajoutez un élément avec deux champs ; les dates, le lieu et la description sont sous « Plus d'options ».
 - Écrivez chaque texte dans toutes les langues de votre site.
-- Changez l'ordre avec « Monter » et « Descendre ».
+- L'expérience et la formation se classent toutes seules, de la plus récente à la plus ancienne. Choisissez « Manuel » pour déplacer avec « Monter » et « Descendre ».
 - Ajoutez un exemple en un clic, puis remplacez-le par vos informations.
 
 ## Pourquoi vous allez l'aimer
@@ -22,4 +22,4 @@ Un CV que vous tenez à jour : votre nom, postes, formations, compétences, lang
 
 ## Depuis la version 0.1.0
 
-Disponible depuis la version 0.1.0. Version actuelle : 0.2.1.
+Disponible depuis la version 0.1.0. Version actuelle : 0.3.0.

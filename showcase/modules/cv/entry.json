@@ -19,7 +19,7 @@
     "fr": "Un CV que vous tenez à jour : votre nom, postes, formations, compétences, langues et liens."
   },
   "since": "0.1.0",
-  "moduleVersion": "0.2.1",
+  "moduleVersion": "0.3.0",
   "requires": [],
   "worksWith": [],
   "status": "beta",

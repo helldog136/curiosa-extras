@@ -5,7 +5,7 @@
     "en": "Curriculum vitae",
     "fr": "Curriculum vitae"
   },
-  "version": "0.2.1",
+  "version": "0.3.0",
   "minCore": "0.53.0",
   "description": {
     "en": "A résumé page with your name, job, chosen contact details, experience, education, skills, and print or save as PDF.",
@@ -26,6 +26,35 @@
     "pages"
   ],
   "menuGroup": "content",
+  "settings": [
+    {
+      "key": "order",
+      "type": "select",
+      "display": "segmented",
+      "optional": true,
+      "default": "date",
+      "label": {
+        "en": "Order of positions",
+        "fr": "Ordre des postes"
+      },
+      "options": [
+        {
+          "value": "date",
+          "label": {
+            "en": "By date",
+            "fr": "Par date"
+          }
+        },
+        {
+          "value": "manual",
+          "label": {
+            "en": "Manual",
+            "fr": "Manuel"
+          }
+        }
+      ]
+    }
+  ],
   "mcp": [
     {
       "name": "cv_read",
@@ -191,7 +220,7 @@
     {
       "name": "cv_row_move",
       "right": "open",
-      "description": "Move one row up or down inside its list, as the Move up and Move down buttons of the editor do. The other rows keep their order. Does not change what is shown.",
+      "description": "Move one row up or down inside its list, as the Move up and Move down buttons of the editor do. The other rows keep their order. Does not change what is shown. Refused for experience and education while \"Order of positions\" is \"By date\" (the default): those rows follow their dates.",
       "input": {
         "type": "object",
         "required": [
@@ -246,7 +275,7 @@
       "mcp.cv_read": "Lit tout le CV, liste par liste, avec l'identifiant et la visibilité de chaque ligne. Chaque ligne donne sa place, ses textes dans chaque langue et si la personne l'affiche. À lire avant d'écrire, pour éviter les doublons. Les courriels et numéros de téléphone sont masqués. Le résumé est renvoyé (lecture seule). Le nom, le métier et les coordonnées de la personne ne sont jamais renvoyés.",
       "mcp.cv_row_add": "Ajoute une ligne à une liste du CV, avec les mêmes règles que l'éditeur. La ligne reste masquée du CV tant que la personne ne l'affiche pas dans l'administration. Les courriels et numéros de téléphone sont refusés. N'envoyez pas d'adresse postale. Écrivez dans la langue de la personne ; les autres langues s'ajoutent avec cv_row_update.",
       "mcp.cv_row_update": "Modifie une ligne du CV (son identifiant vient de cv_read), avec les mêmes règles que l'éditeur. Les champs omis sont gardés ; un texte vide efface un champ facultatif. La ligne redevient masquée tant que la personne ne l'affiche pas. Ni courriel, ni téléphone, ni adresse postale.",
-      "mcp.cv_row_move": "Déplace une ligne vers le haut ou vers le bas de sa liste, comme les boutons Monter et Descendre de l'éditeur. Les autres lignes gardent leur ordre. Ne change pas ce qui est affiché.",
+      "mcp.cv_row_move": "Déplace une ligne vers le haut ou vers le bas de sa liste, comme les boutons Monter et Descendre de l'éditeur. Les autres lignes gardent leur ordre. Ne change pas ce qui est affiché. Refusé pour l'expérience et la formation tant que « Ordre des postes » est « Par date » (le défaut) : ces lignes suivent leurs dates.",
       "mcp.cv_row_remove": "Supprime une ligne du CV pour de bon (son identifiant vient de cv_read). C'est définitif : la ligne et ses textes dans toutes les langues sont perdus. Jamais accordée d'office ; demandez d'abord à la personne."
     }
   }

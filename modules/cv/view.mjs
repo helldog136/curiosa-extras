@@ -1,19 +1,19 @@
-// Curriculum vitae : la page publique. Elle n'affiche que les lignes que la personne a choisi d'afficher (`shown`) ;
-// une liste sans ligne affichée n'existe pas sur la page. L'identité (nom, métier visé) fait le titre de la page ; une ligne d'en-tête dit le lieu et les coordonnées choisies :
-// chaque coordonnée a trois états (« sur la page et le PDF », « sur la page seulement » = classe `cv-noprint`, « masquée » = absente du code de la page, le départ).
-// La vue d'impression est la page elle-même : une feuille `@media print` (A4, fond blanc, texte sombre, polices et couleur d'accent du skin, liens écrits en toutes lettres)
-// masque l'en-tête, le pied et la navigation du site. Le bouton « Imprimer ou enregistrer en PDF » appelle l'impression par scripts/cv.js (même origine, aucun script en ligne).
+// Curriculum vitae: the public page. It shows only the rows the person chose to show (`shown`), in the order of `loadOrdered` (by date or by position, see the setting "Order of positions");
+// a list with no shown row does not exist on the page. The identity (name, target job) makes the title of the page; a header line gives the place and the chosen contact details:
+// each contact detail has three states ("page and PDF", "page only" = class `cv-noprint`, "hidden" = absent from the code of the page, the start).
+// The print view is the page itself: an `@media print` sheet (A4, white background, dark text, fonts and accent colour of the skin, links written out in full)
+// hides the header, the footer and the navigation of the site. The "Print or save as PDF" button calls the print dialog through scripts/cv.js (same origin, no inline script).
 
-// Chaque fichier voisin est importé AVEC la version du fichier principal : sinon une mise à jour à chaud garderait l'ancien (voir docs/HOT-UPDATE.md).
+// Each neighbouring file is imported WITH the version of the main file: otherwise a hot update would keep the old one (see docs/HOT-UPDATE.md).
 const v = new URL(import.meta.url).search;
 const { periodLabel, encodeChars, phoneHref } = await import(`./text.mjs${v}`);
 const { SECTIONS, LEVEL_KEY } = await import(`./sections.mjs${v}`);
-const { loadRows, loadIdentity, printStyleOf } = await import(`./data.mjs${v}`);
+const { loadOrdered, loadIdentity, printStyleOf } = await import(`./data.mjs${v}`);
 
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 export const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
 
-/** Le texte d'une ligne : la langue de la personne qui visite d'abord, puis celle du site, puis n'importe laquelle. Renvoie aussi la langue choisie (pour `lang`). */
+/** The text of a row: the language of the visitor first, then the one of the site, then any. Also returns the chosen language (for `lang`). */
 export function pick(ctx, row, field) {
   for (const l of [ctx.locale, ctx.defaultLocale, ...Object.keys(row.tr)]) {
     const value = row.tr[l]?.[field];
@@ -21,14 +21,14 @@ export function pick(ctx, row, field) {
   }
   return { value: "", lang: ctx.locale };
 }
-/** `lang` n'est écrit que si le texte n'est pas dans la langue de la page (repli) : les lecteurs d'écran le prononcent alors correctement. */
+/** `lang` is written only when the text is not in the language of the page (fallback): screen readers then pronounce it correctly. */
 const langAttr = (ctx, lang) => (lang && lang !== ctx.locale ? ` lang="${esc(lang)}"` : "");
 
-/** Les lignes affichées de chaque liste ; une ligne sans titre n'a rien à dire et n'est pas écrite. */
+/** The shown rows of each list; a row without a title has nothing to say and is not written. */
 export async function shownSections(ctx) {
   const out = [];
   for (const section of SECTIONS) {
-    const rows = (await loadRows(ctx, section)).filter((r) => r.shown && pick(ctx, r, "title").value);
+    const rows = (await loadOrdered(ctx, section)).filter((r) => r.shown && pick(ctx, r, "title").value);
     if (rows.length) out.push({ section, rows });
   }
   return out;
@@ -161,7 +161,7 @@ html,body,[data-skin-root],[data-skin-region="shell"],[data-skin-region="main"],
 
 // ── L'en-tête d'identité ──────────────────────────────────────────────────────────────
 
-/** Le titre de la page et du document imprimé : « Nom, métier » (la langue de la personne qui visite d'abord) ; seulement le nom, ou seulement le métier, s'il manque l'autre ; vide sans identité. */
+/** The title of the page and of the printed document: "Name, job" (the language of the visitor first); only the name, or only the job, when the other is missing; empty without identity. */
 export function identityTitle(ctx, identity) {
   return [identity.name, pick(ctx, { tr: identity.tr }, "title").value].filter(Boolean).join(", ");
 }
@@ -188,7 +188,7 @@ export function summaryHtml(ctx, identity) {
   return value ? `<h2 class="cv-sr">${esc(ctx.t("fieldSummary"))}</h2><p class="cv-summary"${langAttr(ctx, lang)}>${esc(value)}</p>` : "";
 }
 
-/** Ajoutée à la feuille seulement quand l'en-tête existe (sinon le code de la page reste celui de la version 0.1.0). */
+/** Added to the sheet only when the header exists (otherwise the code of the page stays the one of version 0.1.0). */
 const ID_CSS = `
 .cv-id{display:flex;flex-wrap:wrap;gap:.25rem 1.5rem;margin:0 0 1rem;padding:0;list-style:none;color:var(--v-muted)}
 .cv[data-cv-axis=center] .cv-id{justify-content:center}
@@ -248,7 +248,7 @@ html:has(.cv[data-print=sober]) :is([data-skin-root],[data-skin-region="shell"],
 }
 `;
 
-/** Le contenu de la page : le bloc `html` (feuille + CV), le titre (identité) et `empty` : aucune ligne affichée. */
+/** The content of the page: the `html` block (sheet + résumé), the title (identity) and `empty`: no row shown. */
 export async function renderPage(ctx) {
   const shown = await shownSections(ctx);
   if (!shown.length) return { empty: true, html: "", title: "" };   // nothing shown: the page does not exist for a visitor (404), no sentence without an action

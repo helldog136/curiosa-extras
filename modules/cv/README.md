@@ -11,13 +11,17 @@ An assistant can fill in the résumé. Five tools, granted one by one by the sit
 | `cv_read` | Reads the five lists, every row with its id, position, texts and whether it is shown, and the summary | yes (read only) |
 | `cv_row_add` | Adds a row to a list | no |
 | `cv_row_update` | Changes a row (omitted fields are kept; a language is added with `locale`) | no |
-| `cv_row_move` | Moves a row up or down, one or several places | no |
+| `cv_row_move` | Moves a row up or down, one or several places (refused for experience and education while the order is "By date") | no |
 | `cv_row_remove` | Deletes a row for good (marked destructive) | never |
 
 - **Same rules as the editor.** The tools call the editor's own validation (`readForm` in `admin.mjs`) and its data functions (`data.mjs`): same errors, same cleaning, same limits.
 - **Hidden until the person shows it.** A row added or changed by an assistant is stored with `shown: false`. The administration table has a switch "Show in the résumé" on every row; only the person turns it on. A row edited by hand never changes its state.
 - **No identity, no contact details.** Your name, job, place, e-mail, phone and profile never go through the tools: there is no tool for them and `cv_read` does not return them. The summary is returned by `cv_read` (e-mail addresses and phone numbers masked) and has no write tool: you write it. Bullets (see below) are ordinary text of a row and go through the same validation. An e-mail address or a phone number in a text is refused when written, and replaced by "…" when read.
 - Every tool needs the `open` right of the module (what the editor needs), and the core refuses any tool the access was not granted.
+
+## Order of positions
+
+The module setting **Order of positions** has two choices. **By date** (the default) sorts experience and education, newest first, on the page, in the PDF, in the administration table and in `cv_read`: ongoing rows (a period with a start and no end) first, then the end date descending, then the start date descending, then the position, then the creation time; rows without a period come after, in position order. **Manual** keeps the order of 0.2.x: the position, changed with "Move up" and "Move down". Skills, languages and links always keep the position order. Nothing stored changes when you switch: the position of every row is kept, so going back to "Manual" gives back the order you had. A résumé that already exists switches to "By date" with this version (wanted); choose "Manual" to keep a hand-made order. In "By date" the administration shows no "Move up" or "Move down" for experience and education, and `cv_row_move` is refused for them. The one comparator (`compareByDate` in `data.mjs`) is shared by the editor, the public page and the assistant tools.
 
 ## The public page and the PDF
 

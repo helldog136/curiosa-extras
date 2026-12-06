@@ -1,26 +1,26 @@
-// Curriculum vitae : l'administration. En haut, la carte « Identité » (nom, métier visé ; lieu et coordonnées repliés, chacune avec son état) : une ligne de résumé et un seul bouton « Modifier ».
-// Dessous, une liste à la fois (Expérience, Formation, Compétences, Langues, Liens) ; « Ajouter » s'ouvre en fenêtre avec deux champs,
-// le reste est replié sous « Plus d'options ». L'ordre se change par « Monter / Descendre » (au clavier comme à la souris), jamais par glisser-déposer obligatoire.
+// Curriculum vitae: the administration. At the top, the "Identity" card (name, target job; place and contact details folded, each with its state): one summary line and one "Edit" button.
+// Below, one list at a time (Experience, Education, Skills, Languages, Links); "Add" opens a window with two fields, the rest is folded under "More options".
+// Experience and education follow their dates (setting "Order of positions"); in "Manual" mode, and for the other lists, the order changes with "Move up / Move down" (keyboard or mouse), never by a mandatory drag and drop.
 
-// Chaque fichier voisin est importé AVEC la version du fichier principal : sinon une mise à jour à chaud garderait l'ancien (voir docs/HOT-UPDATE.md).
+// Each neighbouring file is imported WITH the version of the main file: otherwise a hot update would keep the old one (see docs/HOT-UPDATE.md).
 const v = new URL(import.meta.url).search;
 const { LIMITS, clean, isLocale, safeUrl, hrefOf, parsePeriod, periodText, periodLabel, emailOf, phoneOf, stateOf } = await import(`./text.mjs${v}`);
 const { SECTIONS, LEVEL_KEY, sectionOf } = await import(`./sections.mjs${v}`);
-const { loadRows, addRow, updateRow, removeRow, moveRow, setShown, countAll, loadIdentity, saveIdentity, identityEmpty, summaryEmpty, printStyleOf, ensurePrintStyle } = await import(`./data.mjs${v}`);
+const { loadOrdered, byDate, addRow, updateRow, removeRow, moveRow, setShown, countAll, loadIdentity, saveIdentity, identityEmpty, summaryEmpty, printStyleOf, ensurePrintStyle } = await import(`./data.mjs${v}`);
 const { exampleRows, exampleSummary } = await import(`./example.mjs${v}`);
 
-/** Les langues du site, la langue par défaut d'abord. */
+/** The languages of the site, the default language first. */
 export const localesOf = (ctx) => [ctx.defaultLocale, ...ctx.locales.filter((l) => l !== ctx.defaultLocale)].filter((l, i, a) => isLocale(l) && a.indexOf(l) === i);
 const here = (ctx) => `/admin/instances/${ctx.instance.id}`;
 const langName = (l, shown) => { try { return new Intl.DisplayNames([shown], { type: "language" }).of(l) ?? l.toUpperCase(); } catch { return l.toUpperCase(); } };
 
-/** Le titre d'une ligne : la langue de l'écran d'abord, puis celle du site, puis n'importe laquelle. */
+/** The title of a row: the language of the screen first, then the one of the site, then any. */
 export function titleOf(ctx, row) {
   for (const l of [ctx.locale, ctx.defaultLocale, ...Object.keys(row.tr)]) if (row.tr[l]?.title) return row.tr[l].title;
   return ctx.t("untitled");
 }
 
-// ── Le formulaire d'une ligne ────────────────────────────────────────────────────────
+// ── The form of a row ────────────────────────────────────────────────────────────────
 
 function rowForm(ctx, section, row) {
   const langs = localesOf(ctx);
@@ -33,7 +33,7 @@ function rowForm(ctx, section, row) {
   if (section.org) fields.push({ name: "org", label: ctx.t(section.t.fieldOrg), value: row?.org ?? "", example: ctx.t(section.t.exampleOrg) });
   if (section.urlRequired) fields.push({ name: "url", kind: "url", label: ctx.t("fieldUrl"), value: row?.url ?? "", required: true, example: "https://www.exemple.org" });
   if (section.levelRequired) fields.push({ name: "level", kind: "select", label: ctx.t("fieldLevel"), value: row?.level || section.level[2], options: section.level.map((o) => ({ value: o, label: ctx.t(LEVEL_KEY[o]) })) });
-  // Plus d'options : ce qui sert rarement, jamais mélangé aux champs du chemin court.
+  // More options: what is rarely used, never mixed with the fields of the short path.
   for (const l of others) fields.push({ name: `title_${l}`, label: ctx.t("fieldTitleIn", { label: ctx.t(section.t.fieldTitle), lang: langName(l, ctx.locale) }), value: row?.tr[l]?.title ?? "", folded: true });
   if (section.period) fields.push({ name: "period", kind: "period", label: ctx.t("fieldPeriod"), value: row?.period ? periodText(row.period) : "", openEnded: true, folded: true, help: ctx.t("periodHelp") });
   if (section.place) fields.push({ name: "place", label: ctx.t("fieldPlace"), value: row?.place ?? "", folded: true, example: ctx.t("examplePlace") });
@@ -48,11 +48,11 @@ function rowForm(ctx, section, row) {
   };
 }
 
-// ── La carte « Identité » ────────────────────────────────────────────────────────────────
+// ── The "Identity" card ──────────────────────────────────────────────────────────────────
 
 const STATE_KEY = { both: "stateBoth", page: "statePage", hidden: "stateHidden" };
 const lower = (t) => t.charAt(0).toLowerCase() + t.slice(1);
-/** Échappe ce qui aurait un sens en Markdown : la ligne de résumé montre du texte écrit par la personne. */
+/** Escapes what would mean something in Markdown: the summary line shows text written by the person. */
 const mdText = (t) => String(t ?? "").replace(/[\\`*_{}\[\]()<>#+!|~&]/g, "\\$&").replace(/^-/, "\\-");
 
 async function identityForm(ctx, identity, sectionId) {
@@ -65,7 +65,7 @@ async function identityForm(ctx, identity, sectionId) {
     { name: `title_${main}`, label: ctx.t("fieldHeadline"), value: identity.tr[main]?.title ?? "", example: ctx.t("exampleHeadline") },
     { name: `summary_${main}`, kind: "textarea", label: ctx.t("fieldSummary"), value: identity.summary[main] ?? "", example: ctx.t("exampleSummary"), help: ctx.t("helpSummary") },
   ];
-  // Plus d'options : le lieu, les autres langues, les coordonnées ; chacune avec son état (« Masqué » au départ).
+  // More options: the place, the other languages, the contact details; each with its state ("Hidden" at the start).
   for (const l of others) fields.push({ name: `title_${l}`, label: ctx.t("fieldTitleIn", { label: ctx.t("fieldHeadline"), lang: langName(l, ctx.locale) }), value: identity.tr[l]?.title ?? "", folded: true });
   for (const l of others) fields.push({ name: `summary_${l}`, kind: "textarea", label: ctx.t("fieldTitleIn", { label: ctx.t("fieldSummary"), lang: langName(l, ctx.locale) }), value: identity.summary[l] ?? "", folded: true });
   fields.push({ name: "place", label: ctx.t("fieldPlace"), value: identity.place, folded: true, example: ctx.t("examplePlace") });
@@ -82,7 +82,7 @@ async function identityForm(ctx, identity, sectionId) {
   };
 }
 
-/** La ligne de résumé : qui, où, et pour chaque coordonnée écrite où elle apparaît. Rien n'est dit quand rien n'est écrit. */
+/** The summary line: who, where, and for each written contact detail where it shows. Nothing is said when nothing is written. */
 function identitySummary(ctx, identity) {
   const [main] = localesOf(ctx);
   const headline = [ctx.locale, ctx.defaultLocale, main, ...Object.keys(identity.tr)].map((l) => identity.tr[l]?.title).find(Boolean) ?? "";
@@ -92,7 +92,7 @@ function identitySummary(ctx, identity) {
   return [who, identity.place, written, contact("fieldEmail", identity.email, identity.emailState), contact("fieldPhone", identity.phone, identity.phoneState), contact("fieldProfile", identity.profile, identity.profileState)].filter(Boolean).map(mdText).join(" · ");
 }
 
-// ── Le panneau ───────────────────────────────────────────────────────────────────────────
+// ── The panel ────────────────────────────────────────────────────────────────────────────
 
 const levelText = (ctx, section, row) => (row.level ? ctx.t(LEVEL_KEY[row.level]) : "");
 
@@ -107,7 +107,8 @@ export async function adminPanel(ctx, { query } = {}) {
     blocks.push({ type: "adminForm", action: "seedExample", submitLabel: ctx.t("seedButton"), fields: [] });
   }
   const section = sectionOf(typeof q.s === "string" ? q.s : "") ?? SECTIONS[0];
-  const rows = await loadRows(ctx, section);
+  const rows = await loadOrdered(ctx, section);
+  const dated = byDate(ctx, section);  // the order follows the dates: no Move up / Move down
 
   // The identity card: one line and one button; the fields live in the window.
   const blank = identityEmpty(identity) && summaryEmpty(identity);
@@ -146,19 +147,18 @@ export async function adminPanel(ctx, { query } = {}) {
     rowIds: rows.map((r) => r.id),
     rowActions: [
       { label: ctx.t("actEdit"), href: `?s=${section.id}&edit={id}`, presentation: "dialog" },
-      { label: ctx.t("actUp"), action: "up", inMenu: true },
-      { label: ctx.t("actDown"), action: "down", inMenu: true },
+      ...(dated ? [] : [{ label: ctx.t("actUp"), action: "up", inMenu: true }, { label: ctx.t("actDown"), action: "down", inMenu: true }]),
       { label: ctx.t("actRemove"), action: "remove", confirm: ctx.t(section.t.confirmRemove), danger: true, inMenu: true },
     ],
   });
   return blocks;
 }
 
-// ── Les actions ──────────────────────────────────────────────────────────────────────────
+// ── The actions ──────────────────────────────────────────────────────────────────────────
 
 const ok = (ctx, s, key) => ({ ok: ctx.t(key), redirect: `?s=${s}` });
 
-/** Lit le formulaire d'une ligne : renvoie { row } ou { errors } (une erreur par champ, avec ce qu'il faut faire). */
+/** Reads the form of a row: returns { row } or { errors } (one error per field, saying what to do). */
 export function readForm(ctx, section, values) {
   const langs = localesOf(ctx);
   const tr = {};
@@ -193,7 +193,7 @@ export function readForm(ctx, section, values) {
   return { row: { tr, org: section.org ? clean(values.org, LIMITS.org) : "", place: section.place ? clean(values.place, LIMITS.place) : "", period: parsed, level, url } };
 }
 
-/** Lit le formulaire d'identité : renvoie { identity } ou { errors } (une erreur par champ, avec ce qu'il faut faire). */
+/** Reads the identity form: returns { identity } or { errors } (one error per field, saying what to do). */
 export function readIdentity(ctx, values) {
   const langs = localesOf(ctx);
   const errors = {};
@@ -226,7 +226,7 @@ export function readIdentity(ctx, values) {
   };
 }
 
-/** La liste d'une ligne, retrouvée par ce qu'elle porte (`s`) : un enregistrement ne dit pas sa collection. */
+/** The list of a row, found by what it carries (`s`): a record does not say its collection. */
 export const sectionOfRecord = (rec) => (rec && typeof rec.data?.s === "string" ? sectionOf(rec.data.s) : null);
 
 export const adminActions = {
@@ -243,7 +243,7 @@ export const adminActions = {
     const id = await addRow(ctx, section, read.row);
     return id ? ok(ctx, section.id, "added") : { error: ctx.t("errFull", { max: LIMITS.rows }) };
   },
-  /** L'identité et les coordonnées : jamais lues ni écrites par les outils de l'assistant IA. */
+  /** The identity and contact details: never read or written by the assistant tools. */
   async saveIdentity(ctx, values) {
     const read = readIdentity(ctx, values);
     if (read.errors) return { errors: read.errors };
@@ -259,7 +259,7 @@ export const adminActions = {
     await removeRow(ctx, values.id);
     return ok(ctx, section.id, "removed");
   },
-  /** L'interrupteur « Afficher dans le CV » : l'action DIT l'état voulu (`enabled` : « 1 » ou « 0 »), elle n'inverse rien. */
+  /** The "Show in the résumé" switch: the action SAYS the wanted state (`enabled`: "1" or "0"), it toggles nothing. */
   async setShown(ctx, values) {
     const rec = await ctx.api.store.get(values.id);
     const section = sectionOfRecord(rec);
@@ -268,7 +268,7 @@ export const adminActions = {
   },
   async up(ctx, values) { return move(ctx, values.id, -1); },
   async down(ctx, values) { return move(ctx, values.id, 1); },
-  /** L'exemple (Camille Exemple), seulement quand le CV est encore vide : jamais par-dessus le travail de quelqu'un. */
+  /** The example (Camille Exemple), only while the résumé is still empty: never over someone's work. */
   async seedExample(ctx) {
     if ((await countAll(ctx)) > 0) return { error: ctx.t("errNotEmpty") };
     await ensurePrintStyle(ctx);
@@ -287,6 +287,7 @@ async function move(ctx, id, step) {
   const rec = await ctx.api.store.get(id);
   const section = sectionOfRecord(rec);
   if (!section) return { error: ctx.t("errGone") };
+  if (byDate(ctx, section)) return { error: ctx.t("errMoveByDate") };
   await moveRow(ctx, section, id, step);
   return { redirect: `?s=${section.id}` };
 }
