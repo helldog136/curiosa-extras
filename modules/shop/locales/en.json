@@ -299,7 +299,7 @@
   "lg_l_vat_franchise": "VAT: not applicable (franchise)",
   "lg_notice_contact": "Write to {email} for any question about an order or a return. We answer as soon as we can.",
   "lg_complaints": "To make a complaint, write to {email}.",
-  "lg_data_summary": "To handle your order we keep your name, e-mail address and delivery address. We erase them {days} days after the order is delivered, cancelled or expired. They stay longer while a payment or a refund is still open. We also keep what the law requires for our accounts. It holds nothing personal: the order number, the date, the items, the amounts, the tax and the payment reference. Your payment details stay with the payment provider. We never see them.",
+  "lg_data_summary": "To handle your order we keep your name, e-mail address and delivery address. We erase them {days} days after the order is delivered, cancelled or expired. A refund made later restarts that delay. They stay longer while a dispute is open, or a payment is waiting for a refund. A refund not yet confirmed holds them 45 days at most. We also keep what the law requires for our accounts. It holds nothing personal: the order number, the date, the items, the amounts, the tax and the payment reference. Your payment details stay with the payment provider. We never see them.",
   "lg_data_rights": "To see, correct or erase your data, write to {email}. You may also complain to your data protection authority.",
   "lg_data_privacy": "More about personal data on this site: {url}",
   "lg_t_scope": "These terms apply to every order placed in this shop. The shop is run by {name}. Contact: {email}. By ordering, you accept them.",
@@ -371,11 +371,14 @@
   "errRefund_live": "Refunds of real payments are not available in this version.",
   "errRefund_changed": "This order changed. Close the window and open the refund again.",
   "errRefund_limit": "This order has too many refunds. Make the next one in your payment module account.",
-  "errRefund_unavailable": "The payment module did not answer. Try again in a few minutes. The same refund is never made twice.",
+  "errRefund_unavailable": "The payment module did not answer. Nothing is confirmed. Check the refund in your payment module account before you try again.",
   "errRefund_refused": "The payment module refused this refund. Check the amount and the payment in your payment module account.",
   "errRefund_provider": "The payment module is not ready. Open its page and check its access code.",
   "noRightContact": "This needs the right to see customers' contact details. Ask the administration.",
   "exportTitle": "Export the data of the customer of order {n}",
   "exportDownload": "Download this customer's data",
-  "followCheck": "To check"
+  "followCheck": "To check",
+  "errRefund_unconfirmed": "A refund is waiting for confirmation. Open the refund again to settle it, and check it in your payment module account.",
+  "followRefundCheck": "Refund to check",
+  "followRefundCheckTip": "The payment module has not confirmed a refund for a long time. Check it in your payment module account."
 }

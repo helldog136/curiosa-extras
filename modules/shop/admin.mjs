@@ -321,6 +321,7 @@ function followUp(ctx, o, money) {
   const done = R.refundedCents(o, "main");
   if (done > 0) return { text: ctx.t(done >= o.total ? "followRefunded" : "followRefundedPart", { amount: money(done) }), badge: "neutral", title: journal };
   if (o.flag) return { text: ctx.t("followCheck"), badge: "warn", title: ctx.t(`flag_${o.flag}`) };
+  if (R.staleRefund(o)) return { text: ctx.t("followRefundCheck"), badge: "warn", title: ctx.t("followRefundCheckTip") };
   const hold = Ret.holdReason(o);
   if (hold && Ret.ENDED.includes(o.state)) return { text: ctx.t("followHold"), badge: "warn", title: ctx.t(`errEraseHold_${hold}`) };
   if (o.erased) return { text: ctx.t("followErased"), badge: "neutral", title: (o.erased.at ?? "").slice(0, 10) };
@@ -369,16 +370,16 @@ async function refundDialog(ctx, id, which) {
   const o = await D.getOrder(ctx, id);
   if (!o) return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }];
   if (!can(ctx, "setup")) return [];
-  const second = which === "second", left = R.refundable(o, second ? "second" : "main"), money = (c) => formatMoney(c, o.currency, ctx.locale);
+  const second = which === "second", retry = R.requestedLine(o, second ? "second" : "main"), left = R.refundable(o, second ? "second" : "main") + (retry?.amount ?? 0), money = (c) => formatMoney(c, o.currency, ctx.locale);
   if (!left) return [{ type: "banner", tone: "warning", text: ctx.t(o.payment?.mode === "live" ? "errRefund_live" : "errRefund_nothing") }];
   return [{
     type: "adminForm", presentation: "dialog", action: "refund", cancelHref: "?", title: ctx.t(second ? "refundSecondTitle" : "refundTitle", { n: o.number }), submitLabel: ctx.t(second ? "submitRefundSecond" : "submitRefund"),
     fields: [
       { name: "id", kind: "hidden", value: o.id },
       { name: "payment", kind: "hidden", value: second ? "second" : "main" },
-      { name: "n", kind: "hidden", value: String(R.refundsOf(o).length + 1) },
-      { name: "amount", label: ctx.t("fRefundAmount"), kind: "number", min: 0.01, max: left / 100, step: 0.01, unit: o.currency, required: true, value: centsToText(left), help: ctx.t("refundHelp", { max: money(left) }) },
-      { name: "reason", label: ctx.t("fRefundReason"), kind: "select", required: true, value: second ? "duplicate_payment" : "customer_request", options: L.REFUND_REASONS.map((x) => ({ value: x, label: ctx.t(`refundReason_${x}`) })) },
+      { name: "n", kind: "hidden", value: String(retry?.n ?? R.refundsOf(o).length + 1) },
+      { name: "amount", label: ctx.t("fRefundAmount"), kind: "number", min: 0.01, max: left / 100, step: 0.01, unit: o.currency, required: true, value: centsToText(retry?.amount ?? left), help: ctx.t("refundHelp", { max: money(left) }) },
+      { name: "reason", label: ctx.t("fRefundReason"), kind: "select", required: true, value: retry?.reason ?? (second ? "duplicate_payment" : "customer_request"), options: L.REFUND_REASONS.map((x) => ({ value: x, label: ctx.t(`refundReason_${x}`) })) },
       { name: "confirm", label: ctx.t("fRefundConfirm"), kind: "checkbox", required: true, value: "" },
     ],
   }];

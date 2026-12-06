@@ -10,7 +10,7 @@
 // the refund journal (amount, date, reason code). The journal line of the core says only how many orders were erased, never whose.
 // WHERE IT RUNS. The core runs `tasks.retention` every hour for each active shop; the person can also erase one closed order at once. Replaying either changes nothing more.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const { LIMITS, DAY, retentionDaysOf, newToken } = await import(`./lib.mjs${v}`);
+const { LIMITS, DAY, retentionDaysOf, newToken, withLock } = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const R = await import(`./refunds.mjs${v}`);
 
@@ -44,7 +44,8 @@ export function holdReason(order, now = Date.now()) {
  * Erase the customer's personal data of one order. `manual`: a person asked for it, so it does not wait for the delay (an order still going on, an order on hold: refused).
  * Returns { ok: true, erased: true } | { ok: true, already: true } | { ok: false, reason: "unknown" | "open" | "hold" , hold? }.
  */
-export async function erase(ctx, orderId, { now = Date.now(), manual = false } = {}) {
+export function erase(ctx, orderId, o = {}) { return withLock(`${ctx.instance.key}|order|${orderId}`, () => eraseNow(ctx, orderId, o)); }   // the same lock as an edit of the order: no edit written back after the erasure
+async function eraseNow(ctx, orderId, { now = Date.now(), manual = false } = {}) {
   const order = await D.getOrder(ctx, orderId);
   if (!order) return { ok: false, reason: "unknown" };
   if (order.erased) return { ok: true, already: true };

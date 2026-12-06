@@ -40,8 +40,9 @@ function mk({ rights = ["manage", "email.view", "setup"], settings = {}, store, 
     getStatus: ({ providerRef }) => status.get(providerRef) ?? { ok: true, state: "open", amount: 0, currency: "EUR", refunded: 0 },
     refund: (a) => {
       refunds.push(a);
-      if (failRefund.reason) return { ok: false, reason: failRefund.reason };
-      const s = status.get(a.providerRef); if (counts.on) s.refunded += a.amount;   // the payment module counts a refund at once (or not: `ctx.refundCounts.on = false`)
+      const s = status.get(a.providerRef);
+      if (failRefund.reason) { if (failRefund.executes) s.refunded += a.amount; return { ok: false, reason: failRefund.reason }; }
+      if (counts.on) s.refunded += a.amount;   // the payment module counts a refund at once (or not: `ctx.refundCounts.on = false`)
       return { ok: true, refundRef: `re_${refunds.length}`, state: "pending" };
     },
   };
@@ -197,7 +198,7 @@ test("a refund says what is wrong in plain words with the next step, keeps what 
   assert.match((await run({ reason: "because" })).errors.reason, /Choose a reason/);
   assert.equal(ctx.refundCalls.length, 0);
   ctx.failRefund.reason = "unavailable";
-  assert.match((await run({})).error, /did not answer\. Try again in a few minutes\. The same refund is never made twice/);
+  assert.match((await run({})).error, /Nothing is confirmed\. Check the refund in your payment module account before you try again/);
   ctx.failRefund.reason = "rejected";
   assert.match((await run({})).error, /refused this refund\. Check the amount/);
   ctx.failRefund.reason = "rejected_key";
@@ -236,6 +237,48 @@ test("a refund needs the Administration's sensitive right, never the editing rig
   assert.deepEqual(await R.refund(ctx, live.orderId, { n: 1, amount: 100, reason: "other" }), { ok: false, reason: "live" });
   assert.match((await def.adminPanel(ctx, { query: { refund: live.orderId } })).find((b) => b.type === "banner").text, /not available in this version/);
   assert.equal(ctx.refundCalls.length, 0);
+});
+
+test("a lost answer then a retry never makes a second refund: the line is written first, and the retry compares what the payment module shows", async () => {
+  const ctx = mk();
+  const r = await place(ctx, await product(ctx));
+  const ref = await refOf(ctx, r.orderId);
+  await pay(ctx, r.orderId, ref);
+  // The payment module executes the refund but its answer is lost.
+  ctx.failRefund.reason = "unavailable"; ctx.failRefund.executes = true;
+  const first = await def.adminActions.refund.run(ctx, refundForm(await D.getOrder(ctx, r.orderId), { amount: "4" }));
+  assert.match(first.error, /Nothing is confirmed/);
+  assert.equal(ctx.refundCalls.length, 1);
+  let o = await D.getOrder(ctx, r.orderId);
+  assert.deepEqual(R.refundsOf(o).map((x) => [x.n, x.amount, x.state, x.before]), [[1, 400, "requested", 0]], "the line was written before the call and stays");
+  assert.equal(Ret.holdReason(o), "refund_open");
+  // A different refund on top is refused while this one is unsettled.
+  assert.match((await def.adminActions.refund.run(ctx, refundForm(o, { n: "2", amount: "1" }))).error, /waiting for confirmation/);
+  // The window reopens on the same line; the retry sees the payment module's refunded amount and sends nothing.
+  const form = dialog(await def.adminPanel(ctx, { query: { refund: r.orderId } }));
+  assert.equal(form.fields.find((x) => x.name === "n").value, "1"); assert.equal(form.fields.find((x) => x.name === "amount").value, "4.00");
+  ctx.failRefund.reason = "";
+  assert.ok((await def.adminActions.refund.run(ctx, refundForm(o, { n: "1", amount: "4" }))).ok);
+  assert.equal(ctx.refundCalls.length, 1, "no second refund");
+  o = await D.getOrder(ctx, r.orderId);
+  assert.deepEqual(R.refundsOf(o).map((x) => [x.amount, x.state]), [[400, "pending"]]);
+  assert.equal(R.refundedCents(o), 400);
+  // When the module shows nothing refunded, the same line is requested again (and only once more).
+  const r2 = await place(ctx, await product(ctx, { title: "Plush owl" }));
+  await pay(ctx, r2.orderId, await refOf(ctx, r2.orderId));
+  ctx.failRefund.reason = "unavailable"; ctx.failRefund.executes = false;
+  await def.adminActions.refund.run(ctx, refundForm(await D.getOrder(ctx, r2.orderId), { amount: "3" }));
+  ctx.failRefund.reason = "";
+  assert.ok((await def.adminActions.refund.run(ctx, refundForm(await D.getOrder(ctx, r2.orderId), { n: "1", amount: "3" }))).ok);
+  assert.deepEqual(ctx.refundCalls.slice(1).map((c) => [c.amount, c.idempotencyKey.endsWith(":rf:main:1")]), [[300, true], [300, true]]);
+  assert.equal(R.refundedCents(await D.getOrder(ctx, r2.orderId)), 300);
+  // A stale unconfirmed refund shows "Refund to check"; the export holds no private note; an erased order takes no tracking number.
+  assert.equal(R.staleRefund(await D.getOrder(ctx, r.orderId), Date.now() + 46 * DAY), true);
+  const q = await delivered(ctx, await product(ctx, { title: "Plush hare" }));
+  assert.ok(!JSON.stringify(await X.customerData(ctx, q.orderId)).includes("Wrap as a gift"));
+  await Ret.erase(ctx, q.orderId, { manual: true });
+  await O.updateOrder(ctx, q.orderId, { tracking: "TRK-9" });
+  assert.equal((await D.getOrder(ctx, q.orderId)).tracking, "");
 });
 
 // ── 3. The second payment (S-4) ─────────────────────────────────────────────────────────────────────────────────
@@ -485,9 +528,9 @@ test("the legal pages say exactly the delay in force and what is kept for the ac
     assert.doesNotMatch(text, /\b30\b/);
   }
   const t = Legal.generate("notice", "en", facts);
-  for (const part of ["delivered, cancelled or expired", "longer while a payment or a refund is still open", "what the law requires for our accounts", "nothing personal", "order number", "payment reference"]) assert.match(t, new RegExp(part), `en: « ${part} »`);
+  for (const part of ["delivered, cancelled or expired", "longer while a dispute is open", "what the law requires for our accounts", "nothing personal", "order number", "payment reference"]) assert.match(t, new RegExp(part), `en: « ${part} »`);
   const f = Legal.generate("notice", "fr", facts);
-  for (const part of ["après la livraison, l'annulation ou l'expiration", "tant qu'un paiement ou un remboursement est en cours", "ce que la loi exige pour notre comptabilité", "Rien de personnel", "référence du paiement"]) assert.match(f, new RegExp(part), `fr: « ${part} »`);
+  for (const part of ["après la livraison, l'annulation ou l'expiration", "tant qu'un litige est ouvert", "ce que la loi exige pour notre comptabilité", "Rien de personnel", "référence du paiement"]) assert.match(f, new RegExp(part), `fr: « ${part} »`);
   assert.doesNotMatch(t + f, /conform|compliant|conforme|7 years|sept ans/i, "no promise of compliance and no duration that was not checked");
   assert.equal((await Legal.publish(ctx, "terms", Legal.generateAll("terms", facts), facts)).changed, true);
   assert.equal((await Legal.states(ctx, facts)).terms, "published");

@@ -299,7 +299,7 @@
   "lg_l_vat_franchise": "TVA : non applicable (franchise)",
   "lg_notice_contact": "Écrivez à {email} pour toute question sur une commande ou un retour. Nous répondons dès que possible.",
   "lg_complaints": "Pour une réclamation, écrivez à {email}.",
-  "lg_data_summary": "Pour traiter votre commande, nous gardons votre nom, votre adresse e-mail et votre adresse de livraison. Nous les effaçons {days} jours après la livraison, l'annulation ou l'expiration de la commande. Ils restent plus longtemps tant qu'un paiement ou un remboursement est en cours. Nous gardons aussi ce que la loi exige pour notre comptabilité. Rien de personnel : le numéro de commande, la date, les articles, les montants, la TVA et la référence du paiement. Vos données de paiement restent chez le prestataire de paiement. Nous ne les voyons jamais.",
+  "lg_data_summary": "Pour traiter votre commande, nous gardons votre nom, votre adresse e-mail et votre adresse de livraison. Nous les effaçons {days} jours après la livraison, l'annulation ou l'expiration de la commande. Un remboursement fait plus tard repousse ce délai. Ils restent plus longtemps tant qu'un litige est ouvert ou qu'un paiement attend un remboursement. Un remboursement non confirmé les retient 45 jours au plus. Nous gardons aussi ce que la loi exige pour notre comptabilité. Rien de personnel : le numéro de commande, la date, les articles, les montants, la TVA et la référence du paiement. Vos données de paiement restent chez le prestataire de paiement. Nous ne les voyons jamais.",
   "lg_data_rights": "Pour consulter, corriger ou effacer vos données, écrivez à {email}. Vous pouvez aussi déposer une plainte auprès de l'autorité de protection des données.",
   "lg_data_privacy": "Plus de détails sur les données personnelles de ce site : {url}",
   "lg_t_scope": "Ces conditions s'appliquent à toute commande passée dans cette boutique. La boutique est tenue par {name}. Contact : {email}. En commandant, vous les acceptez.",
@@ -371,11 +371,14 @@
   "errRefund_live": "Le remboursement de vrais paiements n'est pas disponible dans cette version.",
   "errRefund_changed": "Cette commande a changé. Fermez la fenêtre et rouvrez le remboursement.",
   "errRefund_limit": "Cette commande a trop de remboursements. Faites le suivant dans le compte de votre module de paiement.",
-  "errRefund_unavailable": "Le module de paiement n'a pas répondu. Réessayez dans quelques minutes. Le même remboursement n'est jamais fait deux fois.",
+  "errRefund_unavailable": "Le module de paiement n'a pas répondu. Rien n'est confirmé. Vérifiez le remboursement dans le compte de votre module de paiement avant de réessayer.",
   "errRefund_refused": "Le module de paiement a refusé ce remboursement. Vérifiez le montant et le paiement dans le compte de votre module de paiement.",
   "errRefund_provider": "Le module de paiement n'est pas prêt. Ouvrez sa page et vérifiez son code d'accès.",
   "noRightContact": "Il faut le droit de voir les coordonnées de la clientèle. Demandez à l'administration.",
   "exportTitle": "Exporter les données de la personne qui a passé la commande {n}",
   "exportDownload": "Télécharger les données de cette personne",
-  "followCheck": "À vérifier"
+  "followCheck": "À vérifier",
+  "errRefund_unconfirmed": "Un remboursement attend sa confirmation. Rouvrez le remboursement pour le régler, et vérifiez-le dans le compte de votre module de paiement.",
+  "followRefundCheck": "Remboursement à vérifier",
+  "followRefundCheckTip": "Le module de paiement n'a pas confirmé un remboursement depuis longtemps. Vérifiez-le dans le compte de votre module de paiement."
 }

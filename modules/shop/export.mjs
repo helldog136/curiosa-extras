@@ -9,7 +9,7 @@ const safe = (o) => ({
   number: o.number, date: o.at instanceof Date ? o.at.toISOString() : String(o.at ?? ""), state: o.state, currency: o.currency, total: o.total, includedTax: o.includedTax ?? 0,
   lines: o.lines.map((l) => ({ title: l.title, option: l.label, quantity: l.qty, unit: l.unit, sum: l.sum })),
   shipping: o.shipping ? { pickup: o.shipping.pickup, country: o.shipping.country, price: o.shipping.price } : null,
-  name: o.customer?.name ?? "", email: o.customer?.email ?? "", address: o.customer?.address ?? "", trackingNumber: o.tracking ?? "", privateNote: o.privateNote ?? "",
+  name: o.customer?.name ?? "", email: o.customer?.email ?? "", address: o.customer?.address ?? "", trackingNumber: o.tracking ?? "",
   termsAccepted: o.terms ? { version: o.terms.id, at: o.terms.at } : null,
   refunds: R.refundsOf(o).map((r) => ({ amount: r.amount, at: r.at, reason: r.reason })),
   personalDataErased: o.erased?.at ?? null,
