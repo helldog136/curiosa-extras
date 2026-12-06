@@ -4,6 +4,29 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.126.0 — 2026-12-06
+
+*In short: each job of your résumé can now be marked "During studies" or "Volunteer or community", and only professional jobs count in the figures of the header. The "years of experience" figure is now computed on the union of the professional periods, for every résumé, and can go down if your jobs have gaps between them.*
+
+### Improvements
+
+- **Curriculum vitae 0.4.0: a new optional field "Type of job"** (under "More options"): "Professional" (the default), "During studies" or "Volunteer or community". A job that is not professional stays on the page and in the PDF with a small label in text ("During studies"; in print "(During studies)"); a professional job has no label.
+- **The header counts professional jobs only.** "13 years of experience · 5 positions" counts the professional jobs; as soon as one shown job is not professional, the header says "8 years of professional experience · 5 professional positions". A résumé with no professional job shows neither figure. The bar of your career shows the counted jobs only.
+- **The years are now the union of the professional periods, for every résumé.** Jobs that overlap are counted once, and gaps between jobs no longer count. Your figure can therefore go down after the update, even if you choose no type: before, years were counted from your first start to your last end.
+- **Every existing job stays professional.** Nothing you stored is rewritten; the order and the periods are unchanged.
+- **The AI assistant can set the type of a job.** Changing only the type of a row keeps it shown or hidden as it is; on a shown row the public figures change at once, and the assistant tells you. Any other change made by an assistant still hides the row until you show it.
+- **The readable backup** has a new last column `kind` in `experience.csv`.
+
+### Known limits
+
+- Checked in Chromium on three skins, light and dark, at 390 and 1280 px. Not checked in Firefox and Safari, with a screen reader, or with the keyboard and reduced motion.
+- An ongoing volunteer job is listed first with the large "Ongoing" style, before an older professional job: the order is by date, as chosen.
+
+### For developers
+
+- `cv` 0.3.0 to 0.4.0. Row field `kind` (experience only): stored `"study"` or `"volunteer"`, absent means professional. `factsOf` counts the professional rows and merges their periods (`unionMonths`). `cv_row_add`, `cv_row_update` and `cv_read` carry `kind`; `cv_row_update` keeps `shown` when only `kind` differs. New test file `tests/cv-kind.test.mjs`. See `docs/changelog-parts/cv-kind.md`.
+- The modules `shop` and `payment-mollie` stay in `catalogue/unpublished.json` and are not offered in the catalogue.
+
 ## 1.125.0 — 2026-12-06
 
 *In short: the résumé module sorts your experience and education by date for you, and its public page is redesigned. You choose a timeline or cards. Every existing résumé now switches to the automatic order; one setting brings back your hand-made order.*
