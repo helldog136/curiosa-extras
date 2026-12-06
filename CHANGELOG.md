@@ -4,6 +4,29 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.125.0 — 2026-12-06
+
+*In short: the résumé module sorts your experience and education by date for you, and its public page is redesigned. You choose a timeline or cards. Every existing résumé now switches to the automatic order; one setting brings back your hand-made order.*
+
+### Improvements
+
+- **Curriculum vitae 0.3.0: experience and education sort themselves, newest first.** Ongoing jobs come first, then the latest end date; rows without dates come last. This applies to the page, the PDF and the administration list. Every existing résumé switches to this order when the module is updated. The new setting "Order of experience and education" has "By date" (the default) and "Manual". In "Manual" the order is the one you set with "Move up" and "Move down"; nothing you stored is changed, so switching back gives your order back.
+- **A redesigned public page, with two looks to choose from.** The new setting "Presentation" has "Timeline" (the default: dates on the left, a line and a dot per job) and "Cards" (one card per job). Each job shows its company, its years and its computed duration, an "Ongoing" badge when it has no end date, its achievements as bullets and its technologies as chips.
+- **A header with figures computed for you.** Under the title: your summary, then for example "13 years of experience · 5 positions" (computed from your dates, up to your last end date or today if a job is ongoing; never typed), the place and the contact details you chose. A résumé with no name, no summary and no place has no header.
+- **New optional details.** A job can list its technologies (under "More options"). Skills without a category are listed under "Other" when other skills have one. Under "More options" of the module settings: "Career overview" adds a bar of your positions in proportion to their length, and "Format of periods" writes years and duration (the default) or short dates.
+- **The PDF is the same for both looks:** one plain column, no timeline, no bar, with "Technologies:" written before the list.
+- **While the order is "By date", "Move up" and "Move down" are hidden for experience and education.** Skills, languages and links keep their own order and buttons. The assistant tool that moves a row answers with a message in that case.
+
+### Known limits
+
+- Checked on three skins in Chromium, light and dark, at 390 and 1280 px. Not checked in Firefox and Safari, with a screen reader, with 15 jobs or more, or with a job that has no date.
+- The page title of the core joins your name and headline in one line, which takes four lines at 390 px.
+
+### For developers
+
+- `cv` 0.2.x to 0.3.0. Sorting: `compareByDate`, `orderRows`, `loadOrdered` in `modules/cv/data.mjs`; `loadRows` keeps the position order. Display: one markup and one of two sheets (`sheetOf(look)`), identical print rules; the classes of 0.2.x (`cv-item`, `cv-period`…) are gone, stored data is untouched. Settings `order`, `look`, `overview`, `periodFormat`; new optional row field `tech` (also in `experience.csv`, last column). See `docs/changelog-parts/cv-sort.md`.
+- Behind the scenes: the modules `shop` and `payment-mollie` stay in `catalogue/unpublished.json` and are not offered in the catalogue.
+
 ## 1.124.0 — 2026-12-05
 
 *In short: fewer settings on screen for the FAQ, the stream schedule and the daily game. Five settings of the FAQ are folded under "Advanced settings" and three look settings of the stream schedule move to advanced mode. No setting is removed and every value you chose is kept.*

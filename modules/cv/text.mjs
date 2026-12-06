@@ -93,6 +93,9 @@ export function techList(value) {
   return out.slice(0, LIMITS.techItems);
 }
 
+/** The kind of a job as it is stored: "study", "volunteer", or "" (professional, the default, also for a missing or unknown value). */
+export const kindOf = (value) => (value === "study" || value === "volunteer" ? value : "");
+
 // ── Coordonnées : elles ne passent jamais par les outils des assistants IA ───────────────
 const EMAIL = /[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[^\s@<>()"',;:]+/g;
 const PHONE = /(?:\+\d|\b0\d)[\d\s().-]{7,}\d/g;

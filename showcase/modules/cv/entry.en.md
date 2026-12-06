@@ -24,4 +24,4 @@ A résumé you keep up to date: your name, jobs, education, skills, languages an
 
 ## Since version 0.1.0
 
-Available since version 0.1.0. Current version: 0.3.0.
+Available since version 0.1.0. Current version: 0.4.0.

@@ -30,6 +30,11 @@
   "fieldTextIn": "Description ({lang})",
   "exampleText": "- Rebuilt 12 pages of a charity site: load time halved in 3 months.",
   "fieldTech": "Technologies",
+  "fieldKind": "Type of job",
+  "kind.professional": "Professional",
+  "kind.study": "During studies",
+  "kind.volunteer": "Volunteer or community",
+  "errKind": "Choose a type from the list, for example Professional.",
   "exampleTech": "Java, Spring Boot",
   "helpText": "One achievement per line, starting with \"- \". Verb, what you did, a number, the period.",
   "fieldTitleIn": "{label} ({lang})",
@@ -151,7 +156,11 @@
   "catOther": "Other",
   "axisToday": "Today",
   "factYearsOne": "year of experience",
+  "factProYearsOne": "year of professional experience",
+  "factProYears": "years of professional experience",
   "factYears": "years of experience",
+  "factProPositionsOne": "professional position",
+  "factProPositions": "professional positions",
   "factPositionsOne": "position",
   "factPositions": "positions"
 }
