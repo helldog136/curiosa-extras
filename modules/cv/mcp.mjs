@@ -1,14 +1,14 @@
 // Curriculum vitae: the tools of the AI assistant.
-// It can READ the whole résumé, then ADD, CHANGE, MOVE and REMOVE a row of each of the five lists. It has no rule of its own: every write goes through the SAME
+// It can READ the whole résumé, then ADD, CHANGE, MOVE, PUBLISH and REMOVE a row of each of the five lists. It has no rule of its own: every write goes through the SAME
 // validation function as the editor (`readForm` of admin.mjs), then through the same data functions (data.mjs).
-// Safeguards: a row added or changed by an assistant is HIDDEN until the person shows it (switch "Show in the résumé"); neither the identity (name, job,
+// Safeguards: a row added or changed by an assistant is HIDDEN until the person shows it (switch "Show in the résumé") or an assistant granted `cv_row_publish` shows it; neither the identity (name, job,
 // place) nor the contact details (e-mail, phone, profile) pass in either direction (the identity sheet has no tool, `cv_read` does not return it); writes are never granted by default (manifest); removal is marked destructive.
 
 // Each neighbouring file is imported WITH the version of the main file: otherwise a hot update would keep the old one (see docs/HOT-UPDATE.md).
 const v = new URL(import.meta.url).search;
 const { hasContact, maskContact, periodText } = await import(`./text.mjs${v}`);
 const { SECTIONS, KINDS, sectionOf } = await import(`./sections.mjs${v}`);
-const { loadIdentity, loadRows, loadOrdered, byDate, addRow, updateRow, removeRow, moveRow, ensurePrintStyle } = await import(`./data.mjs${v}`);
+const { loadIdentity, loadRows, loadOrdered, byDate, addRow, updateRow, removeRow, moveRow, setShown, ensurePrintStyle } = await import(`./data.mjs${v}`);
 const { readForm, localesOf, sectionOfRecord } = await import(`./admin.mjs${v}`);
 
 const refuse = (message) => Object.assign(new Error(message), { expose: true }); // `expose`: this message may be read by the assistant
@@ -17,6 +17,8 @@ const refuse = (message) => Object.assign(new Error(message), { expose: true });
 const fieldsOf = (section) => ["title", ...(section.text ? ["text"] : []), ...(section.org ? ["org"] : []), ...(section.place ? ["place"] : []), ...(section.tech ? ["tech"] : []), ...(section.kind ? ["kind"] : []), ...(section.period ? ["period"] : []), ...(section.level ? ["level"] : []), ...(section.url ? ["url"] : [])];
 const FREE_TEXT = ["title", "text", "org", "place", "tech", "url"];
 const HIDDEN_NOTE = "The row is hidden from the résumé until the person shows it with the switch \"Show in the résumé\" in the administration.";
+/** The next step the assistant proposes after a write that hid the row. Showing a job recomputes the header figures (years, positions) from the rows then shown. */
+const NEXT_NOTE = "Next step: once the person has read the row, publish it with cv_row_publish (the figures in the header, years of experience and positions, are recomputed when a job is shown).";
 
 function sectionArg(id) {
   const section = sectionOf(id);
@@ -98,7 +100,7 @@ export const mcp = {
     await ensurePrintStyle(ctx);
     const id = await addRow(ctx, section, { ...row, shown: false });
     if (!id) throw refuse("This list is full (200 rows at most). Remove a row first.");
-    return { id, list: section.id, shown: false, note: HIDDEN_NOTE };
+    return { id, list: section.id, shown: false, note: `${HIDDEN_NOTE} ${NEXT_NOTE}` };
   },
 
   async cv_row_update(ctx, args) {
@@ -109,8 +111,23 @@ export const mcp = {
     const classificationOnly = sameContent(current, row);
     const shown = classificationOnly ? current.shown : false;
     if (!(await updateRow(ctx, section, args.id, { ...row, shown }))) throw refuse("This row no longer exists. Read the résumé (cv_read).");
-    if (classificationOnly) return { id: args.id, list: section.id, shown: current.shown, note: current.shown ? "Only the kind changed: the row keeps its visibility. It is SHOWN, so the figures of the public header (years of professional experience, professional positions) change immediately, with no review. Tell the person." : "Only the kind changed: the row stays hidden; the figures of the header will change when the person shows it." };
-    return { id: args.id, list: section.id, shown: false, note: `A row changed by an assistant is hidden again. ${HIDDEN_NOTE}` };
+    if (classificationOnly) return { id: args.id, list: section.id, shown: current.shown, note: current.shown ? "Only the kind changed: the row keeps its visibility. It is SHOWN, so the figures of the public header (years of professional experience, professional positions) change immediately, with no review. Tell the person." : "Only the kind changed: the row stays hidden; the figures of the header will change when the person shows it (cv_row_publish)." };
+    return { id: args.id, list: section.id, shown: false, next: "cv_row_publish", note: `A row changed by an assistant is hidden again. ${HIDDEN_NOTE} ${NEXT_NOTE}` };
+  },
+
+  /**
+   * Shows ONE row on the résumé: the only write is `shown: true` (no text is touched, nothing is validated again: the row went through the editor rules when it was written).
+   * Never granted by default: the owner ticks it one by one, which is the approval of this module (the core's request flow of `<instance>__publish` is reserved to content modules and has no
+   * manifest key for a module tool, see the README). The header figures are not stored: they are computed from the shown rows at each view, so they follow at once.
+   */
+  async cv_row_publish(ctx, args) {
+    const { section, current } = await rowArg(ctx, args.id);
+    const log = (changed) => ctx.api.log?.write({ action: "row.published", data: { id: args.id, list: section.id, changed } });   // the id and the list only, never a text; never throws
+    if (current.shown) { await log(false); return { id: args.id, list: section.id, shown: true, changed: false, note: "The row was already shown: nothing changed." }; }
+    if (!(await setShown(ctx, section, args.id, true))) throw refuse("This row no longer exists. Read the résumé (cv_read).");
+    await log(true);
+    // The tool only looks at the visibility: it cannot tell a row hidden by an assistant's edit from one the person hid on purpose, so it says so.
+    return { id: args.id, list: section.id, shown: true, changed: true, note: "This also shows a row the person may have hidden on purpose. " + (section.id === "experience" ? "The row is now on the public résumé. The figures in the header (years of experience, positions) are recomputed from the jobs shown. Tell the person." : "The row is now on the public résumé.") };
   },
 
   async cv_row_move(ctx, args) {
