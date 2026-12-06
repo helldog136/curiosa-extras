@@ -6,7 +6,7 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 ## 1.127.0 — 2026-12-06
 
-*In short: your résumé page now uses the full width of your site, and an AI assistant can show a row of your résumé that it has written, if you allow it. Nothing changes until you choose to give an assistant the new tool.*
+*In short: your résumé page now uses the full width of your site, and an AI assistant can show a row of your résumé that it has written, if you allow it. The width changes as soon as you update the module; the new tool does nothing until you give it to an assistant.*
 
 ### Improvements
 
