@@ -12,6 +12,7 @@ import { parseManifest } from "@/core/modules/manifest";
 
 const kit = await import(pathToFileURL(path.join(process.env.CURIOSA_DIR ?? process.cwd(), "testsupport/index.mjs")).href);
 const { withFakeFetch } = kit;
+const MOL_PERMISSIONS = JSON.parse(fs.readFileSync(new URL("../modules/payment-mollie/module.json", import.meta.url), "utf8")).permissions;
 const SHOP = new URL("../modules/shop", import.meta.url).pathname, MOL = new URL("../modules/payment-mollie", import.meta.url).pathname;
 const readJson = (d, p) => JSON.parse(fs.readFileSync(`${d}/${p}`, "utf8"));
 const shopDef = (await import("../modules/shop/index.mjs")).default;
@@ -35,7 +36,7 @@ function wired(opts) {
   const shopEn = readJson(SHOP, "locales/en.json"), molEn = readJson(MOL, "locales/en.json");
   const { siteUrl = "https://example.test", key = TEST_KEY, shopSettings = {}, noProvider = false } = opts ?? {};
   const shop = fakeCtx({ key: `shop${id}`, basePath: "shop", moduleId: "shop", locale: "en", defaultLocale: "en", locales: ["en", "fr"], messages: shopEn, settings: shopSettings, siteUrl, serviceInstances: noProvider ? {} : serviceInstances });
-  const mol = fakeCtx({ key: `mollie${id}`, basePath: null, moduleId: "payment-mollie", locale: "en", defaultLocale: "en", locales: ["en"], messages: molEn, settings: { mollieCode: key }, siteUrl,
+  const mol = fakeCtx({ key: `mollie${id}`, basePath: null, moduleId: "payment-mollie", locale: "en", defaultLocale: "en", locales: ["en"], messages: molEn, permissions: MOL_PERMISSIONS, secrets: key === null ? {} : { mollieCode: key }, siteUrl,
     services: { "payment.consumer": { notify: (args) => shopDef.services["payment.consumer"].notify(shop, args) } } });
   for (const c of [shop, mol]) { c.api.store = memStore({ start: Date.now() - 3_600_000 }); c.can = () => true; }
   Object.assign(methods, { describe: () => Svc.describe(mol), createCheckout: (a) => Svc.createCheckout(mol, a), getStatus: (a) => Svc.getStatus(mol, a), refund: (a) => Svc.refund(mol, a) });
@@ -86,18 +87,22 @@ test("manifests are valid, FR and EN match, and neither module knows the other b
 });
 
 // ── The provider on its own ─────────────────────────────────────────────────────────────────────────────────────
-test("describe: ready only with a key that looks right; real mode also needs a public https address; the key is never in the answer", () => {
+test("describe: ready only with a TEST key that looks right (any live_ key is a problem, never ready); the key is never in the answer", async () => {
   const live = "live_" + "Zy9xW7vU5tS3rQ1pO9nM7lK5jI3h";
-  const mk = (settings, siteUrl) => fakeCtx({ key: "m", moduleId: "payment-mollie", settings, siteUrl, locale: "en", messages: readJson(MOL, "locales/en.json") });
-  assert.deepEqual(Svc.describe(mk({}, "https://shop.example.org")).problems, ["no_key"]);
-  assert.deepEqual(Svc.describe(mk({ mollieCode: "hello" }, "https://shop.example.org")).problems, ["bad_key"]);
-  const t = Svc.describe(mk({ mollieCode: TEST_KEY }, "http://localhost:3000"));
+  const mk = (secrets, siteUrl) => fakeCtx({ key: "m", moduleId: "payment-mollie", permissions: MOL_PERMISSIONS, secrets, siteUrl, locale: "en", messages: readJson(MOL, "locales/en.json") });
+  assert.deepEqual((await Svc.describe(mk({}, "https://shop.example.org"))).problems, ["no_key"], "nothing stored: not configured");
+  assert.deepEqual((await Svc.describe(mk({ mollieCode: "hello" }, "https://shop.example.org"))).problems, ["bad_key"]);
+  const t = await Svc.describe(mk({ mollieCode: TEST_KEY }, "http://localhost:3000"));
   assert.equal(t.ready, true); assert.equal(t.mode, "test"); assert.equal(t.publicSite, false);
-  const lp = Svc.describe(mk({ mollieCode: live }, "http://localhost:3000"));
-  assert.equal(lp.ready, false); assert.deepEqual(lp.problems, ["site_private"]);
-  assert.equal(Svc.describe(mk({ mollieCode: live }, "https://shop.example.org")).ready, true);
+  for (const site of ["http://localhost:3000", "https://shop.example.org"]) {
+    const lp = await Svc.describe(mk({ mollieCode: live }, site));
+    assert.equal(lp.ready, false, "a live key is never ready, on a public site either"); assert.deepEqual(lp.problems, ["live_key"]); assert.equal(lp.mode, "test");
+  }
+  assert.deepEqual((await Svc.describe(mk({ mollieCode: "LIVE_" + "Zy9xW7vU5tS3rQ1pO9nM7lK5jI3h" }, "https://shop.example.org"))).problems, ["live_key"], "whatever the case");
+  const unreadable = fakeCtx({ key: "m", moduleId: "payment-mollie", permissions: MOL_PERMISSIONS, secrets: { mollieCode: TEST_KEY }, secretsUnreadable: ["mollieCode"], siteUrl: "https://shop.example.org", locale: "en", messages: {} });
+  assert.deepEqual((await Svc.describe(unreadable)).problems, ["no_key"], "a code sealed by another server counts as not configured");
   for (const bad of ["http://192.168.1.5", "https://shop.local", "https://localhost", "https://shop.example.org:8443", "https://[::1]"]) assert.equal(ML.isPublicSite(bad), false, bad);
-  assert.doesNotMatch(JSON.stringify([t, lp]), /Ab3dE5|Zy9xW7/);
+  assert.doesNotMatch(JSON.stringify(t), /Ab3dE5|Zy9xW7/);
 });
 test("createCheckout: sends the amount as a string, the webhook address only when public, and the same request twice makes one payment", async () => {
   const fm = fakeMollie();
@@ -406,13 +411,124 @@ test("the setup page tells where the owner stands, and the test payment only exi
     const r = await molDef.adminActions.testPayment(mol);
     assert.ok(r.ok, JSON.stringify(r));
     assert.match(JSON.stringify(await molDef.adminPanel(mol)), /Open the test payment page/);
-    const none = fakeCtx({ key: "m0", moduleId: "payment-mollie", settings: {}, siteUrl: "https://example.test", locale: "en", messages: readJson(MOL, "locales/en.json") });
+    const none = fakeCtx({ key: "m0", moduleId: "payment-mollie", permissions: MOL_PERMISSIONS, siteUrl: "https://example.test", locale: "en", messages: readJson(MOL, "locales/en.json") });
     none.api.store = memStore();
-    assert.match(JSON.stringify(await molDef.adminPanel(none)), /Add your Mollie access code/);
+    assert.match(JSON.stringify(await molDef.adminPanel(none)), /Paste your Mollie test access code/);
     assert.ok((await molDef.adminActions.testPayment(none)).error);
-    const live = fakeCtx({ key: "m1", moduleId: "payment-mollie", settings: { mollieCode: "live_" + "Zy9xW7vU5tS3rQ1pO9nM7lK5jI3h" }, siteUrl: "https://shop.example.org", locale: "en", messages: readJson(MOL, "locales/en.json") });
+    const live = fakeCtx({ key: "m1", moduleId: "payment-mollie", permissions: MOL_PERMISSIONS, secrets: { mollieCode: "live_" + "Zy9xW7vU5tS3rQ1pO9nM7lK5jI3h" }, siteUrl: "https://shop.example.org", locale: "en", messages: readJson(MOL, "locales/en.json") });
     live.api.store = memStore();
     assert.ok((await molDef.adminActions.testPayment(live)).error, "never a test payment with a real code");
     assert.equal(fm.calls.filter((c) => c.auth?.includes("live_")).length, 0);
   });
+});
+
+// ── An older payment attempt never rewrites the current one (review point S-1) ───────────────────────────────────
+/** An order whose first payment page ended (expired, read directly so the 5-second nudge guard stays free), then a second page was opened. */
+async function twoAttempts(shop, fm) {
+  const b = await buy(shop, await product(shop, { onHand: "3" }));
+  const first = await refOf(shop, b.orderId);
+  fm.expire(first);
+  await P.refreshOrder(shop, await reload(shop, b.orderId));
+  assert.equal((await reload(shop, b.orderId)).payment.state, "expired");
+  const post = new Request("https://x.test/m/s/pay", { method: "POST", body: new URLSearchParams({ t: b.token }), headers: { "x-forwarded-for": "203.0.113.9" } });
+  assert.equal((await shopDef.routes.pay(post, shop)).status, 303);
+  const second = await refOf(shop, b.orderId);
+  assert.notEqual(second, first);
+  return { ...b, first, second };
+}
+test("a late 'expired' or 'canceled' event of an older attempt leaves the current attempt alone, and the current one is still seen when it is paid", async () => {
+  const fm = fakeMollie();
+  await withFakeFetch(fm.routes, async () => {
+    const { shop, mol } = wired();
+    const two = await twoAttempts(shop, fm);
+    fm.cancel(two.first);                                           // the older page ends differently, after the new one exists
+    await fm.deliver(two.first, hook(mol));
+    let o = await reload(shop, two.orderId);
+    assert.equal(o.payment.providerRef, two.second, "the current reference is kept");
+    assert.equal(o.payment.state, "open", "the current state is kept");
+    assert.equal(o.payment.attempts.length, 2);
+    assert.ok(!o.history.some((h) => h.s === "payment_canceled"), "nothing is written about the older attempt");
+    fm.pay(two.second);                                             // no public webhook: the track page and the scheduled pass must find it
+    o.payment.checkedAt = Date.now() - 60_000; await D.saveOrder(shop, o);
+    assert.match((await shopDef.page(shop, { segments: ["track", two.token] })).blocks[0].html, /Paid/);
+    assert.equal((await reload(shop, two.orderId)).state, "paid");
+    // the same through the scheduled pass
+    const u = await twoAttempts(shop, fm);
+    fm.cancel(u.first); await fm.deliver(u.first, hook(mol));
+    fm.pay(u.second);
+    const row = await reload(shop, u.orderId); row.payment.checkedAt = Date.now() - 600_000; await D.saveOrder(shop, row);
+    await P.pollOpenPayments(shop, Date.now());
+    assert.equal((await reload(shop, u.orderId)).state, "paid");
+    assert.equal((await reload(shop, u.orderId)).payment.providerRef, u.second);
+  });
+});
+test("an older attempt that really got paid still counts: the order is paid and the refund will use that payment", async () => {
+  const fm = fakeMollie();
+  await withFakeFetch(fm.routes, async () => {
+    const { shop, mol } = wired();
+    const two = await twoAttempts(shop, fm);
+    fm.pay(two.first);
+    await fm.deliver(two.first, hook(mol));
+    const o = await reload(shop, two.orderId);
+    assert.equal(o.state, "paid");
+    assert.equal(o.payment.providerRef, two.first); assert.equal(o.payment.state, "paid");
+  });
+});
+
+// ── Test mode only, and the code kept sealed ────────────────────────────────────────────────────────────────────
+const LIVE = "live_" + "Zy9xW7vU5tS3rQ1pO9nM7lK5jI3h";
+function lone(secrets = {}) {
+  const ctx = fakeCtx({ key: "mz", basePath: null, moduleId: "payment-mollie", permissions: MOL_PERMISSIONS, secrets, locale: "en", defaultLocale: "en", locales: ["en", "fr"], messages: readJson(MOL, "locales/en.json"), siteUrl: "https://shop.example.org" });
+  ctx.api.store = memStore();
+  return ctx;
+}
+test("a key that starts with live_ is refused in clear words, never stored, never sent to Mollie, and the message holds no secret", async () => {
+  const fm = fakeMollie();
+  await withFakeFetch(fm.routes, async () => {
+    for (const lang of ["en", "fr"]) {
+      const ctx = lone(); ctx.t = (k, v) => String(readJson(MOL, `locales/${lang}.json`)[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v?.[n]);
+      for (const typed of [LIVE, `  ${LIVE}  `, "LIVE_" + "Zy9xW7vU5tS3rQ1pO9nM7lK5jI3h", "live_x"]) {
+        const r = await molDef.adminActions.saveKey(ctx, { mollieCode: typed });
+        assert.ok(r.errors?.mollieCode && !r.ok, JSON.stringify(r));
+        assert.match(r.errors.mollieCode, /test_/);
+        assert.ok(!r.errors.mollieCode.includes("Zy9xW7") && !r.errors.mollieCode.includes("live_x"), "the message never repeats what was typed");
+        assert.equal(await ctx.api.secrets.has("mollieCode"), false, "nothing is stored");
+      }
+      assert.equal(JSON.stringify(ctx.dumpStore()).includes("Zy9xW7"), false);
+    }
+    // even a live key that got into the sealed store some other way is never used: not ready, no call, no checkout
+    const sneaky = lone({ mollieCode: LIVE });
+    assert.equal((await Svc.describe(sneaky)).ready, false);
+    assert.deepEqual(await Svc.createCheckout(sneaky, { idempotencyKey: "k1", amount: 100, currency: "EUR", description: "x", returnUrl: "https://shop.example.org/" }), { ok: false, reason: "not_ready" });
+    assert.deepEqual(await Svc.getStatus(sneaky, { providerRef: "tr_abcdef1234" }), { ok: false, reason: "unavailable" });
+    assert.equal(fm.calls.length, 0, "nothing reached Mollie");
+    assert.match(JSON.stringify(await molDef.adminPanel(sneaky)), /not available yet/);
+    assert.ok(!JSON.stringify(await molDef.adminPanel(sneaky)).includes("Zy9xW7"));
+    assert.doesNotMatch(JSON.stringify(await molDef.adminPanel(sneaky)), /Real payments are on|readyLive/);
+  });
+});
+test("a test key is kept sealed (never a setting, never the store, never on screen); empty means keep; nothing stored means not configured", async () => {
+  const ctx = lone();
+  const manifest = readJson(MOL, "module.json");
+  assert.ok(manifest.permissions.includes("secrets")); assert.ok(!manifest.settings, "no readable setting holds the access code any more");
+  assert.equal((await Svc.describe(ctx)).ready, false);
+  let form = (await molDef.adminPanel(ctx)).find((b) => b.type === "adminForm" && b.action === "saveKey").fields[0];
+  assert.equal(form.kind, "secret"); assert.equal(form.valueHint, undefined, "nothing set yet: an empty field is right");
+  assert.ok((await molDef.adminActions.saveKey(ctx, { mollieCode: "" })).errors, "nothing to keep and nothing typed");
+  assert.ok((await molDef.adminActions.saveKey(ctx, { mollieCode: "hello" })).errors.mollieCode);
+  const ok = await molDef.adminActions.saveKey(ctx, { mollieCode: ` ${TEST_KEY} ` });
+  assert.ok(ok.ok && !ok.errors, JSON.stringify(ok));
+  assert.equal(await ctx.api.secrets.get("mollieCode"), TEST_KEY);
+  assert.deepEqual(ctx.calls.secrets.map((c) => [c.op, c.name]), [["set", "mollieCode"]]);
+  assert.equal((await Svc.describe(ctx)).ready, true);
+  const panel = JSON.stringify(await molDef.adminPanel(ctx));
+  assert.ok(!panel.includes("Ab3dE5") && !JSON.stringify(ctx.dumpStore()).includes("Ab3dE5"), "the code is on no screen and in no stored row");
+  form = (await molDef.adminPanel(ctx)).find((b) => b.type === "adminForm" && b.action === "saveKey").fields[0];
+  assert.equal(form.valueHint, "kept"); assert.equal(form.value, undefined); assert.ok(!form.required);
+  assert.ok((await molDef.adminActions.saveKey(ctx, { mollieCode: "" })).ok, "empty keeps the current code");
+  assert.equal(await ctx.api.secrets.get("mollieCode"), TEST_KEY);
+  // a code sealed by another server is not configured, and the form asks again
+  const moved = fakeCtx({ key: "mz2", moduleId: "payment-mollie", permissions: MOL_PERMISSIONS, secrets: { mollieCode: TEST_KEY }, secretsUnreadable: ["mollieCode"], locale: "en", messages: readJson(MOL, "locales/en.json"), siteUrl: "https://shop.example.org" });
+  moved.api.store = memStore();
+  assert.equal((await Svc.describe(moved)).ready, false);
 });

@@ -1,22 +1,21 @@
 // Mollie payments (EXPERIMENTAL prototype): the service "payment.provider" (version 1). Contract: docs/ideas/BOUTIQUE.md, section 14.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const { isPublicSite, toValue, fromValue, MAX_AMOUNT, keyMode, clean, paymentId, withLock } = await import(`./lib.mjs${v}`);
+const { isPublicSite, toValue, fromValue, MAX_AMOUNT, keyMode, isLiveKey, clean, paymentId, withLock } = await import(`./lib.mjs${v}`);
 const M = await import(`./mollie.mjs${v}`);
 
 const LOCALES = { en: "en_GB", fr: "fr_FR", nl: "nl_NL", de: "de_DE" };
 
-/** { id, name, mode, ready, problems } : what the shop needs to know, never the key. */
-export function describe(ctx) {
-  const mode = keyMode(M.keyOf(ctx));
+/** { id, name, mode, ready, problems } : what the shop needs to know, never the key. Test mode only: a key that starts with live_ is a problem, never "ready". */
+export async function describe(ctx) {
+  const key = await M.keyOf(ctx);
   const problems = [];
-  if (!M.keyOf(ctx)) problems.push("no_key"); else if (!mode) problems.push("bad_key");
-  if (mode === "live" && !isPublicSite(ctx.api.siteUrl)) problems.push("site_private");   // test mode works anywhere: the shop asks for the state itself
-  return { id: ctx.instance.key, name: "Mollie", mode: mode ?? "test", ready: problems.length === 0, problems, publicSite: isPublicSite(ctx.api.siteUrl), webhook: isPublicSite(ctx.api.siteUrl) };
+  if (!key) problems.push("no_key"); else if (isLiveKey(key)) problems.push("live_key"); else if (keyMode(key) !== "test") problems.push("bad_key");
+  return { id: ctx.instance.key, name: "Mollie", mode: "test", ready: problems.length === 0, problems, publicSite: isPublicSite(ctx.api.siteUrl), webhook: isPublicSite(ctx.api.siteUrl) };
 }
 
 /** { idempotencyKey, amount (cents), currency, description, returnUrl, metadata?, locale? } → { ok, providerRef, checkoutUrl, expiresAt } | { ok: false, reason } */
 export async function createCheckout(ctx, args) {
-  if (!describe(ctx).ready) return { ok: false, reason: "not_ready" };
+  if (!(await describe(ctx)).ready) return { ok: false, reason: "not_ready" };
   const a = args && typeof args === "object" ? args : {};
   const key = clean(a.idempotencyKey, 120);
   if (!key) return { ok: false, reason: "invalid" };
@@ -37,7 +36,7 @@ export async function createCheckout(ctx, args) {
     try { const u = new URL(String(href)); if (u.protocol === "https:") url = u.toString(); } catch { /* no usable page */ }
     if (!id || !url) return { ok: false, reason: "unavailable" };
     const expiresAt = typeof r.json.expiresAt === "string" ? r.json.expiresAt : null;
-    await ctx.api.store.add("checkouts", { providerRef: id, checkoutUrl: url, expiresAt, at: Date.now(), mode: describe(ctx).mode }, { key: key });
+    await ctx.api.store.add("checkouts", { providerRef: id, checkoutUrl: url, expiresAt, at: Date.now(), mode: "test" }, { key: key });
     return { ok: true, providerRef: id, checkoutUrl: url, expiresAt };
   });
 }
