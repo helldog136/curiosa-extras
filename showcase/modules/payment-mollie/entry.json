@@ -1,0 +1,33 @@
+{
+  "id": "payment-mollie",
+  "category": "tools",
+  "tags": [
+    "payment",
+    "shop"
+  ],
+  "order": 51,
+  "title": {
+    "en": "Mollie payments",
+    "fr": "Paiements Mollie"
+  },
+  "summary": {
+    "en": "Lets a shop take online payments through your own Mollie account. The money goes straight to you.",
+    "fr": "Permet à une boutique d'accepter des paiements en ligne avec votre propre compte Mollie. L'argent va directement chez vous."
+  },
+  "pitch": {
+    "en": "Lets a shop take online payments through your own Mollie account. The money goes straight to you.",
+    "fr": "Permet à une boutique d'accepter des paiements en ligne avec votre propre compte Mollie. L'argent va directement chez vous."
+  },
+  "since": "0.1.0",
+  "moduleVersion": "0.1.0",
+  "requires": [],
+  "worksWith": [
+    "shop"
+  ],
+  "status": "beta",
+  "screenshots": [],
+  "sources": [
+    "modules/payment-mollie/module.json",
+    "modules/payment-mollie/README.md"
+  ]
+}
