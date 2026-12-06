@@ -35,6 +35,20 @@ test("a row published by the tool becomes visible and the header figures are rec
   assert.deepEqual([row.tr.fr.title, row.org], ["Direction", "Atelier Lune"]);
 });
 
+test("each call writes one journal line with the id and the list, no text; the answer and the descriptions say the tool also shows a row the person hid", async () => {
+  const { ctx, added, kept } = await withJobs();
+  const lines = []; ctx.api.log = { write: (l) => { lines.push(l); return true; } };
+  const r = await tool(ctx, "cv_row_publish", { id: added.id }, ALL);
+  await tool(ctx, "cv_row_publish", { id: kept.id }, ALL);
+  assert.deepEqual(lines, [{ action: "row.published", data: { id: added.id, list: "experience", changed: true } }, { action: "row.published", data: { id: kept.id, list: "experience", changed: false } }]);
+  assert.doesNotMatch(JSON.stringify(lines), /Direction|Atelier/);
+  assert.match(r.note, /also shows a row the person may have hidden on purpose/);
+  const ev = manifest.logEvents.find((e) => e.key === "row.published");
+  assert.ok(ev.label.fr && ev.label.en && ev.fields.map((f) => f.key).join() === "id,list,changed");
+  assert.match(manifest.mcp.find((t) => t.name === "cv_row_publish").description, /at once, even when the access is set to "Ask me first".*also shows a row you hid yourself/);
+  assert.match(manifest.i18n.fr["mcp.cv_row_publish"], /aussitôt, même quand l'accès est réglé sur « Demandez-moi d'abord ».*masquée vous-même/);
+});
+
 test("not granted, or an unknown row: nothing changes", async () => {
   const { ctx, added } = await withJobs();
   const stored = JSON.stringify(rows(ctx, "cv_experience"));

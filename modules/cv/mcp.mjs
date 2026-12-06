@@ -122,9 +122,12 @@ export const mcp = {
    */
   async cv_row_publish(ctx, args) {
     const { section, current } = await rowArg(ctx, args.id);
-    if (current.shown) return { id: args.id, list: section.id, shown: true, changed: false, note: "The row was already shown: nothing changed." };
+    const log = (changed) => ctx.api.log?.write({ action: "row.published", data: { id: args.id, list: section.id, changed } });   // the id and the list only, never a text; never throws
+    if (current.shown) { await log(false); return { id: args.id, list: section.id, shown: true, changed: false, note: "The row was already shown: nothing changed." }; }
     if (!(await setShown(ctx, section, args.id, true))) throw refuse("This row no longer exists. Read the résumé (cv_read).");
-    return { id: args.id, list: section.id, shown: true, changed: true, note: section.id === "experience" ? "The row is now on the public résumé. The figures in the header (years of experience, positions) are recomputed from the jobs shown. Tell the person." : "The row is now on the public résumé." };
+    await log(true);
+    // The tool only looks at the visibility: it cannot tell a row hidden by an assistant's edit from one the person hid on purpose, so it says so.
+    return { id: args.id, list: section.id, shown: true, changed: true, note: "This also shows a row the person may have hidden on purpose. " + (section.id === "experience" ? "The row is now on the public résumé. The figures in the header (years of experience, positions) are recomputed from the jobs shown. Tell the person." : "The row is now on the public résumé.") };
   },
 
   async cv_row_move(ctx, args) {
