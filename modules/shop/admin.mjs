@@ -11,6 +11,8 @@ const Mail = await import(`./mail.mjs${v}`);
 const Ship = await import(`./shipping.mjs${v}`);
 const St = await import(`./state.mjs${v}`);
 const Legal = await import(`./legal.mjs${v}`);
+const R = await import(`./refunds.mjs${v}`);
+const Ret = await import(`./retention.mjs${v}`);
 
 const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
 const one = (x) => (typeof x === "string" ? x : Array.isArray(x) ? String(x[0] ?? "") : "");
@@ -20,10 +22,10 @@ const centsToText = (c) => `${Math.floor(c / 100)}.${String(c % 100).padStart(2,
 
 export async function adminPanel(ctx, { query } = {}) {
   const q = query && typeof query === "object" ? query : {};
-  if (idOk(one(q.order))) return orderSheet(ctx, one(q.order));
+  if (idOk(one(q.export))) return exportPage(ctx, one(q.export));
   if (idOk(one(q.variants))) return variantsPage(ctx, one(q.variants), one(q.variant));
   // A product or its stock is edited in a window above the list (the list keeps its search and place); the address stays the source of truth.
-  const dialog = one(q.seller) === "1" ? await sellerDialog(ctx) : Legal.DOCS.includes(one(q.legal)) ? await legalDialog(ctx, one(q.legal), one(q.fresh) === "1") : one(q.edit) === "new" || idOk(one(q.edit)) ? await productDialog(ctx, one(q.edit)) : idOk(one(q.stock)) ? await stockDialog(ctx, one(q.stock)) : Ship.MODES.includes(one(q.shipping)) ? await shippingDialog(ctx, one(q.shipping)) : [];
+  const dialog = idOk(one(q.order)) ? await orderDialog(ctx, one(q.order)) : idOk(one(q.refund)) ? await refundDialog(ctx, one(q.refund), one(q.payment)) : one(q.seller) === "1" ? await sellerDialog(ctx) : Legal.DOCS.includes(one(q.legal)) ? await legalDialog(ctx, one(q.legal), one(q.fresh) === "1") : one(q.edit) === "new" || idOk(one(q.edit)) ? await productDialog(ctx, one(q.edit)) : idOk(one(q.stock)) ? await stockDialog(ctx, one(q.stock)) : Ship.MODES.includes(one(q.shipping)) ? await shippingDialog(ctx, one(q.shipping)) : [];
   return [...dialog, ...(await overview(ctx))];
 }
 
@@ -41,7 +43,9 @@ async function overview(ctx) {
   if (setupRight && !(await mailReady(ctx))) blocks.push({ type: "links", items: [{ label: ctx.t("mailSetLink"), href: "/admin/settings" }] });
   const mailStats = await Mail.stats(ctx);
   if (mailStats.failed) blocks.push({ type: "banner", tone: "warning", text: ctx.t("mailFailedBanner", { n: mailStats.failed }), ...(setupRight ? { href: "/admin/settings" } : {}) });
-  const flagged = orders.filter((o) => o.flag), toResolve = orders.filter((o) => o.state === "paid_to_resolve");
+  const flagged = orders.filter((o) => o.flag), toResolve = orders.filter((o) => o.state === "paid_to_resolve"), twice = orders.filter((o) => R.secondDue(o));
+  // A payment that arrived twice is ONE thing to do, with the way to do it (the refund window of the second payment); the person with no right to refund gets a pill in the list, not a box.
+  if (twice.length && can(ctx, "setup")) blocks.push({ type: "banner", tone: "warning", text: ctx.t("doublePaidBanner", { n: twice.length }), href: `?refund=${twice[0].id}&payment=second` });
   if (flagged.length) blocks.push({ type: "banner", tone: "warning", text: ctx.t("flaggedBanner", { n: flagged.length }), href: `?order=${flagged[0].id}` });
   if (toResolve.length) blocks.push({ type: "banner", tone: "warning", text: ctx.t("toResolveBanner", { n: toResolve.length }), href: `?order=${toResolve[0].id}` });
 
@@ -57,11 +61,12 @@ async function overview(ctx) {
   if (manage && !products.length) blocks.push({ type: "adminForm", action: "addExample", submitLabel: ctx.t("addExample"), submitStyle: "secondary", fields: [{ name: "id", kind: "hidden", value: "" }] });
 
   blocks.push({ type: "heading", text: ctx.t("ordersTitle") });
+  const sorted = orders.slice().sort((a, b) => b.at - a.at), seeContact = can(ctx, "email.view");
   blocks.push({
-    type: "table", columns: [ctx.t("colOrder"), ctx.t("colState"), ctx.t("colTotal"), ctx.t("colDate")], searchable: true, filters: [{ column: 1 }], pageSize: 50,
-    empty: ctx.t("ordersEmpty"), rowIds: orders.slice().sort((a, b) => b.at - a.at).map((o) => o.id),
-    rows: orders.slice().sort((a, b) => b.at - a.at).map((o) => [`${o.number}${can(ctx, "email.view") ? ` · ${o.customer.name}` : ""}`, { text: ctx.t(`state_${o.state}`), badge: BADGE[o.state] ?? "neutral" }, formatMoney(o.total, o.currency, ctx.locale), o.at.toISOString().slice(0, 10)]),
-    rowActions: [{ label: ctx.t("open"), href: "?order={id}" }],
+    type: "table", columns: [ctx.t("colOrder"), ctx.t("colItems"), ctx.t("colState"), ctx.t("colTotal"), ctx.t("colDate"), ctx.t("colFollow")], searchable: true, filters: [{ column: 2 }], truncate: [0, 1], pageSize: 50,
+    empty: ctx.t("ordersEmpty"), rowIds: sorted.map((o) => o.id),
+    rows: sorted.map((o) => orderRow(ctx, o, seeContact)),
+    rowActions: [{ label: ctx.t("open"), href: "?order={id}", presentation: "dialog" }, ...(can(ctx, "setup") ? [{ label: ctx.t("refundAction"), href: "?refund={id}", presentation: "dialog", inMenu: true }] : []), ...(seeContact ? [{ label: ctx.t("exportAction"), href: "?export={id}", inMenu: true }] : [])],
   });
   blocks.push(...(await shippingSection(ctx, manage, currency)));
   if (setupRight) blocks.push(...(await legalSection(ctx)));
@@ -302,31 +307,96 @@ function variantDialog(ctx, p, variantId, here) {
   }];
 }
 
-async function orderSheet(ctx, id) {
+/** One line of the orders list: what tells the orders apart. Nothing is written for an ordinary order (R14); the last column says only what needs a look. */
+function orderRow(ctx, o, seeContact) {
+  const money = (c) => formatMoney(c, o.currency, ctx.locale);
+  const items = o.lines.map((l) => `${l.qty} × ${l.title}${l.label ? ` (${l.label})` : ""}`).join(", ");
+  const who = seeContact && o.customer?.name ? ` · ${o.customer.name}` : "";
+  return [`${o.number}${who}`, items, { text: ctx.t(`state_${o.state}`), badge: BADGE[o.state] ?? "neutral", ...(o.state === "paid_to_resolve" ? { title: ctx.t("resolveHelp") } : o.state === "awaiting_payment" && o.payment ? { title: ctx.t(`payState_${o.payment.state}`) } : {}) }, money(o.total), o.at.toISOString().slice(0, 10), followUp(ctx, o, money)];
+}
+/** The last column: a second payment to give back, a refund made, the erasure on hold or done. A tooltip lists the refund journal (amount, date, reason: no personal data). */
+function followUp(ctx, o, money) {
+  const journal = R.refundsOf(o).map((r) => `${r.at.slice(0, 10)} · ${money(r.amount)} · ${ctx.t(`refundReason_${r.reason}`)}`).join("\n");
+  if (R.secondDue(o)) return { text: ctx.t("followSecond"), badge: "warn", ...(can(ctx, "setup") ? { href: `?refund=${o.id}&payment=second` } : {}), ...(journal ? { title: journal } : {}) };
+  const done = R.refundedCents(o, "main");
+  if (done > 0) return { text: ctx.t(done >= o.total ? "followRefunded" : "followRefundedPart", { amount: money(done) }), badge: "neutral", title: journal };
+  if (o.flag) return { text: ctx.t("followCheck"), badge: "warn", title: ctx.t(`flag_${o.flag}`) };
+  if (R.staleRefund(o)) return { text: ctx.t("followRefundCheck"), badge: "warn", title: ctx.t("followRefundCheckTip") };
+  const hold = Ret.holdReason(o);
+  if (hold && Ret.ENDED.includes(o.state)) return { text: ctx.t("followHold"), badge: "warn", title: ctx.t(`errEraseHold_${hold}`) };
+  if (o.erased) return { text: ctx.t("followErased"), badge: "neutral", title: (o.erased.at ?? "").slice(0, 10) };
+  return "";
+}
+
+/**
+ * The sheet of one order, in a window above the list: the tool of the person who ships. The status to move to, the tracking number and the delivery address are the fields in view;
+ * the customer's name and e-mail address, the private note and the hold for a dispute are folded. The items and the total are in the list (and the total in the title): the window
+ * holds a form only. Erasing the customer's data is the one destructive button, apart, and says what is lost.
+ */
+async function orderDialog(ctx, id) {
   const o = await D.getOrder(ctx, id);
-  if (!o) return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }, { type: "links", items: [{ label: ctx.t("back"), href: "?" }] }];
-  const manage = can(ctx, "manage"), money = (c) => formatMoney(c, o.currency, ctx.locale);
-  const blocks = [{ type: "heading", text: ctx.t("orderNumber", { n: o.number }) }, { type: "links", items: [{ label: ctx.t("back"), href: "?" }] }];
-  if (o.state === "paid_to_resolve") blocks.push({ type: "banner", tone: "warning", text: ctx.t("resolveHelp") });
-  if (o.flag) blocks.push({ type: "banner", tone: "warning", text: ctx.t(`flag_${o.flag}`) });
-  blocks.push({ type: "table", columns: [ctx.t("colProduct"), ctx.t("colQty"), ctx.t("colTotal")], rows: o.lines.map((l) => [`${l.title}${l.label ? ` (${l.label})` : ""}`, String(l.qty), money(l.sum)]) });
-  blocks.push({ type: "markdown", text: `**${ctx.t("total")}** ${money(o.total)}${o.includedTax ? ` · ${ctx.t("includesTax", { amount: money(o.includedTax) })}` : ""}  \n${o.shipping ? `**${ctx.t("shipLabel")}** ${o.shipping.pickup ? ctx.t("shipPickup") : `${o.shipping.price === 0 ? ctx.t("shipFree") : money(o.shipping.price)}${o.shipping.country ? ` (${o.shipping.country})` : ""}`}  \n` : ""}**${ctx.t("colState")}** ${ctx.t(`state_${o.state}`)}${can(ctx, "email.view") ? `  \n**${ctx.t("fEmail")}** ${o.customer.email}  \n**${ctx.t("fAddress")}** ${o.customer.address ? o.customer.address.replace(/\n/g, ", ") : ctx.t("shipPickup")}` : ""}${o.tracking ? `  \n**${ctx.t("trackingNumber")}** ${o.tracking}` : ""}${o.payment ? `  \n**${ctx.t("paymentLine")}** ${o.payment.providerName} (${ctx.t(o.payment.mode === "live" ? "modeLive" : "modeTest")}) · ${ctx.t(`payState_${o.payment.state}`)}` : ""}` });
-  if (o.terms?.id) blocks.push({ type: "markdown", text: ctx.t("termsAccepted", { id: o.terms.id, date: String(o.terms.at ?? "").slice(0, 10) }) });
-  if (!manage) return blocks;
-  if (o.state === "awaiting_payment" || o.state === "expired") blocks.push({ type: "adminForm", action: "markPaid", submitLabel: ctx.t("markPaid"), fields: [{ name: "id", kind: "hidden", value: o.id }] });
-  blocks.push({ type: "markdown", text: ctx.t("linkWarning") });
-  blocks.push({ type: "adminForm", action: "resendLink", submitLabel: ctx.t("resendLink"), submitStyle: "secondary", fields: [{ name: "id", kind: "hidden", value: o.id }] });
-  const next = NEXT_STATES[o.state] ?? [];
-  if (next.length) blocks.push({
-    type: "adminForm", action: "setState", submitLabel: ctx.t("saveState"),
-    fields: [{ name: "id", kind: "hidden", value: o.id }, { name: "state", label: ctx.t("fNextState"), kind: "select", required: true, options: next.map((s) => ({ value: s, label: ctx.t(`state_${s}`) })) }, { name: "tracking", label: ctx.t("trackingNumber"), value: o.tracking, folded: true }, { name: "note", label: ctx.t("fNote"), kind: "textarea", value: o.privateNote, folded: true }],
-  });
-  return blocks;
+  if (!o) return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }];
+  if (!can(ctx, "manage")) return [];
+  const money = (c) => formatMoney(c, o.currency, ctx.locale), contact = can(ctx, "email.view") && !o.erased;
+  const next = NEXT_STATES[o.state] ?? [], shipping = next.includes("shipped") || o.state === "shipped";
+  const fields = [{ name: "id", kind: "hidden", value: o.id }];
+  const accepted = o.terms?.id ? ctx.t("termsAccepted", { id: o.terms.id, date: String(o.terms.at ?? "").slice(0, 10) }) : "";   // the proof of acceptance: a tooltip, not a line
+  if (next.length) fields.push({ name: "state", label: ctx.t("fNextState"), kind: "select", value: "", ...(accepted ? { help: accepted } : {}), options: [{ value: "", label: ctx.t("keepState") }, ...next.map((s) => ({ value: s, label: ctx.t(`state_${s}`) }))] });
+  if (shipping) fields.push({ name: "tracking", label: ctx.t("trackingNumber"), value: o.tracking ?? "", example: "TRK-0001" });
+  if (contact) {
+    fields.push({ name: "details", kind: "hidden", value: "1" });
+    fields.push({ name: "address", label: ctx.t("fAddress"), kind: "textarea", value: o.customer?.address ?? "", example: ctx.t("exAddress"), ...(o.shipping?.pickup ? { folded: true } : {}) });
+    fields.push({ name: "name", label: ctx.t("fCustomerName"), value: o.customer?.name ?? "", example: "Camille", folded: true });
+    fields.push({ name: "email", label: ctx.t("fCustomerEmail"), kind: "email", value: o.customer?.email ?? "", example: "camille@example.org", folded: true });
+  }
+  if (!o.erased) {
+    fields.push({ name: "note", label: ctx.t("fNote"), kind: "textarea", value: o.privateNote ?? "", example: ctx.t("exNote"), folded: true });
+    fields.push({ name: "hold", label: ctx.t("fHold"), kind: "switch", value: o.hold ? "on" : "", help: ctx.t("holdHelp"), folded: true });
+  }
+  const extra = [];
+  if (o.state === "awaiting_payment" || o.state === "expired") extra.push({ label: ctx.t("markPaid"), action: "markPaid" });
+  if (!o.erased) extra.push({ label: ctx.t("resendLink"), action: "resendLink" });
+  const erasable = can(ctx, "setup") && !o.erased && Ret.ENDED.includes(o.state) && !Ret.holdReason(o);
+  return [{
+    type: "adminForm", presentation: "dialog", action: "saveOrder", cancelHref: "?", title: `${ctx.t("orderNumber", { n: o.number })} · ${money(o.total)}${o.shipping ? ` · ${ctx.t("shipLabel")} ${o.shipping.pickup ? ctx.t("shipPickup") : `${o.shipping.price === 0 ? ctx.t("shipFree") : money(o.shipping.price)}${o.shipping.country ? ` (${o.shipping.country})` : ""}`}` : ""}`, submitLabel: ctx.t("saveOrder"),
+    ...(extra.length ? { extraActions: extra } : {}),
+    ...(erasable ? { secondaryAction: { label: ctx.t("eraseNow"), action: "eraseNow", confirm: ctx.t("eraseConfirm") } } : {}),
+    fields,
+  }];
+}
+
+/** The refund window: an amount (the whole amount still refundable by default), a reason, and a box that confirms it. `payment=second`: the payment that arrived twice. */
+async function refundDialog(ctx, id, which) {
+  const o = await D.getOrder(ctx, id);
+  if (!o) return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }];
+  if (!can(ctx, "setup")) return [];
+  const second = which === "second", retry = R.requestedLine(o, second ? "second" : "main"), left = R.refundable(o, second ? "second" : "main") + (retry?.amount ?? 0), money = (c) => formatMoney(c, o.currency, ctx.locale);
+  if (!left) return [{ type: "banner", tone: "warning", text: ctx.t(o.payment?.mode === "live" ? "errRefund_live" : "errRefund_nothing") }];
+  return [{
+    type: "adminForm", presentation: "dialog", action: "refund", cancelHref: "?", title: ctx.t(second ? "refundSecondTitle" : "refundTitle", { n: o.number }), submitLabel: ctx.t(second ? "submitRefundSecond" : "submitRefund"),
+    fields: [
+      { name: "id", kind: "hidden", value: o.id },
+      { name: "payment", kind: "hidden", value: second ? "second" : "main" },
+      { name: "n", kind: "hidden", value: String(retry?.n ?? R.refundsOf(o).length + 1) },
+      { name: "amount", label: ctx.t("fRefundAmount"), kind: "number", min: 0.01, max: left / 100, step: 0.01, unit: o.currency, required: true, value: centsToText(retry?.amount ?? left), help: ctx.t("refundHelp", { max: money(left) }) },
+      { name: "reason", label: ctx.t("fRefundReason"), kind: "select", required: true, value: retry?.reason ?? (second ? "duplicate_payment" : "customer_request"), options: L.REFUND_REASONS.map((x) => ({ value: x, label: ctx.t(`refundReason_${x}`) })) },
+      { name: "confirm", label: ctx.t("fRefundConfirm"), kind: "checkbox", required: true, value: "" },
+    ],
+  }];
+}
+
+/** The export of one customer's data: a page of its own (a window holds a form only) with the download button, for the people who can see contact details. */
+async function exportPage(ctx, id) {
+  const back = { type: "links", items: [{ label: ctx.t("back"), href: "?" }] };
+  if (!can(ctx, "email.view")) return [{ type: "banner", tone: "warning", text: ctx.t("noRightContact") }, back];
+  const o = await D.getOrder(ctx, id);
+  if (!o) return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }, back];
+  return [{ type: "heading", text: ctx.t("exportTitle", { n: o.number }) }, back, { type: "download", name: "customerData", label: ctx.t("exportDownload"), params: { id: o.id } }];
 }
 
 const fail = (ctx, key) => ({ error: ctx.t(key) });
 /** The right each action asks for, checked by the core before the action runs (`{ right, run }`: a person of a custom role with the right can act; a bare function would be for the Administration role only). */
-const RIGHT = { saveSeller: "setup", saveLegal: "setup" };
+const RIGHT = { saveSeller: "setup", saveLegal: "setup", refund: "setup", eraseNow: "setup" };   // money out and erasing customer data: the sensitive right of the Administration, never the editing right
 const actions = {
   /** The emergency control: says the state wanted, never flips. Whoever manages the shop can use it; nothing else changes (orders, payment notifications and the team's own work go on). */
   async pauseShop(ctx) {
@@ -467,7 +537,48 @@ const actions = {
     return r.ok ? { ok: ctx.t("saved"), redirect: `?order=${values.id}` } : { errors: { state: ctx.t("errTransition") } };
   },
 };
+/** The window of an order: the state to move to (when one is chosen), the tracking number, the customer's details (only with the right to see them), the private note, the hold. */
+actions.saveOrder = async (ctx, values) => {
+  if (!can(ctx, "manage") || !idOk(values.id)) return fail(ctx, "noRight");
+  const contact = can(ctx, "email.view") && values.details === "1";
+  const r = await O.updateOrder(ctx, values.id, { tracking: values.tracking, note: values.note, hold: values.hold === "on", details: contact, name: values.name, email: values.email, address: values.address });
+  if (!r.ok && r.errors) return { errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, ctx.t(code === "address" ? "errAddress" : code === "email" ? "errEmail" : "errName")])) };
+  if (!r.ok) return fail(ctx, "notFound");
+  if (values.state) {
+    const s = await O.setState(ctx, values.id, ORDER_STATES.includes(values.state) ? values.state : "", { tracking: values.tracking, note: values.note });
+    Mail.flushSoon(ctx);
+    if (!s.ok) return { errors: { state: ctx.t("errTransition") } };
+  }
+  return { ok: ctx.t("saved") };
+};
+/** Erase this customer's personal data now (an order that is over and not on hold). What stays is written in the confirmation the person read. */
+actions.eraseNow = async (ctx, values) => {
+  if (!can(ctx, "setup") || !idOk(values.id)) return fail(ctx, "noRightSetup");
+  const r = await Ret.erase(ctx, values.id, { manual: true });
+  if (r.ok && r.erased) await ctx.api.log?.write?.({ action: "shop.erased", data: { orders: 1 } });
+  if (r.ok) return { ok: ctx.t("eraseDone") };
+  return fail(ctx, r.reason === "unknown" ? "notFound" : r.reason === "open" ? "errEraseOpen" : `errEraseHold_${r.hold}`);
+};
+/** A refund, whole or partial, through the payment module that took the payment. Test mode only. Answers in plain words, with the next step; the same window sent twice refunds once. */
+actions.refund = async (ctx, values) => {
+  if (!can(ctx, "setup") || !idOk(values.id)) return fail(ctx, "noRightSetup");
+  const errors = {};
+  const amount = L.parseMoney(values.amount);
+  if (amount === null || amount === 0) errors.amount = ctx.t("errRefundAmount");
+  if (!L.REFUND_REASONS.includes(values.reason)) errors.reason = ctx.t("errRefund_reason");
+  if (values.confirm !== "on") errors.confirm = ctx.t("errRefundConfirm");
+  if (Object.keys(errors).length) return { errors };
+  const r = await R.refund(ctx, values.id, { n: Number(values.n), amount, reason: values.reason, payment: values.payment === "second" ? "second" : "main", label: ctx.t(`refundReason_${values.reason}`) });
+  if (r.ok) {
+    const o = r.order ?? (await D.getOrder(ctx, values.id));
+    const money = formatMoney(r.refund.amount, o.currency, ctx.locale);
+    if (!r.already) await ctx.api.log?.write?.({ action: "shop.refunded", data: { order: o.number, amount: money } });
+    return { ok: ctx.t(r.already ? "refundAlready" : "refundedOk", { amount: money }) };
+  }
+  if (r.reason === "amount") { const o = await D.getOrder(ctx, values.id); return { errors: { amount: ctx.t("errRefundMax", { max: formatMoney(r.max ?? 0, o?.currency ?? currencyOf(ctx), ctx.locale) }) } }; }
+  return fail(ctx, r.reason === "unknown" ? "notFound" : `errRefund_${r.reason}`);
+};
 export const adminActions = Object.fromEntries(Object.entries(actions).map(([name, run]) => [name, { right: RIGHT[name] ?? "manage", run }]));
 export async function adminBadge(ctx) {
-  return (await D.listOrders(ctx)).filter((o) => o.state === "paid" || o.state === "paid_to_resolve" || o.flag).length;
+  return (await D.listOrders(ctx)).filter((o) => o.state === "paid" || o.state === "paid_to_resolve" || o.flag || R.secondDue(o)).length;
 }

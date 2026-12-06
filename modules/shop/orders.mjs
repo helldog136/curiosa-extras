@@ -1,7 +1,7 @@
 // Shop (EXPERIMENTAL prototype): checkout with the manual payment provider, and the order life cycle.
 // Real payment providers are NOT in this prototype: "paid" is set by the seller (bank transfer, cash on pickup).
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const { LIMITS, NEXT_STATES, manualHoldMs, currencyOf, clean, validEmail, newToken, isToken, labelOf } = await import(`./lib.mjs${v}`);
+const { LIMITS, withLock, NEXT_STATES, manualHoldMs, currencyOf, clean, validEmail, newToken, isToken, labelOf } = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const { priceOrder } = await import(`./money.mjs${v}`);
 const S = await import(`./stock.mjs${v}`);
@@ -106,6 +106,34 @@ export async function setState(ctx, orderId, next, { tracking = "", note = "", b
   await D.saveOrder(ctx, order);
   if (next === "shipped" || next === "cancelled") await M.customerMail(ctx, order, next, {}, now);
   return { ok: true, state: next };
+}
+
+/**
+ * The team edits an order without changing its state: tracking number, private note, the customer's details (name, e-mail address, delivery address: a typo to fix) and the hold
+ * for a dispute (`hold`: true puts it on hold, false lifts it; erasure waits while it is on). Nothing is saved when a detail is wrong: { ok: false, errors: { field: code } }.
+ * An order whose details were erased takes no detail and no note any more.
+ */
+export function updateOrder(ctx, orderId, v, now = Date.now()) { return withLock(`${ctx.instance.key}|order|${orderId}`, () => updateNow(ctx, orderId, v, now)); }
+async function updateNow(ctx, orderId, v, now) {
+  const order = await D.getOrder(ctx, orderId);
+  if (!order) return { ok: false, reason: "unknown" };
+  const errors = {};
+  if (!order.erased) {
+    if (v.tracking !== undefined) order.tracking = clean(v.tracking, LIMITS.tracking);
+    if (v.note !== undefined) order.privateNote = clean(v.note, LIMITS.note, true);
+    if (v.details) {
+      const name = clean(v.name, LIMITS.name), email = clean(v.email, LIMITS.email).toLowerCase(), address = clean(v.address, LIMITS.address, true);
+      if (!name) errors.name = "name";
+      if (!validEmail(email)) errors.email = "email";
+      if (!order.shipping?.pickup && address.length < 5) errors.address = "address";
+      if (!Object.keys(errors).length) order.customer = { name, email, address };
+    }
+    if (v.hold === true && !order.hold) order.hold = { reason: "dispute", at: new Date(now).toISOString() };
+    if (v.hold === false) delete order.hold;
+  }
+  if (Object.keys(errors).length) return { ok: false, errors };
+  await D.saveOrder(ctx, order);
+  return { ok: true };
 }
 
 /** Orders whose hold ended without payment become `expired`; their pieces are already free (a reservation stops counting by itself). */

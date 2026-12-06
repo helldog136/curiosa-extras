@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import { createHash } from "node:crypto";
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const { LIMITS, clean, esc, currencyOf, num, RETENTION_DEFAULT_DAYS, formatMoney } = await import(`./lib.mjs${v}`);
+const { LIMITS, clean, esc, currencyOf, num, retentionDaysOf, formatMoney } = await import(`./lib.mjs${v}`);
 const Ship = await import(`./shipping.mjs${v}`);
 
 /** The two pages: the id used in the store, the last part of the public address (`/m/<shop>/<slug>`), the title key. */
@@ -41,7 +41,7 @@ export async function factsOf(ctx, identity) {
     identity,
     currency: currencyOf(ctx),
     cartMinutes: num(ctx.setting("cartMinutes"), 5, 1, 60),
-    retentionDays: num(ctx.setting("retentionDays"), RETENTION_DEFAULT_DAYS, 14, 365),
+    retentionDays: retentionDaysOf(ctx),   // the setting: the text always says the number in force, and a changed number marks the saved pages "Details changed"
     ship: { mode: ship.mode, flat: ship.flat, pickupInfo: ship.pickupInfo },
   };
 }

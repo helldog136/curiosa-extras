@@ -418,7 +418,7 @@ test("old orders without acceptance keep working: tracking, payment, shipping, t
   assert.ok(!JSON.stringify(sheet).includes("Terms of sale accepted"), "nothing to say for an order that accepted nothing");
   const withTerms = await O.checkout(ctx, (await C.addToCart(ctx, null, { productId: p.id, variantId: p.variants[0].id, qty: 1 }, Date.now())).token, fields(), Date.now());
   const sheet2 = await blocksOf(ctx, { order: withTerms.orderId });
-  assert.match(sheet2.find((b) => b.type === "markdown" && /accepted/.test(b.text)).text, new RegExp(`Terms of sale accepted: version ${TERMS_ID}, \\d{4}-\\d{2}-\\d{2}\\.`));
+  assert.match(JSON.stringify(sheet2.find((b) => b.type === "adminForm").fields.find((f) => f.name === "state").help), new RegExp(`Terms of sale accepted: version ${TERMS_ID}, \\d{4}-\\d{2}-\\d{2}\\.`));
   assert.deepEqual(problems(sheet2), []);
 });
 test("checkout script: the box carries the version, the error shows under it, a changed text reloads the version and unticks", () => {
