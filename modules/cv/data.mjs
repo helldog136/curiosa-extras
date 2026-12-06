@@ -1,13 +1,13 @@
 // Curriculum vitae: the data (storage of the instance). Five collections, one per list (see sections.mjs):
 //   cv_experience / cv_education / cv_skills / cv_languages / cv_links
-//   { s, pos, tr: { fr: { title, text }, en: { … } }, org?, place?, period?: "YYYY-MM-DD/YYYY-MM-DD" or "YYYY-MM-DD/" (ongoing), level?, url?, shown?: false }
+//   { s, pos, tr: { fr: { title, text }, en: { … } }, org?, place?, tech? ("Java, Spring Boot": experience only, shown as chips), period?: "YYYY-MM-DD/YYYY-MM-DD" or "YYYY-MM-DD/" (ongoing), level?, url?, shown?: false }
 // `shown: false` = the row is hidden from the résumé (a row added or changed by an assistant is, until the person shows it). Absent = shown: the editor rows write nothing.
 // And a sixth collection, `cv_identity`: ONE sheet { name, tr: { fr: { title } }, summary: { fr: "…" }, place, email, emailState, phone, phoneState, profile, profileState } (see `shapeIdentity`).
 // Every row read is reshaped: an old or damaged backup never breaks a page.
 
 // Each neighbouring file is imported WITH the version of the main file: otherwise a hot update would keep the old one (see docs/HOT-UPDATE.md).
 const v = new URL(import.meta.url).search;
-const { LIMITS, clean, isLocale, safeUrl, parsePeriod, periodText, emailOf, phoneOf, stateOf } = await import(`./text.mjs${v}`);
+const { LIMITS, clean, isLocale, safeUrl, parsePeriod, periodText, emailOf, phoneOf, stateOf, techList } = await import(`./text.mjs${v}`);
 const { SECTIONS } = await import(`./sections.mjs${v}`);
 
 /** A reshaped row. */
@@ -27,6 +27,7 @@ export function shape(section, r) {
     tr,
     org: clean(r.data?.org, LIMITS.org),
     place: clean(r.data?.place, LIMITS.place),
+    tech: techList(r.data?.tech).join(", "),
     period: parsePeriod(r.data?.period),
     level,
     url: safeUrl(r.data?.url),
@@ -74,6 +75,7 @@ export function toData(section, row) {
   const data = { s: section.id, pos: row.pos, tr: row.tr };
   if (section.org && row.org) data.org = row.org;
   if (section.place && row.place) data.place = row.place;
+  if (section.tech && row.tech) data.tech = row.tech;
   if (section.period && row.period) data.period = periodText(row.period);
   if (section.level && row.level) data.level = row.level;
   if (section.url && row.url) data.url = row.url;

@@ -37,8 +37,8 @@ export default {
       const files = [];
       for (const section of SECTIONS) {
         const rows = await loadRows(ctx, section);
-        const head = ["id", "position", ...langs.map((l) => `title_${l}`), ...langs.map((l) => `text_${l}`), "organisation", "place", "period", "level", "url", "shown"].map(cell).join(",");
-        const lines = rows.map((r) => [r.id, r.pos, ...langs.map((l) => r.tr[l]?.title ?? ""), ...langs.map((l) => r.tr[l]?.text ?? ""), r.org, r.place, periodText(r.period), r.level, r.url, r.shown ? "1" : "0"].map(cell).join(","));
+        const head = ["id", "position", ...langs.map((l) => `title_${l}`), ...langs.map((l) => `text_${l}`), "organisation", "place", "technologies", "period", "level", "url", "shown"].map(cell).join(",");
+        const lines = rows.map((r) => [r.id, r.pos, ...langs.map((l) => r.tr[l]?.title ?? ""), ...langs.map((l) => r.tr[l]?.text ?? ""), r.org, r.place, r.tech, periodText(r.period), r.level, r.url, r.shown ? "1" : "0"].map(cell).join(","));
         files.push({ path: `${section.id}.csv`, content: `﻿${[head, ...lines].join("\r\n")}\r\n` });
       }
       // The identity (name, job, place, contact details and where each shows, then the summary per language): it is the person's own backup, nothing is masked.

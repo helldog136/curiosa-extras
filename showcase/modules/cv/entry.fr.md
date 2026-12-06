@@ -5,6 +5,7 @@ Un CV que vous tenez à jour : votre nom, postes, formations, compétences, lang
 - Écrivez votre nom, votre métier et un court résumé. Ajoutez une réalisation en puce, une par ligne.
 - Ajoutez un élément avec deux champs ; les dates, le lieu et la description sont sous « Plus d'options ».
 - Écrivez chaque texte dans toutes les langues de votre site.
+- Choisissez l'aspect de la page : une frise ou des cartes. Chaque poste montre ses années, sa durée et ses technologies.
 - L'expérience et la formation se classent toutes seules, de la plus récente à la plus ancienne. Choisissez « Manuel » pour déplacer avec « Monter » et « Descendre ».
 - Ajoutez un exemple en un clic, puis remplacez-le par vos informations.
 
@@ -13,6 +14,7 @@ Un CV que vous tenez à jour : votre nom, postes, formations, compétences, lang
 - Deux champs suffisent pour ajouter un poste ou une compétence.
 - Le PDF est sobre et ne dépend pas du skin de votre site. Compétences et langues sont écrites avec des virgules.
 - Rangez vos compétences par catégorie si vous le voulez.
+- Le PDF est une seule colonne simple, quel que soit l'aspect choisi.
 
 ## Bon à savoir
 

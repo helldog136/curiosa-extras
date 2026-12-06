@@ -14,8 +14,8 @@ const { readForm, localesOf, sectionOfRecord } = await import(`./admin.mjs${v}`)
 const refuse = (message) => Object.assign(new Error(message), { expose: true }); // `expose`: this message may be read by the assistant
 
 /** The fields each list knows (the others are refused with the list of the right ones). */
-const fieldsOf = (section) => ["title", ...(section.text ? ["text"] : []), ...(section.org ? ["org"] : []), ...(section.place ? ["place"] : []), ...(section.period ? ["period"] : []), ...(section.level ? ["level"] : []), ...(section.url ? ["url"] : [])];
-const FREE_TEXT = ["title", "text", "org", "place", "url"];
+const fieldsOf = (section) => ["title", ...(section.text ? ["text"] : []), ...(section.org ? ["org"] : []), ...(section.place ? ["place"] : []), ...(section.tech ? ["tech"] : []), ...(section.period ? ["period"] : []), ...(section.level ? ["level"] : []), ...(section.url ? ["url"] : [])];
+const FREE_TEXT = ["title", "text", "org", "place", "tech", "url"];
 const HIDDEN_NOTE = "The row is hidden from the résumé until the person shows it with the switch \"Show in the résumé\" in the administration.";
 
 function sectionArg(id) {
@@ -36,18 +36,18 @@ async function rowArg(ctx, id) {
 /** The values of an editor form: the current row, then what the assistant changes (the `locale` language for the title and the description). */
 function formValues(ctx, section, current, args) {
   const given = fieldsOf(section);
-  for (const key of ["text", "org", "place", "period", "level", "url"]) {
+  for (const key of ["text", "org", "place", "tech", "period", "level", "url"]) {
     if (args[key] !== undefined && args[key] !== "" && !given.includes(key)) throw refuse(`The list "${section.id}" has no field "${key}". Its fields: ${given.join(", ")}.`);
   }
   for (const key of FREE_TEXT) if (typeof args[key] === "string" && hasContact(args[key])) throw refuse(`"${key}" contains an e-mail address or a phone number. Contact details never go through these tools: the person adds them in the administration.`);
   const langs = localesOf(ctx);
   const locale = args.locale ?? langs[0];
   if (!langs.includes(locale)) throw refuse(`Unknown language "${String(locale).slice(0, 12)}". Languages of the site: ${langs.join(", ")}.`);
-  const values = { org: current?.org ?? "", place: current?.place ?? "", period: periodText(current?.period), level: current?.level ?? "", url: current?.url ?? "" };
+  const values = { org: current?.org ?? "", place: current?.place ?? "", tech: current?.tech ?? "", period: periodText(current?.period), level: current?.level ?? "", url: current?.url ?? "" };
   for (const l of langs) { values[`title_${l}`] = current?.tr[l]?.title ?? ""; values[`text_${l}`] = current?.tr[l]?.text ?? ""; }
   if (args.title !== undefined) values[`title_${locale}`] = args.title;
   if (args.text !== undefined) values[`text_${locale}`] = args.text;
-  for (const key of ["org", "place", "period", "level", "url"]) if (args[key] !== undefined) values[key] = args[key];
+  for (const key of ["org", "place", "tech", "period", "level", "url"]) if (args[key] !== undefined) values[key] = args[key];
   return values;
 }
 
@@ -65,6 +65,7 @@ const outRow = (r, n) => {
   const row = { id: r.id, position: n + 1, shown: r.shown, texts: Object.fromEntries(Object.entries(r.tr).map(([l, t]) => [l, { title: maskContact(t.title), ...(t.text ? { text: maskContact(t.text) } : {}) }])) };
   if (r.org) row.org = maskContact(r.org);
   if (r.place) row.place = maskContact(r.place);
+  if (r.tech) row.tech = maskContact(r.tech);
   if (r.period) row.period = periodText(r.period);
   if (r.level) row.level = r.level;
   if (r.url) row.url = maskContact(r.url);

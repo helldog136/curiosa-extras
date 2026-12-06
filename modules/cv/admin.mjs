@@ -4,7 +4,7 @@
 
 // Each neighbouring file is imported WITH the version of the main file: otherwise a hot update would keep the old one (see docs/HOT-UPDATE.md).
 const v = new URL(import.meta.url).search;
-const { LIMITS, clean, isLocale, safeUrl, hrefOf, parsePeriod, periodText, periodLabel, emailOf, phoneOf, stateOf } = await import(`./text.mjs${v}`);
+const { LIMITS, clean, isLocale, safeUrl, hrefOf, parsePeriod, periodText, periodLabel, emailOf, phoneOf, stateOf, techList } = await import(`./text.mjs${v}`);
 const { SECTIONS, LEVEL_KEY, sectionOf } = await import(`./sections.mjs${v}`);
 const { loadOrdered, byDate, addRow, updateRow, removeRow, moveRow, setShown, countAll, loadIdentity, saveIdentity, identityEmpty, summaryEmpty, printStyleOf, ensurePrintStyle } = await import(`./data.mjs${v}`);
 const { exampleRows, exampleSummary } = await import(`./example.mjs${v}`);
@@ -37,6 +37,7 @@ function rowForm(ctx, section, row) {
   for (const l of others) fields.push({ name: `title_${l}`, label: ctx.t("fieldTitleIn", { label: ctx.t(section.t.fieldTitle), lang: langName(l, ctx.locale) }), value: row?.tr[l]?.title ?? "", folded: true });
   if (section.period) fields.push({ name: "period", kind: "period", label: ctx.t("fieldPeriod"), value: row?.period ? periodText(row.period) : "", openEnded: true, folded: true, help: ctx.t("periodHelp") });
   if (section.place) fields.push({ name: "place", label: ctx.t("fieldPlace"), value: row?.place ?? "", folded: true, example: ctx.t("examplePlace") });
+  if (section.tech) fields.push({ name: "tech", label: ctx.t("fieldTech"), value: row?.tech ?? "", folded: true, example: ctx.t("exampleTech") });
   if (section.level && !section.levelRequired) fields.push({ name: "level", kind: "select", label: ctx.t("fieldLevel"), value: row?.level ?? "", options: section.level.map((o) => ({ value: o, label: o ? ctx.t(LEVEL_KEY[o]) : ctx.t("levelNone") })), folded: true });
   if (section.group) for (const l of langs) fields.push({ name: `text_${l}`, label: langs.length > 1 ? ctx.t("fieldGroupIn", { lang: langName(l, ctx.locale) }) : ctx.t("fieldGroup"), value: row?.tr[l]?.text ?? "", folded: true, example: ctx.t("exampleGroup") });
   if (section.text) for (const l of langs) fields.push({ name: `text_${l}`, kind: "textarea", label: langs.length > 1 ? ctx.t("fieldTextIn", { lang: langName(l, ctx.locale) }) : ctx.t("fieldText"), value: row?.tr[l]?.text ?? "", folded: true, example: ctx.t("exampleText"), help: ctx.t("helpText") });
@@ -173,6 +174,7 @@ export function readForm(ctx, section, values) {
   for (const l of langs) { tooLong(`title_${l}`, section.title.max); if (section.text) tooLong(`text_${l}`, LIMITS.text); if (section.group) tooLong(`text_${l}`, LIMITS.group); }
   if (section.org) tooLong("org", LIMITS.org);
   if (section.place) tooLong("place", LIMITS.place);
+  if (section.tech) tooLong("tech", LIMITS.tech);
   if (!Object.values(tr).some((t) => t.title) && !Object.keys(errors).length) errors[`title_${langs[0]}`] = ctx.t(section.t.errTitle);
   const period = section.period ? String(values.period ?? "").trim() : "";
   const parsed = period ? parsePeriod(period) : null;
@@ -190,7 +192,7 @@ export function readForm(ctx, section, values) {
     if (!section.level.includes(level)) level = section.levelRequired ? section.level[2] : "";
   }
   if (Object.keys(errors).length) return { errors };
-  return { row: { tr, org: section.org ? clean(values.org, LIMITS.org) : "", place: section.place ? clean(values.place, LIMITS.place) : "", period: parsed, level, url } };
+  return { row: { tr, org: section.org ? clean(values.org, LIMITS.org) : "", place: section.place ? clean(values.place, LIMITS.place) : "", tech: section.tech ? techList(values.tech).join(", ") : "", period: parsed, level, url } };
 }
 
 /** Reads the identity form: returns { identity } or { errors } (one error per field, saying what to do). */

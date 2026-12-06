@@ -1,6 +1,6 @@
 // Curriculum vitae : petits outils de texte et de dates, sans état. Tout ce qui vient d'un formulaire ou d'une sauvegarde est traité comme non fiable.
 
-export const LIMITS = { rows: 200, title: 120, org: 120, place: 120, text: 1500, level: 40, url: 300, label: 80, name: 80, headline: 80, email: 120, phone: 30, summary: 400, group: 40 };
+export const LIMITS = { rows: 200, title: 120, org: 120, place: 120, text: 1500, level: 40, url: 300, label: 80, name: 80, headline: 80, email: 120, phone: 30, summary: 400, group: 40, tech: 200, techItem: 40, techItems: 15 };
 
 /** Nettoie un texte venu de l'extérieur : retire les caractères de contrôle (et ceux qui inversent le sens de lecture), borne la taille. */
 export function clean(value, max, multiline = false) {
@@ -50,6 +50,47 @@ export function periodLabel(p, locale, since) {
   const fmt = new Intl.DateTimeFormat(locale || "fr", { month: "long", year: "numeric", timeZone: "UTC" });
   const at = (s) => fmt.format(new Date(`${s}T00:00:00Z`));
   return p.to ? `${at(p.from)} – ${at(p.to)}` : `${since} ${at(p.from)}`;
+}
+
+/**
+ * Les deux bouts d'une période, prêts à être écrits : { from, to } (`to` vide : en cours ; `same` : début et fin la même année, un seul bout suffit en mode « years »).
+ * Mode « years » : l'année seule (« 2018 », « 2021 »). Mode « dates » : le mois abrégé et l'année (« sept. 2018 », « févr. 2021 »).
+ */
+export function periodParts(p, locale, mode) {
+  if (!p) return null;
+  const fmt = new Intl.DateTimeFormat(locale || "fr", { month: "short", year: "numeric", timeZone: "UTC" });
+  const at = (s) => (mode === "dates" ? fmt.format(new Date(`${s}T00:00:00Z`)) : s.slice(0, 4));
+  const from = at(p.from), to = p.to ? at(p.to) : "";
+  return { from, to, same: !!p.to && mode !== "dates" && from === to };
+}
+
+/** Le nombre de mois entiers d'une période (fin comprise ; en cours : jusqu'à `now`), au moins 1. */
+export function monthsOf(p, now = new Date()) {
+  if (!p) return 0;
+  const [fy, fm, fd] = p.from.split("-").map(Number);
+  const end = p.to ? new Date(Date.parse(`${p.to}T00:00:00Z`) + 86400000) : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  let m = (end.getUTCFullYear() - fy) * 12 + (end.getUTCMonth() + 1 - fm);
+  if (end.getUTCDate() < fd) m -= 1;
+  return Math.max(1, m);
+}
+
+/** La durée en toutes lettres, dans la langue de la page : « 2 ans 6 mois », « 2 years 6 months », « 4 mois ». */
+export function durationLabel(p, locale, now = new Date()) {
+  const m = monthsOf(p, now);
+  const unit = (n, u) => new Intl.NumberFormat(locale || "fr", { style: "unit", unit: u, unitDisplay: "long" }).format(n);
+  const y = Math.floor(m / 12), r = m % 12;
+  return [y && unit(y, "year"), r && unit(r, "month")].filter(Boolean).join(" ");
+}
+
+/** Une liste de technologies écrite « Java, Spring Boot » : des éléments propres, sans doublon, bornés. */
+export function techList(value) {
+  const seen = new Set(), out = [];
+  for (const part of String(value ?? "").split(",")) {
+    const item = clean(part, LIMITS.techItem);
+    const key = item.toLowerCase();
+    if (item && !seen.has(key)) { seen.add(key); out.push(item); }
+  }
+  return out.slice(0, LIMITS.techItems);
 }
 
 // ── Coordonnées : elles ne passent jamais par les outils des assistants IA ───────────────

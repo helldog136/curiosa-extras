@@ -53,6 +53,76 @@
           }
         }
       ]
+    },
+    {
+      "key": "look",
+      "type": "select",
+      "display": "segmented",
+      "optional": true,
+      "default": "timeline",
+      "label": {
+        "en": "Presentation",
+        "fr": "Présentation"
+      },
+      "options": [
+        {
+          "value": "timeline",
+          "label": {
+            "en": "Timeline",
+            "fr": "Frise"
+          }
+        },
+        {
+          "value": "cards",
+          "label": {
+            "en": "Cards",
+            "fr": "Cartes"
+          }
+        }
+      ]
+    },
+    {
+      "key": "overview",
+      "type": "boolean",
+      "default": false,
+      "rare": true,
+      "label": {
+        "en": "Career overview",
+        "fr": "Repère de carrière"
+      },
+      "help": {
+        "en": "A bar of your positions. Always shown with Cards.",
+        "fr": "Une barre de vos postes. Toujours là avec Cartes."
+      },
+      "optional": true
+    },
+    {
+      "key": "periodFormat",
+      "type": "select",
+      "display": "segmented",
+      "optional": true,
+      "default": "years",
+      "rare": true,
+      "label": {
+        "en": "Format of periods",
+        "fr": "Format des périodes"
+      },
+      "options": [
+        {
+          "value": "years",
+          "label": {
+            "en": "Years and duration",
+            "fr": "Années et durée"
+          }
+        },
+        {
+          "value": "dates",
+          "label": {
+            "en": "Short dates",
+            "fr": "Dates courtes"
+          }
+        }
+      ]
     }
   ],
   "mcp": [
@@ -125,6 +195,11 @@
             "maxLength": 120,
             "description": "City or country only, never a street address (jobs and education only)."
           },
+          "tech": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Technologies of a job, separated by commas, for example \"Java, Spring Boot\" (jobs only). Shown as chips on the page."
+          },
           "period": {
             "type": "string",
             "maxLength": 30,
@@ -190,6 +265,11 @@
             "type": "string",
             "maxLength": 120,
             "description": "City or country only, never a street address (jobs and education only)."
+          },
+          "tech": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Technologies of a job, separated by commas, for example \"Java, Spring Boot\" (jobs only). Shown as chips on the page."
           },
           "period": {
             "type": "string",

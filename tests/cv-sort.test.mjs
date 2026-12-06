@@ -46,8 +46,7 @@ test("comparator: pure (does not change its input) and orderRows follows the mod
 
 test("setting: one segmented choice, \"By date\" by default, \"Manual\", FR and EN, nothing mandatory", () => {
   const s = manifest.settings;
-  assert.equal(s.length, 1);
-  const [o] = s;
+  const o = s.find((x) => x.key === "order");
   assert.deepEqual([o.key, o.type, o.display, o.default, o.optional], ["order", "select", "segmented", "date", true]);
   assert.deepEqual([o.label.en, o.label.fr], ["Order of experience and education", "Ordre de l'expérience et de la formation"]);
   assert.deepEqual(o.options.map((x) => [x.value, x.label.en, x.label.fr]), [["date", "By date", "Par date"], ["manual", "Manual", "Manuel"]]);
