@@ -4,19 +4,22 @@ A résumé editor: your name, job and a short summary, then a job, an education,
 
 ## For an AI assistant
 
-An assistant can fill in the résumé. Five tools, granted one by one by the site owner (`Assistants IA`):
+An assistant can fill in the résumé. Six tools, granted one by one by the site owner (`Assistants IA`):
 
 | Tool | What it does | Granted by default |
 |---|---|---|
 | `cv_read` | Reads the five lists, every row with its id, position, texts and whether it is shown, and the summary | yes (read only) |
 | `cv_row_add` | Adds a row to a list | no |
 | `cv_row_update` | Changes a row (omitted fields are kept; a language is added with `locale`) | no |
+| `cv_row_publish` | Shows one hidden row on the public résumé (only the visibility changes; the header figures are recomputed from the jobs shown) | never (marked destructive, like every tool that publishes) |
 | `cv_row_move` | Moves a row up or down, one or several places (refused for experience and education while the order is "By date") | no |
 | `cv_row_remove` | Deletes a row for good (marked destructive) | never |
 
 - **Same rules as the editor.** The tools call the editor's own validation (`readForm` in `admin.mjs`) and its data functions (`data.mjs`): same errors, same cleaning, same limits.
-- **Hidden until the person shows it.** A row added or changed by an assistant is stored with `shown: false`. The administration table has a switch "Show in the résumé" on every row; only the person turns it on. A row edited by hand never changes its state.
+- **Hidden until the person shows it.** A row added or changed by an assistant is stored with `shown: false`. The administration table has a switch "Show in the résumé" on every row; the person turns it on, or an assistant that was granted `cv_row_publish` does. A row edited by hand never changes its state.
 - **No identity, no contact details.** Your name, job, place, e-mail, phone and profile never go through the tools: there is no tool for them and `cv_read` does not return them. The summary is returned by `cv_read` (e-mail addresses and phone numbers masked) and has no write tool: you write it. Bullets (see below) are ordinary text of a row and go through the same validation. An e-mail address or a phone number in a text is refused when written, and replaced by "…" when read.
+- **Next step after a write.** The answer of `cv_row_add` and of `cv_row_update` (a new text, title or place hides the row again) says to publish the row with `cv_row_publish` once the person has read it, and that the figures in the header are recomputed when a job is shown. A change of the type alone still keeps the row shown or hidden as it is.
+- **`cv_row_publish`.** Takes the id of a row, sets it shown, touches no text, refuses an unknown id, and leaves a row that is already shown as it is (`changed: false`). **Approval: this is the owner's decision, not the module's.** The tool is never granted by default and is not part of any starting profile (the core wants a publishing tool marked `destructive`, which also gets it a line in the journal under full powers): ticking it for an access is the approval. The core's "ask me first" request (`pending_approval`, approved in one click in Administration, AI assistants) exists only for the content engine's `<instance>__publish` and for core tools; a module tool cannot declare it today, so with "ask me first" this tool still acts at once when it is granted. Do not grant it to an access you want to keep asking.
 - Every tool needs the `open` right of the module (what the editor needs), and the core refuses any tool the access was not granted.
 
 ## Order of experience and education

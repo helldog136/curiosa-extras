@@ -43,4 +43,4 @@ export async function tool(ctx, name, args = {}, grants = []) {
   checkArgs(decl.input, args);
   return def.mcp[name](ctx, args, { name: "assistant-test" });
 }
-export const ALL = ["cv_row_add", "cv_row_update", "cv_row_move", "cv_row_remove"];
+export const ALL = ["cv_row_add", "cv_row_update", "cv_row_publish", "cv_row_move", "cv_row_remove"];
