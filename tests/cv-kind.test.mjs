@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ctxFor, mcpCtx, tool, ALL, rows, act, panel, def, manifest, messages, data, sections, text } from "./helpers/cvKit.mjs";
 
+const view = await import("../modules/cv/view.mjs");
 const NOW = new Date("2026-12-06T00:00:00Z");
 const EXP = sections.sectionOf("experience");
 const html = async (ctx) => (await def.page(ctx, { segments: [] })).blocks[0].html;
@@ -79,13 +80,13 @@ test("header: only professional jobs count in the years and the positions; 'prof
   const jobs = [["Développeuse", "2018-01-01", "", ""], ["Ingénieure", "2014-01-01", "2017-12-31", ""], ["Tutorat", "2011-01-01", "2012-12-31", "study"], ["Animatrice", "2013-07-01", "2013-08-31", "volunteer"]];
   const mixed = facts(await html(await make(jobs)));
   assert.match(mixed, /\|12\| ans d&#39;expérience professionnelle\|/, "2014 to today, the study job of 2011 does not count");
-  assert.match(mixed, /\|2\| postes\|/);
+  assert.match(mixed, /\|2\| postes professionnels\|/);
   const allPro = facts(await html(await make(jobs.map(([t, f, to]) => [t, f, to, ""]))));
   assert.match(allPro, /\|15\| ans d&#39;expérience\|/);
   assert.doesNotMatch(allPro, /professionnelle/, "the word appears only when a job is not professional");
   assert.match(allPro, /\|4\| postes\|/);
   const en = facts(await html(await make(jobs, { locale: "en" })));
-  assert.match(en, /\|12\| years of professional experience\|2\| positions\|/);
+  assert.match(en, /\|12\| years of professional experience\|2\| professional positions\|/);
 });
 
 test("header: a missing kind is professional: nothing changes for a résumé stored before 0.4.0", async () => {
@@ -93,13 +94,30 @@ test("header: a missing kind is professional: nothing changes for a résumé sto
   for (const [t, f, to] of [["A", "2010-01-01", "2012-06-30"], ["B", "2013-01-01", "2014-12-31"]]) await ctx.api.store.add("cv_experience", { s: "experience", pos: 1, tr: { fr: { title: t, text: "" } }, period: `${f}/${to}` });
   await data.saveIdentity(ctx, { ...(await data.loadIdentity(ctx)), place: "Lyon", printStyle: "site" });
   const out = await html(ctx);
-  assert.match(facts(out), /\|5\| ans d&#39;expérience\|2\| postes\|/);
+  assert.match(facts(out), /\|4\| ans d&#39;expérience\|2\| postes\|/, "2.5 + 2 years: the gap of 2012-07 to 2012-12 does not count (0.3.0 said 5)");
   assert.doesNotMatch(markup(out), /cv-kind|professionnelle/);
 });
 
 test("header: overlapping periods are counted once (a span, never a sum)", async () => {
   const out = facts(await html(await make([["A", "2015-01-01", "2020-12-31", ""], ["B", "2017-01-01", "2019-12-31", ""], ["C", "2016-01-01", "2022-12-31", ""]])));
   assert.match(out, /\|8\| ans d&#39;expérience\|3\| postes\|/, "2015 to 2022 = 8 years, not 6 + 3 + 7");
+});
+
+test("header: gaps do not count; a non-professional job between two professional ones is a gap; an ongoing professional job runs to today", async () => {
+  // The case of the review: 3 years, 5 years of studies, then 8 years 11 months ongoing = 11 years 11 months, not 16.
+  const jobs = [["A", "2010-01-01", "2012-12-31", ""], ["Études", "2013-01-01", "2017-12-31", "study"], ["B", "2018-01-01", "", ""]];
+  assert.match(facts(await html(await make(jobs))), /\|11\| ans d&#39;expérience professionnelle\|2\| postes professionnels\|/);
+  assert.match(facts(await html(await make(jobs, { locale: "en" }))), /\|11\| years of professional experience\|2\| professional positions\|/);
+  // With no type chosen the study job is a professional one and the period is continuous: 16 years, as before.
+  assert.match(facts(await html(await make(jobs.map(([t, f, to]) => [t, f, to, ""])))), /\|16\| ans d&#39;expérience\|3\| postes\|/);
+  // An unemployment gap between two professional jobs does not count either.
+  assert.match(facts(await html(await make([["A", "2010-01-01", "2011-12-31", ""], ["B", "2016-01-01", "2017-12-31", ""]]))), /\|4\| ans d&#39;expérience\|2\| postes\|/);
+  // Touching periods (the day after) are one period; the figure does not lose a month at the join.
+  assert.match(facts(await html(await make([["A", "2010-01-01", "2012-06-30", ""], ["B", "2012-07-01", "2014-12-31", ""]]))), /\|5\| ans d&#39;expérience\|/);
+  // The union itself.
+  assert.equal(view.unionMonths([{ from: "2020-01-01", to: "2020-12-31" }, { from: "2020-06-01", to: "2021-05-31" }, { from: "2023-01-01", to: "2023-06-30" }], NOW), 17 + 6);   // 2020-01 to 2021-05, then 2023-01 to 2023-06
+  assert.equal(view.unionMonths([{ from: "2026-01-01", to: "" }], NOW), 11);
+  assert.equal(view.unionMonths([], NOW), 0);
 });
 
 test("header: an overlapping non-professional job neither extends nor adds to the figure; one counted job writes no number of positions", async () => {
@@ -119,18 +137,18 @@ test("header: no professional row at all writes no years and no positions, even 
 
 test("header: an ongoing counted job runs to today; an ongoing non-professional one does not push the end of the counted ones", async () => {
   const closed = [["A", "2010-01-01", "2014-12-31", ""], ["B", "2012-01-01", "", "volunteer"]];
-  assert.match(facts(await html(await make(closed))), /\|5\| ans d&#39;expérience professionnelle\|/, "2010 to the end of 2014, not to today");
+  assert.match(facts(await html(await make(closed))), /\|5\| ans d&#39;expérience professionnelle\|/, "2010 to the end of 2014 (one counted job), not to today");
   const ongoing = [...closed, ["C", "2020-01-01", "", ""]];
-  assert.match(facts(await html(await make(ongoing))), /\|16\| ans d&#39;expérience professionnelle\|2\| postes\|/);
+  assert.match(facts(await html(await make(ongoing))), /\|11\| ans d&#39;expérience professionnelle\|2\| postes professionnels\|/, "5 years + 2020 to today (6y11m); the gap 2015-2019 is out");
   assert.doesNotMatch(markup(await html(await make(closed, { settings: { overview: true } }))), /Aujourd/, "the career bar ends at the last counted end");
 });
 
 test("header: counted rows without dates count as positions but add no years; a résumé of undated professional rows has no years", async () => {
   const out = facts(await html(await make([["A", "", "", ""], ["B", "", "", ""], ["C", "2015-01-01", "2016-12-31", "study"]])));
-  assert.match(out, /\|2\| postes\|/);
+  assert.match(out, /\|2\| postes professionnels\|/);
   assert.doesNotMatch(out, /ans d/);
   const one = facts(await html(await make([["A", "2020-01-01", "2023-12-31", ""], ["B", "", "", ""], ["C", "", "", "study"]])));
-  assert.match(one, /\|4\| ans d&#39;expérience professionnelle\|2\| postes\|/);
+  assert.match(one, /\|4\| ans d&#39;expérience professionnelle\|2\| postes professionnels\|/);
 });
 
 test("header: singular forms are exact in both languages", async () => {
@@ -233,7 +251,7 @@ test("export: experience.csv gets the 'kind' column LAST, only for experience; o
 test("texts: FR and EN keys of the kind are in exact parity, short, without colon, without exclamation", () => {
   const en = messages("en"), fr = messages("fr");
   assert.deepEqual(Object.keys(en).sort(), Object.keys(fr).sort());
-  for (const k of ["fieldKind", "kind.professional", "kind.study", "kind.volunteer", "errKind", "factProYearsOne", "factProYears"]) {
+  for (const k of ["fieldKind", "kind.professional", "kind.study", "kind.volunteer", "errKind", "factProYearsOne", "factProYears", "factProPositionsOne", "factProPositions"]) {
     for (const m of [en, fr]) assert.ok(m[k] && m[k].length <= 60 && !/:\s*$/.test(m[k]) && !/!/.test(m[k]), k);
   }
   assert.deepEqual([fr["kind.study"], fr["kind.volunteer"], en["kind.study"], en["kind.volunteer"]], ["Pendant les études", "Associatif ou bénévole", "During studies", "Volunteer or community"]);
@@ -248,6 +266,9 @@ test("assistant: changing only the kind keeps a published row published; any cha
   await show();
   const r = await tool(ctx, "cv_row_update", { id, kind: "study" }, ALL);
   assert.equal(r.shown, true);
+  assert.match(r.note, /SHOWN.*change immediately.*Tell the person/, "the assistant must warn the person: the public figures change at once");
+  assert.match(manifest.mcp.find((t) => t.name === "cv_row_update").description, /change immediately: tell the person/);
+  assert.match(manifest.i18n.fr["mcp.cv_row_update"], /changent aussitôt : prévenez la personne/);
   assert.ok(!("shown" in rows(ctx, "cv_experience")[0]), "still shown");
   assert.equal(rows(ctx, "cv_experience")[0].kind, "study");
   assert.match(manifest.mcp.find((t) => t.name === "cv_row_update").description, /only the kind changes/);

@@ -109,7 +109,7 @@ export const mcp = {
     const classificationOnly = sameContent(current, row);
     const shown = classificationOnly ? current.shown : false;
     if (!(await updateRow(ctx, section, args.id, { ...row, shown }))) throw refuse("This row no longer exists. Read the résumé (cv_read).");
-    if (classificationOnly) return { id: args.id, list: section.id, shown: current.shown, note: "Only the kind changed: the row keeps its visibility (shown or hidden), as no text was written." };
+    if (classificationOnly) return { id: args.id, list: section.id, shown: current.shown, note: current.shown ? "Only the kind changed: the row keeps its visibility. It is SHOWN, so the figures of the public header (years of professional experience, professional positions) change immediately, with no review. Tell the person." : "Only the kind changed: the row stays hidden; the figures of the header will change when the person shows it." };
     return { id: args.id, list: section.id, shown: false, note: `A row changed by an assistant is hidden again. ${HIDDEN_NOTE}` };
   },
 

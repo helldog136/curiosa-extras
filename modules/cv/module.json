@@ -238,7 +238,7 @@
     {
       "name": "cv_row_update",
       "right": "open",
-      "description": "Change one row of the résumé (its id comes from cv_read), checked by the same rules as the editor. Fields you leave out are kept; an empty string clears an optional field. The row becomes hidden again until the person shows it, except when only the kind changes: then it keeps its visibility. No e-mail address, phone number or street address.",
+      "description": "Change one row of the résumé (its id comes from cv_read), checked by the same rules as the editor. Fields you leave out are kept; an empty string clears an optional field. The row becomes hidden again until the person shows it, except when only the kind changes: then it keeps its visibility, so on a shown row the public figures of the header (years of experience, positions) change immediately: tell the person. No e-mail address, phone number or street address.",
       "input": {
         "type": "object",
         "required": [
@@ -372,7 +372,7 @@
     "fr": {
       "mcp.cv_read": "Lit tout le CV, liste par liste, avec l'identifiant et la visibilité de chaque ligne. Chaque ligne donne sa place, ses textes dans chaque langue et si la personne l'affiche. À lire avant d'écrire, pour éviter les doublons. Les courriels et numéros de téléphone sont masqués. Le résumé est renvoyé (lecture seule). Le nom, le métier et les coordonnées de la personne ne sont jamais renvoyés.",
       "mcp.cv_row_add": "Ajoute une ligne à une liste du CV, avec les mêmes règles que l'éditeur. La ligne reste masquée du CV tant que la personne ne l'affiche pas dans l'administration. Les courriels et numéros de téléphone sont refusés. N'envoyez pas d'adresse postale. Écrivez dans la langue de la personne ; les autres langues s'ajoutent avec cv_row_update.",
-      "mcp.cv_row_update": "Modifie une ligne du CV (son identifiant vient de cv_read), avec les mêmes règles que l'éditeur. Les champs omis sont gardés ; un texte vide efface un champ facultatif. La ligne redevient masquée tant que la personne ne l'affiche pas, sauf si seul le type change : elle garde alors sa visibilité. Ni courriel, ni téléphone, ni adresse postale.",
+      "mcp.cv_row_update": "Modifie une ligne du CV (son identifiant vient de cv_read), avec les mêmes règles que l'éditeur. Les champs omis sont gardés ; un texte vide efface un champ facultatif. La ligne redevient masquée tant que la personne ne l'affiche pas, sauf si seul le type change : elle garde alors sa visibilité, donc sur une ligne affichée les chiffres publics de l'en-tête (années d'expérience, postes) changent aussitôt : prévenez la personne. Ni courriel, ni téléphone, ni adresse postale.",
       "mcp.cv_row_move": "Déplace une ligne vers le haut ou vers le bas de sa liste, comme les boutons Monter et Descendre de l'éditeur. Les autres lignes gardent leur ordre. Ne change pas ce qui est affiché. Refusé pour l'expérience et la formation tant que « Ordre de l'expérience et de la formation » est « Par date » (le défaut) : ces lignes suivent leurs dates.",
       "mcp.cv_row_remove": "Supprime une ligne du CV pour de bon (son identifiant vient de cv_read). C'est définitif : la ligne et ses textes dans toutes les langues sont perdus. Jamais accordée d'office ; demandez d'abord à la personne."
     }

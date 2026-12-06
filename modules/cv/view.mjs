@@ -213,17 +213,27 @@ function summaryText(ctx, identity) {
 export const countedJobs = (jobs) => jobs.filter((r) => !r.kind);
 
 /**
- * The figures computed from the shown jobs, never typed. Only the professional jobs count: whole years from the first start of the counted jobs to their last end date, or to today only when
- * a counted job is ongoing (otherwise the figure would grow every day with no new experience), and their number (written only from two). The periods are taken as ONE span: jobs that overlap are
- * counted once, never added up, and gaps count, as before. A job that is not professional neither starts the span nor ends it nor adds to it.
- * `mixed`: at least one shown job is not professional, so the header says "professional experience".
+ * The months covered by the UNION of some periods: overlapping or touching periods are counted once, a gap between two periods is not counted at all.
+ * An ongoing period runs to today (`now`); the others to their own end date.
+ */
+export function unionMonths(periods, now) {
+  const OPEN = "9999-12-31", day = (iso) => Date.parse(`${iso}T00:00:00Z`);
+  const merged = [];
+  for (const p of periods.map((x) => ({ from: x.from, to: x.to || OPEN })).sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))) {
+    const last = merged.at(-1);
+    if (last && day(p.from) <= day(last.to) + 86400000) { if (p.to > last.to) last.to = p.to; } else merged.push({ ...p });
+  }
+  return merged.reduce((n, m) => n + monthsOf({ from: m.from, to: m.to === OPEN ? "" : m.to }, now), 0);
+}
+
+/**
+ * The figures computed from the shown jobs, never typed. Only the professional jobs count: whole years over the UNION of their periods (jobs that overlap are counted once, the gaps between
+ * them are not counted, a job during studies between two professional ones is a gap; an ongoing counted job runs to today, otherwise the figure would grow every day), and their number
+ * (written only from two). `mixed`: at least one shown job is not professional, so the header says "professional experience" and "professional positions".
  */
 export function factsOf(ctx, jobs) {
   const counted = countedJobs(jobs);
-  const periods = counted.filter((r) => r.period).map((r) => r.period);
-  const first = periods.map((p) => p.from).sort()[0];
-  const end = periods.some((p) => !p.to) ? "" : periods.map((p) => p.to).sort().at(-1);
-  const years = first ? Math.floor(monthsOf({ from: first, to: end }, nowOf(ctx)) / 12) : 0;
+  const years = Math.floor(unionMonths(counted.filter((r) => r.period).map((r) => r.period), nowOf(ctx)) / 12);
   return { years, positions: counted.length >= 2 ? counted.length : 0, mixed: counted.length < jobs.length };
 }
 
@@ -239,7 +249,7 @@ export function headerHtml(ctx, identity, jobs) {
   const count = (n, one, many) => `<strong>${n}</strong> ${esc(ctx.t(new Intl.PluralRules(ctx.locale).select(n) === "one" ? one : many))}`;
   const items = [];
   if (facts.years >= 1) items.push(item("both", facts.mixed ? count(facts.years, "factProYearsOne", "factProYears") : count(facts.years, "factYearsOne", "factYears")));
-  if (facts.positions) items.push(item("both", count(facts.positions, "factPositionsOne", "factPositions")));
+  if (facts.positions) items.push(item("both", facts.mixed ? count(facts.positions, "factProPositionsOne", "factProPositions") : count(facts.positions, "factPositionsOne", "factPositions")));
   if (identity.place) items.push(item("both", esc(identity.place)));
   if (identity.email && identity.emailState !== "hidden") items.push(item(identity.emailState, `<a href="${encodeChars(`mailto:${identity.email}`)}">${encodeChars(identity.email)}</a>`));
   if (identity.phone && identity.phoneState !== "hidden") items.push(item(identity.phoneState, `<a href="${encodeChars(phoneHref(identity.phone))}">${encodeChars(identity.phone)}</a>`));
