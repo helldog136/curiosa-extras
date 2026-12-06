@@ -29,6 +29,24 @@
     "admin",
     "secrets"
   ],
+  "rights": [
+    {
+      "id": "payment.edit",
+      "label": {
+        "en": "change the payment settings",
+        "fr": "modifier les réglages de paiement"
+      },
+      "help": {
+        "en": "Mollie test access code and test payments.",
+        "fr": "Code d'accès test Mollie et paiements de test."
+      },
+      "sensitive": true,
+      "default": {
+        "admin": true,
+        "editor": false
+      }
+    }
+  ],
   "offers": [
     {
       "service": "payment.provider",

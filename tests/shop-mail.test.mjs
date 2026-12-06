@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
 import { memStore } from "./helpers/contactsStore.mjs";
+import { openShop } from "./helpers/shopOpen.mjs";
 
 const DIR = new URL("../modules/shop", import.meta.url).pathname;
 const en = JSON.parse(fs.readFileSync(`${DIR}/locales/en.json`, "utf8")), fr = JSON.parse(fs.readFileSync(`${DIR}/locales/fr.json`, "utf8"));
@@ -20,6 +21,7 @@ const MIN = 60_000, HOUR = 3_600_000;
 function mk({ settings = {}, mailResult = { ok: true }, mailConfigured = true, locale = "en", store, rights } = {}) {
   const ctx = fakeCtx({ key: `ml${++n}`, basePath: "shop", moduleId: "shop", locale, defaultLocale: "en", locales: ["en", "fr"], messages: locale === "fr" ? fr : en, settings, mailResult, mailConfigured, site: { name: "Atelier", tagline: "", logo: null } });
   ctx.api.store = store ?? memStore({ start: Date.now() - 24 * HOUR });
+  openShop(ctx, { seller: !store });
   ctx.instance.id = `inst${n}`;
   const allowed = rights ? new Set(rights) : null;
   ctx.can = (r) => (allowed ? allowed.has(r) : true);
@@ -303,7 +305,7 @@ test("the team sends a new tracking link: the old one dies, the new one goes out
   await M.settle();
   const before = sent(ctx).length;
   assert.equal((await def.page(ctx, { segments: ["track", o.token] })).notFound, undefined, "the first link works");
-  const r = await def.adminActions.resendLink(ctx, { id: o.orderId });
+  const r = await def.adminActions.resendLink.run(ctx, { id: o.orderId });
   assert.ok(r.ok, JSON.stringify(r));
   await M.settle(); await M.flush(ctx);
   const mail = sent(ctx).slice(before).find((m) => m.to === o.email);
@@ -329,7 +331,7 @@ test("new links: each one goes out even on the same day, at most five a day for 
   assert.equal(sent(ctx).filter((m) => m.to === o.email && /New link/.test(m.subject)).length, 5, "five different messages, none swallowed as a replay");
   const refused = await O.resendLink(ctx, o.orderId, t + 6 * MIN);
   assert.deepEqual(refused, { ok: false, reason: "limit" });
-  assert.match((await def.adminActions.resendLink(ctx, { id: o.orderId })).error, /Too many new links/);
+  assert.match((await def.adminActions.resendLink.run(ctx, { id: o.orderId })).error, /Too many new links/);
   assert.equal((await O.resendLink(ctx, o.orderId, t + 25 * HOUR)).ok, true, "the next day it works again");
   assert.deepEqual(await O.resendLink(ctx, "nope"), { ok: false, reason: "unknown" });
 });
@@ -344,14 +346,14 @@ test("if the message cannot be written the customer keeps the old link (never le
   assert.deepEqual(r, { ok: false, reason: "mail" });
   assert.equal((await def.page(ctx, { segments: ["track", o.token] })).notFound, undefined, "the old link still opens the order");
   assert.equal(((await D.getOrder(ctx, o.orderId)).linkResends ?? []).length, 0, "and the refused try is not counted");
-  assert.match((await def.adminActions.resendLink(ctx, { id: o.orderId })).error, /could not be written/);
+  assert.match((await def.adminActions.resendLink.run(ctx, { id: o.orderId })).error, /could not be written/);
 });
 test("only people who manage the shop can send a new link, and the order sheet offers it with its warning", async () => {
   const ctx = mk();
   const p = await product(ctx);
   const o = await order(ctx, p);
   const viewer = mk({ rights: [] }); viewer.api.store = ctx.api.store;
-  assert.ok((await def.adminActions.resendLink(viewer, { id: o.orderId })).error);
+  assert.ok((await def.adminActions.resendLink.run(viewer, { id: o.orderId })).error);
   assert.equal((await def.page(ctx, { segments: ["track", o.token] })).notFound, undefined, "nothing changed");
   const sheet = JSON.stringify(await def.adminPanel(ctx, { query: { order: o.orderId } }));
   assert.match(sheet, /Send a new tracking link/); assert.match(sheet, /previous link stops working/); assert.match(sheet, /"submitStyle":"secondary"/);

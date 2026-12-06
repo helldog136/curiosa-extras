@@ -5,6 +5,7 @@ import fs from "node:fs";
 import crypto from "node:crypto";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
 import { memStore } from "./helpers/contactsStore.mjs";
+import { openShop } from "./helpers/shopOpen.mjs";
 
 const DIR = new URL("../modules/shop", import.meta.url).pathname;
 const en = JSON.parse(fs.readFileSync(`${DIR}/locales/en.json`, "utf8"));
@@ -18,13 +19,14 @@ const photo = (ext = "jpg") => `/uploads/${crypto.randomUUID()}.${ext}`;
 function mk({ uploads = [], rights } = {}) {
   const ctx = fakeCtx({ key: `ph${++n}`, basePath: "shop", moduleId: "shop", locale: "en", defaultLocale: "en", locales: ["en", "fr"], messages: en, settings: {}, site: { name: "Atelier", tagline: "", logo: null }, uploads });
   ctx.api.store = memStore({ start: Date.now() - 3_600_000 });
+  openShop(ctx);
   ctx.instance.id = `inst${n}`;
   const allowed = rights ? new Set(rights) : null;
   ctx.can = (r) => (allowed ? allowed.has(r) : true);
   return ctx;
 }
 const gallery = (...items) => JSON.stringify(items.map((i) => (typeof i === "string" ? { src: i } : i)));
-const save = (ctx, over = {}) => def.adminActions.saveProduct(ctx, { id: "", title: "Plush fox", price: "12.50", stockMode: "tracked", onHand: "5", ...over });
+const save = (ctx, over = {}) => def.adminActions.saveProduct.run(ctx, { id: "", title: "Plush fox", price: "12.50", stockMode: "tracked", onHand: "5", ...over });
 const only = async (ctx) => (await D.listProducts(ctx))[0];
 const files = (ctx) => ctx.dumpFiles().filter((f) => f.owner === "me").map((f) => f.url);
 
@@ -66,14 +68,14 @@ test("taking a photo out releases its file, the others stay, putting one back as
   await save(ctx, { photos: gallery(a, b) });
   const id = (await only(ctx)).id;
   assert.deepEqual(files(ctx).sort(), [a, b].sort());
-  await def.adminActions.saveProduct(ctx, { id, title: "Plush fox", price: "12.50", stockMode: "tracked", onHand: "5", photos: gallery(b, c) });
+  await def.adminActions.saveProduct.run(ctx, { id, title: "Plush fox", price: "12.50", stockMode: "tracked", onHand: "5", photos: gallery(b, c) });
   assert.deepEqual(files(ctx).sort(), [b, c].sort(), "a is gone from the disk, b stays, c is kept");
   assert.deepEqual((await only(ctx)).photos.map((x) => x.src), [b, c]);
   const claimsBefore = ctx.calls.files.filter((x) => x.op === "claim").length;
-  await def.adminActions.saveProduct(ctx, { id, title: "Plush fox", price: "12.50", stockMode: "tracked", onHand: "5", photos: gallery(c, b) });
+  await def.adminActions.saveProduct.run(ctx, { id, title: "Plush fox", price: "12.50", stockMode: "tracked", onHand: "5", photos: gallery(c, b) });
   assert.equal(ctx.calls.files.filter((x) => x.op === "claim").length, claimsBefore, "reordering claims nothing");
   assert.deepEqual((await only(ctx)).photos.map((x) => x.src), [c, b]);
-  await def.adminActions.saveProduct(ctx, { id, title: "Plush fox", price: "13", stockMode: "tracked", onHand: "5" });
+  await def.adminActions.saveProduct.run(ctx, { id, title: "Plush fox", price: "13", stockMode: "tracked", onHand: "5" });
   assert.deepEqual((await only(ctx)).photos.map((x) => x.src), [c, b], "a save without the field leaves the photos alone");
 });
 test("deleting a product deletes its photos; a refused deletion keeps them", async () => {
@@ -83,11 +85,11 @@ test("deleting a product deletes its photos; a refused deletion keeps them", asy
   const p = await only(ctx);
   const c = await C.addToCart(ctx, null, { productId: p.id, variantId: "v1", qty: 1 }, Date.now());
   assert.equal(c.ok, true);
-  assert.match((await def.adminActions.deleteProduct(ctx, { id: p.id })).error, /cart or an order/);
+  assert.match((await def.adminActions.deleteProduct.run(ctx, { id: p.id })).error, /cart or an order/);
   assert.equal(files(ctx).length, 2, "refused: the files stay");
   await C.discardCart(ctx, await D.findCart(ctx, c.token));
   for (const l of (await D.findCart(ctx, c.token)).lines) await ctx.api.store.remove(l.rid);
-  assert.ok((await def.adminActions.deleteProduct(ctx, { id: p.id })).ok);
+  assert.ok((await def.adminActions.deleteProduct.run(ctx, { id: p.id })).ok);
   assert.equal(files(ctx).length, 0, "the photos left with the product");
 });
 test("the shop page shows the first photo with its description (the title when none), small links for the next ones, and escapes everything", async () => {

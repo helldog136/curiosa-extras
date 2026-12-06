@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
 import { memStore } from "./helpers/contactsStore.mjs";
+import { openShop } from "./helpers/shopOpen.mjs";
 
 const DIR = new URL("../modules/shop", import.meta.url).pathname;
 const en = JSON.parse(fs.readFileSync(`${DIR}/locales/en.json`, "utf8")), fr = JSON.parse(fs.readFileSync(`${DIR}/locales/fr.json`, "utf8"));
@@ -20,6 +21,7 @@ let n = 0;
 function mk({ locale = "en", rights, serviceInstances } = {}) {
   const ctx = fakeCtx({ key: `sp${++n}`, basePath: "shop", moduleId: "shop", locale, defaultLocale: "en", locales: ["en", "fr"], messages: locale === "fr" ? fr : en, settings: {}, site: { name: "Atelier", tagline: "", logo: null }, serviceInstances });
   ctx.api.store = memStore({ start: Date.now() - 3_600_000 });
+  openShop(ctx);
   ctx.instance.id = `inst${n}`;
   const allowed = rights ? new Set(rights) : null;
   ctx.can = (r) => (allowed ? allowed.has(r) : true);
@@ -173,7 +175,7 @@ test("the payment asks for the whole amount, shipping included", async () => {
 test("the administration: the setup in one line, a warning until it is chosen, one window per mode showing only what the mode needs", async () => {
   const ctx = mk();
   const text = async () => JSON.stringify(await def.adminPanel(ctx, { query: {} }));
-  assert.match(await text(), /Shipping is not set up/); assert.match(await text(), /No shipping: pickup only/);
+  assert.match(await text(), /No shipping: pickup only/); assert.doesNotMatch(await text(), /Shipping is not set up/, "the one line already says it, and the three choices are right below: no box");
   const links = (await def.adminPanel(ctx, { query: {} })).filter((b) => b.type === "links").flatMap((b) => b.items).filter((i) => /shipping=/.test(i.href));
   assert.deepEqual(links.map((i) => [i.label, i.presentation]), [["One price", "dialog"], ["By zone", "dialog"], ["No shipping", "dialog"]]);
   const fields = async (mode) => (await def.adminPanel(ctx, { query: { shipping: mode } })).find((b) => b.type === "adminForm");
@@ -181,14 +183,14 @@ test("the administration: the setup in one line, a warning until it is chosen, o
   const flat = await fields("flat"), zones = await fields("zones"), none = await fields("none");
   assert.deepEqual(visible(flat), ["flat"]); assert.deepEqual(visible(zones), ["homeCountry", "price_home", "price_europe", "price_world"]); assert.deepEqual(visible(none), ["pickupInfo"]);
   for (const f of [flat, zones, none]) { assert.equal(f.presentation, "dialog"); assert.equal(f.cancelHref, "?"); assert.equal(f.submitLabel, "Save the shipping"); assert.ok(visible(f).length <= 5); }
-  const r = await def.adminActions.saveShipping(ctx, { mode: "flat", flat: "" });
+  const r = await def.adminActions.saveShipping.run(ctx, { mode: "flat", flat: "" });
   assert.match(r.errors.flat, /for example 5\.00/);
-  assert.ok((await def.adminActions.saveShipping(ctx, { mode: "flat", flat: "4.50" })).ok);
-  assert.match(await text(), /One price for everyone: €4\.50/); assert.doesNotMatch(await text(), /Shipping is not set up/);
-  assert.ok((await def.adminActions.saveShipping(ctx, { mode: "zones", ...ZONES, price_world: "" })).ok);
+  assert.ok((await def.adminActions.saveShipping.run(ctx, { mode: "flat", flat: "4.50" })).ok);
+  assert.match(await text(), /One price for everyone: €4\.50/);
+  assert.ok((await def.adminActions.saveShipping.run(ctx, { mode: "zones", ...ZONES, price_world: "" })).ok);
   assert.match(await text(), /By zone: Inside BE €5\.00 · Europe €9\.00 · Rest of the world not delivered/);
-  assert.match((await def.adminActions.saveShipping(ctx, { mode: "zones", ...ZONES, homeCountry: "" })).errors.homeCountry, /Choose your country/);
+  assert.match((await def.adminActions.saveShipping.run(ctx, { mode: "zones", ...ZONES, homeCountry: "" })).errors.homeCountry, /Choose your country/);
   const viewer = mk({ rights: [] }); viewer.api.store = ctx.api.store;
-  assert.ok((await def.adminActions.saveShipping(viewer, { mode: "flat", flat: "1" })).error);
+  assert.ok((await def.adminActions.saveShipping.run(viewer, { mode: "flat", flat: "1" })).error);
   assert.deepEqual((await def.adminPanel(viewer, { query: { shipping: "flat" } })).filter((b) => b.type === "adminForm"), [], "no window for someone who cannot change it");
 });

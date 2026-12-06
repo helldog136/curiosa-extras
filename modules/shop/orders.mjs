@@ -1,7 +1,7 @@
 // Shop (EXPERIMENTAL prototype): checkout with the manual payment provider, and the order life cycle.
 // Real payment providers are NOT in this prototype: "paid" is set by the seller (bank transfer, cash on pickup).
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const { LIMITS, NEXT_STATES, manualHoldMs, currencyOf, clean, validEmail, newToken, isToken } = await import(`./lib.mjs${v}`);
+const { LIMITS, NEXT_STATES, manualHoldMs, currencyOf, clean, validEmail, newToken, isToken, labelOf } = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const { priceOrder } = await import(`./money.mjs${v}`);
 const S = await import(`./stock.mjs${v}`);
@@ -40,7 +40,7 @@ export async function checkout(ctx, cartToken, form, now = Date.now(), { holdMs 
   }
   // Every amount comes from the stored products and the shipping setup, and is computed in one place (money.mjs): the browser only ever sent ids and quantities.
   const priced = priceOrder(found.map(({ l, product, variant }) => ({ productId: product.id, unitCents: variant.price, qty: l.qty, taxRate: product.taxRate ?? 0 })), null, { priceCents: ship.price, includedTaxCents: ship.tax });
-  const lines = found.map(({ l, product, variant }, i) => ({ rid: l.rid, productId: product.id, variantId: variant.id, kind: product.kind, title: product.title, label: variant.label, qty: l.qty, unit: variant.price, sum: priced.lines[i].sumCents, taxRate: product.taxRate ?? 0, includedTax: priced.lines[i].includedTaxCents }));
+  const lines = found.map(({ l, product, variant }, i) => ({ rid: l.rid, productId: product.id, variantId: variant.id, kind: product.kind, title: product.title, label: labelOf(ctx, variant), qty: l.qty, unit: variant.price, sum: priced.lines[i].sumCents, taxRate: product.taxRate ?? 0, includedTax: priced.lines[i].includedTaxCents, ...(D.sourceOf(product) ? { source: D.sourceOf(product) } : {}) }));   // `source`: where a product of another shop comes from; absent for the shop's own, shown nowhere yet
   const shipping = { mode: ship.mode, zone: ship.zone ?? null, country: ship.country ?? "", pickup: ship.pickup, price: ship.price, includedTax: ship.tax };   // the price is copied: a later change of the shipping setup never touches this order
   const total = priced.totalCents, tax = priced.includedTaxCents;
   const holdUntil = now + (holdMs ?? manualHoldMs(ctx));

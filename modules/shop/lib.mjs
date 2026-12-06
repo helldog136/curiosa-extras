@@ -37,6 +37,12 @@ export const NEXT_STATES = {
   shipped: ["delivered"],
   delivered: [], cancelled: [], expired: [],
 };
+/**
+ * The name of the first option of a product that has options. It is stored as this neutral marker and translated when it is shown, so the name never depends on the language
+ * of the person who added the second option. A product saved before this keeps the name that was written (read as any other name). A typed name can never be this marker.
+ */
+export const DEFAULT_LABEL = "{default}";
+export const labelOf = (ctx, variant) => (variant?.label === DEFAULT_LABEL ? ctx.t("firstOption") : String(variant?.label ?? ""));
 export const CURRENCIES = ["EUR", "USD", "GBP", "CHF", "CAD", "AUD"];
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);

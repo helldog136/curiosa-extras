@@ -150,7 +150,7 @@ test("a new product stores costCents null and marginBp 2000; the values are vali
 test("cost and margin are dormant: the seller's form cannot set them, no screen shows them, no price uses them", async () => {
   const ctx = mk();
   const { adminActions } = (await import("../modules/shop/index.mjs")).default;
-  const r = await adminActions.saveProduct(ctx, { title: "Plush fox", price: "12.50", stockMode: "unlimited", published: "on", costCents: "5", marginBp: "9000" });
+  const r = await adminActions.saveProduct.run(ctx, { title: "Plush fox", price: "12.50", stockMode: "unlimited", published: "on", costCents: "5", marginBp: "9000" });
   assert.ok(!r.error && !r.errors, JSON.stringify(r));
   const row = (await D.listProducts(ctx))[0];
   assert.deepEqual([row.costCents, row.marginBp], [null, 2000], "a forged field of the form is ignored");

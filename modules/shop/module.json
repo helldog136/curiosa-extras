@@ -205,6 +205,22 @@
         "admin": true,
         "editor": false
       }
+    },
+    {
+      "id": "setup",
+      "label": {
+        "en": "set up the shop",
+        "fr": "mettre la boutique en place"
+      },
+      "help": {
+        "en": "Seller details and payment.",
+        "fr": "Coordonnées du vendeur et paiement."
+      },
+      "sensitive": true,
+      "default": {
+        "admin": true,
+        "editor": false
+      }
     }
   ],
   "offers": [
@@ -218,6 +234,22 @@
       "service": "payment.provider",
       "min": 1,
       "optional": true
+    }
+  ],
+  "logEvents": [
+    {
+      "key": "shop.paused",
+      "label": {
+        "en": "Shop paused",
+        "fr": "Boutique mise en pause"
+      }
+    },
+    {
+      "key": "shop.reopened",
+      "label": {
+        "en": "Shop reopened",
+        "fr": "Boutique rouverte"
+      }
     }
   ]
 }

@@ -11,7 +11,8 @@ A small module that lets a shop take online payments with **your own Mollie acco
 - Tells the shop whether it is ready. **Test mode only**: an access code that starts with `live_` is refused when you paste it, never stored and never sent to Mollie.
 - Creates a payment page for an order, asks Mollie for the real state of a payment, and can refund an amount when a person asks.
 - Receives Mollie's notification. The notification only carries the payment reference: the module passes it on and the shop asks Mollie for the real state, so a forged call can never mark an order as paid.
-- A setup page with three steps: open an account, paste the access code, make a test payment (test code only).
+- A setup page with ONE card for the state: Configured, Degraded or Not configured, with what to do when it is not fine and one "Edit" button that opens the access code in a window. A test payment can be made when the test code works.
+- Only people with the right to change the payment settings see that page (the Administration by default); anyone else is told to ask the site owner.
 
 ## What you need
 
