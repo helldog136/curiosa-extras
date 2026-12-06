@@ -21,8 +21,8 @@
   "page": true,
   "basePath": "shop",
   "privacy": {
-    "en": "When you place an order, your name, e-mail address and delivery address are saved, with the version of the terms you accepted and the time. Only the site team reads them. They are erased after the delay the site team has set, counted from the end of the order; a dispute or an open refund holds them. The order number, items, amounts and payment reference stay for the accounts. A private link shows your order. A cookie keeps your cart for one hour; it holds no personal data.",
-    "fr": "Quand vous commandez, votre nom, votre adresse e-mail et votre adresse de livraison sont enregistrés, avec la version des conditions acceptée et l'heure. Seule l'équipe du site les lit. Ils sont effacés après le délai fixé par l'équipe, depuis la fin de la commande ; un litige ou un remboursement ouvert les retient. Numéro, articles, montants et référence du paiement restent pour la comptabilité. Un lien privé montre votre commande. Un témoin garde votre panier une heure."
+    "en": "When you place an order, your name, e-mail address and delivery address are saved, with the terms version you accepted and the time. Only the site team reads them. They are erased after the delay the site team has set, counted from the end of the order; a dispute or a payment waiting for a refund holds them. The order number, items, amounts and payment reference stay for the accounts. A private link shows your order. A cookie keeps your cart for one hour; it holds no personal data.",
+    "fr": "Quand vous commandez, vos nom, adresse e-mail et adresse de livraison sont enregistrés, avec la version des conditions acceptée. Seule l'équipe les lit. Ils sont effacés après le délai fixé par l'équipe, depuis la fin de la commande ; un litige ou un paiement qui attend un remboursement les retient. Numéro, articles, montants et référence du paiement restent (comptabilité). Un lien privé montre votre commande. Un témoin garde votre panier une heure ; il ne contient aucune donnée personnelle."
   },
   "permissions": [
     "admin",
