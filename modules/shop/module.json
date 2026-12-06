@@ -214,7 +214,7 @@
       },
       "help": {
         "en": "Seller details and payment.",
-        "fr": "Coordonnées du vendeur et paiement."
+        "fr": "Coordonnées de la personne qui vend et paiement."
       },
       "sensitive": true,
       "default": {
