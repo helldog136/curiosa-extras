@@ -1,7 +1,7 @@
 // Shop (EXPERIMENTAL prototype): products, carts, orders in ctx.api.store.
 // Collections: products, reservations (see stock.mjs), carts, orders.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const { LIMITS, hashToken, clean, num, idOk, parseMoney } = await import(`./lib.mjs${v}`);
+const { LIMITS, hashToken, clean, num, idOk, parseMoney, DEFAULT_LABEL } = await import(`./lib.mjs${v}`);
 
 const view = (r) => ({ id: r.id, at: r.createdAt, ...r.data });
 
@@ -39,6 +39,18 @@ export function parsePhotos(text) {
 export const DEFAULT_MARGIN_BP = 2000, MAX_MARGIN_BP = 9999;
 export const costOf = (p) => (Number.isSafeInteger(p?.costCents) && p.costCents >= 0 ? p.costCents : null);
 export const marginOf = (p) => (Number.isInteger(p?.marginBp) && p.marginBp >= 0 && p.marginBp <= MAX_MARGIN_BP ? p.marginBp : DEFAULT_MARGIN_BP);
+/**
+ * DORMANT in phase A: where a product comes from when it is not the shop's own (`source` = { name, url, origin }). Absent for the shop's own products, and nothing shows it yet:
+ * it is filled only by the network phase, never by what the browser sends, never by a setting. `sourceOf` reads it with the same bounds on an old or damaged document (anything else = no source).
+ */
+export function sourceOf(x) {
+  const s = x?.source;
+  if (!s || typeof s !== "object") return null;
+  const name = clean(s.name, LIMITS.name), origin = clean(s.origin, 40);
+  let url = "";
+  try { const u = new URL(String(s.url ?? "")); if (u.protocol === "https:" && !u.username && !u.password) url = u.toString().slice(0, 300); } catch { /* no address */ }
+  return name && url && origin ? { name, url, origin } : null;
+}
 const wholeOrNaN = (v) => (typeof v === "number" ? v : typeof v === "string" && /^\d{1,9}$/.test(v.trim()) ? Number(v) : NaN);
 export function normaliseProduct(values, existing) {
   const errors = {};
@@ -65,8 +77,8 @@ export function normaliseProduct(values, existing) {
       variants.push({ id: existing?.variants?.[i + 1]?.id ?? `v${i + 2}`, label, price: vp, stockMode: mode === "single" ? "single" : "tracked", onHand: mode === "single" ? 1 : vs });
     }
   }
-  if (variants.length > LIMITS.variantsPerProduct) errors.variants = "too many";
-  if (variants.length > 1) variants[0].label = clean(values.firstLabel, LIMITS.label) || (existing?.variants?.length > 1 ? existing.variants[0].label : "") || "Default";
+  if (variants.length > LIMITS.variantsPerProduct) errors.variants = "too many";   // only reachable through the old text format above: the windows add options one at a time and stop at the limit (`label_too_many`)
+  if (variants.length > 1) variants[0].label = clean(values.firstLabel, LIMITS.label) || (existing?.variants?.length > 1 ? existing.variants[0].label : "") || DEFAULT_LABEL;
   let photos = existing?.photos ?? [];
   if (values.photos !== undefined) { const r = parsePhotos(values.photos); if (r.ok) photos = r.list; else errors.photos = "photos"; }
   // Dormant fields: only written when given, kept when the product already has them, added with their defaults on a NEW product, left absent on an old one.
@@ -82,7 +94,8 @@ export function normaliseProduct(values, existing) {
   } else if (existing && "marginBp" in existing) dormant.marginBp = existing.marginBp;
   else if (!existing) dormant.marginBp = DEFAULT_MARGIN_BP;
   if (Object.keys(errors).length) return { errors };
-  return { value: { kind: "physical", ...dormant, photos, title, description: clean(values.description, LIMITS.description, true), status: values.published === undefined ? (existing?.status ?? "published") : values.published === "on" ? "published" : "draft", taxRate, variants } };
+  const source = sourceOf(existing);   // kept as it is on a product that has one; a new product never has one
+  return { value: { kind: "physical", ...dormant, ...(source ? { source } : {}), photos, title, description: clean(values.description, LIMITS.description, true), status: values.published === undefined ? (existing?.status ?? "published") : values.published === "on" ? "published" : "draft", taxRate, variants } };
 }
 export async function saveProduct(ctx, id, value) {
   if (id) { const ok = await ctx.api.store.update(id, value); return ok ? id : null; }
@@ -107,11 +120,12 @@ export function nextVariantId(variants) {
   return `v${top + 1}`;
 }
 /** Validate one option typed by the seller. `base` is the option being edited (null = a new one). Returns { value } or { errors: { field: code } }. */
-export function normaliseVariant(values, product, base) {
+export function normaliseVariant(values, product, base, firstName = "") {
   const errors = {};
   const label = clean(values.label, LIMITS.label);
-  const same = (x) => x.id !== base?.id && x.label.toLowerCase() === label.toLowerCase();
-  if (!label) errors.label = "label";
+  const shown = (x) => (x.label === DEFAULT_LABEL ? firstName : x.label).toLowerCase();
+  const same = (x) => x.id !== base?.id && shown(x) === label.toLowerCase();
+  if (!label || label === DEFAULT_LABEL) errors.label = "label";
   else if (product.variants.some(same)) errors.label = "label_taken";
   const price = parseMoney(values.price);
   if (price === null || price === 0) errors.price = "price";
@@ -121,14 +135,16 @@ export function normaliseVariant(values, product, base) {
   else if (mode === "single") onHand = 1;
   if (!base && product.variants.length >= LIMITS.variantsPerProduct) errors.label = "label_too_many";
   if (Object.keys(errors).length) return { errors };
-  return { value: { id: base?.id ?? nextVariantId(product.variants), label, price, stockMode: mode, onHand } };
+  // The first option keeps its neutral name when the seller leaves the name shown for it as it is.
+  const keep = base?.label === DEFAULT_LABEL && firstName !== "" && label.toLowerCase() === firstName.toLowerCase();
+  return { value: { id: base?.id ?? nextVariantId(product.variants), label: keep ? DEFAULT_LABEL : label, price, stockMode: mode, onHand } };
 }
-/** The list of options once `variant` is added (or replaces the one with its id). A product that was alone takes a name for its first option, and the others keep theirs. */
-export function withVariant(product, variant, firstName) {
+/** The list of options once `variant` is added (or replaces the one with its id). A product that was alone gets the neutral name for its first option (translated when shown), and the others keep theirs. */
+export function withVariant(product, variant) {
   const list = product.variants.map((v) => ({ ...v }));
   const at = list.findIndex((v) => v.id === variant.id);
   if (at >= 0) list[at] = variant; else list.push(variant);
-  if (list.length > 1 && !list[0].label) list[0].label = firstName;
+  if (list.length > 1 && !list[0].label) list[0].label = DEFAULT_LABEL;
   return list;
 }
 /** The list of options once `id` is taken out. When one is left, the product is simple again: its option has no name. */

@@ -1,7 +1,7 @@
 // Shop (EXPERIMENTAL prototype): the cart. A piece is reserved as soon as it enters the cart; the cart expires after
 // `cartMinutes` (5) without payment started, and the timer restarts on every change. All functions take `now` for tests.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const { LIMITS, cartMs, hashToken, newToken, isToken } = await import(`./lib.mjs${v}`);
+const { LIMITS, cartMs, hashToken, newToken, isToken, labelOf } = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const S = await import(`./stock.mjs${v}`);
 
@@ -73,7 +73,7 @@ export async function viewCart(ctx, token, now = Date.now()) {
     if (!product || !variant) continue;
     const sum = variant.price * l.qty;
     total += sum;
-    lines.push({ rid: l.rid, productId: l.productId, variantId: l.variantId, title: product.title, label: variant.label, qty: l.qty, unit: variant.price, sum });
+    lines.push({ rid: l.rid, productId: l.productId, variantId: l.variantId, title: product.title, label: labelOf(ctx, variant), qty: l.qty, unit: variant.price, sum });
   }
   return { lines, total, secondsLeft: Math.max(0, Math.round((cart.expiresAt - now) / 1000)), expired: false };
 }

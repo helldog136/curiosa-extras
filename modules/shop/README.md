@@ -9,11 +9,14 @@
 - An order without an account. The customer gives a name, an e-mail address and a delivery address, then gets a private link to follow the order.
 - A manual payment: you mark the order as paid when the money arrives. Items are held for 24 hours while waiting.
 - If the payment is marked after the hold ended, the items are taken again only if they are still free. Otherwise the order shows "Paid, to resolve" and you decide. Nothing is ever refunded automatically.
-- An administration page: orders (with search and filters), products (search, status filter, an on-sale switch, a window with name, price and stock, and variants edited one at a time), shipping, and a stock alert.
+- An administration page that opens with the state of the shop and what needs a decision, then products (search, status filter, an on-sale switch, a window with name, price and stock, variants edited one at a time, a low-stock word next to the switch), orders (with search and filters) and shipping.
+- **Pause the shop**: one button at the top of the page, with a pill that says Open or Paused. While paused the public page says "The shop is closed.", no cart can be filled, no checkout can start and no new payment page is made. Orders already placed carry on: the payment module's notifications are still read, the team still marks payments and ships, e-mails still go out. Pausing and reopening are written to the core journal, with no personal data.
+- **Setup**: three steps with their state (your details, payment, legal texts). The shop is closed to the public until the first two are done; the third one is written in a later task and stays "To do" until then. A shop also stays closed where the site cannot send e-mail.
+- **Rights**: "manage the shop" (products, orders, the pause) and "set up the shop" (your details, the payment link), both for the Administration by default; "see customers' contact details" as before. A person without a right does not see what it opens, and a refusal says to ask the administration.
 
 ## What it does not do yet
 
-No weight-based rates or carriers (online payment is a separate module, see `payment-mollie`), no discount codes, no photos, no download or ticket products, no customer data cleanup, no link with the Contacts module. The orders and shipping parts of the administration page have not been checked against the ergonomics rules in `docs/ERGONOMIE-ADMIN.md` yet.
+No weight-based rates or carriers (online payment is a separate module, see `payment-mollie`), no discount codes, no photos, no download or ticket products, no customer data cleanup, no link with the Contacts module. The orders sheet has not been checked against the ergonomics rules in `docs/ERGONOMIE-ADMIN.md` yet.
 
 ## Photos
 
