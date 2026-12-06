@@ -145,7 +145,7 @@ test("bullets: lines starting with \"- \" are a list, the others stay a paragrap
 
 test("technologies: chips in a list with its label, trimmed, without doubles; none written when the job has none", async () => {
   const out = await html(await make());
-  assert.match(out, /<div class="cv-foot"><span class="cv-techlabel">Technologies : <\/span><ul class="cv-techs" aria-label="Technologies"><li>Java 21<\/li><li>Kubernetes<\/li><\/ul><\/div>/);
+  assert.match(out, /<div class="cv-foot"><span class="cv-techlabel">Technologies\u00a0: <\/span><ul class="cv-techs" aria-label="Technologies"><li>Java 21<\/li><li>Kubernetes<\/li><\/ul><\/div>/);
   assert.equal([...out.matchAll(/class="cv-techs"/g)].length, 4, "the internship has none: no empty list");
 });
 
@@ -325,4 +325,22 @@ test("texts: the new keys exist in French and English with the same variables, s
   }
   for (const k of ["fieldTech", "ongoing", "techLabel", "catOther"]) for (const l of ["fr", "en"]) assert.ok(!/:/.test(messages(l)[k]), `${l} ${k}`);
   assert.deepEqual(Object.keys(messages("fr")).sort(), Object.keys(messages("en")).sort());
+});
+
+test("figures and axis stop at the last end date when no job is ongoing, and go to today only when one is", async () => {
+  const mk = async (periods, now) => {
+    const ctx = ctxFor({ settings: { look: "cards" } }); ctx.now = new Date(now);
+    for (const [from, to] of periods) await data.addRow(ctx, sections.sectionOf("experience"), { tr: { fr: { title: "Poste", text: "" } }, org: "", place: "", period: { from, to }, level: "", url: "" });
+    await data.saveIdentity(ctx, { ...(await data.loadIdentity(ctx)), place: "Lyon", printStyle: "site" });
+    return markup(await html(ctx));
+  };
+  const closed = [["2010-01-01", "2012-06-30"], ["2013-01-01", "2014-12-31"]];
+  const a = await mk(closed, "2026-12-06T00:00:00Z");
+  assert.match(a, /<strong>5<\/strong> ans d&#39;expérience/, "2010 to the end of 2014, not to today");
+  assert.match(a, /<span>2010<\/span><span>2014<\/span>/, "the axis ends at the year of the last end");
+  assert.doesNotMatch(a, /Aujourd/);
+  assert.equal(a.match(/<strong>(\d+)<\/strong> ans/)[1], (await mk(closed, "2031-01-01T00:00:00Z")).match(/<strong>(\d+)<\/strong> ans/)[1], "the figure does not grow with the date");
+  const b = await mk([...closed, ["2020-01-01", ""]], "2026-12-06T00:00:00Z");
+  assert.match(b, /<strong>16<\/strong> ans d&#39;expérience/);
+  assert.match(b, /<span>2010<\/span><span>Aujourd&#39;hui<\/span>/);
 });

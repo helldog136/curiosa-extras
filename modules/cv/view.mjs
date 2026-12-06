@@ -109,7 +109,7 @@ function techsHtml(ctx, row) {
   const items = techList(row.tech);
   if (!items.length) return "";
   const label = ctx.t("techLabel");
-  const colon = String(ctx.locale).startsWith("fr") ? " : " : ": ";
+  const colon = String(ctx.locale).startsWith("fr") ? "\u00a0: " : ": ";
   return `<div class="cv-foot"><span class="cv-techlabel">${esc(label)}${colon}</span><ul class="cv-techs" aria-label="${esc(label)}">${items.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>`;
 }
 
@@ -170,7 +170,7 @@ export function sectionHtml(ctx, { section, rows }, plain = false, extra = "") {
   else if (section.urlRequired) body = `<ul class="cv-list cv-tags" aria-label="${label}">${tagItems(rows.map((r) => linkHtml(ctx, r)), plain)}</ul>`;
   else if (section.group && rows.some((r) => pick(ctx, r, "text").value)) {
     // Categories written: one block per category. Without any category the skills are one list.
-    const colon = plain ? pr(String(ctx.locale).startsWith("fr") ? " : " : ": ") : "";
+    const colon = plain ? pr(String(ctx.locale).startsWith("fr") ? "\u00a0: " : ": ") : "";
     body = `<div class="cv-skills">${groupsOf(ctx, rows).map((g) => `<div class="cv-group"><h3 class="cv-group-title"${langAttr(ctx, g.lang)}>${esc(g.name)}${colon}</h3><ul class="cv-list cv-tags" aria-label="${esc(g.name)}">${tagItems(g.rows.map((r) => tagHtml(ctx, section, r, plain)), plain)}</ul></div>`).join("")}</div>`;
   } else body = `<ul class="cv-list cv-tags" aria-label="${label}">${tagItems(rows.map((r) => tagHtml(ctx, section, r, plain)), plain)}</ul>`;
   return `<section class="cv-section cv-section-${section.id}" aria-labelledby="${id}"><h2 id="${id}">${label}</h2>${body}</section>`;
@@ -183,9 +183,10 @@ export function overviewOfJobs(ctx, rows) {
   const now = nowOf(ctx);
   const dated = rows.filter((r) => r.period).map((r) => ({ from: r.period.from, ongoing: !r.period.to, months: monthsOf(r.period, now) })).sort((a, b) => a.from.localeCompare(b.from));
   if (dated.length < 2) return { html: "", css: "" };
+  const lastEnd = rows.filter((r) => r.period?.to).map((r) => r.period.to).sort().at(-1) ?? "";
   const css = dated.map((j, n) => `.cv-strip i:nth-child(${n + 1}){flex:${j.months}}`).join("");
   const cells = dated.map((j) => `<i${j.ongoing ? ' class="now"' : ""}></i>`).join("");
-  return { html: `<div class="cv-strip" aria-hidden="true">${cells}</div><div class="cv-axis" aria-hidden="true"><span>${esc(dated[0].from.slice(0, 4))}</span><span>${esc(ctx.t("axisToday"))}</span></div>`, css };
+  return { html: `<div class="cv-strip" aria-hidden="true">${cells}</div><div class="cv-axis" aria-hidden="true"><span>${esc(dated[0].from.slice(0, 4))}</span><span>${esc(dated.some((j) => j.ongoing) ? ctx.t("axisToday") : lastEnd.slice(0, 4))}</span></div>`, css };
 }
 
 // ── The header ─────────────────────────────────────────────────────────────────────────
@@ -202,8 +203,11 @@ function summaryText(ctx, identity) {
 
 /** The figures computed from the shown jobs: whole years since the first start, and the number of positions (written only from two). Never typed. */
 export function factsOf(ctx, jobs) {
-  const dated = jobs.filter((r) => r.period).map((r) => r.period.from).sort();
-  const years = dated.length ? Math.floor(monthsOf({ from: dated[0], to: "" }, nowOf(ctx)) / 12) : 0;
+  const periods = jobs.filter((r) => r.period).map((r) => r.period);
+  // Bounded by the last end date; by today only when a job is ongoing (otherwise the figure would grow every day with no new experience). Gaps count.
+  const first = periods.map((p) => p.from).sort()[0];
+  const end = periods.some((p) => !p.to) ? "" : periods.map((p) => p.to).sort().at(-1);
+  const years = first ? Math.floor(monthsOf({ from: first, to: end }, nowOf(ctx)) / 12) : 0;
   return { years, positions: jobs.length >= 2 ? jobs.length : 0 };
 }
 
