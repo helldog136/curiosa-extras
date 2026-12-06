@@ -21,8 +21,8 @@
   "page": true,
   "basePath": "shop",
   "privacy": {
-    "en": "When you place an order, your name, e-mail address and delivery address are saved; only the site team reads them. A private page, open only with the long link you receive, shows your order. A small cookie keeps your cart for one hour; it holds no personal data.",
-    "fr": "Quand vous passez une commande, votre nom, votre adresse e-mail et votre adresse de livraison sont enregistrés ; seule l'équipe du site les lit. Une page privée, ouverte avec le long lien que vous recevez, montre votre commande. Un petit témoin garde votre panier pendant une heure ; il ne contient aucune donnée personnelle."
+    "en": "When you place an order, your name, e-mail address and delivery address are saved. So are the version of the terms of sale you accepted and the time. Only the site team reads them. A private page, open only with the long link you receive, shows your order. A small cookie keeps your cart for one hour; it holds no personal data.",
+    "fr": "Quand vous passez une commande, votre nom, votre adresse e-mail et votre adresse de livraison sont enregistrés. La version des conditions de vente acceptée et l'heure le sont aussi. Seule l'équipe du site les lit. Une page privée, ouverte avec le long lien que vous recevez, montre votre commande. Un petit témoin garde votre panier pendant une heure ; il ne contient aucune donnée personnelle."
   },
   "permissions": [
     "admin",
@@ -205,6 +205,22 @@
         "admin": true,
         "editor": false
       }
+    },
+    {
+      "id": "setup",
+      "label": {
+        "en": "set up the shop",
+        "fr": "mettre la boutique en place"
+      },
+      "help": {
+        "en": "Seller details and payment.",
+        "fr": "Coordonnées de la personne qui vend et paiement."
+      },
+      "sensitive": true,
+      "default": {
+        "admin": true,
+        "editor": false
+      }
     }
   ],
   "offers": [
@@ -218,6 +234,22 @@
       "service": "payment.provider",
       "min": 1,
       "optional": true
+    }
+  ],
+  "logEvents": [
+    {
+      "key": "shop.paused",
+      "label": {
+        "en": "Shop paused",
+        "fr": "Boutique mise en pause"
+      }
+    },
+    {
+      "key": "shop.reopened",
+      "label": {
+        "en": "Shop reopened",
+        "fr": "Boutique rouverte"
+      }
     }
   ]
 }

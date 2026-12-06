@@ -2,12 +2,14 @@
 // only its hash is stored. A public page cannot read cookies, so the cart is read through GET `cart` by scripts/shop.js.
 // Protections: method check, honeypot, per-visitor and global limits, bounded sizes, same answer for unknown things.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const { LIMITS, HOUR, limited, visitorOf, isToken, idOk, num, currencyOf, mailReady } = await import(`./lib.mjs${v}`);
+const { LIMITS, HOUR, limited, visitorOf, isToken, idOk, num, currencyOf } = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const C = await import(`./cart.mjs${v}`);
 const O = await import(`./orders.mjs${v}`);
 const P = await import(`./payments.mjs${v}`);
 const Ship = await import(`./shipping.mjs${v}`);
+const St = await import(`./state.mjs${v}`);
+const Legal = await import(`./legal.mjs${v}`);
 
 const json = (body, status = 200, extra = {}) => Response.json(body, { status, headers: { "cache-control": "no-store", ...extra } });
 const COOKIE = "shop_cart";
@@ -21,11 +23,12 @@ async function cart(request, ctx) {
   const view = await C.viewCart(ctx, cookieOf(request));
   const cfg = await Ship.readConfig(ctx), country = new URL(request.url).searchParams.get("country") ?? "";
   const ship = Ship.quote(cfg, country);
-  return json({ ...view, currency: currencyOf(ctx), shipping: ship, grand: ship.ok ? view.total + ship.price : null });
+  const terms = await Legal.termsState(ctx);   // the version the checkout asks to accept: its id goes back with the order
+  return json({ ...view, currency: currencyOf(ctx), shipping: ship, grand: ship.ok ? view.total + ship.price : null, terms: terms ? { id: terms.id } : null });
 }
 async function add(request, ctx) {
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
-  if (!(await mailReady(ctx))) return json({ ok: false, reason: "closed" }, 503);               // no way to write to a customer: nothing is reserved
+  if (!(await St.isOpen(ctx))) return json({ ok: false, reason: "closed" }, 503);               // paused, not set up, or no way to write to a customer: nothing is reserved
   const f = await form(request);
   if (!f) return json({ ok: false, reason: "invalid" }, 400);
   if (String(f.get("website") ?? "")) return json({ ok: true });                                     // honeypot
@@ -50,7 +53,7 @@ async function remove(request, ctx) {
 }
 async function checkout(request, ctx) {
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
-  if (!(await mailReady(ctx))) return json({ ok: false, reason: "closed" }, 503);
+  if (!(await St.isOpen(ctx))) return json({ ok: false, reason: "closed" }, 503);   // no new order while closed (the same answer as for a cart)
   const f = await form(request);
   if (!f) return json({ ok: false, reason: "invalid" }, 400);
   if (String(f.get("website") ?? "")) return json({ ok: true });
@@ -58,7 +61,7 @@ async function checkout(request, ctx) {
   const token = cookieOf(request);
   if (!token) return json({ ok: false, reason: "expired" }, 409);
   const provider = await P.pickProvider(ctx, String(f.get("provider") ?? ""));
-  const r = await O.checkout(ctx, token, { name: f.get("name"), email: f.get("email"), address: f.get("address"), country: f.get("country") }, Date.now(), { holdMs: P.holdFor(ctx, provider) });
+  const r = await O.checkout(ctx, token, { name: f.get("name"), email: f.get("email"), address: f.get("address"), country: f.get("country"), terms: f.get("terms") }, Date.now(), { holdMs: P.holdFor(ctx, provider) });
   if (!r.ok) return json({ ok: false, reason: r.reason, errors: r.errors }, r.errors ? 400 : 409);
   const base = ctx.instance.basePath ? `/${ctx.instance.basePath}` : "";
   const tracking = `${base}/track/${r.token}`;
@@ -77,7 +80,7 @@ async function pay(request, ctx) {
   if (limited(`pay|${ctx.instance.key}|${visitorOf(request)}`, LIMITS.ordersPerVisitorPerHour * 2, HOUR)) return new Response("Too many requests", { status: 429 });
   const order = await D.findOrderByToken(ctx, token);
   if (!order) return new Response("Not found", { status: 404 });
-  if (order.state === "awaiting_payment" && order.holdUntil > Date.now() && ["failed", "canceled", "expired"].includes(order.payment?.state ?? "failed")) {
+  if (order.state === "awaiting_payment" && order.holdUntil > Date.now() && ["failed", "canceled", "expired"].includes(order.payment?.state ?? "failed") && (await St.isOpen(ctx))) {   // a new payment page is a new checkout: not while closed
     await P.startPayment(ctx, order, token, await P.pickProvider(ctx, order.payment?.providerId));
   }
   return back(token);

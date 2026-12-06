@@ -4,6 +4,26 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.127.0 — 2026-12-06
+
+*In short: your résumé page now uses the full width of your site, and an AI assistant can show a row of your résumé that it has written, if you allow it. The width changes as soon as you update the module; the new tool does nothing until you give it to an assistant.*
+
+### Improvements
+
+- **The résumé uses the full width of the content of your site.** It follows the width of the content of your site. Lines of text keep a comfortable reading length. Printing is unchanged.
+- **Curriculum vitae 0.5.0: a new tool for the AI assistant, `cv_row_publish`, shows a row you have read.** Until now every row written by an assistant stayed hidden until you opened the administration and turned its switch on. Now you can let the assistant do it. **This tool shows a row as soon as the access allows it, even if the access is set to "Ask me first". It is never granted by default: you tick it for an access, one by one, and that choice is your approval.** It also shows a row you hid yourself. Each call leaves a line in the history of the site (the row and what changed, no text).
+- **A row changed by an assistant is still hidden again, and the answer now says what to do next:** publish it once you have read it. The figures in the header (years of experience, positions) are recomputed when a job is shown. This covers a new title or place as well as any text.
+
+### Known limits
+
+- There is no "approve in one click" request for this tool yet. Ticking the tool for an access is the only approval.
+- Checked in Chromium on three skins, light and dark, at 390 and 1280 px (and wider screens for the width). Not checked in Firefox and Safari, with a screen reader, or with the keyboard and reduced motion. The screen where you grant tools shows this tool as destructive.
+
+### For developers
+
+- `cv` 0.4.0 to 0.5.0. `cv_row_publish` (`id` only) calls `setShown`; declared `destructive: true`; logs `row.published`. `.cv{max-width:none}` in `view.mjs`; reading measures stay in characters. Tests: `tests/cv-publish.test.mjs`, one more in `tests/cv-display.test.mjs`. See `docs/changelog-parts/cv-publish.md`.
+- The modules `shop` and `payment-mollie` stay in `catalogue/unpublished.json` and are not offered in the catalogue.
+
 ## 1.126.0 — 2026-12-06
 
 *In short: each job of your résumé can now be marked "During studies" or "Volunteer or community", and only professional jobs count in the figures of the header. The "years of experience" figure is now computed on the union of the professional periods, for every résumé, and can go down if your jobs have gaps between them.*

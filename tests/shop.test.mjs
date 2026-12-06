@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
 import { memStore } from "./helpers/contactsStore.mjs";
+import { openShop, TERMS_ID } from "./helpers/shopOpen.mjs";
 import { parseManifest } from "@/core/modules/manifest";
 
 const DIR = new URL("../modules/shop", import.meta.url).pathname;
@@ -21,9 +22,11 @@ const O = await import("../modules/shop/orders.mjs");
 const P = await import("../modules/shop/public.mjs");
 
 let n = 0;
-function mk({ rights = ["manage", "email.view"], settings = {}, locale = "en", mailConfigured = true } = {}) {
-  const ctx = fakeCtx({ mailConfigured, key: `sh${++n}`, basePath: "shop", moduleId: "shop", locale, defaultLocale: "en", locales: ["en", "fr"], messages: locale === "en" ? en : fr, settings, site: { name: "Atelier", tagline: "", logo: null } });
+function mk({ rights = ["manage", "email.view"], settings = {}, locale = "en", mailConfigured = true, provider = false } = {}) {
+  const serviceInstances = provider ? { "payment.provider": [{ instance: `fake${n + 1}`, name: "Fake", methods: { describe: () => ({ ready: true, name: "Fake", mode: "test" }) } }] } : undefined;
+  const ctx = fakeCtx({ mailConfigured, key: `sh${++n}`, basePath: "shop", moduleId: "shop", locale, defaultLocale: "en", locales: ["en", "fr"], messages: locale === "en" ? en : fr, settings, site: { name: "Atelier", tagline: "", logo: null }, ...(serviceInstances ? { serviceInstances } : {}) });
   ctx.api.store = memStore();
+  openShop(ctx);
   ctx.instance.id = `id${n}`;
   const set = new Set(rights);
   ctx.can = (r) => set.has(r);
@@ -37,7 +40,7 @@ async function product(ctx, over = {}) {
   return D.getProduct(ctx, id);
 }
 const lineOf = (p, i = 0) => ({ productId: p.id, variantId: p.variants[i].id, qty: 1 });
-const good = { name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium" };
+const good = { name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID };
 
 // ── Manifest and texts ──────────────────────────────────────────────────────────────────────────────────────────
 test("manifest is valid, texts exist in English and French with the same keys", () => {
@@ -201,7 +204,7 @@ test("checkout validates the form, snapshots prices and tax, holds the pieces 24
   const p = await product(ctx, { taxRate: "21", price: "12.10" });
   const c = await C.addToCart(ctx, null, lineOf(p), T0);
   const bad = await O.checkout(ctx, c.token, { name: "", email: "x", address: "a" }, T0 + 1000);
-  assert.deepEqual(Object.keys(bad.errors).sort(), ["address", "email", "name"]);
+  assert.deepEqual(Object.keys(bad.errors).sort(), ["address", "email", "name", "terms"], "the terms of sale are asked like the rest");
   assert.equal((await C.viewCart(ctx, c.token, T0 + 2000)).lines.length, 1, "the cart is kept after a refused form");
   const r = await O.checkout(ctx, c.token, good, T0 + 1000);
   assert.equal(r.ok, true);
@@ -336,14 +339,17 @@ test("French texts are used on a French page", async () => {
 test("admin: empty states say what to do, lists are searchable, stock and paid-to-resolve alerts show", async () => {
   const ctx = mk();
   const empty = await def.adminPanel(ctx, { query: {} });
-  const tables = empty.filter((b) => b.type === "table");
-  assert.equal(tables.length, 2); assert.ok(tables.every((t) => t.searchable === true && t.empty));
+  const tables = [tableOf(empty, "Product"), tableOf(empty, "Order")];
+  assert.ok(tables.every((t) => t.searchable === true && t.empty), "the two lists are searchable from the start and say what to do when empty");
   const p = await product(ctx, { onHand: "1" });
   await product(ctx, { title: "Hand-made owl", stockMode: "single" });
   const { r } = await ordered(ctx, p);
   const blocks = await def.adminPanel(ctx, { query: {} });
-  const low = blocks.find((b) => b.type === "banner" && /Low stock/.test(b.text));
-  assert.ok(low); assert.doesNotMatch(low.text, /owl/, "a one-of-a-kind piece is always \"1 left\": no alert for it");
+  const rows = tableOf(blocks, "Product").rows;
+  const lowRow = rows.find((r) => r[3].switch?.note === "Low stock"), owlRow = rows.find((r) => /owl/.test(JSON.stringify(r[0])));
+  assert.ok(lowRow && /Plush fox/.test(lowRow[0]), "low stock is one word next to the switch, no box");
+  assert.equal(owlRow[3].switch.note, undefined, "a one-of-a-kind piece is always \"1 left\": no alert for it");
+  assert.ok(!blocks.some((b) => b.type === "banner" && /Low stock/.test(b.text)), "no banner that asks for nothing");
   assert.equal(await def.adminBadge(ctx), 0);
   await O.markPaid(ctx, r.orderId, {}, T0 + 5000);
   assert.equal(await def.adminBadge(ctx), 1);
@@ -362,24 +368,24 @@ test("admin: product and order sheets, the right to see contact details, refusal
   const p2 = await product(noEmail); const o2 = await ordered(noEmail, p2);
   assert.doesNotMatch(JSON.stringify(await def.adminPanel(noEmail, { query: { order: o2.r.orderId } })), /camille@example\.org/);
   const viewer = mk({ rights: [] });
-  assert.ok((await def.adminActions.saveProduct(viewer, { title: "X", price: "1", onHand: "1" })).error);
-  assert.ok((await def.adminActions.markPaid(viewer, { id: r.orderId })).error);
+  assert.ok((await def.adminActions.saveProduct.run(viewer, { title: "X", price: "1", onHand: "1" })).error);
+  assert.ok((await def.adminActions.markPaid.run(viewer, { id: r.orderId })).error);
   assert.ok(!(await def.adminPanel(viewer, { query: { edit: "new" } })).some((b) => b.type === "adminForm"));
 });
 test("admin actions: errors are shown under the field with an example; a saved product is listed", async () => {
   const ctx = mk();
-  const bad = await def.adminActions.saveProduct(ctx, { title: "", price: "zero", stockMode: "tracked", onHand: "x" });
+  const bad = await def.adminActions.saveProduct.run(ctx, { title: "", price: "zero", stockMode: "tracked", onHand: "x" });
   assert.match(bad.errors.title, /for example/); assert.match(bad.errors.price, /12\.50/); assert.match(bad.errors.onHand, /for example/);
-  const ok = await def.adminActions.saveProduct(ctx, { title: "Plush fox", price: "12.50", stockMode: "tracked", onHand: "3", published: "on" });
+  const ok = await def.adminActions.saveProduct.run(ctx, { title: "Plush fox", price: "12.50", stockMode: "tracked", onHand: "3", published: "on" });
   assert.ok(ok.ok); assert.equal(ok.redirect, undefined, "no redirect: the core closes the window and marks the saved row");
   assert.equal((await D.listProducts(ctx, { published: true })).length, 1);
   const id = (await D.listProducts(ctx))[0].id;
-  assert.ok((await def.adminActions.saveProduct(ctx, { id, title: "Plush fox", price: "13", stockMode: "tracked", onHand: "9", published: "on" })).ok);
+  assert.ok((await def.adminActions.saveProduct.run(ctx, { id, title: "Plush fox", price: "13", stockMode: "tracked", onHand: "9", published: "on" })).ok);
   assert.equal((await D.getProduct(ctx, id)).variants[0].price, 1300);
   const o = await ordered(ctx, await D.getProduct(ctx, id));
-  assert.ok((await def.adminActions.markPaid(ctx, { id: o.r.orderId })).ok);
-  assert.ok((await def.adminActions.setState(ctx, { id: o.r.orderId, state: "shipped", tracking: "TRK-2" })).ok);
-  assert.ok((await def.adminActions.setState(ctx, { id: o.r.orderId, state: "paid" })).errors.state);
+  assert.ok((await def.adminActions.markPaid.run(ctx, { id: o.r.orderId })).ok);
+  assert.ok((await def.adminActions.setState.run(ctx, { id: o.r.orderId, state: "shipped", tracking: "TRK-2" })).ok);
+  assert.ok((await def.adminActions.setState.run(ctx, { id: o.r.orderId, state: "paid" })).errors.state);
 });
 
 // ── Administration: windows, stock in one field, on-sale switch, deletion ───────────────────────────────────────────
@@ -390,11 +396,11 @@ test("the window has no on-sale field (the list has the switch): a new product i
   assert.ok(!form.fields.some((f) => f.name === "published"));
   assert.equal(D.normaliseProduct({ title: "T", price: "1", onHand: "1" }).value.status, "published", "new: on sale");
   const draft = await product(ctx, { published: "" });
-  const r = await def.adminActions.saveProduct(ctx, { id: draft.id, title: "Plush fox", price: "13", stockMode: "tracked", onHand: "3" });
+  const r = await def.adminActions.saveProduct.run(ctx, { id: draft.id, title: "Plush fox", price: "13", stockMode: "tracked", onHand: "3" });
   assert.ok(r.ok);
   assert.equal((await D.getProduct(ctx, draft.id)).status, "draft", "saving the window does not put a draft on sale");
   const live = await product(ctx);
-  await def.adminActions.saveProduct(ctx, { id: live.id, title: "Plush fox", price: "14", stockMode: "tracked", onHand: "3" });
+  await def.adminActions.saveProduct.run(ctx, { id: live.id, title: "Plush fox", price: "14", stockMode: "tracked", onHand: "3" });
   assert.equal((await D.getProduct(ctx, live.id)).status, "published");
 });
 test("a product opens in a window above the list: precise button, one separate destructive action that says what is lost, the list stays", async () => {
@@ -411,7 +417,7 @@ test("a product opens in a window above the list: precise button, one separate d
   assert.equal(fresh.secondaryAction, undefined, "nothing to delete in a new product");
   assert.equal(fresh.title, "New product");
   const list = tableOf(await def.adminPanel(ctx, { query: {} }), "Product");
-  assert.deepEqual(list.rowActions.map((a) => [a.label, a.presentation, a.inMenu]), [["Edit", "dialog", undefined], ["Change stock", "dialog", undefined], ["Variants", undefined, true]], "two visible actions, the rest in the menu");
+  assert.deepEqual(list.rowActions.map((a) => [a.label, a.presentation, a.inMenu]), [["Edit", "dialog", undefined], ["Variants", undefined, true]], "one visible action, the rest in the menu: the stock is changed from its own cell");
   const add = (await def.adminPanel(ctx, { query: {} })).filter((b) => b.type === "links").flatMap((b) => b.items).find((i) => i.label === "Add a product");
   assert.equal(add.presentation, "dialog");
 });
@@ -422,7 +428,7 @@ test("'pieces in stock' only appears where it means something, and saving withou
   const counted = await product(ctx, { onHand: "7" });
   const has = async (p) => (await def.adminPanel(ctx, { query: { edit: p.id } })).find((b) => b.type === "adminForm").fields.some((f) => f.name === "onHand");
   assert.deepEqual([await has(one), await has(unl), await has(counted)], [false, false, true]);
-  const r = await def.adminActions.saveProduct(ctx, { id: one.id, title: "Hand-made owl", price: "40", stockMode: "tracked", published: "on" });
+  const r = await def.adminActions.saveProduct.run(ctx, { id: one.id, title: "Hand-made owl", price: "40", stockMode: "tracked", published: "on" });
   assert.ok(r.ok, JSON.stringify(r));
   assert.equal((await D.getProduct(ctx, one.id)).variants[0].onHand, 1, "no number typed: the one that was there is kept, no hidden error");
 });
@@ -434,11 +440,11 @@ test("stock in one field: a window with one number, the right option, checked bo
   assert.equal(form.fields.filter((f) => f.kind !== "hidden").length, 2, "an option to pick and a number");
   const single = await product(ctx, { title: "Mug", onHand: "4" });
   assert.equal((await def.adminPanel(ctx, { query: { stock: single.id } })).find((b) => b.type === "adminForm").fields.filter((f) => f.kind !== "hidden").length, 1, "one field, one click");
-  assert.ok((await def.adminActions.saveStock(ctx, { id: p.id, variant: p.variants[1].id, onHand: "9" })).ok);
+  assert.ok((await def.adminActions.saveStock.run(ctx, { id: p.id, variant: p.variants[1].id, onHand: "9" })).ok);
   assert.deepEqual((await D.getProduct(ctx, p.id)).variants.map((v) => v.onHand), [3, 9], "only the chosen option changed");
-  for (const bad of ["-1", "2.5", "abc", "", "100001"]) assert.match((await def.adminActions.saveStock(ctx, { id: p.id, variant: "v1", onHand: bad })).errors.onHand, /whole number/, bad);
+  for (const bad of ["-1", "2.5", "abc", "", "100001"]) assert.match((await def.adminActions.saveStock.run(ctx, { id: p.id, variant: "v1", onHand: bad })).errors.onHand, /whole number/, bad);
   const viewer = mk({ rights: [] }); viewer.api.store = ctx.api.store;
-  assert.ok((await def.adminActions.saveStock(viewer, { id: p.id, variant: "v1", onHand: "50" })).error);
+  assert.ok((await def.adminActions.saveStock.run(viewer, { id: p.id, variant: "v1", onHand: "50" })).error);
   assert.equal((await D.getProduct(ctx, p.id)).variants[0].onHand, 3);
   const unl = await product(ctx, { title: "Sticker", stockMode: "unlimited" });
   const unlWindow = (await def.adminPanel(ctx, { query: { stock: unl.id } })).find((b) => b.type === "adminForm");
@@ -446,7 +452,7 @@ test("stock in one field: a window with one number, the right option, checked bo
   assert.ok(unlWindow.fields.some((f) => f.name === "stockMode"));
   const held = await C.addToCart(ctx, null, { productId: single.id, variantId: "v1", qty: 3 }, Date.now());
   assert.equal(held.ok, true);
-  assert.ok((await def.adminActions.saveStock(ctx, { id: single.id, variant: "v1", onHand: "10" })).ok);
+  assert.ok((await def.adminActions.saveStock.run(ctx, { id: single.id, variant: "v1", onHand: "10" })).ok);
   assert.equal((await S.availability(ctx, await D.getProduct(ctx, single.id), { id: "v1", stockMode: "tracked", onHand: 10 }, Date.now())).available, 7, "what a visitor holds is still held");
 });
 test("on sale or not, from the list: the switch says the state wanted, never flips, and the shop follows at once", async () => {
@@ -454,34 +460,35 @@ test("on sale or not, from the list: the switch says the state wanted, never fli
   const p = await product(ctx);
   const cell = () => tableOf(ctx._last, "Product").rows[0][3];
   ctx._last = await def.adminPanel(ctx, { query: {} });
+  openShop(ctx);   // the administration reads the payment module live; this test double has none, so it puts "a payment module is ready" back for the public page
   assert.equal(cell().switch.action, "setPublished"); assert.equal(cell().switch.on, true); assert.equal(cell().switch.label, "Product Plush fox", "the label names the object; the core adds the state to the accessible name");
-  assert.ok((await def.adminActions.setPublished(ctx, { id: p.id, enabled: "0" })).ok);
-  assert.ok((await def.adminActions.setPublished(ctx, { id: p.id, enabled: "0" })).ok, "a double click does not undo itself");
+  assert.ok((await def.adminActions.setPublished.run(ctx, { id: p.id, enabled: "0" })).ok);
+  assert.ok((await def.adminActions.setPublished.run(ctx, { id: p.id, enabled: "0" })).ok, "a double click does not undo itself");
   assert.equal((await D.getProduct(ctx, p.id)).status, "draft");
   assert.doesNotMatch((await def.page(ctx, { segments: [] })).blocks[0].html, /Plush fox/);
   assert.equal((await C.addToCart(ctx, null, { productId: p.id, variantId: "v1", qty: 1 }, Date.now())).reason, "unknown");
-  assert.ok((await def.adminActions.setPublished(ctx, { id: p.id, enabled: "1" })).ok);
+  assert.ok((await def.adminActions.setPublished.run(ctx, { id: p.id, enabled: "1" })).ok);
   assert.match((await def.page(ctx, { segments: [] })).blocks[0].html, /Plush fox/);
   const viewer = mk({ rights: [] }); viewer.api.store = ctx.api.store;
   assert.equal(tableOf(await def.adminPanel(viewer, { query: {} }), "Product").rows[0][3].switch, undefined, "no switch for someone who cannot change it");
-  assert.ok((await def.adminActions.setPublished(viewer, { id: p.id, enabled: "0" })).error);
+  assert.ok((await def.adminActions.setPublished.run(viewer, { id: p.id, enabled: "0" })).error);
 });
 test("deleting a product: refused while it is in a cart or an order waiting, otherwise gone, and placed orders keep their lines", async () => {
   const ctx = mk();
   const p = await product(ctx), q = await product(ctx, { title: "Plush hare" });
   const o = await ordered(ctx, p);
-  const busy = await def.adminActions.deleteProduct(ctx, { id: p.id });
+  const busy = await def.adminActions.deleteProduct.run(ctx, { id: p.id });
   assert.match(busy.error, /waiting for payment/); assert.ok(await D.getProduct(ctx, p.id), "still there");
   await O.markPaid(ctx, o.r.orderId, {}, Date.now());
-  assert.ok((await def.adminActions.deleteProduct(ctx, { id: p.id })).ok, "paid: nothing is held any more, it can go");
+  assert.ok((await def.adminActions.deleteProduct.run(ctx, { id: p.id })).ok, "paid: nothing is held any more, it can go");
   assert.equal(await D.getProduct(ctx, p.id), null);
   assert.match((await def.page(ctx, { segments: ["track", o.r.token] })).blocks[0].html, /Plush fox/, "the placed order still shows its lines");
   const inCart = await C.addToCart(ctx, null, { productId: q.id, variantId: "v1", qty: 1 }, Date.now());
   assert.equal(inCart.ok, true);
-  assert.match((await def.adminActions.deleteProduct(ctx, { id: q.id })).error, /cart or an order/);
-  assert.ok((await def.adminActions.deleteProduct(ctx, { id: "nope" })).ok, "already gone is not an error");
+  assert.match((await def.adminActions.deleteProduct.run(ctx, { id: q.id })).error, /cart or an order/);
+  assert.ok((await def.adminActions.deleteProduct.run(ctx, { id: "nope" })).ok, "already gone is not an error");
   const viewer = mk({ rights: [] }); viewer.api.store = ctx.api.store;
-  assert.ok((await def.adminActions.deleteProduct(viewer, { id: q.id })).error);
+  assert.ok((await def.adminActions.deleteProduct.run(viewer, { id: q.id })).error);
 });
 
 // ── No e-mail, no shop ──────────────────────────────────────────────────────────────────────────────────────────
@@ -489,7 +496,7 @@ test("without a way to send e-mail the shop is closed: no page to buy from, no c
   const on = mk();
   const p = await product(on, { onHand: "3" });
   const { r } = await ordered(on, p);
-  const off = mk({ mailConfigured: false });
+  const off = mk({ mailConfigured: false, provider: true });
   off.api.store = on.api.store;                                   // the same shop, the site's e-mail having stopped working
   const page = await def.page(off, { segments: [] });
   assert.match(page.blocks[0].html, /The shop is closed/); assert.doesNotMatch(page.blocks[0].html, /sh-add|Add to cart|Plush fox/); assert.equal(page.scripts, undefined);
@@ -498,10 +505,11 @@ test("without a way to send e-mail the shop is closed: no page to buy from, no c
   assert.equal(res.status, 503); assert.equal((await res.json()).reason, "closed");
   assert.equal((await def.routes.checkout(post("checkout", good, { cookie: "shop_cart=" + "a".repeat(32) }), off)).status, 503);
   assert.equal((await S.availability(off, p, p.variants[0], Date.now())).available, 2, "nothing was reserved by the refused request");
-  assert.match(JSON.stringify(await def.adminPanel(off, { query: {} })), /the shop is closed/i);
+  const offBlocks = await def.adminPanel(off, { query: {} });
+  assert.match(offBlocks[1].rows[0][0].title, /e-mail/, "the pill says why the shop is closed");
+  assert.ok(!JSON.stringify(offBlocks).includes("E-mail sending is not set up"), "and no box repeats it");
   assert.match((await def.page(off, { segments: ["track", r.token] })).blocks[0].html, /Waiting for payment/, "a customer who already ordered can still follow the order");
   assert.equal((await def.routes.add(addReq(), on)).status, 200, "it opens again by itself once e-mail works");
-  assert.doesNotMatch(JSON.stringify(await def.adminPanel(on, { query: {} })), /the shop is closed/i);
   assert.ok(readJson("module.json").permissions.includes("mail"));
 });
 

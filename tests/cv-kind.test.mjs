@@ -255,7 +255,7 @@ test("texts: FR and EN keys of the kind are in exact parity, short, without colo
     for (const m of [en, fr]) assert.ok(m[k] && m[k].length <= 60 && !/:\s*$/.test(m[k]) && !/!/.test(m[k]), k);
   }
   assert.deepEqual([fr["kind.study"], fr["kind.volunteer"], en["kind.study"], en["kind.volunteer"]], ["Pendant les études", "Associatif ou bénévole", "During studies", "Volunteer or community"]);
-  assert.equal(manifest.version, "0.4.0");
+  assert.equal(manifest.version, "0.5.0");
 });
 
 test("assistant: changing only the kind keeps a published row published; any change of text, dates, level or address hides it again (approval safeguard kept)", async () => {

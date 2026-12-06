@@ -1,10 +1,12 @@
 // Shop (EXPERIMENTAL prototype): the public page (catalogue) and the private order page. Everything a person typed goes through esc().
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const { esc, formatMoney, currencyOf, isToken, num, mailReady } = await import(`./lib.mjs${v}`);
+const { esc, formatMoney, currencyOf, isToken, num, labelOf } = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const S = await import(`./stock.mjs${v}`);
 const P = await import(`./payments.mjs${v}`);
 const Ship = await import(`./shipping.mjs${v}`);
+const St = await import(`./state.mjs${v}`);
+const Legal = await import(`./legal.mjs${v}`);
 const { ORDER_STATES } = await import(`./lib.mjs${v}`);
 
 const CSS = `.sh{max-width:56rem;display:grid;gap:1rem}.sh *{box-sizing:border-box}
@@ -18,15 +20,19 @@ const CSS = `.sh{max-width:56rem;display:grid;gap:1rem}.sh *{box-sizing:border-b
 .sh-in{width:100%;min-height:44px;padding:.6rem .75rem;font:inherit;color:var(--v-fg);background:var(--v-bg);border:1px solid var(--v-line);border-radius:8px}
 .sh-badge{font-size:.85rem;font-weight:600;color:var(--v-warning)}.sh-msg{min-height:1.2em;margin:0}.sh-err{color:var(--v-danger)}
 .sh-hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}.sh-lines{list-style:none;margin:0;padding:0;display:grid;gap:.4rem}
-.sh-lines li{display:flex;flex-wrap:wrap;gap:.25rem .75rem;align-items:center;justify-content:space-between}`;
+.sh-lines li{display:flex;flex-wrap:wrap;gap:.25rem .75rem;align-items:center;justify-content:space-between}
+.sh-link{display:inline-block;min-height:44px;line-height:44px}.sh-block{display:block}.sh-check{display:flex;gap:.6rem;align-items:center;min-height:44px}.sh-check input{width:1.4rem;height:1.4rem;flex:none}
+.sh-doc{line-height:1.6}.sh-doc h2{font-size:1.1rem;margin:1.25rem 0 .4rem}.sh-doc p,.sh-doc ul{margin:.4rem 0;overflow-wrap:anywhere}.sh-doc ul{padding-left:1.25rem}.sh-nav{display:flex;flex-wrap:wrap;gap:.5rem 1rem;margin:0;padding:0;list-style:none}.sh-nav a{display:inline-block;min-height:44px;line-height:44px}`;
 const style = () => `<style>${CSS}</style>`;
 
 const stockNote = (ctx, a) => (a.available === Infinity ? "" : a.available <= 0 ? ctx.t("soldOut") : a.available <= num(ctx.setting("lowStock"), 2, 0, 100) ? ctx.t("fewLeft", { n: a.available }) : "");
 
 export async function page(ctx, { segments = [] } = {}) {
   if (segments[0] === "track" && segments.length === 2) return trackPage(ctx, segments[1]);
+  if (segments.length === 1 && Legal.docOfSlug(segments[0])) return legalPage(ctx, Legal.docOfSlug(segments[0]));
   if (segments.length) return { notFound: true };
-  if (!(await mailReady(ctx))) return { title: ctx.t("pageTitle"), description: ctx.t("pageDescription"), blocks: [{ type: "html", html: `${style()}<div class="sh"><p class="sh-card" role="status">${esc(ctx.t("closedForMail"))}</p></div>` }] };
+  const legalNav = await legalLinks(ctx);
+  if (!(await St.isOpen(ctx))) return { title: ctx.t("pageTitle"), description: ctx.t("pageDescription"), blocks: [{ type: "html", html: `${style()}<div class="sh"><p class="sh-card" role="status">${esc(ctx.t("shopClosed"))}</p>${legalNav}</div>` }] };
   const currency = currencyOf(ctx), products = await D.listProducts(ctx, { published: true });
   const base = `/m/${ctx.instance.key}`;
   const announcement = String(ctx.setting("announcement") ?? "").trim();
@@ -37,7 +43,7 @@ export async function page(ctx, { segments = [] } = {}) {
       const a = await S.availability(ctx, p, v);
       const note = stockNote(ctx, a);
       rows.push(`<form class="sh-var sh-add" method="post" action="${base}/add"><input type="hidden" name="productId" value="${esc(p.id)}"><input type="hidden" name="variantId" value="${esc(v.id)}"><input type="hidden" name="qty" value="1"><input class="sh-hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">`
-        + `<span>${esc(v.label || "")} <strong>${esc(formatMoney(v.price, currency, ctx.locale))}</strong>${note ? ` <span class="sh-badge">${esc(note)}</span>` : ""}</span>`
+        + `<span>${esc(labelOf(ctx, v))} <strong>${esc(formatMoney(v.price, currency, ctx.locale))}</strong>${note ? ` <span class="sh-badge">${esc(note)}</span>` : ""}</span>`
         + `<button class="sh-btn" type="submit"${a.available <= 0 ? " disabled" : ""}>${esc(ctx.t("addToCart"))}</button></form>`);
     }
     const photos = p.photos ?? [];
@@ -49,11 +55,29 @@ export async function page(ctx, { segments = [] } = {}) {
   const shipData = JSON.stringify({ mode: cfg.mode, info: cfg.pickupInfo, countries: cfg.mode === "zones" ? Ship.countryOptions(ctx.locale).filter(([c]) => Ship.quote(cfg, c).ok) : [] });
   const t = JSON.stringify({ shipLabel: ctx.t("shipLabel"), shipFree: ctx.t("shipFree"), shipPickup: ctx.t("shipPickup"), shipNone: ctx.t("shipNone"), country: ctx.t("fCountry"), countryPick: ctx.t("countryPick"), errCountry: ctx.t("errCountry"), cart: ctx.t("cartTitle"), empty: ctx.t("cartEmpty"), remove: ctx.t("remove"), total: ctx.t("total"), left: ctx.t("timeLeft"), expired: ctx.t("cartExpired"),
     name: ctx.t("fName"), email: ctx.t("fEmail"), address: ctx.t("fAddress"), order: ctx.t("placeOrder"), sold: ctx.t("soldOutNow"), errName: ctx.t("errName"), errEmail: ctx.t("errEmail"), errAddress: ctx.t("errAddress"),
-    rate: ctx.t("errRate"), generic: ctx.t("errGeneric"), qty: ctx.t("qtyLimit"), closed: ctx.t("closedForMail") });
+    rate: ctx.t("errRate"), generic: ctx.t("errGeneric"), qty: ctx.t("qtyLimit"), closed: ctx.t("shopClosed"),
+    accept: ctx.t("acceptTerms"), readTerms: ctx.t("readTerms"), errTerms: ctx.t("errTerms"), errTermsChanged: ctx.t("errTermsChanged") });
   const html = `${style()}<div class="sh">${announcement ? `<p class="sh-card" role="status">${esc(announcement)}</p>` : ""}`
     + (cards.length ? `<div class="sh-grid">${cards.join("")}</div>` : `<p class="sh-card">${esc(ctx.t("noProducts"))}</p>`)
-    + `<section id="shop-cart" class="sh-card" aria-live="polite" data-base="${esc(base)}" data-t="${esc(t)}" data-ship="${esc(shipData)}"></section></div>`;
+    + `<section id="shop-cart" class="sh-card" aria-live="polite" data-base="${esc(base)}" data-t="${esc(t)}" data-ship="${esc(shipData)}"></section>${legalNav}</div>`;
   return { title: ctx.t("pageTitle"), description: ctx.t("pageDescription"), blocks: [{ type: "html", html }], scripts: ["shop.js"] };
+}
+
+/** The two legal pages as links, under the shop (only the ones that are published). */
+async function legalLinks(ctx) {
+  const base = `/m/${ctx.instance.key}`, links = [];
+  for (const d of Legal.DOCS) if (await Legal.current(ctx, d)) links.push(`<li><a href="${esc(`${base}/${Legal.SLUG[d]}`)}">${esc(ctx.t(`legal_${d}`))}</a></li>`);
+  return links.length ? `<nav aria-label="${esc(ctx.t("legalNav"))}"><ul class="sh-nav">${links.join("")}</ul></nav>` : "";
+}
+
+/** A legal page: the text of the current version in the language of the visit, and the version it is. Open whether the shop is open, paused or closed. */
+async function legalPage(ctx, doc) {
+  const version = await Legal.current(ctx, doc);
+  if (!version) return { notFound: true };
+  const base = `/m/${ctx.instance.key}`, other = Legal.DOCS.find((d) => d !== doc);
+  const otherLink = (await Legal.current(ctx, other)) ? `<nav aria-label="${esc(ctx.t("legalNav"))}"><ul class="sh-nav"><li><a href="${esc(`${base}/${Legal.SLUG[other]}`)}">${esc(ctx.t(`legal_${other}`))}</a></li><li><a href="${esc(base)}">${esc(ctx.t("backToShop"))}</a></li></ul></nav>` : `<nav><ul class="sh-nav"><li><a href="${esc(base)}">${esc(ctx.t("backToShop"))}</a></li></ul></nav>`;
+  const html = `${style()}<div class="sh"><article class="sh-card sh-doc">${Legal.renderText(Legal.pickText(version, ctx.locale))}<p class="sh-muted">${esc(ctx.t("legalVersion", { id: version.id, date: version.at.slice(0, 10) }))}</p></article>${otherLink}</div>`;
+  return { title: ctx.t(`legal_${doc}`), description: ctx.t(`legalDescription_${doc}`), blocks: [{ type: "html", html }] };
 }
 
 async function trackPage(ctx, token) {
@@ -68,11 +92,14 @@ async function trackPage(ctx, token) {
   const shipLine = !sh ? "" : sh.pickup ? `<li><span>${esc(ctx.t("shipPickup"))}</span><span></span></li>` : `<li><span>${esc(ctx.t("shipLabel"))}${sh.country ? ` (${esc(sh.country)})` : ""}</span><span>${esc(sh.price === 0 ? ctx.t("shipFree") : money(sh.price))}</span></li>`;
   const lines = order.lines.map((l) => `<li><span>${esc(l.qty)} × ${esc(l.title)}${l.label ? ` (${esc(l.label)})` : ""}</span><span>${esc(money(l.sum))}</span></li>`).join("") + shipLine;
   const pay = order.payment, waiting = order.state === "awaiting_payment" && order.holdUntil > Date.now();
+  // A new payment page is a new checkout: while the shop is closed the button is replaced by the plain sentence (a payment page already open is not touched).
+  const open = await St.isOpen(ctx);
+  const again = (key) => (open ? `<form method="post" action="/m/${esc(ctx.instance.key)}/pay"><input type="hidden" name="t" value="${esc(token)}"><button class="sh-btn" type="submit">${esc(ctx.t(key))}</button></form>` : `<p role="status">${esc(ctx.t("shopClosed"))}</p>`);
   const payBlock = !pay || !waiting ? "" : ["failed", "canceled", "expired"].includes(pay.state)
-    ? `<p role="status">${esc(ctx.t("payFailed"))}</p><form method="post" action="/m/${esc(ctx.instance.key)}/pay"><input type="hidden" name="t" value="${esc(token)}"><button class="sh-btn" type="submit">${esc(ctx.t("tryAgain"))}</button></form>`
+    ? `<p role="status">${esc(ctx.t("payFailed"))}</p>${again("tryAgain")}`
     : `<p><a class="sh-btn" style="display:inline-block;text-decoration:none;line-height:1.6" href="${esc(pay.checkoutUrl)}" rel="noopener">${esc(ctx.t("payNow"))}</a></p><p class="sh-muted">${esc(ctx.t("payPending"))}</p>`;
   const startFailed = order.state === "awaiting_payment" && !pay && order.history.some((h) => h.s === "payment_start_failed")
-    ? `<p role="status">${esc(ctx.t("payStartFailed"))}</p><form method="post" action="/m/${esc(ctx.instance.key)}/pay"><input type="hidden" name="t" value="${esc(token)}"><button class="sh-btn" type="submit">${esc(ctx.t("tryAgain"))}</button></form>` : "";
+    ? `<p role="status">${esc(ctx.t("payStartFailed"))}</p>${again("tryAgain")}` : "";
   const hist = order.history.filter((h) => ORDER_STATES.includes(h.s)).map((h) => `<li>${esc(ctx.t(`state_${h.s}`))} <time>${esc(h.at.slice(0, 16).replace("T", " "))}</time></li>`).join("");
   const html = `${style()}<div class="sh"><section class="sh-card"><h3>${esc(ctx.t("orderNumber", { n: order.number }))}</h3><p role="status"><strong>${esc(ctx.t(`state_${order.state}`))}</strong></p>`
     + (order.state === "awaiting_payment" && !pay ? `<p class="sh-muted">${esc(ctx.t("awaitingHelp"))}</p>${String(ctx.setting("manualPayment") ?? "").trim() ? `<p style="white-space:pre-line">${esc(String(ctx.setting("manualPayment")).trim())}</p>` : ""}` : "") + payBlock + startFailed

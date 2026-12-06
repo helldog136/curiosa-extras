@@ -5,7 +5,7 @@
     "en": "Curriculum vitae",
     "fr": "Curriculum vitae"
   },
-  "version": "0.4.0",
+  "version": "0.5.0",
   "minCore": "0.53.0",
   "description": {
     "en": "A résumé page with your name, job, chosen contact details, experience, education, skills, and print or save as PDF.",
@@ -151,7 +151,7 @@
     {
       "name": "cv_row_add",
       "right": "open",
-      "description": "Add one row to a list of the résumé, checked by the same rules as the editor. The row stays hidden from the résumé until the person shows it in the administration. E-mail addresses and phone numbers are refused. Do not send a street address. Write in the language of the person; add other languages with cv_row_update.",
+      "description": "Add one row to a list of the résumé, checked by the same rules as the editor. The row stays hidden from the résumé until the person shows it in the administration or it is published with cv_row_publish. E-mail addresses and phone numbers are refused. Do not send a street address. Write in the language of the person; add other languages with cv_row_update.",
       "input": {
         "type": "object",
         "required": [
@@ -238,7 +238,7 @@
     {
       "name": "cv_row_update",
       "right": "open",
-      "description": "Change one row of the résumé (its id comes from cv_read), checked by the same rules as the editor. Fields you leave out are kept; an empty string clears an optional field. The row becomes hidden again until the person shows it, except when only the kind changes: then it keeps its visibility, so on a shown row the public figures of the header (years of experience, positions) change immediately: tell the person. No e-mail address, phone number or street address.",
+      "description": "Change one row of the résumé (its id comes from cv_read), checked by the same rules as the editor. Fields you leave out are kept; an empty string clears an optional field. The row becomes hidden again (any new text, title or place included) until the person shows it or it is published with cv_row_publish; the header figures are recomputed when it is shown. Exception: only the kind changes: then it keeps its visibility, so on a shown row the public figures of the header (years of experience, positions) change immediately: tell the person. No e-mail address, phone number or street address.",
       "input": {
         "type": "object",
         "required": [
@@ -316,6 +316,25 @@
       }
     },
     {
+      "name": "cv_row_publish",
+      "destructive": true,
+      "right": "open",
+      "description": "Show one hidden row on the public résumé (its id comes from cv_read), once the person has read it. Only the visibility changes, no text. The header figures (years of experience, positions) are recomputed from the jobs shown: tell the person. It acts at once, even when the access is set to \"Ask me first\", and it also shows a row you hid yourself. A row already shown is left as it is.",
+      "input": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Id of the row (from cv_read)."
+          }
+        }
+      }
+    },
+    {
       "name": "cv_row_move",
       "right": "open",
       "description": "Move one row up or down inside its list, as the Move up and Move down buttons of the editor do. The other rows keep their order. Does not change what is shown. Refused for experience and education while \"Order of experience and education\" is \"By date\" (the default): those rows follow their dates.",
@@ -371,10 +390,34 @@
   "i18n": {
     "fr": {
       "mcp.cv_read": "Lit tout le CV, liste par liste, avec l'identifiant et la visibilité de chaque ligne. Chaque ligne donne sa place, ses textes dans chaque langue et si la personne l'affiche. À lire avant d'écrire, pour éviter les doublons. Les courriels et numéros de téléphone sont masqués. Le résumé est renvoyé (lecture seule). Le nom, le métier et les coordonnées de la personne ne sont jamais renvoyés.",
-      "mcp.cv_row_add": "Ajoute une ligne à une liste du CV, avec les mêmes règles que l'éditeur. La ligne reste masquée du CV tant que la personne ne l'affiche pas dans l'administration. Les courriels et numéros de téléphone sont refusés. N'envoyez pas d'adresse postale. Écrivez dans la langue de la personne ; les autres langues s'ajoutent avec cv_row_update.",
-      "mcp.cv_row_update": "Modifie une ligne du CV (son identifiant vient de cv_read), avec les mêmes règles que l'éditeur. Les champs omis sont gardés ; un texte vide efface un champ facultatif. La ligne redevient masquée tant que la personne ne l'affiche pas, sauf si seul le type change : elle garde alors sa visibilité, donc sur une ligne affichée les chiffres publics de l'en-tête (années d'expérience, postes) changent aussitôt : prévenez la personne. Ni courriel, ni téléphone, ni adresse postale.",
+      "mcp.cv_row_add": "Ajoute une ligne à une liste du CV, avec les mêmes règles que l'éditeur. La ligne reste masquée du CV tant que la personne ne l'affiche pas dans l'administration ou qu'elle n'est pas publiée avec cv_row_publish. Les courriels et numéros de téléphone sont refusés. N'envoyez pas d'adresse postale. Écrivez dans la langue de la personne ; les autres langues s'ajoutent avec cv_row_update.",
+      "mcp.cv_row_update": "Modifie une ligne du CV (son identifiant vient de cv_read), avec les mêmes règles que l'éditeur. Les champs omis sont gardés ; un texte vide efface un champ facultatif. La ligne redevient masquée (tout nouveau texte, intitulé ou lieu compris) tant que la personne ne l'affiche pas ou qu'elle n'est pas publiée avec cv_row_publish ; les chiffres de l'en-tête sont recalculés à l'affichage. Exception : si seul le type change, elle garde alors sa visibilité, donc sur une ligne affichée les chiffres publics de l'en-tête (années d'expérience, postes) changent aussitôt : prévenez la personne. Ni courriel, ni téléphone, ni adresse postale.",
+      "mcp.cv_row_publish": "Affiche une ligne masquée sur le CV public (son identifiant vient de cv_read), une fois que la personne l'a relue. Seule la visibilité change, aucun texte. Les chiffres de l'en-tête (années d'expérience, postes) sont recalculés d'après les postes affichés : prévenez la personne. Il agit aussitôt, même quand l'accès est réglé sur « Demandez-moi d'abord », et il affiche aussi une ligne que vous avez masquée vous-même. Une ligne déjà affichée reste telle quelle.",
       "mcp.cv_row_move": "Déplace une ligne vers le haut ou vers le bas de sa liste, comme les boutons Monter et Descendre de l'éditeur. Les autres lignes gardent leur ordre. Ne change pas ce qui est affiché. Refusé pour l'expérience et la formation tant que « Ordre de l'expérience et de la formation » est « Par date » (le défaut) : ces lignes suivent leurs dates.",
       "mcp.cv_row_remove": "Supprime une ligne du CV pour de bon (son identifiant vient de cv_read). C'est définitif : la ligne et ses textes dans toutes les langues sont perdus. Jamais accordée d'office ; demandez d'abord à la personne."
     }
-  }
+  },
+  "logEvents": [
+    {
+      "key": "row.published",
+      "label": {
+        "fr": "CV : ligne {list} affichée par un assistant",
+        "en": "Résumé: row of {list} shown by an assistant"
+      },
+      "fields": [
+        {
+          "key": "id",
+          "type": "text"
+        },
+        {
+          "key": "list",
+          "type": "text"
+        },
+        {
+          "key": "changed",
+          "type": "boolean"
+        }
+      ]
+    }
+  ]
 }

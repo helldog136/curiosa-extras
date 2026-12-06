@@ -48,6 +48,13 @@
       f.appendChild(el("p", {}, [el("label", { "for": "sh-address", text: T.address }), ta, el("span", { "class": "sh-err", id: "sh-err-address", role: "alert" })]));
     }
     f.appendChild(el("span", { "class": "sh-err", id: "sh-err-country", role: "alert" }));
+    // The terms of sale: required before paying. The box carries the id of the version shown now; the server accepts only that one.
+    if (cart.terms && cart.terms.id) {
+      var cb = el("input", { type: "checkbox", id: "sh-terms", name: "terms", value: cart.terms.id, required: "required" });
+      var lab = el("label", { "for": "sh-terms", "class": "sh-check" }, [cb, el("span", { text: T.accept })]);
+      var read = el("a", { href: base + "/terms", target: "_blank", rel: "noopener", "class": "sh-link", text: T.readTerms });
+      f.appendChild(el("div", {}, [lab, read, el("span", { "class": "sh-err sh-block", id: "sh-err-terms", role: "alert" })]));
+    }
     f.appendChild(el("input", { "class": "sh-hp", type: "text", name: "website", tabindex: "-1", autocomplete: "off", "aria-hidden": "true" }));
     var go = el("button", { "class": "sh-btn", type: "submit", text: T.order });
     if (!ship.ok) go.disabled = true;
@@ -65,12 +72,13 @@
       .catch(function () { say(T.generic, true); });
   }
   function checkout(f) {
-    ["name", "email", "address", "country"].forEach(function (k) { var s = document.getElementById("sh-err-" + k); if (s) s.textContent = ""; });
+    ["name", "email", "address", "country", "terms"].forEach(function (k) { var s = document.getElementById("sh-err-" + k); if (s) s.textContent = ""; });
     var data = {}; new FormData(f).forEach(function (v, k) { data[k] = v; }); data.country = country;
     post("checkout", data, function (r) {
       if (r.body.ok && r.body.url) { window.location.href = r.body.url; return; }
       var errs = r.body.errors || {}, first = null;
-      Object.keys(errs).forEach(function (k) { var s = document.getElementById("sh-err-" + k); if (s) { s.textContent = T["err" + k.charAt(0).toUpperCase() + k.slice(1)] || T.generic; first = first || document.getElementById(k === "address" ? "sh-address" : k === "country" ? "sh-country" : "sh-" + k); } });
+      Object.keys(errs).forEach(function (k) { var s = document.getElementById("sh-err-" + k); if (s) { s.textContent = (k === "terms" && errs[k] === "changed" ? T.errTermsChanged : T["err" + k.charAt(0).toUpperCase() + k.slice(1)]) || T.generic; first = first || document.getElementById(k === "address" ? "sh-address" : k === "country" ? "sh-country" : "sh-" + k); } });
+      if (errs.terms === "changed") { fetch(base + "/cart?country=" + encodeURIComponent(country), { credentials: "same-origin" }).then(function (x) { return x.json(); }).then(function (c) { var b = document.getElementById("sh-terms"); if (b && c.terms) { b.value = c.terms.id; b.checked = false; } }).catch(function () {}); }
       if (first) first.focus(); else { say(r.body.reason === "expired" ? T.expired : r.body.reason === "closed" ? T.closed : T.generic, true); load(); }
     });
   }

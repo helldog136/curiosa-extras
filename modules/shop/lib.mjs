@@ -9,6 +9,8 @@ export const DAY = 24 * HOUR;
 export const LIMITS = {
   products: 500, variantsPerProduct: 20, title: 120, description: 2000, label: 60, address: 400, name: 80, email: 200, note: 1000, tracking: 80,
   photos: 8, photoAlt: 120,   // photos per product, characters of the description of a photo
+  legalForm: 80, companyNumber: 40, vatNumber: 40, mediation: 600, privacyUrl: 300,   // the seller's legal identity (the legal pages are written from it)
+  legalText: 20_000,          // characters of one legal page in one language
   maxPerLine: 5,            // pieces of one variant in one cart (a "single" variant is always 1)
   linesPerCart: 20,
   cartsPerVisitorPerHour: 6, // new carts
@@ -27,6 +29,8 @@ export const LIMITS = {
   notifyMinGapMs: 5000,       // one provider notification per payment per 5 seconds is enough: it only triggers a state read
   pollBatch: 20, pollMinGapMs: 120_000, pollWindowMs: 3 * 24 * 3_600_000,
 };
+/** Days an order's personal data is kept after the order ends. The legal pages say it; the setting itself comes with the order-data task, until then this default is the one written. */
+export const RETENTION_DEFAULT_DAYS = 30;
 export const ORDER_STATES = ["awaiting_payment", "paid", "paid_to_resolve", "preparing", "shipped", "delivered", "cancelled", "expired"];
 /** Allowed manual moves made by the seller. `paid` is reached through markPaid (it re-checks the stock). */
 export const NEXT_STATES = {
@@ -37,6 +41,12 @@ export const NEXT_STATES = {
   shipped: ["delivered"],
   delivered: [], cancelled: [], expired: [],
 };
+/**
+ * The name of the first option of a product that has options. It is stored as this neutral marker and translated when it is shown, so the name never depends on the language
+ * of the person who added the second option. A product saved before this keeps the name that was written (read as any other name). A typed name can never be this marker.
+ */
+export const DEFAULT_LABEL = "{default}";
+export const labelOf = (ctx, variant) => (variant?.label === DEFAULT_LABEL ? ctx.t("firstOption") : String(variant?.label ?? ""));
 export const CURRENCIES = ["EUR", "USD", "GBP", "CHF", "CAD", "AUD"];
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);

@@ -1,7 +1,7 @@
-// Shop (EXPERIMENTAL prototype): administration. Views of one panel: orders (opens first), shipping, products (a list with search, filter, on-sale switch and windows),
-// the variants of one product (`?variants=<product>`, one window per variant), the sheet of one order.
+// Shop (EXPERIMENTAL prototype): administration. Views of one panel: the state of the shop with its pause and the setup assistant (first), then products (a list with search, filter, on-sale switch and windows),
+// orders, shipping; the variants of one product (`?variants=<product>`, one window per variant), the sheet of one order.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const { esc, formatMoney, currencyOf, idOk, num, ORDER_STATES, NEXT_STATES, mailReady } = await import(`./lib.mjs${v}`);
+const { esc, formatMoney, currencyOf, idOk, num, ORDER_STATES, NEXT_STATES, mailReady, labelOf } = await import(`./lib.mjs${v}`);
 const L = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const S = await import(`./stock.mjs${v}`);
@@ -9,10 +9,13 @@ const O = await import(`./orders.mjs${v}`);
 const P = await import(`./payments.mjs${v}`);
 const Mail = await import(`./mail.mjs${v}`);
 const Ship = await import(`./shipping.mjs${v}`);
+const St = await import(`./state.mjs${v}`);
+const Legal = await import(`./legal.mjs${v}`);
 
 const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
 const one = (x) => (typeof x === "string" ? x : Array.isArray(x) ? String(x[0] ?? "") : "");
 const BADGE = { awaiting_payment: "warn", paid: "ok", paid_to_resolve: "danger", preparing: "info", shipped: "info", delivered: "neutral", cancelled: "neutral", expired: "neutral" };
+const PRODUCT_ERRORS = new Set(["title", "price", "stock", "tax", "photos"]);
 const centsToText = (c) => `${Math.floor(c / 100)}.${String(c % 100).padStart(2, "0")}`;
 
 export async function adminPanel(ctx, { query } = {}) {
@@ -20,35 +23,38 @@ export async function adminPanel(ctx, { query } = {}) {
   if (idOk(one(q.order))) return orderSheet(ctx, one(q.order));
   if (idOk(one(q.variants))) return variantsPage(ctx, one(q.variants), one(q.variant));
   // A product or its stock is edited in a window above the list (the list keeps its search and place); the address stays the source of truth.
-  const dialog = one(q.edit) === "new" || idOk(one(q.edit)) ? await productDialog(ctx, one(q.edit)) : idOk(one(q.stock)) ? await stockDialog(ctx, one(q.stock)) : Ship.MODES.includes(one(q.shipping)) ? await shippingDialog(ctx, one(q.shipping)) : [];
+  const dialog = one(q.seller) === "1" ? await sellerDialog(ctx) : Legal.DOCS.includes(one(q.legal)) ? await legalDialog(ctx, one(q.legal), one(q.fresh) === "1") : one(q.edit) === "new" || idOk(one(q.edit)) ? await productDialog(ctx, one(q.edit)) : idOk(one(q.stock)) ? await stockDialog(ctx, one(q.stock)) : Ship.MODES.includes(one(q.shipping)) ? await shippingDialog(ctx, one(q.shipping)) : [];
   return [...dialog, ...(await overview(ctx))];
 }
 
 async function overview(ctx) {
-  const manage = can(ctx, "manage"), currency = currencyOf(ctx);
-  const [products, orders] = await Promise.all([D.listProducts(ctx), D.listOrders(ctx)]);
-  const blocks = [];
-  if (!(await mailReady(ctx))) blocks.push({ type: "banner", tone: "warning", text: ctx.t("needMailBanner") }, { type: "links", items: [{ label: ctx.t("mailSetLink"), href: "/admin/settings" }] });
+  const manage = can(ctx, "manage"), setupRight = can(ctx, "setup"), currency = currencyOf(ctx);
+  const [products, orders, setup] = await Promise.all([D.listProducts(ctx), D.listOrders(ctx), St.setup(ctx, { fresh: true })]);
+  const status = await St.openState(ctx, setup);
   const low = num(ctx.setting("lowStock"), 2, 0, 100);
-  const lowList = [];
   const stockOf = new Map();
-  for (const p of products) for (const v of p.variants) {
-    const a = await S.availability(ctx, p, v);
-    stockOf.set(`${p.id}:${v.id}`, a);
-    if (p.status === "published" && v.stockMode === "tracked" && a.available !== Infinity && a.available <= low) lowList.push(`${p.title}${v.label ? ` (${v.label})` : ""}: ${a.available}`);
-  }
-  if (lowList.length) blocks.push({ type: "banner", tone: "warning", text: ctx.t("lowStockBanner", { list: lowList.slice(0, 5).join(", ") }) });
+  for (const p of products) for (const v of p.variants) stockOf.set(`${p.id}:${v.id}`, await S.availability(ctx, p, v));
+  // What needs a decision comes first, each with the way to act (an item without a way to act is a pill or a tooltip, never a box).
+  const blocks = [{ type: "markdown", text: ctx.t("pageIntro") }, stateBlock(ctx, status, manage, setup)];
+  if (setupRight && !setup.complete) blocks.push(...(await setupBlocks(ctx, setup)));
+  // The site cannot write to a customer: the pill says why (its tooltip); the one who can fix it gets the way to do it, the others get nothing more to read.
+  if (setupRight && !(await mailReady(ctx))) blocks.push({ type: "links", items: [{ label: ctx.t("mailSetLink"), href: "/admin/settings" }] });
   const mailStats = await Mail.stats(ctx);
-  if (mailStats.failed) blocks.push({ type: "banner", tone: "warning", text: ctx.t("mailFailedBanner", { n: mailStats.failed }) });
-  const providers = await P.readyProviders(ctx);
-  const installed = providers.length ? [] : await P.installedProviders(ctx);
-  if (!providers.length && installed.length) blocks.push({ type: "banner", tone: "warning", text: ctx.t("providerNotReady") }, { type: "links", items: installed.map((x) => ({ label: ctx.t("openProvider", { name: x.name }), href: `/admin/instances/${x.id}` })) });
-  else if (!providers.length) blocks.push({ type: "suggestInstall", service: "payment.provider", reason: ctx.t("suggestProviderReason") });
-  else if (providers.some((p) => p.mode === "test")) blocks.push({ type: "banner", tone: "warning", text: ctx.t("testModeBanner") });
-  const flagged = orders.filter((o) => o.flag).length;
-  if (flagged) blocks.push({ type: "banner", tone: "warning", text: ctx.t("flaggedBanner", { n: flagged }) });
-  const toResolve = orders.filter((o) => o.state === "paid_to_resolve").length;
-  if (toResolve) blocks.push({ type: "banner", tone: "warning", text: ctx.t("toResolveBanner", { n: toResolve }) });
+  if (mailStats.failed) blocks.push({ type: "banner", tone: "warning", text: ctx.t("mailFailedBanner", { n: mailStats.failed }), ...(setupRight ? { href: "/admin/settings" } : {}) });
+  const flagged = orders.filter((o) => o.flag), toResolve = orders.filter((o) => o.state === "paid_to_resolve");
+  if (flagged.length) blocks.push({ type: "banner", tone: "warning", text: ctx.t("flaggedBanner", { n: flagged.length }), href: `?order=${flagged[0].id}` });
+  if (toResolve.length) blocks.push({ type: "banner", tone: "warning", text: ctx.t("toResolveBanner", { n: toResolve.length }), href: `?order=${toResolve[0].id}` });
+
+  blocks.push({ type: "heading", text: ctx.t("productsTitle") });
+  if (manage) blocks.push({ type: "links", items: [{ label: ctx.t("addProduct"), href: "?edit=new", presentation: "dialog" }] });
+  blocks.push({
+    type: "table", columns: [ctx.t("colProduct"), ctx.t("colPrice"), ctx.t("colStock"), ctx.t("colStatus")], searchable: true, filters: [{ column: 3 }], truncate: [0], pageSize: 50,
+    empty: ctx.t("productsEmpty"), rowIds: products.map((p) => p.id),
+    rows: products.map((p) => productRow(ctx, p, stockOf, currency, manage, low)),
+    rowActions: manage ? [{ label: ctx.t("edit"), href: "?edit={id}", presentation: "dialog" }, { label: ctx.t("variantsAction"), href: "?variants={id}", inMenu: true }] : [],
+  });
+  // The first time: one click puts a paused sample product in the list, to see how a product looks and to try the shop with.
+  if (manage && !products.length) blocks.push({ type: "adminForm", action: "addExample", submitLabel: ctx.t("addExample"), submitStyle: "secondary", fields: [{ name: "id", kind: "hidden", value: "" }] });
 
   blocks.push({ type: "heading", text: ctx.t("ordersTitle") });
   blocks.push({
@@ -58,33 +64,132 @@ async function overview(ctx) {
     rowActions: [{ label: ctx.t("open"), href: "?order={id}" }],
   });
   blocks.push(...(await shippingSection(ctx, manage, currency)));
-  blocks.push({ type: "heading", text: ctx.t("productsTitle") });
-  if (manage) blocks.push({ type: "links", items: [{ label: ctx.t("addProduct"), href: "?edit=new", presentation: "dialog" }] });
-  blocks.push({
-    type: "table", columns: [ctx.t("colProduct"), ctx.t("colPrice"), ctx.t("colStock"), ctx.t("colStatus")], searchable: true, filters: [{ column: 3 }], truncate: [0], pageSize: 50,
-    empty: ctx.t("productsEmpty"), rowIds: products.map((p) => p.id),
-    rows: products.map((p) => productRow(ctx, p, stockOf, currency, manage)),
-    rowActions: manage ? [{ label: ctx.t("edit"), href: "?edit={id}", presentation: "dialog" }, { label: ctx.t("changeStock"), href: "?stock={id}", presentation: "dialog" }, { label: ctx.t("variantsAction"), href: "?variants={id}", inMenu: true }] : [],
-  });
-  // The first time: one click puts a paused sample product in the list, to see how a product looks and to try the shop with.
-  if (manage && !products.length) blocks.push({ type: "adminForm", action: "addExample", submitLabel: ctx.t("addExample"), submitStyle: "secondary", fields: [{ name: "id", kind: "hidden", value: "" }] });
+  if (setupRight) blocks.push(...(await legalSection(ctx)));
   return blocks;
 }
 
-/** One line of the products list: what tells the products apart (name, price, stock) and the on-sale switch, which writes no state word (R37). */
-function productRow(ctx, p, stockOf, currency, manage) {
+/**
+ * The state of the shop and the ONE emergency control, first on the page: a pill (Open / Paused / Closed) and the button that says what it does next ("Pause the shop" / "Reopen the shop").
+ * Closed (the setup is not done, or the site cannot send e-mail) has no button: the way out is the setup, shown right below.
+ */
+function stateBlock(ctx, status, manage, setup) {
+  const paused = status === "paused", open = status === "open";
+  const tip = open && setup.providers.some((p) => p.mode === "test") ? ctx.t("testModeTip") : status === "notSetUp" ? ctx.t("closedTip_notSetUp") : status === "noMail" ? ctx.t("closedTip_noMail") : undefined;
+  const cell = { text: ctx.t(`shopState_${open ? "open" : paused ? "paused" : "closed"}`), badge: open ? "ok" : paused ? "warn" : "neutral", ...(tip ? { title: tip } : {}) };
+  return { type: "table", columns: [ctx.t("colShop")], rows: [[cell]], rowIds: ["shop"], rowActions: manage && (open || paused) ? [paused ? { label: ctx.t("reopenShop"), action: "reopenShop" } : { label: ctx.t("pauseShop"), action: "pauseShop" }] : [] };
+}
+
+/**
+ * The setup assistant (three steps, each done or to do, a pill with its shape and its word). It is shown only while a step is to do, and only to the people who can do something about it:
+ * the seller's details (a window), the payment (the payment module, or the offer to add one), the legal pages (a window for each one still to publish).
+ */
+async function setupBlocks(ctx, setup) {
+  const done = Object.fromEntries(setup.steps.map((x) => [x.id, x.done]));
+  const identity = await St.readIdentity(ctx);
+  const tip = (id) => (id === "legal" && !identity && done.seller ? ctx.t("legalTipIdentity") : undefined);
+  const blocks = [
+    { type: "heading", text: ctx.t("setupTitle") },
+    { type: "table", columns: [ctx.t("colStep"), ctx.t("colState")], rows: setup.steps.map((x, i) => [`${i + 1}. ${ctx.t(`step_${x.id}`)}`, { text: ctx.t(x.done ? "stepDone" : "stepTodo"), badge: x.done ? "ok" : "warn", ...(!x.done && tip(x.id) ? { title: tip(x.id) } : {}) }]) },
+  ];
+  const links = [{ label: ctx.t(done.seller ? "editSeller" : "addSeller"), href: "?seller=1", presentation: "dialog" }];
+  // Step 3: each page still to publish has its own way in (only once the details are complete: the texts are written from them).
+  if (!done.legal && identity) for (const d of Legal.DOCS) if (!(await Legal.current(ctx, d))) links.push({ label: ctx.t(`publish_${d}`), href: `?legal=${d}`, presentation: "dialog" });
+  blocks.push({ type: "links", items: links });
+  if (!done.payment) {
+    const installed = await P.installedProviders(ctx);
+    if (installed.length) blocks.push({ type: "links", items: installed.map((x) => ({ label: ctx.t("openProvider", { name: x.name }), href: `/admin/instances/${x.id}` })) });
+    else blocks.push({ type: "suggestInstall", service: "payment.provider", reason: ctx.t("suggestProviderReason") });
+  }
+  return blocks;
+}
+
+/** The window where the seller writes who sells (step 1). Only for the people with the "set up the shop" right. */
+async function sellerDialog(ctx) {
+  if (!can(ctx, "setup")) return [];
+  const cur = (await St.readIdentity(ctx)) ?? { ...((await St.readSeller(ctx)) ?? { name: "", address: "", email: "" }), ...(await rareDetails(ctx)) };
+  return [{
+    type: "adminForm", presentation: "dialog", action: "saveSeller", cancelHref: "?", title: ctx.t("sellerTitle"), submitLabel: ctx.t("saveSeller"),
+    fields: [
+      { name: "name", label: ctx.t("fSellerName"), required: true, value: cur.name ?? "", example: ctx.t("exSellerName") },
+      { name: "address", label: ctx.t("fSellerAddress"), kind: "textarea", required: true, value: cur.address ?? "", example: ctx.t("exSellerAddress") },
+      { name: "email", label: ctx.t("fSellerEmail"), kind: "email", required: true, value: cur.email ?? "", example: "contact@example.org" },
+      { name: "vatStatus", label: ctx.t("fVatStatus"), kind: "segmented", required: true, value: cur.vatStatus ?? "", options: St.VAT_STATUSES.map((x) => ({ value: x, label: ctx.t(`vat_${x}`) })) },
+      { name: "vatNumber", label: ctx.t("fVatNumber"), value: cur.vatNumber ?? "", example: "BE0000000000", help: ctx.t("vatNumberHelp") },
+      { name: "legalForm", label: ctx.t("fLegalForm"), value: cur.legalForm ?? "", example: ctx.t("exLegalForm"), folded: true },
+      { name: "companyNumber", label: ctx.t("fCompanyNumber"), value: cur.companyNumber ?? "", example: "0000.000.000", folded: true },
+      { name: "mediation", label: ctx.t("fMediation"), kind: "textarea", value: cur.mediation ?? "", example: ctx.t("exMediation"), folded: true },
+      { name: "privacyUrl", label: ctx.t("fPrivacyUrl"), kind: "url", value: cur.privacyUrl ?? "", example: "https://example.org/privacy", folded: true },
+    ],
+  }];
+}
+/** What the window shows for the details a seller saved before the legal pages existed: the stored rare details, as they are. */
+async function rareDetails(ctx) {
+  const d = (await ctx.api.store.getByKey("config", "seller"))?.data ?? {};
+  return { vatStatus: St.VAT_STATUSES.includes(d.vatStatus) ? d.vatStatus : "", vatNumber: String(d.vatNumber ?? ""), legalForm: String(d.legalForm ?? ""), companyNumber: String(d.companyNumber ?? ""), mediation: String(d.mediation ?? ""), privacyUrl: String(d.privacyUrl ?? "") };
+}
+
+// ── The legal pages ─────────────────────────────────────────────────────────────────────────────────────────────
+/** Where the two legal pages are set: one small table (page, state, last save), the draft tag with its bubble, one window per page. Only for the people with the right to set up the shop. */
+async function legalSection(ctx) {
+  const identity = await St.readIdentity(ctx);
+  const facts = identity ? await Legal.factsOf(ctx, identity) : null;
+  const states = await Legal.states(ctx, facts);
+  const rows = [];
+  for (const d of Legal.DOCS) {
+    const c = await Legal.current(ctx, d);
+    const name = c ? { text: ctx.t(`legal_${d}`), href: `/m/${ctx.instance.key}/${Legal.SLUG[d]}` } : ctx.t(`legal_${d}`);
+    const state = states[d] === "published" ? { text: ctx.t("legalState_published"), badge: "ok" } : states[d] === "changed" ? { text: ctx.t("legalState_changed"), badge: "warn", title: ctx.t("legalChangedTip") } : { text: ctx.t("legalState_none"), badge: "warn" };
+    rows.push([name, state, c ? { text: c.at.slice(0, 10), title: c.id } : "-"]);
+  }
+  return [
+    { type: "heading", text: ctx.t("legalTitle") },
+    { type: "table", columns: [ctx.t("colState")], rows: [[{ text: ctx.t("legalTemplateTag"), badge: "warn", title: ctx.t("legalTemplateTip") }]], rowIds: ["template"] },
+    {
+      type: "table", columns: [ctx.t("colPage"), ctx.t("colState"), ctx.t("colSaved")], rowIds: [...Legal.DOCS], rows,
+      rowActions: [{ label: ctx.t("edit"), href: "?legal={id}", presentation: "dialog" }, { label: ctx.t("legalRewrite"), href: "?legal={id}&fresh=1", presentation: "dialog", inMenu: true }],
+    },
+  ];
+}
+
+/** The window of one legal page: both languages, written from the details (or the saved text). A page cannot be written before the details are complete. */
+async function legalDialog(ctx, doc, fresh) {
+  if (!can(ctx, "setup")) return [];
+  const identity = await St.readIdentity(ctx);
+  if (!identity) return [{ type: "banner", tone: "warning", text: ctx.t("legalNeedsIdentity"), href: "?seller=1" }];
+  const saved = fresh ? null : await Legal.current(ctx, doc);
+  const texts = saved ? saved.texts : Legal.generateAll(doc, await Legal.factsOf(ctx, identity));
+  return [{
+    type: "adminForm", presentation: "dialog", action: "saveLegal", cancelHref: "?", title: ctx.t(`legal_${doc}`), submitLabel: ctx.t(`publish_${doc}`),
+    fields: [
+      { name: "id", kind: "hidden", value: doc },
+      { name: "textEn", label: ctx.t("fTextEn"), kind: "textarea", required: true, value: texts.en },
+      { name: "textFr", label: ctx.t("fTextFr"), kind: "textarea", required: true, value: texts.fr },
+    ],
+  }];
+}
+
+/**
+ * One line of the products list: what tells the products apart (name, price, stock) and the on-sale switch, which writes no state word (R37). The stock is a link to the stock window
+ * only when something is counted (an unlimited product has no number to change); a low stock is the one word written next to the switch.
+ */
+function productRow(ctx, p, stockOf, currency, manage, low) {
   const money = (c) => formatMoney(c, currency, ctx.locale), many = p.variants.length > 1;
-  const prices = p.variants.map((x) => x.price), low = Math.min(...prices);
-  const price = many && prices.some((x) => x !== low) ? ctx.t("priceFrom", { price: money(low) }) : money(low);
+  const prices = p.variants.map((x) => x.price), cheapest = Math.min(...prices);
+  const price = many && prices.some((x) => x !== cheapest) ? ctx.t("priceFrom", { price: money(cheapest) }) : money(cheapest);
   const shown = p.variants.map((x) => ({ x, a: stockOf.get(`${p.id}:${x.id}`) }));
-  const unlimited = shown.some(({ a }) => a.available === Infinity);
-  const stock = { text: unlimited ? "∞" : String(shown.reduce((n, { a }) => n + a.available, 0)), ...(many ? { title: shown.map(({ x, a }) => `${x.label}: ${a.available === Infinity ? "∞" : a.available}`).join(" · ") } : {}) };
+  const counted = shown.filter(({ a }) => a.available !== Infinity), total = counted.reduce((n, { a }) => n + a.available, 0);
+  // "∞" only when every option is unlimited; a mix shows what is counted and says the rest is unlimited.
+  const text = !counted.length ? "∞" : counted.length < shown.length ? ctx.t("stockAndUnlimited", { n: total }) : String(total);
+  const title = many ? shown.map(({ x, a }) => `${labelOf(ctx, x)}: ${a.available === Infinity ? "∞" : a.available}`).join(" · ") : counted.length && manage ? ctx.t("changeStock") : "";
+  const stock = { text, ...(manage && counted.length ? { href: `?stock=${p.id}` } : {}), ...(title ? { title } : {}) };
   const on = p.status === "published";
+  const lowStock = on && shown.some(({ x, a }) => x.stockMode === "tracked" && a.available !== Infinity && a.available <= low);
   const name = p.photos?.length ? { text: p.title, image: { src: `${p.photos[0].src}?c=1_1_0.5_0.5_ffffff`, alt: p.photos[0].alt || p.title } } : p.title;
   const status = ctx.t(on ? "published" : "paused");
+  const note = !on ? status : lowStock ? ctx.t("lowStockNote") : undefined;
   return [name, price, stock, manage
-    ? { text: status, switch: { on, action: "setPublished", label: ctx.t("onSaleSwitch", { name: p.title }), onText: ctx.t("published"), offText: ctx.t("paused"), ...(on ? {} : { note: status }) } }
-    : { text: status, badge: on ? "ok" : "neutral" }];
+    ? { text: status, switch: { on, action: "setPublished", label: ctx.t("onSaleSwitch", { name: p.title }), onText: ctx.t("published"), offText: ctx.t("paused"), ...(note ? { note } : {}) } }
+    : { text: lowStock ? ctx.t("lowStockNote") : status, badge: lowStock ? "warn" : on ? "ok" : "neutral" }];
 }
 
 /** Where the seller says how delivery is charged: the present setup in one line, and one window per mode (each window shows only what that mode needs). */
@@ -95,7 +200,6 @@ async function shippingSection(ctx, manage, currency) {
   else if (cfg.mode === "zones") summary = ctx.t("shipSummaryZones", { zones: Ship.ZONES.map((z) => `${ctx.t(`zone_${z}`, { country: cfg.homeCountry })} ${cfg.prices[z] === null ? ctx.t("shipUndelivered") : money(cfg.prices[z])}`).join(" · ") });
   else summary = ctx.t("shipSummaryNone");
   const blocks = [{ type: "heading", text: ctx.t("shippingTitle") }];
-  if (!cfg.configured) blocks.push({ type: "banner", tone: "warning", text: ctx.t("shipNotSetUp") });
   blocks.push({ type: "markdown", text: `**${summary}**` });
   if (manage) blocks.push({ type: "links", items: Ship.MODES.map((m) => ({ label: ctx.t(`shipMode_${m}`), href: `?shipping=${m}`, presentation: "dialog" })) });
   return blocks;
@@ -154,7 +258,7 @@ async function stockDialog(ctx, id) {
     type: "adminForm", presentation: "dialog", action: "saveStock", cancelHref: "?", title: ctx.t("stockTitle", { name: p.title }), submitLabel: ctx.t("saveStock"),
     fields: [
       { name: "id", kind: "hidden", value: p.id },
-      ...(pick.length > 1 ? [{ name: "variant", label: ctx.t("fVariantPick"), kind: "select", value: first.id, options: pick.map((v) => ({ value: v.id, label: `${v.label || p.title} (${v.onHand})` })) }] : [{ name: "variant", kind: "hidden", value: first.id }]),
+      ...(pick.length > 1 ? [{ name: "variant", label: ctx.t("fVariantPick"), kind: "select", value: first.id, options: pick.map((v) => ({ value: v.id, label: `${labelOf(ctx, v) || p.title} (${v.onHand})` })) }] : [{ name: "variant", kind: "hidden", value: first.id }]),
       { name: "onHand", label: ctx.t("fOnHand"), kind: "number", min: 0, max: 100000, value: String(first.onHand), unit: ctx.t("pieces") },
     ],
   }];
@@ -170,7 +274,7 @@ async function variantsPage(ctx, id, variantId) {
   if (manage && (variantId === "new" || idOk(variantId))) blocks.push(...variantDialog(ctx, p, variantId, here));
   const list = p.variants.length > 1 ? p.variants : [];
   const rows = [];
-  for (const v of list) { const a = await S.availability(ctx, p, v); rows.push([v.label, money(v.price), a.available === Infinity ? "∞" : String(a.available)]); }
+  for (const v of list) { const a = await S.availability(ctx, p, v); rows.push([labelOf(ctx, v), money(v.price), a.available === Infinity ? "∞" : String(a.available)]); }
   blocks.push({ type: "heading", text: ctx.t("variantsTitle", { name: p.title }) }, { type: "links", items: [{ label: ctx.t("back"), href: "?" }, ...(manage ? [{ label: ctx.t("addVariant"), href: `${here}&variant=new`, presentation: "dialog" }] : [])] });
   blocks.push({
     type: "table", columns: [ctx.t("colVariant"), ctx.t("colPrice"), ctx.t("colStock")], searchable: true, truncate: [0], pageSize: 50, empty: ctx.t("variantsEmpty"),
@@ -191,7 +295,7 @@ function variantDialog(ctx, p, variantId, here) {
     fields: [
       { name: "id", kind: "hidden", value: p.id },
       { name: "variant", kind: "hidden", value: v?.id ?? "" },
-      { name: "label", label: ctx.t("fVariantLabel"), required: true, value: v?.label ?? "", example: ctx.t("exVariantLabel") },
+      { name: "label", label: ctx.t("fVariantLabel"), required: true, value: v ? labelOf(ctx, v) : "", example: ctx.t("exVariantLabel") },
       { name: "price", label: ctx.t("fPrice"), required: true, value: centsToText((v ?? base).price), example: "24.00" },
       ...((v ? v.stockMode === "tracked" : base.stockMode !== "single") ? [{ name: "onHand", label: ctx.t("fOnHand"), kind: "number", min: 0, max: 100000, value: String(v ? v.onHand : 1), unit: ctx.t("pieces") }] : []),
     ],
@@ -207,6 +311,7 @@ async function orderSheet(ctx, id) {
   if (o.flag) blocks.push({ type: "banner", tone: "warning", text: ctx.t(`flag_${o.flag}`) });
   blocks.push({ type: "table", columns: [ctx.t("colProduct"), ctx.t("colQty"), ctx.t("colTotal")], rows: o.lines.map((l) => [`${l.title}${l.label ? ` (${l.label})` : ""}`, String(l.qty), money(l.sum)]) });
   blocks.push({ type: "markdown", text: `**${ctx.t("total")}** ${money(o.total)}${o.includedTax ? ` · ${ctx.t("includesTax", { amount: money(o.includedTax) })}` : ""}  \n${o.shipping ? `**${ctx.t("shipLabel")}** ${o.shipping.pickup ? ctx.t("shipPickup") : `${o.shipping.price === 0 ? ctx.t("shipFree") : money(o.shipping.price)}${o.shipping.country ? ` (${o.shipping.country})` : ""}`}  \n` : ""}**${ctx.t("colState")}** ${ctx.t(`state_${o.state}`)}${can(ctx, "email.view") ? `  \n**${ctx.t("fEmail")}** ${o.customer.email}  \n**${ctx.t("fAddress")}** ${o.customer.address ? o.customer.address.replace(/\n/g, ", ") : ctx.t("shipPickup")}` : ""}${o.tracking ? `  \n**${ctx.t("trackingNumber")}** ${o.tracking}` : ""}${o.payment ? `  \n**${ctx.t("paymentLine")}** ${o.payment.providerName} (${ctx.t(o.payment.mode === "live" ? "modeLive" : "modeTest")}) · ${ctx.t(`payState_${o.payment.state}`)}` : ""}` });
+  if (o.terms?.id) blocks.push({ type: "markdown", text: ctx.t("termsAccepted", { id: o.terms.id, date: String(o.terms.at ?? "").slice(0, 10) }) });
   if (!manage) return blocks;
   if (o.state === "awaiting_payment" || o.state === "expired") blocks.push({ type: "adminForm", action: "markPaid", submitLabel: ctx.t("markPaid"), fields: [{ name: "id", kind: "hidden", value: o.id }] });
   blocks.push({ type: "markdown", text: ctx.t("linkWarning") });
@@ -220,7 +325,46 @@ async function orderSheet(ctx, id) {
 }
 
 const fail = (ctx, key) => ({ error: ctx.t(key) });
-export const adminActions = {
+/** The right each action asks for, checked by the core before the action runs (`{ right, run }`: a person of a custom role with the right can act; a bare function would be for the Administration role only). */
+const RIGHT = { saveSeller: "setup", saveLegal: "setup" };
+const actions = {
+  /** The emergency control: says the state wanted, never flips. Whoever manages the shop can use it; nothing else changes (orders, payment notifications and the team's own work go on). */
+  async pauseShop(ctx) {
+    if (!can(ctx, "manage")) return fail(ctx, "noRight");
+    const r = await St.setPaused(ctx, true);
+    return r.ok ? { ok: ctx.t("shopPaused"), redirect: "?" } : fail(ctx, "saveFailed");
+  },
+  async reopenShop(ctx) {
+    if (!can(ctx, "manage")) return fail(ctx, "noRight");
+    const r = await St.setPaused(ctx, false);
+    return r.ok ? { ok: ctx.t("shopReopened"), redirect: "?" } : fail(ctx, "saveFailed");
+  },
+  /** Step 1 of the setup: who sells. Only with the right to set up the shop. */
+  async saveSeller(ctx, values) {
+    if (!can(ctx, "setup")) return fail(ctx, "noRightSetup");
+    const r = St.normaliseSeller(values);
+    if (r.errors) return { errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, ctx.t(`errSeller_${code}`)])) };
+    if (!(await St.saveSeller(ctx, r.value))) return fail(ctx, "saveFailed");
+    St.forget(ctx);
+    return { ok: ctx.t("saved") };
+  },
+  /** Publish a new version of one legal page. The texts are checked here (not by the browser): not empty, not too long, no unfilled placeholder left. */
+  async saveLegal(ctx, values) {
+    if (!can(ctx, "setup")) return fail(ctx, "noRightSetup");
+    const doc = String(values.id ?? "");
+    if (!Legal.DOCS.includes(doc)) return fail(ctx, "notFound");
+    const identity = await St.readIdentity(ctx);
+    if (!identity) return fail(ctx, "legalNeedsIdentity");
+    const en = Legal.normaliseText(values.textEn), fr = Legal.normaliseText(values.textFr);
+    const errors = {};
+    if (en.error) errors.textEn = ctx.t(`errLegal_${en.error}`, { max: L.LIMITS.legalText });
+    if (fr.error) errors.textFr = ctx.t(`errLegal_${fr.error}`, { max: L.LIMITS.legalText });
+    if (Object.keys(errors).length) return { errors };
+    const r = await Legal.publish(ctx, doc, { en: en.value, fr: fr.value }, await Legal.factsOf(ctx, identity));
+    if (!r.ok) return fail(ctx, "saveFailed");
+    St.forget(ctx);
+    return { ok: ctx.t("legalPublished") };
+  },
   async saveProduct(ctx, values) {
     if (!can(ctx, "manage")) return fail(ctx, "noRight");
     const id = idOk(values.id) ? values.id : "";
@@ -229,7 +373,8 @@ export const adminActions = {
     const v0 = existing?.variants[0], multi = existing && existing.variants.length > 1;
     const input = multi ? { ...values, price: centsToText(v0.price), stockMode: v0.stockMode, onHand: String(v0.onHand), firstLabel: undefined } : values;
     const r = D.normaliseProduct({ ...input, variants: undefined, costCents: undefined, marginBp: undefined }, existing);   // cost and margin are dormant in this version: nothing the browser sends can set them
-    if (r.errors) return { errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, ctx.t(`err_${code.startsWith("line") ? "variants" : code === "too many" ? "variants" : code}`, { line: code.replace("line ", "") })])) };
+    // The window never sends variants, so only these codes can come back; anything else would be a bug, answered with the general message rather than a missing text.
+    if (r.errors) return { errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, PRODUCT_ERRORS.has(code) ? ctx.t(`err_${code}`) : ctx.t("saveFailed")])) };
     // Photos: keep (claim) the new files, then release the ones taken out. A file that cannot be kept is said under the field, nothing is saved.
     const before = new Set((existing?.photos ?? []).map((x) => x.src)), after = new Set(r.value.photos.map((x) => x.src));
     for (const ph of r.value.photos) {
@@ -272,9 +417,9 @@ export const adminActions = {
     if (!p) return fail(ctx, "notFound");
     const base = idOk(values.variant) ? p.variants.find((x) => x.id === values.variant) : null;
     if (values.variant && !base) return fail(ctx, "notFound");
-    const r = D.normaliseVariant(values, p, base ?? null);
+    const r = D.normaliseVariant(values, p, base ?? null, ctx.t("firstOption"));
     if (r.errors) return { errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, ctx.t(`err_${code}`, { max: L.LIMITS.variantsPerProduct })])) };
-    return (await D.saveVariants(ctx, p, D.withVariant(p, r.value, ctx.t("firstOption")))) ? { ok: ctx.t("saved") } : fail(ctx, "saveFailed");
+    return (await D.saveVariants(ctx, p, D.withVariant(p, r.value))) ? { ok: ctx.t("saved") } : fail(ctx, "saveFailed");
   },
   async deleteVariant(ctx, values) {
     if (!can(ctx, "manage") || !idOk(values.id) || !idOk(values.variant)) return fail(ctx, "noRight");
@@ -322,6 +467,7 @@ export const adminActions = {
     return r.ok ? { ok: ctx.t("saved"), redirect: `?order=${values.id}` } : { errors: { state: ctx.t("errTransition") } };
   },
 };
+export const adminActions = Object.fromEntries(Object.entries(actions).map(([name, run]) => [name, { right: RIGHT[name] ?? "manage", run }]));
 export async function adminBadge(ctx) {
   return (await D.listOrders(ctx)).filter((o) => o.state === "paid" || o.state === "paid_to_resolve" || o.flag).length;
 }

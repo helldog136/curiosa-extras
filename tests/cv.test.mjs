@@ -816,7 +816,7 @@ test("assistant IA : l'identité et les coordonnées ne passent jamais par les o
     if (secret === "Exemple") continue;   // « Atelier Exemple » est une entreprise du CV, pas l'identité
     assert.ok(!read.includes(secret), `cv_read ne renvoie pas « ${secret} »`);
   }
-  assert.deepEqual(manifest.mcp.map((t) => t.name), ["cv_read", "cv_row_add", "cv_row_update", "cv_row_move", "cv_row_remove"], "aucun outil d'identité");
+  assert.deepEqual(manifest.mcp.map((t) => t.name), ["cv_read", "cv_row_add", "cv_row_update", "cv_row_publish", "cv_row_move", "cv_row_remove"], "aucun outil d'identité");
   for (const t of manifest.mcp) assert.doesNotMatch(JSON.stringify(t.input), /"(name|email|phone|profile|headline)"/, `${t.name} n'a pas d'argument d'identité`);
   // Une écriture d'assistant ne touche pas à la fiche.
   const before = JSON.stringify(rows(ctx, "cv_identity"));

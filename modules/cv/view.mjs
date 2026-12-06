@@ -265,7 +265,7 @@ export function headerHtml(ctx, identity, jobs) {
 
 /** Shared by both presentations: the page, the header, the text, the chips, the career overview bar. Colours are tokens of the skin. */
 const BASE = `
-.cv{max-width:56rem;color:var(--v-fg);line-height:1.55;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.cv{max-width:none;color:var(--v-fg);line-height:1.55;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .cv-bar{display:flex;justify-content:flex-end;margin:0 0 1.5rem}
 .cv[data-cv-axis=center]{margin-inline:auto}.cv[data-cv-axis=center] .cv-bar{justify-content:center}
 .cv-print{min-height:44px;padding:.5rem 1.25rem;border:2px solid var(--v-accent);border-radius:.5rem;background:var(--v-accent);color:var(--v-accent-fg);font:inherit;font-weight:600;cursor:pointer}
