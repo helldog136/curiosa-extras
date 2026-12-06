@@ -32,6 +32,14 @@ export function parsePhotos(text) {
   }
   return { ok: true, list: out };
 }
+/**
+ * DORMANT in phase A (kept for later, shown nowhere, used in no price): what a product costs the seller (`costCents`, null = unknown) and the margin the seller wants on the price
+ * (`marginBp`, hundredths of a percent, 2000 = 20 %). A product stored before these existed simply lacks them: read it through `costOf` and `marginOf`, never rewrite it for that.
+ */
+export const DEFAULT_MARGIN_BP = 2000, MAX_MARGIN_BP = 9999;
+export const costOf = (p) => (Number.isSafeInteger(p?.costCents) && p.costCents >= 0 ? p.costCents : null);
+export const marginOf = (p) => (Number.isInteger(p?.marginBp) && p.marginBp >= 0 && p.marginBp <= MAX_MARGIN_BP ? p.marginBp : DEFAULT_MARGIN_BP);
+const wholeOrNaN = (v) => (typeof v === "number" ? v : typeof v === "string" && /^\d{1,9}$/.test(v.trim()) ? Number(v) : NaN);
 export function normaliseProduct(values, existing) {
   const errors = {};
   const title = clean(values.title, LIMITS.title);
@@ -57,8 +65,20 @@ export function normaliseProduct(values, existing) {
   if (variants.length > 1) variants[0].label = clean(values.firstLabel, LIMITS.label) || "Default";
   let photos = existing?.photos ?? [];
   if (values.photos !== undefined) { const r = parsePhotos(values.photos); if (r.ok) photos = r.list; else errors.photos = "photos"; }
+  // Dormant fields: only written when given, kept when the product already has them, added with their defaults on a NEW product, left absent on an old one.
+  const dormant = {};
+  if (values.costCents !== undefined) {
+    const c = values.costCents === null || values.costCents === "" ? null : wholeOrNaN(values.costCents);
+    if (c !== null && !(Number.isInteger(c) && c >= 0 && c <= LIMITS.maxPrice)) errors.costCents = "cost"; else dormant.costCents = c;
+  } else if (existing && "costCents" in existing) dormant.costCents = existing.costCents;
+  else if (!existing) dormant.costCents = null;
+  if (values.marginBp !== undefined) {
+    const m = wholeOrNaN(values.marginBp);
+    if (!(Number.isInteger(m) && m >= 0 && m <= MAX_MARGIN_BP)) errors.marginBp = "margin"; else dormant.marginBp = m;
+  } else if (existing && "marginBp" in existing) dormant.marginBp = existing.marginBp;
+  else if (!existing) dormant.marginBp = DEFAULT_MARGIN_BP;
   if (Object.keys(errors).length) return { errors };
-  return { value: { kind: "physical", photos, title, description: clean(values.description, LIMITS.description, true), status: values.published === undefined ? (existing?.status ?? "published") : values.published === "on" ? "published" : "draft", taxRate, variants } };
+  return { value: { kind: "physical", ...dormant, photos, title, description: clean(values.description, LIMITS.description, true), status: values.published === undefined ? (existing?.status ?? "published") : values.published === "on" ? "published" : "draft", taxRate, variants } };
 }
 export async function saveProduct(ctx, id, value) {
   if (id) { const ok = await ctx.api.store.update(id, value); return ok ? id : null; }

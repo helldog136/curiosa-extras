@@ -1,12 +1,10 @@
 {
   "title": "Mollie payments",
-  "readyLive": "Ready: real payments are on.",
   "readyTest": "Test mode: no real money is used.",
-  "problem_no_key": "Add your Mollie access code in the settings to start.",
-  "problem_bad_key": "The access code does not look right. It starts with test_ or live_.",
-  "problem_site_private": "Real payments need a public secure address (https) for your site.",
+  "problem_no_key": "Paste your Mollie test access code below to start.",
+  "problem_bad_key": "The access code does not look right. It starts with test_.",
   "step1": "Open your own Mollie account.",
-  "step2": "Paste your Mollie access code in the settings.",
+  "step2": "Paste your Mollie test access code below.",
   "siteOk": "Your site has a public secure address.",
   "sitePrivate": "Your site is not public yet. Mollie cannot tell it about payments, so the shop checks them itself.",
   "openMollie": "Open Mollie",
@@ -14,5 +12,15 @@
   "openTest": "Open the test payment page",
   "testOnlyTestKey": "A test payment needs a test access code.",
   "testFailed": "The test payment could not be created. Check your access code.",
-  "testCreated": "Test payment created. Open it below."
+  "testCreated": "Test payment created. Open it below.",
+  "problem_live_key": "Real payments are not available yet. Use a test access code, it starts with test_.",
+  "keyLabel": "Mollie test access code",
+  "keyHelp": "Starts with test_. Never shown again.",
+  "keyExample": "test_ followed by letters and digits",
+  "saveKey": "Save the access code",
+  "keySaved": "Access code saved.",
+  "keyKept": "The current access code is kept.",
+  "errLiveKey": "Real payments are not available yet. Paste a test access code, it starts with test_.",
+  "errBadKey": "Paste a test access code, for example test_ followed by letters and digits.",
+  "errKeySave": "The access code could not be saved. Try again."
 }

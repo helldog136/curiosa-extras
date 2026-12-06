@@ -16,7 +16,12 @@ export function fromValue(v) {
   return m ? Number(m[1]) * 100 + Number(m[2]) : null;
 }
 export const MAX_AMOUNT = 10_000_000;
-export const keyMode = (key) => (/^test_[A-Za-z0-9]{10,}$/.test(key) ? "test" : /^live_[A-Za-z0-9]{10,}$/.test(key) ? "live" : null);
+/** Only a TEST key is usable (this version never takes real money): "test", or null for anything else. */
+export const keyMode = (key) => (/^test_[A-Za-z0-9]{10,}$/.test(key) ? "test" : null);
+/** Any key that starts like a real-money key, whatever follows. It is refused when typed, never stored, never sent to Mollie. */
+export const isLiveKey = (key) => /^live_/i.test(String(key ?? "").trim());
+/** The name under which the access code is kept sealed (ctx.api.secrets). */
+export const KEY_NAME = "mollieCode";
 export const clean = (v, max) => String(v ?? "").normalize("NFC").replace(/[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 export const paymentId = (v) => (typeof v === "string" && /^tr_[A-Za-z0-9]{3,60}$/.test(v) ? v : null);
 

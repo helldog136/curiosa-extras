@@ -1,12 +1,10 @@
 {
   "title": "Paiements Mollie",
-  "readyLive": "Prêt : les paiements réels sont actifs.",
   "readyTest": "Mode test : aucun argent réel n'est utilisé.",
-  "problem_no_key": "Ajoutez votre code d'accès Mollie dans les réglages pour commencer.",
-  "problem_bad_key": "Le code d'accès semble incorrect. Il commence par test_ ou live_.",
-  "problem_site_private": "Les paiements réels demandent une adresse publique sécurisée (https) pour votre site.",
+  "problem_no_key": "Collez votre code d'accès de test Mollie ci-dessous pour commencer.",
+  "problem_bad_key": "Le code d'accès semble incorrect. Il commence par test_.",
   "step1": "Ouvrez votre propre compte Mollie.",
-  "step2": "Collez votre code d'accès Mollie dans les réglages.",
+  "step2": "Collez votre code d'accès de test Mollie ci-dessous.",
   "siteOk": "Votre site a une adresse publique sécurisée.",
   "sitePrivate": "Votre site n'est pas encore public. Mollie ne peut pas le prévenir des paiements, la boutique les vérifie donc elle-même.",
   "openMollie": "Ouvrir Mollie",
@@ -14,5 +12,15 @@
   "openTest": "Ouvrir la page du paiement de test",
   "testOnlyTestKey": "Un paiement de test demande un code d'accès de test.",
   "testFailed": "Le paiement de test n'a pas pu être créé. Vérifiez votre code d'accès.",
-  "testCreated": "Paiement de test créé. Ouvrez-le ci-dessous."
+  "testCreated": "Paiement de test créé. Ouvrez-le ci-dessous.",
+  "problem_live_key": "Les paiements réels ne sont pas encore possibles. Utilisez un code d'accès de test : il commence par test_.",
+  "keyLabel": "Code d'accès de test Mollie",
+  "keyHelp": "Commence par test_. Jamais réaffiché.",
+  "keyExample": "test_ suivi de lettres et de chiffres",
+  "saveKey": "Enregistrer le code d'accès",
+  "keySaved": "Code d'accès enregistré.",
+  "keyKept": "Le code d'accès actuel est conservé.",
+  "errLiveKey": "Les paiements réels ne sont pas encore possibles. Collez un code d'accès de test : il commence par test_.",
+  "errBadKey": "Collez un code d'accès de test, par exemple test_ suivi de lettres et de chiffres.",
+  "errKeySave": "Le code d'accès n'a pas pu être enregistré. Réessayez."
 }

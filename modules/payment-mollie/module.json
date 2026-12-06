@@ -7,7 +7,7 @@
   },
   "version": "0.1.0",
   "menuGroup": "connections",
-  "minCore": "0.6.0",
+  "minCore": "0.48.0",
   "description": {
     "en": "Experimental prototype, not for release. Lets a shop take online payments through your own Mollie account. Payments go straight to you.",
     "fr": "Prototype expérimental, pas destiné à être publié. Permet à une boutique d'accepter des paiements en ligne avec votre propre compte Mollie. L'argent va directement chez vous."
@@ -26,7 +26,8 @@
   "permissions": [
     "routes",
     "storage",
-    "admin"
+    "admin",
+    "secrets"
   ],
   "offers": [
     {
@@ -40,25 +41,6 @@
       "service": "payment.consumer",
       "min": 1,
       "optional": true
-    }
-  ],
-  "settings": [
-    {
-      "key": "mollieCode",
-      "type": "secret",
-      "rare": true,
-      "label": {
-        "en": "Mollie access code",
-        "fr": "Code d'accès Mollie"
-      },
-      "help": {
-        "en": "Starts with test_ or live_. Never shown again.",
-        "fr": "Commence par test_ ou live_. Jamais réaffiché."
-      },
-      "example": {
-        "en": "test_ followed by letters and digits",
-        "fr": "test_ suivi de lettres et de chiffres"
-      }
     }
   ]
 }

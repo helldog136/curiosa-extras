@@ -13,7 +13,7 @@
 
 ## What it does not do yet
 
-No weight-based rates or carriers (online payment is a separate extension, see `payment-mollie`), no discount codes, no photos, no download or ticket products, no customer data cleanup, no link with the Contacts module. The administration page has not been checked against the ergonomics rules in `docs/ERGONOMIE-ADMIN.md`: products open on their own page instead of a dialog, and stock is edited in the product form, not in the list.
+No weight-based rates or carriers (online payment is a separate module, see `payment-mollie`), no discount codes, no photos, no download or ticket products, no customer data cleanup, no link with the Contacts module. The administration page has not been checked against the ergonomics rules in `docs/ERGONOMIE-ADMIN.md`: products open on their own page instead of a dialog, and stock is edited in the product form, not in the list.
 
 ## Photos
 

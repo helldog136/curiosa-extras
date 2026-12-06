@@ -2,15 +2,16 @@
 // Shapes follow Mollie's own reference, read on 2026-11-15 (docs.mollie.com: create payment, get payment, create refund, webhooks, handling payment status).
 // The key never appears in a log, an error or an answer: it is only put in the Authorization header.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const { keyMode } = await import(`./lib.mjs${v}`);
+const { keyMode, KEY_NAME } = await import(`./lib.mjs${v}`);
 
 const BASE = "https://api.mollie.com/v2";
-export const keyOf = (ctx) => String(ctx.setting("mollieCode") ?? "").trim();
+/** The sealed access code, or "" (nothing stored, or sealed by another server: both mean "not configured"). */
+export const keyOf = async (ctx) => String((await ctx.api.secrets.get(KEY_NAME)) ?? "").trim();
 
 /** → { ok: true, status, json } | { ok: false, reason: "unavailable" | "rejected_key" | "not_found" | "rejected" | "duplicate" | "busy", status?, field? } */
 async function call(ctx, method, path, body) {
-  const key = keyOf(ctx);
-  if (!keyMode(key)) return { ok: false, reason: "rejected_key" };
+  const key = await keyOf(ctx);
+  if (keyMode(key) !== "test") return { ok: false, reason: "rejected_key" };
   const r = await ctx.api.net.request({ url: `${BASE}${path}`, method, headers: { authorization: `Bearer ${key}`, accept: "application/json" }, body, timeoutMs: 15_000, priority: "interactive" });
   if (!r.ok) return { ok: false, reason: r.error === "rate" || r.error === "busy" ? "busy" : "unavailable" };
   if (r.status >= 200 && r.status < 300 && r.json && typeof r.json === "object") return { ok: true, status: r.status, json: r.json };

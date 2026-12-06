@@ -1,8 +1,9 @@
 // Shop (EXPERIMENTAL prototype): checkout with the manual payment provider, and the order life cycle.
 // Real payment providers are NOT in this prototype: "paid" is set by the seller (bank transfer, cash on pickup).
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const { LIMITS, NEXT_STATES, manualHoldMs, currencyOf, includedTax, clean, validEmail, newToken, isToken } = await import(`./lib.mjs${v}`);
+const { LIMITS, NEXT_STATES, manualHoldMs, currencyOf, clean, validEmail, newToken, isToken } = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
+const { priceOrder } = await import(`./money.mjs${v}`);
 const S = await import(`./stock.mjs${v}`);
 const M = await import(`./mail.mjs${v}`);
 const Ship = await import(`./shipping.mjs${v}`);
@@ -30,19 +31,18 @@ export async function checkout(ctx, cartToken, form, now = Date.now(), { holdMs 
   if (!ship.pickup && address.length < 5) errors.address = "address";   // a pickup order needs no address
   if (Object.keys(errors).length) return { ok: false, errors };
 
-  const lines = [];
-  let total = 0, tax = 0;
+  const found = [];
   for (const l of cart.lines) {
     const product = await D.getProduct(ctx, l.productId);
     const variant = product?.variants.find((v) => v.id === l.variantId);
     if (!product || !variant) return { ok: false, reason: "changed" };
-    const sum = variant.price * l.qty;
-    const lineTax = includedTax(sum, product.taxRate ?? 0);
-    lines.push({ rid: l.rid, productId: product.id, variantId: variant.id, kind: product.kind, title: product.title, label: variant.label, qty: l.qty, unit: variant.price, sum, taxRate: product.taxRate ?? 0, includedTax: lineTax });
-    total += sum; tax += lineTax;
+    found.push({ l, product, variant });
   }
-  const shipping = { mode: ship.mode, zone: ship.zone ?? null, country: ship.country ?? "", pickup: ship.pickup, price: ship.price, includedTax: ship.tax };
-  total += ship.price; tax += ship.tax;                      // the price is copied: a later change of the shipping setup never touches this order
+  // Every amount comes from the stored products and the shipping setup, and is computed in one place (money.mjs): the browser only ever sent ids and quantities.
+  const priced = priceOrder(found.map(({ l, product, variant }) => ({ productId: product.id, unitCents: variant.price, qty: l.qty, taxRate: product.taxRate ?? 0 })), null, { priceCents: ship.price, includedTaxCents: ship.tax });
+  const lines = found.map(({ l, product, variant }, i) => ({ rid: l.rid, productId: product.id, variantId: variant.id, kind: product.kind, title: product.title, label: variant.label, qty: l.qty, unit: variant.price, sum: priced.lines[i].sumCents, taxRate: product.taxRate ?? 0, includedTax: priced.lines[i].includedTaxCents }));
+  const shipping = { mode: ship.mode, zone: ship.zone ?? null, country: ship.country ?? "", pickup: ship.pickup, price: ship.price, includedTax: ship.tax };   // the price is copied: a later change of the shipping setup never touches this order
+  const total = priced.totalCents, tax = priced.includedTaxCents;
   const holdUntil = now + (holdMs ?? manualHoldMs(ctx));
   const token = newToken();
   const orderId = await D.addOrder(ctx, {

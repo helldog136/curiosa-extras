@@ -120,10 +120,18 @@ export const consumer = {
     return { ok: true, known: true, state: r.state };
   },
 };
+/**
+ * A notification names ONE payment attempt. The order's current attempt is read and applied as usual. An older attempt is read too, but only a PAID answer counts
+ * (money really arrived through the older page: the order is paid and that payment is the one a refund must use). Any other state of an older attempt
+ * (expired, canceled, failed, still open) says nothing about the current attempt: it is dropped, and `payment.providerRef` and `payment.state` stay as they are.
+ */
 async function refreshOrderByRef(ctx, order, ref, now) {
-  const attempt = order.payment.attempts?.find((a) => a.ref === ref);
-  if (order.payment.providerRef !== ref && attempt) order = { ...order, payment: { ...order.payment, providerRef: ref } };   // an older attempt may be the one that got paid
-  return refreshOrder(ctx, order, now);
+  if (order.payment.providerRef === ref) return refreshOrder(ctx, order, now);
+  if (!order.payment.attempts?.some((a) => a.ref === ref)) return { ok: true, ignored: true, state: order.state };
+  const r = await ctx.api.services.call(PROVIDER, "getStatus", { providerRef: ref }, { provider: order.payment.providerId });
+  if (!r.ok || !r.value?.ok) return { ok: false, reason: "provider_unavailable" };
+  if (r.value.state !== "paid" || order.payment.state === "paid") return { ok: true, ignored: true, state: order.state };
+  return applyStatus(ctx, { ...order, payment: { ...order.payment, providerRef: ref } }, r.value, now);
 }
 
 /** Scheduled pass (every few minutes): the fallback that needs no incoming connection. Bounded, replayable. */

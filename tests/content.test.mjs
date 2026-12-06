@@ -106,3 +106,18 @@ test("contenu : manifeste invalide détecté (garde-fous de parseManifest sur un
   assert.equal(parseManifest({ ...copy, content: { ...copy.content, basePath: "../x" } }).ok, false);
   assert.equal(parseManifest({ ...copy, version: "1" }).ok, false);
 });
+
+// A module that is offered to the public is not "experimental": the word belongs to the modules of catalogue/unpublished.json only (review A0, point R-a).
+const EXPERIMENTAL = /experimental|exp[ée]rimental/i;
+const experimentalIn = (manifest) => ["en", "fr"].filter((lang) => EXPERIMENTAL.test(String(manifest.description?.[lang] ?? "")));
+test("contenu : le mot « expérimental / experimental » n'est dans la description d'aucun module publié", async () => {
+  const { readUnpublished } = await import("../scripts/unpublished.mjs");
+  const unpublished = readUnpublished(new URL("..", import.meta.url).pathname);
+  for (const m of BUILTIN_MODULES) {
+    if (unpublished.includes(m.manifest.id)) continue;
+    assert.deepEqual(experimentalIn(m.manifest), [], `${m.manifest.id}: "experimental" in a description of a published module (languages listed)`);
+  }
+  // The rule itself: it catches both spellings in either language, and says nothing about an honest description.
+  assert.deepEqual(experimentalIn({ description: { en: "An Experimental tool", fr: "Un outil expérimental" } }), ["en", "fr"]);
+  assert.deepEqual(experimentalIn({ description: { en: "A shop", fr: "Une boutique" } }), []);
+});

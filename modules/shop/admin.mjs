@@ -168,7 +168,7 @@ export const adminActions = {
     if (!can(ctx, "manage")) return fail(ctx, "noRight");
     const id = idOk(values.id) ? values.id : "";
     const existing = id ? await D.getProduct(ctx, id) : null;
-    const r = D.normaliseProduct(values, existing);
+    const r = D.normaliseProduct({ ...values, costCents: undefined, marginBp: undefined }, existing);   // cost and margin are dormant in this version: nothing the browser sends can set them
     if (r.errors) return { errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, ctx.t(`err_${code.startsWith("line") ? "variants" : code === "too many" ? "variants" : code}`, { line: code.replace("line ", "") })])) };
     // Photos: keep (claim) the new files, then release the ones taken out. A file that cannot be kept is said under the field, nothing is saved.
     const before = new Set((existing?.photos ?? []).map((x) => x.src)), after = new Set(r.value.photos.map((x) => x.src));
