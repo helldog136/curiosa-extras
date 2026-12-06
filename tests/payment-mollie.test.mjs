@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
 import { memStore } from "./helpers/contactsStore.mjs";
 import { fakeMollie, TEST_KEY } from "./helpers/fakeMollie.mjs";
-import { openShop } from "./helpers/shopOpen.mjs";
+import { openShop, TERMS_ID } from "./helpers/shopOpen.mjs";
 import { parseManifest } from "@/core/modules/manifest";
 
 const kit = await import(pathToFileURL(path.join(process.env.CURIOSA_DIR ?? process.cwd(), "testsupport/index.mjs")).href);
@@ -44,7 +44,7 @@ function wired(opts) {
   Object.assign(methods, { describe: () => Svc.describe(mol), createCheckout: (a) => Svc.createCheckout(mol, a), getStatus: (a) => Svc.getStatus(mol, a), refund: (a) => Svc.refund(mol, a) });
   return { shop, mol };
 }
-const good = { name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium" };
+const good = { name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID };
 async function product(ctx, over = {}) {
   const r = D.normaliseProduct({ title: "Plush fox", price: "12.50", stockMode: "tracked", onHand: "3", published: "on", ...over });
   return D.getProduct(ctx, await D.saveProduct(ctx, null, r.value));

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
 import { memStore } from "./helpers/contactsStore.mjs";
-import { openShop } from "./helpers/shopOpen.mjs";
+import { openShop, TERMS_ID } from "./helpers/shopOpen.mjs";
 import { parseManifest } from "@/core/modules/manifest";
 
 const DIR = new URL("../modules/shop", import.meta.url).pathname;
@@ -22,8 +22,9 @@ const O = await import("../modules/shop/orders.mjs");
 const P = await import("../modules/shop/public.mjs");
 
 let n = 0;
-function mk({ rights = ["manage", "email.view"], settings = {}, locale = "en", mailConfigured = true } = {}) {
-  const ctx = fakeCtx({ mailConfigured, key: `sh${++n}`, basePath: "shop", moduleId: "shop", locale, defaultLocale: "en", locales: ["en", "fr"], messages: locale === "en" ? en : fr, settings, site: { name: "Atelier", tagline: "", logo: null } });
+function mk({ rights = ["manage", "email.view"], settings = {}, locale = "en", mailConfigured = true, provider = false } = {}) {
+  const serviceInstances = provider ? { "payment.provider": [{ instance: `fake${n + 1}`, name: "Fake", methods: { describe: () => ({ ready: true, name: "Fake", mode: "test" }) } }] } : undefined;
+  const ctx = fakeCtx({ mailConfigured, key: `sh${++n}`, basePath: "shop", moduleId: "shop", locale, defaultLocale: "en", locales: ["en", "fr"], messages: locale === "en" ? en : fr, settings, site: { name: "Atelier", tagline: "", logo: null }, ...(serviceInstances ? { serviceInstances } : {}) });
   ctx.api.store = memStore();
   openShop(ctx);
   ctx.instance.id = `id${n}`;
@@ -39,7 +40,7 @@ async function product(ctx, over = {}) {
   return D.getProduct(ctx, id);
 }
 const lineOf = (p, i = 0) => ({ productId: p.id, variantId: p.variants[i].id, qty: 1 });
-const good = { name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium" };
+const good = { name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID };
 
 // ── Manifest and texts ──────────────────────────────────────────────────────────────────────────────────────────
 test("manifest is valid, texts exist in English and French with the same keys", () => {
@@ -203,7 +204,7 @@ test("checkout validates the form, snapshots prices and tax, holds the pieces 24
   const p = await product(ctx, { taxRate: "21", price: "12.10" });
   const c = await C.addToCart(ctx, null, lineOf(p), T0);
   const bad = await O.checkout(ctx, c.token, { name: "", email: "x", address: "a" }, T0 + 1000);
-  assert.deepEqual(Object.keys(bad.errors).sort(), ["address", "email", "name"]);
+  assert.deepEqual(Object.keys(bad.errors).sort(), ["address", "email", "name", "terms"], "the terms of sale are asked like the rest");
   assert.equal((await C.viewCart(ctx, c.token, T0 + 2000)).lines.length, 1, "the cart is kept after a refused form");
   const r = await O.checkout(ctx, c.token, good, T0 + 1000);
   assert.equal(r.ok, true);
@@ -459,6 +460,7 @@ test("on sale or not, from the list: the switch says the state wanted, never fli
   const p = await product(ctx);
   const cell = () => tableOf(ctx._last, "Product").rows[0][3];
   ctx._last = await def.adminPanel(ctx, { query: {} });
+  openShop(ctx);   // the administration reads the payment module live; this test double has none, so it puts "a payment module is ready" back for the public page
   assert.equal(cell().switch.action, "setPublished"); assert.equal(cell().switch.on, true); assert.equal(cell().switch.label, "Product Plush fox", "the label names the object; the core adds the state to the accessible name");
   assert.ok((await def.adminActions.setPublished.run(ctx, { id: p.id, enabled: "0" })).ok);
   assert.ok((await def.adminActions.setPublished.run(ctx, { id: p.id, enabled: "0" })).ok, "a double click does not undo itself");
@@ -494,7 +496,7 @@ test("without a way to send e-mail the shop is closed: no page to buy from, no c
   const on = mk();
   const p = await product(on, { onHand: "3" });
   const { r } = await ordered(on, p);
-  const off = mk({ mailConfigured: false });
+  const off = mk({ mailConfigured: false, provider: true });
   off.api.store = on.api.store;                                   // the same shop, the site's e-mail having stopped working
   const page = await def.page(off, { segments: [] });
   assert.match(page.blocks[0].html, /The shop is closed/); assert.doesNotMatch(page.blocks[0].html, /sh-add|Add to cart|Plush fox/); assert.equal(page.scripts, undefined);
@@ -503,10 +505,11 @@ test("without a way to send e-mail the shop is closed: no page to buy from, no c
   assert.equal(res.status, 503); assert.equal((await res.json()).reason, "closed");
   assert.equal((await def.routes.checkout(post("checkout", good, { cookie: "shop_cart=" + "a".repeat(32) }), off)).status, 503);
   assert.equal((await S.availability(off, p, p.variants[0], Date.now())).available, 2, "nothing was reserved by the refused request");
-  assert.match(JSON.stringify(await def.adminPanel(off, { query: {} })), /E-mail sending is not set up/);
+  const offBlocks = await def.adminPanel(off, { query: {} });
+  assert.match(offBlocks[1].rows[0][0].title, /e-mail/, "the pill says why the shop is closed");
+  assert.ok(!JSON.stringify(offBlocks).includes("E-mail sending is not set up"), "and no box repeats it");
   assert.match((await def.page(off, { segments: ["track", r.token] })).blocks[0].html, /Waiting for payment/, "a customer who already ordered can still follow the order");
   assert.equal((await def.routes.add(addReq(), on)).status, 200, "it opens again by itself once e-mail works");
-  assert.doesNotMatch(JSON.stringify(await def.adminPanel(on, { query: {} })), /E-mail sending is not set up/);
   assert.ok(readJson("module.json").permissions.includes("mail"));
 });
 

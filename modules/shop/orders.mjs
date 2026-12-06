@@ -8,6 +8,7 @@ const S = await import(`./stock.mjs${v}`);
 const M = await import(`./mail.mjs${v}`);
 const Ship = await import(`./shipping.mjs${v}`);
 const { cartIsLive } = await import(`./cart.mjs${v}`);
+const Legal = await import(`./legal.mjs${v}`);
 
 const event = (state, now, by = "system") => ({ s: state, at: new Date(now).toISOString(), by });
 const newNumber = (now) => `N-${new Date(now).toISOString().slice(2, 10).replace(/-/g, "")}-${String(Math.floor(Math.random() * 9000) + 1000)}`;
@@ -21,7 +22,12 @@ export async function checkout(ctx, cartToken, form, now = Date.now(), { holdMs 
   const cart = isToken(cartToken) ? await D.findCart(ctx, cartToken) : null;
   if (!cartIsLive(cart, now)) return { ok: false, reason: "expired" };
   if (!cart.lines.length) return { ok: false, reason: "empty" };
+  // The terms of sale: no order without them being published, and none unless the person accepted THE version published now (the id came with the cart; a changed text must be read again).
+  const terms = await Legal.termsState(ctx);
+  if (!terms) return { ok: false, reason: "closed" };
   const errors = {};
+  const accepted = clean(form.terms, 60);
+  if (!accepted) errors.terms = "terms"; else if (accepted !== terms.id) errors.terms = "changed";
   const name = clean(form.name, LIMITS.name), email = clean(form.email, LIMITS.email).toLowerCase(), address = clean(form.address, LIMITS.address, true);
   if (!name) errors.name = "name";
   if (!validEmail(email)) errors.email = "email";
@@ -47,7 +53,7 @@ export async function checkout(ctx, cartToken, form, now = Date.now(), { holdMs 
   const token = newToken();
   const orderId = await D.addOrder(ctx, {
     number: newNumber(now), state: "awaiting_payment", provider: "manual", currency: currencyOf(ctx), lines, shipping, total, includedTax: tax,
-    customer: { name, email, address }, holdUntil, payment: null, flag: "", paidEventIds: [], tracking: "", privateNote: "", history: [event("awaiting_payment", now, "customer")], lang: ctx.locale,
+    customer: { name, email, address }, terms: { id: terms.id, at: new Date(now).toISOString() }, holdUntil, payment: null, flag: "", paidEventIds: [], tracking: "", privateNote: "", history: [event("awaiting_payment", now, "customer")], lang: ctx.locale,
   }, token);
   for (const l of lines) await S.extend(ctx, l.rid, holdUntil, now, { orderId });
   cart.status = "ordered";
