@@ -1,4 +1,4 @@
-// Curriculum vitae: the public page. It shows only the rows the person chose to show (`shown`), in the order of `loadOrdered` (by date or by position, see the setting "Order of positions");
+// Curriculum vitae: the public page. It shows only the rows the person chose to show (`shown`), in the order of `loadOrdered` (by date or by position, see the setting "Order of experience and education");
 // a list with no shown row does not exist on the page. The identity (name, target job) makes the title of the page; a header line gives the place and the chosen contact details:
 // each contact detail has three states ("page and PDF", "page only" = class `cv-noprint`, "hidden" = absent from the code of the page, the start).
 // The print view is the page itself: an `@media print` sheet (A4, white background, dark text, fonts and accent colour of the skin, links written out in full)

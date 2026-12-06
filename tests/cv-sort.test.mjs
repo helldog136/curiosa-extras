@@ -1,4 +1,4 @@
-// Curriculum vitae 0.3.0: the automatic order of experience and education ("Order of positions": "By date" by default, "Manual" = the order of 0.2.x).
+// Curriculum vitae 0.3.0: the automatic order of experience and education ("Order of experience and education": "By date" by default, "Manual" = the order of 0.2.x).
 // One pure comparator (`compareByDate` in data.mjs) is shared by the editor, the public page (and so the PDF) and the assistant tools; nothing stored changes.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -49,7 +49,7 @@ test("setting: one segmented choice, \"By date\" by default, \"Manual\", FR and 
   assert.equal(s.length, 1);
   const [o] = s;
   assert.deepEqual([o.key, o.type, o.display, o.default, o.optional], ["order", "select", "segmented", "date", true]);
-  assert.deepEqual([o.label.en, o.label.fr], ["Order of positions", "Ordre des postes"]);
+  assert.deepEqual([o.label.en, o.label.fr], ["Order of experience and education", "Ordre de l'expérience et de la formation"]);
   assert.deepEqual(o.options.map((x) => [x.value, x.label.en, x.label.fr]), [["date", "By date", "Par date"], ["manual", "Manual", "Manuel"]]);
   for (const t of [o.label, ...o.options.map((x) => x.label)]) assert.ok(t.en.length <= 60 && t.fr.length <= 60 && !/:$/.test(t.en + t.fr));
   assert.equal(manifest.version, "0.3.0");

@@ -63,7 +63,7 @@ export async function loadRows(ctx, section) {
   return rows.map((r) => shape(section, r)).sort(byPos);
 }
 
-/** The rows in the order they are shown: by date or by `pos` according to the setting "Order of positions". Nothing stored changes. */
+/** The rows in the order they are shown: by date or by `pos` according to the setting "Order of experience and education". Nothing stored changes. */
 export async function loadOrdered(ctx, section) {
   return orderRows(await loadRows(ctx, section), section, orderModeOf(ctx));
 }

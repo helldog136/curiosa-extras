@@ -1,6 +1,6 @@
 // Curriculum vitae: the administration. At the top, the "Identity" card (name, target job; place and contact details folded, each with its state): one summary line and one "Edit" button.
 // Below, one list at a time (Experience, Education, Skills, Languages, Links); "Add" opens a window with two fields, the rest is folded under "More options".
-// Experience and education follow their dates (setting "Order of positions"); in "Manual" mode, and for the other lists, the order changes with "Move up / Move down" (keyboard or mouse), never by a mandatory drag and drop.
+// Experience and education follow their dates (setting "Order of experience and education"); in "Manual" mode, and for the other lists, the order changes with "Move up / Move down" (keyboard or mouse), never by a mandatory drag and drop.
 
 // Each neighbouring file is imported WITH the version of the main file: otherwise a hot update would keep the old one (see docs/HOT-UPDATE.md).
 const v = new URL(import.meta.url).search;

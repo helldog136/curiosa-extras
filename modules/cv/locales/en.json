@@ -10,7 +10,7 @@
   "actEdit": "Edit",
   "actUp": "Move up",
   "actDown": "Move down",
-  "errMoveByDate": "Rows follow their dates. To move them, set \"Order of positions\" to \"Manual\" in the module settings.",
+  "errMoveByDate": "Rows follow their dates. To move them, set \"Order of experience and education\" to \"Manual\" in the module settings.",
   "actRemove": "Delete",
   "fieldPeriod": "Dates",
   "periodHelp": "No end date: still ongoing",

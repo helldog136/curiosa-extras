@@ -102,7 +102,7 @@ export const mcp = {
 
   async cv_row_move(ctx, args) {
     const { section } = await rowArg(ctx, args.id);
-    if (byDate(ctx, section)) throw refuse(`The list "${section.id}" follows the dates of its rows (newest first), so a row cannot be moved. Change its period with cv_row_update, or ask the person to set "Order of positions" to "Manual" in the module settings.`);
+    if (byDate(ctx, section)) throw refuse(`The list "${section.id}" follows the dates of its rows (newest first), so a row cannot be moved. Change its period with cv_row_update, or ask the person to set "Order of experience and education" to "Manual" in the module settings.`);
     const step = args.direction === "up" ? -1 : 1;
     let moved = 0;
     for (let n = 0; n < (args.steps ?? 1); n++) { if (!(await moveRow(ctx, section, args.id, step))) break; moved++; }
