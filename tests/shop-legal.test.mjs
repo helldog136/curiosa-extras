@@ -579,7 +579,7 @@ test("privacy text: who is responsible, why, who receives the data, how long (th
     const e = Legal.generate(doc, "en", facts), f = Legal.generate(doc, "fr", facts);
     assert.match(e, /Who is responsible for your data: Atelier Lune Douce, 1 Example street, 1000 Brussels\. Contact: contact@example\.org/); assert.match(f, /Responsable de vos données : Atelier Lune Douce/);
     assert.match(e, /process your order, deliver it, take your payment and keep our accounts/); assert.match(f, /traiter votre commande, la livrer, encaisser le paiement et tenir notre comptabilité/);
-    assert.match(e, /the payment provider and the carrier that brings your order/); assert.match(f, /le prestataire de paiement et le transporteur qui apporte votre commande/);
+    assert.match(e, /the site host, the site's mail sender and the carrier that brings your order/); assert.match(f, /à l'hébergeur du site, à son envoi de courriels et au transporteur qui apporte votre commande/); assert.doesNotMatch(e, /share them only/); assert.doesNotMatch(f, /ne les transmettons qu/);
     assert.match(e, /erase them 45 days after the order/, "the retention is the setting in force"); assert.match(f, /effaçons 45 jours après/);
     assert.match(e, /a payment is waiting for a refund/); assert.match(f, /un paiement attend un remboursement/);
     assert.match(e, /right to see, correct or erase your data, and to object[^]*write to contact@example\.org/); assert.match(f, /droit de consulter, corriger ou effacer vos données, et de vous opposer[^]*écrivez à contact@example\.org/);
@@ -587,7 +587,7 @@ test("privacy text: who is responsible, why, who receives the data, how long (th
   }
   await Ship.saveConfig(ctx, Ship.normaliseConfig("none", { pickupInfo: "Saturdays at the market" }).value);
   const pickup = Legal.generate("terms", "en", await factsOf(ctx, IDENT));
-  assert.match(pickup, /only with the payment provider/); assert.doesNotMatch(pickup, /carrier/, "no carrier is named for a pickup-only shop");
+  assert.match(pickup, /site host and the site's mail sender/); assert.doesNotMatch(pickup, /share them only/); assert.doesNotMatch(pickup, /carrier/, "no carrier is named for a pickup-only shop");
   for (const k of ["lg_data_controller", "lg_data_purposes", "lg_data_recipients", "lg_data_recipients_pickup", "lg_data_rights", "lg_data_authority", "lg_dispute", "lg_t_wf_intro", "lg_t_wf"]) assert.ok(en[k] && fr[k], k);
   assert.doesNotMatch(JSON.stringify([en, fr]), /lawyer|accountant|avocat\b|comptable\b/i, "no named role in a public repository");
 });
