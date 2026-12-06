@@ -344,3 +344,17 @@ test("figures and axis stop at the last end date when no job is ongoing, and go 
   assert.match(b, /<strong>11<\/strong> ans d&#39;expérience/, "2.5 + 2 + 6.9 years, the ongoing one runs to today");
   assert.match(b, /<span>2010<\/span><span>Aujourd&#39;hui<\/span>/);
 });
+
+test("T-066: the page has no width cap of its own on screen (same width as the header of the page), the reading measures stay in characters", async () => {
+  for (const look of ["timeline", "cards"]) {
+    const ctx = ctxFor({ settings: { look } });
+    await act(ctx, "seedExample");
+    const css = sheet(await html(ctx));
+    assert.match(css, /\.cv\{max-width:none;/, look + ": no rem cap on the whole page");
+    assert.doesNotMatch(css, /\.cv\{max-width:56rem/);
+    assert.match(css, /\.cv-summary\{max-width:60ch/);
+    assert.match(css, /\.cv-text\{max-width:64ch/);
+    assert.match(css, /\.cv-bullets\{max-width:64ch/);
+    assert.match(css, /\.cv-text,\.cv-bullets,\.cv-summary\{max-width:none\}/, look + ": print keeps the full width of the page");
+  }
+});
