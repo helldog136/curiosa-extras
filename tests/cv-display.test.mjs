@@ -47,7 +47,7 @@ test("settings: Presentation is a segmented choice, Timeline first and by defaul
   assert.ok(manifest.settings.filter((s) => !s.rare && !s.advanced).length <= 7, "R5");
   const texts = manifest.settings.flatMap((s) => [s.label, s.help, ...(s.options ?? []).map((o) => o.label)].filter(Boolean));
   for (const t of texts) for (const l of ["en", "fr"]) assert.ok(t[l].length <= 60 && !/:\s*$/.test(t[l]) && !/!/.test(t[l]), t[l]);
-  assert.equal(manifest.version, "0.3.0");
+  assert.equal(manifest.version, "0.4.0");
 });
 
 test("settings: no value, an unknown value or a wrong type means Timeline, years and no extra bar", async () => {
@@ -200,7 +200,7 @@ test("header: summary, then computed figures and the place; the figures are comp
   const out = await html(ctx);
   assert.match(out, /<header class="cv-idcard"><h2 class="cv-sr">Résumé<\/h2><p class="cv-summary">Treize ans à construire des plateformes de réservation\.<\/p><ul class="cv-facts"><li class="cv-id-item"><strong>13<\/strong> ans d&#39;expérience<\/li><li class="cv-id-item"><strong>5<\/strong> postes<\/li><li class="cv-id-item">Lyon<\/li><\/ul><\/header>/);
   ctx.now = new Date("2030-04-01T00:00:00Z");
-  assert.match(await html(ctx), /<strong>17<\/strong> ans d&#39;expérience/, "computed again from the date, not stored");
+  assert.match(await html(ctx), /<strong>16<\/strong> ans d&#39;expérience/, "computed again from the date, not stored (the gaps between the fixture jobs are not counted)");
   const en = await html(await make({ locale: "en" }));
   assert.match(en, /<strong>13<\/strong> years of experience<\/li><li class="cv-id-item"><strong>5<\/strong> positions/);
 });
@@ -336,11 +336,11 @@ test("figures and axis stop at the last end date when no job is ongoing, and go 
   };
   const closed = [["2010-01-01", "2012-06-30"], ["2013-01-01", "2014-12-31"]];
   const a = await mk(closed, "2026-12-06T00:00:00Z");
-  assert.match(a, /<strong>5<\/strong> ans d&#39;expérience/, "2010 to the end of 2014, not to today");
+  assert.match(a, /<strong>4<\/strong> ans d&#39;expérience/, "2.5 + 2 years of periods, the gap of 2012-07 to 2012-12 is not counted, and nothing runs to today");
   assert.match(a, /<span>2010<\/span><span>2014<\/span>/, "the axis ends at the year of the last end");
   assert.doesNotMatch(a, /Aujourd/);
   assert.equal(a.match(/<strong>(\d+)<\/strong> ans/)[1], (await mk(closed, "2031-01-01T00:00:00Z")).match(/<strong>(\d+)<\/strong> ans/)[1], "the figure does not grow with the date");
   const b = await mk([...closed, ["2020-01-01", ""]], "2026-12-06T00:00:00Z");
-  assert.match(b, /<strong>16<\/strong> ans d&#39;expérience/);
+  assert.match(b, /<strong>11<\/strong> ans d&#39;expérience/, "2.5 + 2 + 6.9 years, the ongoing one runs to today");
   assert.match(b, /<span>2010<\/span><span>Aujourd&#39;hui<\/span>/);
 });

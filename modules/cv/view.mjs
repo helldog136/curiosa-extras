@@ -12,7 +12,7 @@
 // Each neighbouring file is imported WITH the version of the main file: otherwise a hot update would keep the old one (see docs/HOT-UPDATE.md).
 const v = new URL(import.meta.url).search;
 const { periodLabel, periodParts, durationLabel, monthsOf, encodeChars, phoneHref, techList } = await import(`./text.mjs${v}`);
-const { SECTIONS, LEVEL_KEY } = await import(`./sections.mjs${v}`);
+const { SECTIONS, LEVEL_KEY, KIND_KEY } = await import(`./sections.mjs${v}`);
 const { loadOrdered, loadIdentity, printStyleOf, identityEmpty, summaryEmpty } = await import(`./data.mjs${v}`);
 
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -118,15 +118,23 @@ function titleHtml(ctx, section, row) {
   const name = `<span${langAttr(ctx, title.lang)}>${esc(title.value)}</span>`;
   return `<h3>${row.url && section.id === "experience" ? `<a href="${esc(row.url)}" rel="noopener noreferrer">${name}</a>` : name}</h3>`;
 }
-const metaHtml = (row) => { const meta = [row.org, row.place].filter(Boolean).map(esc).join(" · "); return meta ? `<p class="cv-meta">${meta}</p>` : ""; };
+/**
+ * The line under a title: company and place, then, ONLY for a job that is not professional, a small pill with the kind in text ("During studies").
+ * Nothing is written for a professional job (the usual case is not a label). In print the pill is the same words in parentheses (`.cv-kp`), so that the PDF says it too.
+ */
+function metaHtml(ctx, row) {
+  const meta = [row.org, row.place].filter(Boolean).map(esc).join(" · ");
+  const kind = row.kind ? `<span class="cv-kind"><span class="cv-kp">(</span>${esc(ctx.t(KIND_KEY[row.kind]))}<span class="cv-kp">)</span></span>` : "";
+  return meta || kind ? `<p class="cv-meta">${meta}${meta && kind ? " " : ""}${kind}</p>` : "";
+}
 
 function jobHtml(ctx, section, row) {
   const ongoing = row.period && !row.period.to;
-  return `<li class="cv-job${ongoing ? " now" : ""}"><div class="cv-main"><div class="cv-head">${titleHtml(ctx, section, row)}${metaHtml(row)}${whenHtml(ctx, row, { duration: true, badge: true })}</div>${paragraphs(ctx, row)}</div>${techsHtml(ctx, row)}</li>`;
+  return `<li class="cv-job${ongoing ? " now" : ""}"><div class="cv-main"><div class="cv-head">${titleHtml(ctx, section, row)}${metaHtml(ctx, row)}${whenHtml(ctx, row, { duration: true, badge: true })}</div>${paragraphs(ctx, row)}</div>${techsHtml(ctx, row)}</li>`;
 }
 
 function studyHtml(ctx, section, row) {
-  return `<li class="cv-study">${titleHtml(ctx, section, row)}${metaHtml(row)}${whenHtml(ctx, row, { duration: false, badge: false })}${paragraphs(ctx, row)}</li>`;
+  return `<li class="cv-study">${titleHtml(ctx, section, row)}${metaHtml(ctx, row)}${whenHtml(ctx, row, { duration: false, badge: false })}${paragraphs(ctx, row)}</li>`;
 }
 
 /** Plain print only: real characters that the screen hides (`.cv-pr`) and the plain print shows, so that the text of the PDF reads « Accessibility (advanced), Page design » and not one run of words. */
@@ -201,14 +209,32 @@ function summaryText(ctx, identity) {
   return pick(ctx, { tr: Object.fromEntries(Object.entries(identity.summary ?? {}).map(([l, s]) => [l, { summary: s }])) }, "summary");
 }
 
-/** The figures computed from the shown jobs: whole years since the first start, and the number of positions (written only from two). Never typed. */
+/** The jobs that count in the figures: the professional ones (no `kind`). A job during studies or a volunteer one stays on the résumé but is not experience. */
+export const countedJobs = (jobs) => jobs.filter((r) => !r.kind);
+
+/**
+ * The months covered by the UNION of some periods: overlapping or touching periods are counted once, a gap between two periods is not counted at all.
+ * An ongoing period runs to today (`now`); the others to their own end date.
+ */
+export function unionMonths(periods, now) {
+  const OPEN = "9999-12-31", day = (iso) => Date.parse(`${iso}T00:00:00Z`);
+  const merged = [];
+  for (const p of periods.map((x) => ({ from: x.from, to: x.to || OPEN })).sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))) {
+    const last = merged.at(-1);
+    if (last && day(p.from) <= day(last.to) + 86400000) { if (p.to > last.to) last.to = p.to; } else merged.push({ ...p });
+  }
+  return merged.reduce((n, m) => n + monthsOf({ from: m.from, to: m.to === OPEN ? "" : m.to }, now), 0);
+}
+
+/**
+ * The figures computed from the shown jobs, never typed. Only the professional jobs count: whole years over the UNION of their periods (jobs that overlap are counted once, the gaps between
+ * them are not counted, a job during studies between two professional ones is a gap; an ongoing counted job runs to today, otherwise the figure would grow every day), and their number
+ * (written only from two). `mixed`: at least one shown job is not professional, so the header says "professional experience" and "professional positions".
+ */
 export function factsOf(ctx, jobs) {
-  const periods = jobs.filter((r) => r.period).map((r) => r.period);
-  // Bounded by the last end date; by today only when a job is ongoing (otherwise the figure would grow every day with no new experience). Gaps count.
-  const first = periods.map((p) => p.from).sort()[0];
-  const end = periods.some((p) => !p.to) ? "" : periods.map((p) => p.to).sort().at(-1);
-  const years = first ? Math.floor(monthsOf({ from: first, to: end }, nowOf(ctx)) / 12) : 0;
-  return { years, positions: jobs.length >= 2 ? jobs.length : 0 };
+  const counted = countedJobs(jobs);
+  const years = Math.floor(unionMonths(counted.filter((r) => r.period).map((r) => r.period), nowOf(ctx)) / 12);
+  return { years, positions: counted.length >= 2 ? counted.length : 0, mixed: counted.length < jobs.length };
 }
 
 /**
@@ -222,8 +248,8 @@ export function headerHtml(ctx, identity, jobs) {
   const facts = factsOf(ctx, jobs);
   const count = (n, one, many) => `<strong>${n}</strong> ${esc(ctx.t(new Intl.PluralRules(ctx.locale).select(n) === "one" ? one : many))}`;
   const items = [];
-  if (facts.years >= 1) items.push(item("both", count(facts.years, "factYearsOne", "factYears")));
-  if (facts.positions) items.push(item("both", count(facts.positions, "factPositionsOne", "factPositions")));
+  if (facts.years >= 1) items.push(item("both", facts.mixed ? count(facts.years, "factProYearsOne", "factProYears") : count(facts.years, "factYearsOne", "factYears")));
+  if (facts.positions) items.push(item("both", facts.mixed ? count(facts.positions, "factProPositionsOne", "factProPositions") : count(facts.positions, "factPositionsOne", "factPositions")));
   if (identity.place) items.push(item("both", esc(identity.place)));
   if (identity.email && identity.emailState !== "hidden") items.push(item(identity.emailState, `<a href="${encodeChars(`mailto:${identity.email}`)}">${encodeChars(identity.email)}</a>`));
   if (identity.phone && identity.phoneState !== "hidden") items.push(item(identity.phoneState, `<a href="${encodeChars(phoneHref(identity.phone))}">${encodeChars(identity.phone)}</a>`));
@@ -264,6 +290,8 @@ const BASE = `
 .cv-when{margin:0}
 .cv-when .y{display:block;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.3}
 .cv-when .d{display:block;color:var(--v-muted);font-size:.85rem}
+.cv-kind{display:inline-block;padding:0 .55rem;border:1px solid var(--v-line);border-radius:999px;background:var(--v-surface);color:var(--v-muted);font-size:.78rem;font-weight:600;line-height:1.5;white-space:nowrap}
+.cv-kp{display:none}
 .cv-now{display:inline-block;margin-bottom:.2rem;padding:0 .5rem;border-radius:999px;background:var(--v-accent);color:var(--v-accent-fg);font-size:.72rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
 .cv-text{max-width:64ch;margin:.55rem 0 0}
 .cv-text p{margin:0 0 .5rem}
@@ -375,6 +403,8 @@ html,body,[data-skin-root],[data-skin-region="shell"],[data-skin-region="main"],
 .cv-job h3{font-size:12pt!important}
 .cv-when{display:block!important;text-align:left!important;margin:0!important;font-size:.9rem!important}
 .cv-when>*{display:inline!important;margin:0 .5rem 0 0!important;padding:0!important;font-size:inherit!important;color:#444!important}
+.cv-kind{display:inline!important;padding:0!important;border:0!important;border-radius:0!important;background:none!important;color:#444!important;font-size:inherit!important;font-weight:400!important;white-space:normal!important}
+.cv-kp{display:inline}
 .cv-when .cv-now{background:none!important;font-weight:700;letter-spacing:normal;text-transform:none;color:#111!important}
 .cv-skills .cv-group-title{text-align:left!important;margin:0 0 .3rem!important}
 .cv-techlabel{display:inline;font-size:.9rem;font-weight:600}
@@ -434,7 +464,7 @@ export async function renderPage(ctx) {
   const header = headerHtml(ctx, identity, jobs);
   const plain = (await printStyleOf(ctx, identity)) === "sober";
   const look = lookOf(ctx);
-  const overview = overviewOf(ctx) ? overviewOfJobs(ctx, jobs) : { html: "", css: "" };
+  const overview = overviewOf(ctx) ? overviewOfJobs(ctx, countedJobs(jobs)) : { html: "", css: "" };
   const body = shown.map((s) => sectionHtml(ctx, s, plain, s.section.id === "experience" ? overview.html : "")).join("");
   const bar = `<div class="cv-bar"><button type="button" class="cv-print" data-cv-print hidden>${esc(ctx.t("pdfButton"))}</button></div>`;
   // The print title: the script of the page gives it to the document while printing (the browser proposes it as the name of the file).

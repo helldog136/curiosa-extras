@@ -51,7 +51,7 @@ test("setting: one segmented choice, \"By date\" by default, \"Manual\", FR and 
   assert.deepEqual([o.label.en, o.label.fr], ["Order of experience and education", "Ordre de l'expérience et de la formation"]);
   assert.deepEqual(o.options.map((x) => [x.value, x.label.en, x.label.fr]), [["date", "By date", "Par date"], ["manual", "Manual", "Manuel"]]);
   for (const t of [o.label, ...o.options.map((x) => x.label)]) assert.ok(t.en.length <= 60 && t.fr.length <= 60 && !/:$/.test(t.en + t.fr));
-  assert.equal(manifest.version, "0.3.0");
+  assert.equal(manifest.version, "0.4.0");
   assert.deepEqual(Object.keys(messages("fr")).sort(), Object.keys(messages("en")).sort());
   assert.ok(messages("fr").errMoveByDate && messages("en").errMoveByDate);
 });

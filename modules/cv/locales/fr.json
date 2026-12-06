@@ -30,6 +30,11 @@
   "fieldTextIn": "Description ({lang})",
   "exampleText": "- Refondu 12 pages d'un site d'association : temps de chargement divisé par deux en 3 mois.",
   "fieldTech": "Technologies",
+  "fieldKind": "Type de poste",
+  "kind.professional": "Professionnel",
+  "kind.study": "Pendant les études",
+  "kind.volunteer": "Associatif ou bénévole",
+  "errKind": "Choisissez un type dans la liste, par exemple Professionnel.",
   "exampleTech": "Java, Spring Boot",
   "helpText": "Une réalisation par ligne, commencez par « - ». Verbe, ce que vous avez fait, un chiffre, la période.",
   "fieldTitleIn": "{label} ({lang})",
@@ -151,7 +156,11 @@
   "catOther": "Autres",
   "axisToday": "Aujourd'hui",
   "factYearsOne": "an d'expérience",
+  "factProYearsOne": "an d'expérience professionnelle",
+  "factProYears": "ans d'expérience professionnelle",
   "factYears": "ans d'expérience",
+  "factProPositionsOne": "poste professionnel",
+  "factProPositions": "postes professionnels",
   "factPositionsOne": "poste",
   "factPositions": "postes"
 }
