@@ -5,7 +5,7 @@ A résumé you keep up to date: your name, jobs, education, skills, languages an
 - Write your name, your job and a short summary. Add an achievement as a bullet, one per line.
 - Add an item with two fields; dates, place and description are under "More options".
 - Write each text in every language of your site.
-- Change the order with "Move up" and "Move down".
+- Experience and education sort themselves, newest first. Choose "Manual" to move items with "Move up" and "Move down".
 - Add an example in one click, then replace it with your own details.
 
 ## Why you will like it
@@ -22,4 +22,4 @@ A résumé you keep up to date: your name, jobs, education, skills, languages an
 
 ## Since version 0.1.0
 
-Available since version 0.1.0. Current version: 0.2.1.
+Available since version 0.1.0. Current version: 0.3.0.
