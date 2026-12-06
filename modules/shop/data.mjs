@@ -1,0 +1,140 @@
+// Shop (EXPERIMENTAL prototype): products, carts, orders in ctx.api.store.
+// Collections: products, reservations (see stock.mjs), carts, orders.
+const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
+const { LIMITS, hashToken, clean, num, idOk, parseMoney } = await import(`./lib.mjs${v}`);
+
+const view = (r) => ({ id: r.id, at: r.createdAt, ...r.data });
+
+// ── Products ───────────────────────────────────────────────────────────────────────────────────────────────────
+export async function listProducts(ctx, { published = false } = {}) {
+  const rows = (await ctx.api.store.page("products", { order: "asc", limit: LIMITS.products })).items.map(view);
+  return published ? rows.filter((p) => p.status === "published") : rows;
+}
+export async function getProduct(ctx, id) {
+  if (!idOk(id)) return null;
+  const r = await ctx.api.store.get(id);
+  return r && r.data && Array.isArray(r.data.variants) && r.data.title !== undefined ? view(r) : null;
+}
+/** Validate and normalise what the seller typed. Returns { value } or { errors }. Only kind "physical" is enabled in this prototype. */
+const UPLOAD = /^\/uploads\/[0-9a-f-]{36}\.(?:png|jpg|webp|gif)$/;
+/** The gallery field posts a JSON list of { src, label }. Only the site's own uploaded images are accepted (the core checks too, but an action never trusts its input). */
+export function parsePhotos(text) {
+  let list;
+  try { list = JSON.parse(String(text ?? "[]")); } catch { return { ok: false }; }
+  if (!Array.isArray(list) || list.length > LIMITS.photos) return { ok: false };
+  const seen = new Set(), out = [];
+  for (const it of list) {
+    const src = typeof it === "string" ? it : it?.src;
+    if (typeof src !== "string" || !UPLOAD.test(src)) return { ok: false };
+    if (seen.has(src)) continue;
+    seen.add(src);
+    out.push({ src, alt: clean(typeof it === "object" ? it.label : "", LIMITS.photoAlt) });
+  }
+  return { ok: true, list: out };
+}
+/**
+ * DORMANT in phase A (kept for later, shown nowhere, used in no price): what a product costs the seller (`costCents`, null = unknown) and the margin the seller wants on the price
+ * (`marginBp`, hundredths of a percent, 2000 = 20 %). A product stored before these existed simply lacks them: read it through `costOf` and `marginOf`, never rewrite it for that.
+ */
+export const DEFAULT_MARGIN_BP = 2000, MAX_MARGIN_BP = 9999;
+export const costOf = (p) => (Number.isSafeInteger(p?.costCents) && p.costCents >= 0 ? p.costCents : null);
+export const marginOf = (p) => (Number.isInteger(p?.marginBp) && p.marginBp >= 0 && p.marginBp <= MAX_MARGIN_BP ? p.marginBp : DEFAULT_MARGIN_BP);
+const wholeOrNaN = (v) => (typeof v === "number" ? v : typeof v === "string" && /^\d{1,9}$/.test(v.trim()) ? Number(v) : NaN);
+export function normaliseProduct(values, existing) {
+  const errors = {};
+  const title = clean(values.title, LIMITS.title);
+  if (!title) errors.title = "title";
+  const price = parseMoney(values.price);
+  if (price === null || price === 0) errors.price = "price";
+  const mode = ["tracked", "single", "unlimited"].includes(values.stockMode) ? values.stockMode : "tracked";
+  const onHand = mode === "single" ? 1 : mode === "unlimited" ? 0 : values.onHand === undefined && existing ? (existing.variants[0].onHand ?? 0) : num(values.onHand, NaN, 0, LIMITS.maxStock);   // the field is absent for a product that is not counted: keep what is there
+  if (mode === "tracked" && !Number.isFinite(onHand)) errors.onHand = "stock";
+  const taxRate = values.taxRate === undefined || values.taxRate === "" ? 0 : Math.round(Number(String(values.taxRate).replace(",", ".")) * 100);
+  if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 10_000) errors.taxRate = "tax";
+  // Extra variants: one per line, "label | price | stock" (price and stock optional: they default to the product's).
+  const variants = [{ id: existing?.variants?.[0]?.id ?? "v1", label: "", price, stockMode: mode, onHand: Number.isFinite(onHand) ? onHand : 0 }];
+  const lines = clean(values.variants, 2000, true).split("\n").map((l) => l.trim()).filter(Boolean);
+  for (const [i, line] of lines.entries()) {
+    const [label, p, s] = line.split("|").map((x) => x.trim());
+    const vp = p ? parseMoney(p) : price;
+    const vs = s === undefined || s === "" ? onHand : Number(s);
+    if (!label || label.length > LIMITS.label || vp === null || !Number.isInteger(vs) || vs < 0 || vs > LIMITS.maxStock) { errors.variants = `line ${i + 1}`; break; }
+    variants.push({ id: existing?.variants?.[i + 1]?.id ?? `v${i + 2}`, label, price: vp, stockMode: mode === "single" ? "single" : "tracked", onHand: mode === "single" ? 1 : vs });
+  }
+  if (variants.length > LIMITS.variantsPerProduct) errors.variants = "too many";
+  if (variants.length > 1) variants[0].label = clean(values.firstLabel, LIMITS.label) || "Default";
+  let photos = existing?.photos ?? [];
+  if (values.photos !== undefined) { const r = parsePhotos(values.photos); if (r.ok) photos = r.list; else errors.photos = "photos"; }
+  // Dormant fields: only written when given, kept when the product already has them, added with their defaults on a NEW product, left absent on an old one.
+  const dormant = {};
+  if (values.costCents !== undefined) {
+    const c = values.costCents === null || values.costCents === "" ? null : wholeOrNaN(values.costCents);
+    if (c !== null && !(Number.isInteger(c) && c >= 0 && c <= LIMITS.maxPrice)) errors.costCents = "cost"; else dormant.costCents = c;
+  } else if (existing && "costCents" in existing) dormant.costCents = existing.costCents;
+  else if (!existing) dormant.costCents = null;
+  if (values.marginBp !== undefined) {
+    const m = wholeOrNaN(values.marginBp);
+    if (!(Number.isInteger(m) && m >= 0 && m <= MAX_MARGIN_BP)) errors.marginBp = "margin"; else dormant.marginBp = m;
+  } else if (existing && "marginBp" in existing) dormant.marginBp = existing.marginBp;
+  else if (!existing) dormant.marginBp = DEFAULT_MARGIN_BP;
+  if (Object.keys(errors).length) return { errors };
+  return { value: { kind: "physical", ...dormant, photos, title, description: clean(values.description, LIMITS.description, true), status: values.published === undefined ? (existing?.status ?? "published") : values.published === "on" ? "published" : "draft", taxRate, variants } };
+}
+export async function saveProduct(ctx, id, value) {
+  if (id) { const ok = await ctx.api.store.update(id, value); return ok ? id : null; }
+  if ((await ctx.api.store.count("products")) >= LIMITS.products) return null;
+  return ctx.api.store.add("products", value);
+}
+/** Seller edits the number in hand. The only writer of `onHand`. */
+export async function setOnHand(ctx, productId, variantId, onHand) {
+  const p = await getProduct(ctx, productId);
+  const v = p?.variants.find((x) => x.id === variantId);
+  if (!p || !v || !Number.isInteger(onHand) || onHand < 0 || onHand > LIMITS.maxStock) return false;
+  v.onHand = v.stockMode === "single" ? Math.min(1, onHand) : onHand;
+  const { id, at, ...data } = p;
+  return ctx.api.store.update(id, data);
+}
+
+// ── Carts ──────────────────────────────────────────────────────────────────────────────────────────────────────
+export async function findCart(ctx, token) {
+  const r = await ctx.api.store.getByKey("carts", hashToken("cart", token));
+  return r ? view(r) : null;
+}
+export async function createCart(ctx, token, expiresAt, now) {
+  const id = await ctx.api.store.add("carts", { status: "open", lines: [], expiresAt, at: now }, { key: hashToken("cart", token) });
+  return { id, status: "open", lines: [], expiresAt, at: now };
+}
+export async function saveCart(ctx, cart) {
+  const { id, at, ...data } = cart;
+  return ctx.api.store.update(id, data);   // `key` omitted = unchanged
+}
+
+// ── Orders ─────────────────────────────────────────────────────────────────────────────────────────────────────
+export async function listOrders(ctx) {
+  return (await ctx.api.store.page("orders", { limit: 1000 })).items.map(view);
+}
+export async function getOrder(ctx, id) {
+  if (!idOk(id)) return null;
+  const r = await ctx.api.store.get(id);
+  return r && r.data && r.data.number && Array.isArray(r.data.lines) ? view(r) : null;
+}
+export async function findOrderByToken(ctx, token) {
+  const r = await ctx.api.store.getByKey("orders", hashToken("order", token));
+  return r ? view(r) : null;
+}
+export async function saveOrder(ctx, order) {
+  const { id, at, ...data } = order;
+  return ctx.api.store.update(id, data);   // false when the order no longer exists
+}
+export const addOrder = (ctx, data, token) => ctx.api.store.add("orders", data, { key: hashToken("order", token) });
+export const removeOrder = (ctx, id) => ctx.api.store.remove(id);
+
+/** Gives the order a new tracking token: the old link stops working at once (the store key is the token's hash). Returns the new token and the old hash. */
+export async function rotateOrderToken(ctx, order, token) {
+  const { id, at, ...data } = order;
+  const row = await ctx.api.store.get(id);
+  if (!row) return null;
+  await ctx.api.store.update(id, data, { key: hashToken("order", token) });
+  return { oldKey: row.key };
+}
+export async function restoreOrderKey(ctx, orderId, key) { const row = await ctx.api.store.get(orderId); return row ? ctx.api.store.update(orderId, row.data, { key }) : false; }

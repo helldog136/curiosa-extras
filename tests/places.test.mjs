@@ -118,6 +118,8 @@ const NOT_PLACED = {
   mascot: "five tabs with their own blocks: the core allows 3 sections of one module per page",
   cv: "one page of its own: the résumé editor (five lists in dialogs) is the whole module, nothing to share with another page",
   streamerbot: "MVP: one page of its own (link, allowed actions, signals) until it is tried with a real Streamer.bot; it joins Live › Rewards after that",
+  shop: "[task A0] not yet published (catalogue/unpublished.json), ported as it was in the exploration; it joins a shared page when the shop admin is redone",
+  "payment-mollie": "[task A0] not yet published (catalogue/unpublished.json), ported as it was in the exploration; it joins a shared page when the shop admin is redone",
 };
 
 const L = (t, lang) => t[lang];

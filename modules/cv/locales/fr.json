@@ -10,6 +10,7 @@
   "actEdit": "Modifier",
   "actUp": "Monter",
   "actDown": "Descendre",
+  "errMoveByDate": "Les lignes suivent leurs dates. Pour les déplacer, choisissez « Manuel » dans « Ordre de l'expérience et de la formation », dans les réglages du module.",
   "actRemove": "Supprimer",
   "fieldPeriod": "Période",
   "periodHelp": "Sans date de fin : en cours",
@@ -28,6 +29,8 @@
   "fieldText": "Description",
   "fieldTextIn": "Description ({lang})",
   "exampleText": "- Refondu 12 pages d'un site d'association : temps de chargement divisé par deux en 3 mois.",
+  "fieldTech": "Technologies",
+  "exampleTech": "Java, Spring Boot",
   "helpText": "Une réalisation par ligne, commencez par « - ». Verbe, ce que vous avez fait, un chiffre, la période.",
   "fieldTitleIn": "{label} ({lang})",
   "colPeriod": "Période",
@@ -142,5 +145,13 @@
   "fieldPrintStyle": "Style du PDF",
   "printSober": "Sobre",
   "printSite": "Skin du site",
-  "helpPrintStyle": "Sobre : ne dépend pas du skin du site."
+  "helpPrintStyle": "Sobre : ne dépend pas du skin du site.",
+  "ongoing": "En cours",
+  "techLabel": "Technologies",
+  "catOther": "Autres",
+  "axisToday": "Aujourd'hui",
+  "factYearsOne": "an d'expérience",
+  "factYears": "ans d'expérience",
+  "factPositionsOne": "poste",
+  "factPositions": "postes"
 }

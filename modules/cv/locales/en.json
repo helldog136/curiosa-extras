@@ -10,6 +10,7 @@
   "actEdit": "Edit",
   "actUp": "Move up",
   "actDown": "Move down",
+  "errMoveByDate": "Rows follow their dates. To move them, set \"Order of experience and education\" to \"Manual\" in the module settings.",
   "actRemove": "Delete",
   "fieldPeriod": "Dates",
   "periodHelp": "No end date: still ongoing",
@@ -28,6 +29,8 @@
   "fieldText": "Description",
   "fieldTextIn": "Description ({lang})",
   "exampleText": "- Rebuilt 12 pages of a charity site: load time halved in 3 months.",
+  "fieldTech": "Technologies",
+  "exampleTech": "Java, Spring Boot",
   "helpText": "One achievement per line, starting with \"- \". Verb, what you did, a number, the period.",
   "fieldTitleIn": "{label} ({lang})",
   "colPeriod": "Dates",
@@ -142,5 +145,13 @@
   "fieldPrintStyle": "PDF style",
   "printSober": "Plain",
   "printSite": "Site skin",
-  "helpPrintStyle": "Plain does not depend on your site's skin."
+  "helpPrintStyle": "Plain does not depend on your site's skin.",
+  "ongoing": "Ongoing",
+  "techLabel": "Technologies",
+  "catOther": "Other",
+  "axisToday": "Today",
+  "factYearsOne": "year of experience",
+  "factYears": "years of experience",
+  "factPositionsOne": "position",
+  "factPositions": "positions"
 }

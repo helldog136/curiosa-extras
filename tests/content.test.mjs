@@ -18,7 +18,7 @@ test("dépôt : identifiants uniques, les 10 modules de base (ex-livrés avec le
     assert.ok(ids.includes(id), id);
   }
   assert.ok(!ids.includes("blocks"), "« Blocs de page » est une fonction du cœur, plus un module (migration automatique)");
-  assert.equal(ids.length, 80, "10 modules de base + 22 modules (dont les objectifs du live, les Connecteurs Twitch et YouTube, Home Assistant et Actions du live YouTube) + 21 réseaux sociaux + 2 exemples + 11 modules « idées » (mentions légales, mur des remerciements, commandes, FAQ, témoignages, sondages, compte à rebours, cahier de contenu, participation, autres plateformes, soutiens) + 7 modules d'association (événements, galeries photos, vidéothèque, annuaire, carte, jeu du jour, mascotte) + 1 module de service (jaquettes de jeux) + 1 module communautaire (boîte à idées) + 1 module de réception Twitch (activité Twitch) + le CV (Curriculum vitae) + the Streamer.bot connector + the chat on screen");
+  assert.equal(ids.length, 82, "10 modules de base + 22 modules (dont les objectifs du live, les Connecteurs Twitch et YouTube, Home Assistant et Actions du live YouTube) + 21 réseaux sociaux + 2 exemples + 11 modules « idées » (mentions légales, mur des remerciements, commandes, FAQ, témoignages, sondages, compte à rebours, cahier de contenu, participation, autres plateformes, soutiens) + 7 modules d'association (événements, galeries photos, vidéothèque, annuaire, carte, jeu du jour, mascotte) + 1 module de service (jaquettes de jeux) + 1 module communautaire (boîte à idées) + 1 module de réception Twitch (activité Twitch) + le CV (Curriculum vitae) + the Streamer.bot connector + the chat on screen + the shop and its Mollie payment module (not yet published)");
 });
 
 for (const [name, m] of Object.entries(content)) {
@@ -105,4 +105,19 @@ test("contenu : manifeste invalide détecté (garde-fous de parseManifest sur un
   assert.equal(parseManifest({ ...copy, id: "Blog!" }).ok, false);
   assert.equal(parseManifest({ ...copy, content: { ...copy.content, basePath: "../x" } }).ok, false);
   assert.equal(parseManifest({ ...copy, version: "1" }).ok, false);
+});
+
+// A module that is offered to the public is not "experimental": the word belongs to the modules of catalogue/unpublished.json only (review A0, point R-a).
+const EXPERIMENTAL = /experimental|exp[ée]rimental/i;
+const experimentalIn = (manifest) => ["en", "fr"].filter((lang) => EXPERIMENTAL.test(String(manifest.description?.[lang] ?? "")));
+test("contenu : le mot « expérimental / experimental » n'est dans la description d'aucun module publié", async () => {
+  const { readUnpublished } = await import("../scripts/unpublished.mjs");
+  const unpublished = readUnpublished(new URL("..", import.meta.url).pathname);
+  for (const m of BUILTIN_MODULES) {
+    if (unpublished.includes(m.manifest.id)) continue;
+    assert.deepEqual(experimentalIn(m.manifest), [], `${m.manifest.id}: "experimental" in a description of a published module (languages listed)`);
+  }
+  // The rule itself: it catches both spellings in either language, and says nothing about an honest description.
+  assert.deepEqual(experimentalIn({ description: { en: "An Experimental tool", fr: "Un outil expérimental" } }), ["en", "fr"]);
+  assert.deepEqual(experimentalIn({ description: { en: "A shop", fr: "Une boutique" } }), []);
 });

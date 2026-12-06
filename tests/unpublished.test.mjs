@@ -111,3 +111,28 @@ test("this repository: the list names real modules, none is in the published art
   assert.deepEqual([...index].sort(), all.filter((id) => !list.includes(id)).sort(), "an unlisted module stays published");
   for (const id of list) assert.ok(fs.existsSync(path.join(repo, "showcase/modules", id, "entry.json")), `${id}: its showcase entry stays in the repository`);
 });
+
+// A module ported "as it was" for a later redesign carries the marker [task A0] in the reason of each baseline entry it needs: the banners it shows without an action
+// (tests/banners-baseline.json, "justified") and its line in NOT_PLACED (tests/places.test.mjs). Such a reason is a promise to redo the screen: the module must not
+// be published (leave catalogue/unpublished.json) while one is left (review A0, point R-c).
+const A0 = "[task A0]";
+/** Module ids that still hold an A0 reason: from the banner baseline ("<module>/<file> <key>": reason) and from the NOT_PLACED source (`id: "reason"`). */
+function a0Holders(bannerBaseline, placesSource) {
+  const ids = new Set();
+  for (const [key, reason] of Object.entries(bannerBaseline?.justified ?? {})) if (String(reason).includes(A0)) ids.add(key.split("/")[0]);
+  const block = /const NOT_PLACED = \{([\s\S]*?)\n\};/.exec(placesSource)?.[1] ?? "";
+  for (const m of block.matchAll(/(?:^|[\s,{])("?)([a-z][a-z0-9-]*)\1:\s*"((?:[^"\\]|\\.)*)"/g)) if (m[3].includes(A0)) ids.add(m[2]);
+  return [...ids].sort();
+}
+test("a module with a [task A0] reason left in the banner baseline or in NOT_PLACED stays in catalogue/unpublished.json", () => {
+  const banners = JSON.parse(fs.readFileSync(path.join(repo, "tests/banners-baseline.json"), "utf8"));
+  const places = fs.readFileSync(path.join(repo, "tests/places.test.mjs"), "utf8");
+  const holders = a0Holders(banners, places);
+  assert.deepEqual(holders, ["payment-mollie", "shop"], "the marker is still written where the A0 leftovers are (if it is gone, the leftovers were redone: update this line)");
+  const unpublished = readUnpublished(repo);
+  for (const id of holders) assert.ok(unpublished.includes(id), `${id} still has a [task A0] reason in tests/banners-baseline.json or tests/places.test.mjs: redo the screen and remove the reason before it leaves catalogue/unpublished.json`);
+  // The check itself, on made-up inputs: it names a module whose reason is still there, and ignores the others.
+  const fakeBanners = { justified: { "alpha/admin.mjs saved": `${A0} ported`, "beta/admin.mjs saved": "kept on purpose" } };
+  const fakePlaces = `const NOT_PLACED = {\n  gamma: "${A0} as ported", "delta-two": "content only: entries",\n};\nconst X = 1;`;
+  assert.deepEqual(a0Holders(fakeBanners, fakePlaces), ["alpha", "gamma"]);
+});

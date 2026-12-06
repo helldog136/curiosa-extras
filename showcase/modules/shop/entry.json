@@ -1,0 +1,34 @@
+{
+  "id": "shop",
+  "category": "tools",
+  "tags": [
+    "shop",
+    "orders",
+    "stock"
+  ],
+  "order": 50,
+  "title": {
+    "en": "Shop",
+    "fr": "Boutique"
+  },
+  "summary": {
+    "en": "A small shop: a catalogue, a cart that holds items briefly, and orders you follow in the administration.",
+    "fr": "Une petite boutique : un catalogue, un panier qui garde les articles un moment, et des commandes à suivre."
+  },
+  "pitch": {
+    "en": "A small shop: a catalogue, a cart that holds items briefly, and orders you follow in the administration.",
+    "fr": "Une petite boutique : un catalogue, un panier qui garde les articles un moment, et des commandes à suivre."
+  },
+  "since": "0.1.0",
+  "moduleVersion": "0.1.0",
+  "requires": [],
+  "worksWith": [
+    "payment-mollie"
+  ],
+  "status": "beta",
+  "screenshots": [],
+  "sources": [
+    "modules/shop/module.json",
+    "modules/shop/README.md"
+  ]
+}
