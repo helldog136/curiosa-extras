@@ -47,7 +47,7 @@ test("settings: Presentation is a segmented choice, Timeline first and by defaul
   assert.ok(manifest.settings.filter((s) => !s.rare && !s.advanced).length <= 7, "R5");
   const texts = manifest.settings.flatMap((s) => [s.label, s.help, ...(s.options ?? []).map((o) => o.label)].filter(Boolean));
   for (const t of texts) for (const l of ["en", "fr"]) assert.ok(t[l].length <= 60 && !/:\s*$/.test(t[l]) && !/!/.test(t[l]), t[l]);
-  assert.equal(manifest.version, "0.3.0");
+  assert.equal(manifest.version, "0.4.0");
 });
 
 test("settings: no value, an unknown value or a wrong type means Timeline, years and no extra bar", async () => {

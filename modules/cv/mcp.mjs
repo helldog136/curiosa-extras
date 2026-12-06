@@ -7,14 +7,14 @@
 // Each neighbouring file is imported WITH the version of the main file: otherwise a hot update would keep the old one (see docs/HOT-UPDATE.md).
 const v = new URL(import.meta.url).search;
 const { hasContact, maskContact, periodText } = await import(`./text.mjs${v}`);
-const { SECTIONS, sectionOf } = await import(`./sections.mjs${v}`);
+const { SECTIONS, KINDS, sectionOf } = await import(`./sections.mjs${v}`);
 const { loadIdentity, loadRows, loadOrdered, byDate, addRow, updateRow, removeRow, moveRow, ensurePrintStyle } = await import(`./data.mjs${v}`);
 const { readForm, localesOf, sectionOfRecord } = await import(`./admin.mjs${v}`);
 
 const refuse = (message) => Object.assign(new Error(message), { expose: true }); // `expose`: this message may be read by the assistant
 
 /** The fields each list knows (the others are refused with the list of the right ones). */
-const fieldsOf = (section) => ["title", ...(section.text ? ["text"] : []), ...(section.org ? ["org"] : []), ...(section.place ? ["place"] : []), ...(section.tech ? ["tech"] : []), ...(section.period ? ["period"] : []), ...(section.level ? ["level"] : []), ...(section.url ? ["url"] : [])];
+const fieldsOf = (section) => ["title", ...(section.text ? ["text"] : []), ...(section.org ? ["org"] : []), ...(section.place ? ["place"] : []), ...(section.tech ? ["tech"] : []), ...(section.kind ? ["kind"] : []), ...(section.period ? ["period"] : []), ...(section.level ? ["level"] : []), ...(section.url ? ["url"] : [])];
 const FREE_TEXT = ["title", "text", "org", "place", "tech", "url"];
 const HIDDEN_NOTE = "The row is hidden from the résumé until the person shows it with the switch \"Show in the résumé\" in the administration.";
 
@@ -36,18 +36,20 @@ async function rowArg(ctx, id) {
 /** The values of an editor form: the current row, then what the assistant changes (the `locale` language for the title and the description). */
 function formValues(ctx, section, current, args) {
   const given = fieldsOf(section);
-  for (const key of ["text", "org", "place", "tech", "period", "level", "url"]) {
+  for (const key of ["text", "org", "place", "tech", "kind", "period", "level", "url"]) {
     if (args[key] !== undefined && args[key] !== "" && !given.includes(key)) throw refuse(`The list "${section.id}" has no field "${key}". Its fields: ${given.join(", ")}.`);
   }
   for (const key of FREE_TEXT) if (typeof args[key] === "string" && hasContact(args[key])) throw refuse(`"${key}" contains an e-mail address or a phone number. Contact details never go through these tools: the person adds them in the administration.`);
+  if (args.kind !== undefined && args.kind !== "" && !KINDS.includes(args.kind)) throw refuse(`Unknown kind "${String(args.kind).slice(0, 30)}". Kinds: ${KINDS.join(", ")} (professional is the default; only professional jobs count in the years and positions of the header).`);
   const langs = localesOf(ctx);
   const locale = args.locale ?? langs[0];
   if (!langs.includes(locale)) throw refuse(`Unknown language "${String(locale).slice(0, 12)}". Languages of the site: ${langs.join(", ")}.`);
-  const values = { org: current?.org ?? "", place: current?.place ?? "", tech: current?.tech ?? "", period: periodText(current?.period), level: current?.level ?? "", url: current?.url ?? "" };
+  const values = { org: current?.org ?? "", place: current?.place ?? "", tech: current?.tech ?? "", kind: current?.kind || "professional", period: periodText(current?.period), level: current?.level ?? "", url: current?.url ?? "" };
   for (const l of langs) { values[`title_${l}`] = current?.tr[l]?.title ?? ""; values[`text_${l}`] = current?.tr[l]?.text ?? ""; }
   if (args.title !== undefined) values[`title_${locale}`] = args.title;
   if (args.text !== undefined) values[`text_${locale}`] = args.text;
   for (const key of ["org", "place", "tech", "period", "level", "url"]) if (args[key] !== undefined) values[key] = args[key];
+  if (args.kind !== undefined) values.kind = args.kind || "professional";
   return values;
 }
 
@@ -61,11 +63,16 @@ function validated(ctx, section, values) {
   return read.row;
 }
 
-const outRow = (r, n) => {
+/** Does the row, once validated, carry exactly the same TEXT and data as the stored one (everything but the kind)? */
+const contentOf = (r) => JSON.stringify([r.tr, r.org, r.place, r.tech, periodText(r.period), r.level, r.url]);
+const sameContent = (current, row) => contentOf(current) === contentOf(row);
+
+const outRow = (r, n, section) => {
   const row = { id: r.id, position: n + 1, shown: r.shown, texts: Object.fromEntries(Object.entries(r.tr).map(([l, t]) => [l, { title: maskContact(t.title), ...(t.text ? { text: maskContact(t.text) } : {}) }])) };
   if (r.org) row.org = maskContact(r.org);
   if (r.place) row.place = maskContact(r.place);
   if (r.tech) row.tech = maskContact(r.tech);
+  if (section.kind) row.kind = r.kind || "professional";
   if (r.period) row.period = periodText(r.period);
   if (r.level) row.level = r.level;
   if (r.url) row.url = maskContact(r.url);
@@ -78,7 +85,7 @@ export const mcp = {
     const sections = [];
     for (const section of wanted) {
       const rows = await loadOrdered(ctx, section);  // position = the place shown on the résumé
-      sections.push({ id: section.id, fields: fieldsOf(section), ...(section.level ? { levels: section.level.filter(Boolean) } : {}), count: rows.length, rows: rows.map(outRow) });
+      sections.push({ id: section.id, fields: fieldsOf(section), ...(section.level ? { levels: section.level.filter(Boolean) } : {}), count: rows.length, rows: rows.map((r, n) => outRow(r, n, section)) });
     }
     // The summary is the hook under the header: read-only for assistants (the person writes it), with any e-mail or phone masked. The name, job and contact details are never returned.
     const { summary } = await loadIdentity(ctx);
@@ -97,7 +104,12 @@ export const mcp = {
   async cv_row_update(ctx, args) {
     const { section, current } = await rowArg(ctx, args.id);
     const row = validated(ctx, section, formValues(ctx, section, current, args));
-    if (!(await updateRow(ctx, section, args.id, { ...row, shown: false }))) throw refuse("This row no longer exists. Read the résumé (cv_read).");
+    // Approval safeguard: what an assistant WRITES (any text, dates, level, address) goes back to hidden until the person reads it. A change of classification alone (the kind) writes no
+    // text, so it keeps the row as it is, shown or hidden: sorting a published job as "During studies" must not take it off the résumé.
+    const classificationOnly = sameContent(current, row);
+    const shown = classificationOnly ? current.shown : false;
+    if (!(await updateRow(ctx, section, args.id, { ...row, shown }))) throw refuse("This row no longer exists. Read the résumé (cv_read).");
+    if (classificationOnly) return { id: args.id, list: section.id, shown: current.shown, note: "Only the kind changed: the row keeps its visibility (shown or hidden), as no text was written." };
     return { id: args.id, list: section.id, shown: false, note: `A row changed by an assistant is hidden again. ${HIDDEN_NOTE}` };
   },
 
