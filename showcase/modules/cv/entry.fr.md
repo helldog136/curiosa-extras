@@ -24,4 +24,4 @@ Un CV que vous tenez à jour : votre nom, postes, formations, compétences, lang
 
 ## Depuis la version 0.1.0
 
-Disponible depuis la version 0.1.0. Version actuelle : 0.3.0.
+Disponible depuis la version 0.1.0. Version actuelle : 0.4.0.

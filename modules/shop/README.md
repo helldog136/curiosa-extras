@@ -9,11 +9,11 @@
 - An order without an account. The customer gives a name, an e-mail address and a delivery address, then gets a private link to follow the order.
 - A manual payment: you mark the order as paid when the money arrives. Items are held for 24 hours while waiting.
 - If the payment is marked after the hold ended, the items are taken again only if they are still free. Otherwise the order shows "Paid, to resolve" and you decide. Nothing is ever refunded automatically.
-- An administration page: orders (with search and filters), products, and a stock alert.
+- An administration page: orders (with search and filters), products (search, status filter, an on-sale switch, a window with name, price and stock, and variants edited one at a time), shipping, and a stock alert.
 
 ## What it does not do yet
 
-No weight-based rates or carriers (online payment is a separate module, see `payment-mollie`), no discount codes, no photos, no download or ticket products, no customer data cleanup, no link with the Contacts module. The administration page has not been checked against the ergonomics rules in `docs/ERGONOMIE-ADMIN.md`: products open on their own page instead of a dialog, and stock is edited in the product form, not in the list.
+No weight-based rates or carriers (online payment is a separate module, see `payment-mollie`), no discount codes, no photos, no download or ticket products, no customer data cleanup, no link with the Contacts module. The orders and shipping parts of the administration page have not been checked against the ergonomics rules in `docs/ERGONOMIE-ADMIN.md` yet.
 
 ## Photos
 
