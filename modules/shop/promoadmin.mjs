@@ -148,15 +148,15 @@ async function promoDialog(ctx, id, codes, products, zone, currency) {
 }
 
 /**
- * Does this discount give away everything it can touch? True for 100 %, and for an amount at least as high as the dearest price of the targeted products (every product when none is targeted):
- * such a code makes an order free, so it needs the same confirmation, whatever its type. `products` are the products of the shop (variants with a `price` in cents).
+ * Does this discount give away everything it can touch? True for 100 %, and for an amount at least as high as the CHEAPEST price of the targeted products (every product when none is targeted):
+ * such a code gives at least one item away, so it needs the same confirmation, whatever its type. `products` are the products of the shop (variants with a `price` in cents).
  */
 export function coversAll(input, products) {
   if (input.kind === "percent") return input.valueBp === 10_000;
   if (input.kind !== "fixed" || !Number.isSafeInteger(input.cents)) return false;
   const wanted = input.productIds?.length ? products.filter((p) => input.productIds.includes(p.id)) : products;
   const prices = wanted.flatMap((p) => (p.variants ?? []).map((x) => x.price)).filter((x) => Number.isSafeInteger(x) && x > 0);
-  return prices.length > 0 && input.cents >= Math.max(...prices);
+  return prices.length > 0 && input.cents >= Math.min(...prices);
 }
 
 // ── What the window sends ───────────────────────────────────────────────────────────────────────────────────────
@@ -198,7 +198,7 @@ export async function readWindow(ctx, values, existing, { preview = false } = {}
   else if (idOk(product) && (await D.getProduct(ctx, product))) input.productIds = [product];
   else errors.product = ctx.t("promoErrProduct");
   input.enabled = existing ? existing.enabled : true;
-  if (!preview && !errors.value && !errors.product && !input.confirmFull && coversAll(input, await D.listProducts(ctx))) errors.confirmFull = ctx.t("promoErrFull");   // 100 %, or an amount that covers every targeted product
+  if (!preview && !errors.value && !errors.product && !input.confirmFull && coversAll(input, await D.listProducts(ctx))) errors.confirmFull = ctx.t("promoErrFull");   // 100 %, or an amount that covers any targeted product
   return Object.keys(errors).length ? { errors } : { input };
 }
 

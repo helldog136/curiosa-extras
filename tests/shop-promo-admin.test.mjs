@@ -365,7 +365,7 @@ test("the privacy text says the person key of a one-use-per-person code is kept 
   const { en: pe, fr: pf } = manifest.privacy;
   assert.ok(pe.length <= 500 && pf.length <= 500, `${pe.length} / ${pf.length}`);
   assert.match(pe, /one-use-per-person code also keeps your e-mail in coded form, erased with the rest/); assert.match(pf, /Un code « une fois par personne » garde l'e-mail codé, effacé de même/);
-  for (const [text, words] of [[pe, [/holds no personal data/, /a payment waiting for a refund/, /dispute/, /erased after the delay the site team has set/, /Only the site team reads them/, /private link/, /payment reference stay for the accounts/]], [pf, [/il ne contient aucune donnée personnelle/, /un paiement qui attend un remboursement/, /litige/, /effacés après le délai fixé/, /Seule l'équipe les lit/, /lien privé/, /référence du paiement restent/]]]) for (const w of words) assert.match(text, w);
+  for (const [text, words] of [[pe, [/holds no personal data/, /a payment waiting for a refund/, /dispute/, /erased after the delay the site team has set/, /Only the site team reads them/, /private link/, /payment reference stay for the accounts/, /Number, items, amounts and payment/]], [pf, [/il ne contient aucune donnée personnelle/, /un paiement qui attend un remboursement/, /litige/, /effacés après le délai fixé/, /Seule l'équipe les lit/, /lien privé/, /référence du paiement restent/, /Numéro, articles, montants et/]]]) for (const w of words) assert.match(text, w);
 });
 test("the texts of the screen: same variables in both languages, no word the person should not read, short sentences, neutral wording", () => {
   const keys = Object.keys(en).filter((k) => /^promo/.test(k));
@@ -389,20 +389,29 @@ test("README: the screen is described, the one-server setting is in one plain se
 });
 
 // ── Phase review (A8): an amount that covers everything, the paid uses, the delete message, the cart flag ──────────────
-test("an amount as high as the dearest targeted price needs the same box as 100 %; a smaller amount does not; the preview never asks", async () => {
+test("an amount as high as the CHEAPEST targeted price needs the same box as 100 %; a smaller amount does not; the preview never asks", async () => {
   const ctx = mk();
   const fox = await product(ctx, "15.50"), mug = await product(ctx, "9.00", { title: "Mug" });
   const huge = await save(ctx, { code: "HUGE", kind: "fixed", value: "100000" });
   assert.deepEqual(huge.errors, { confirmFull: en.promoErrFull }, "an enormous amount cannot go round the box");
   assert.equal(rowsOf(ctx).length, 0);
   assert.deepEqual((await save(ctx, { code: "EDGE", kind: "fixed", value: "15.50" })).errors, { confirmFull: en.promoErrFull }, "equal to the dearest price covers it");
-  assert.ok((await save(ctx, { code: "SMALL", kind: "fixed", value: "15.49" })).ok, "just under: no box");
+  assert.deepEqual((await save(ctx, { code: "SMALL", kind: "fixed", value: "15.49" })).errors, { confirmFull: en.promoErrFull }, "15.49 gives the 9.00 mug away: the box, although it is under the dearest price");
+  assert.deepEqual((await save(ctx, { code: "MUGEDGE", kind: "fixed", value: "9.00" })).errors, { confirmFull: en.promoErrFull }, "equal to the cheapest price covers it");
+  assert.ok((await save(ctx, { code: "SMALL", kind: "fixed", value: "8.99" })).ok, "just under the cheapest: no box");
   assert.deepEqual((await save(ctx, { code: "MUGS", kind: "fixed", value: "9.00", product: mug.id })).errors, { confirmFull: en.promoErrFull }, "judged on the targeted products only");
   assert.ok((await save(ctx, { code: "MUGOK", kind: "fixed", value: "9.00", product: fox.id })).ok, "9.00 does not cover the targeted 15.50 product");
   assert.ok((await save(ctx, { code: "HUGE", kind: "fixed", value: "100000", confirmFull: "on" })).ok, "ticked: allowed");
   const id = (await Promo.findPromo(ctx, "HUGE")).id;
   assert.equal(formOf(await panel(ctx, { tab: "promos", promo: id })).fields.find((x) => x.name === "confirmFull").value, "on", "an existing code that covers everything opens ticked");
   assert.match((await def.adminActions.previewPromo.run(ctx, { id: "", code: "x1", kind: "fixed", value: "100000" })).ok, /the code takes €15\.50 off, never more/, "the preview shows the ceiling without asking");
+  assert.ok((await save(ctx, { code: "FOXHI", kind: "fixed", value: "15.49", product: fox.id })).ok, "15.49 on the 15.50 fox alone: no box");
+  assert.deepEqual((await save(ctx, { code: "FOXEQ", kind: "fixed", value: "15.50", product: fox.id })).errors, { confirmFull: en.promoErrFull });
+  const two = [{ id: "a", variants: [{ price: 500 }, { price: 900 }] }, { id: "b", variants: [{ price: 2000 }] }];
+  assert.ok(PA.coversAll({ kind: "fixed", cents: 500 }, two), "the cheapest variant of any product");
+  assert.equal(PA.coversAll({ kind: "fixed", cents: 499 }, two), false);
+  assert.equal(PA.coversAll({ kind: "fixed", cents: 500, productIds: ["b"] }, two), false, "targeting the dear product: judged on it only");
+  assert.ok(PA.coversAll({ kind: "fixed", cents: 2000, productIds: ["b"] }, two));
   assert.ok(PA.coversAll({ kind: "percent", valueBp: 10_000 }, []), "100 % covers whatever there is");
   assert.equal(PA.coversAll({ kind: "fixed", cents: 100_000 }, []), false, "no product, nothing to cover");
 });

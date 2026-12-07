@@ -681,7 +681,9 @@ test("privacy text: the time of acceptance in both languages, an unconfirmed ref
 test("the helps of the seller window: the dispute body is often required to be confirmed, a person who sells regularly is a business; no named role", () => {
   assert.match(en.mediationHelp, /often required for online sales\. To be confirmed before any real use\./);
   assert.match(fr.mediationHelp, /souvent obligatoire pour la vente en ligne\. À confirmer avant tout usage réel\./);
-  assert.match(en.sellerKindHelp, /sells regularly is a business/); assert.match(fr.sellerKindHelp, /vend de façon régulière est un professionnel/);
+  assert.match(en.sellerKindHelp, /may count as a business\. To be confirmed/); assert.match(fr.sellerKindHelp, /peut compter comme pro\. À confirmer/);
+  assert.doesNotMatch(en.sellerKindHelp + fr.sellerKindHelp, /\bis a business|est un professionnel/, "not absolute");
+  assert.ok(en.sellerKindHelp.length <= 60 && fr.sellerKindHelp.length <= 60, "a visible help is one short line");
   assert.doesNotMatch(JSON.stringify([en.mediationHelp, fr.mediationHelp, en.sellerKindHelp, fr.sellerKindHelp]), /lawyer|accountant|avocat\b|comptable\b/i);
 });
 test("README: the limits are written in plain words (test mode, one server, generated legal text, pending refunds, no idempotency header, migration)", () => {
