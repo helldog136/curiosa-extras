@@ -9,8 +9,8 @@
   "menuGroup": "tools",
   "minCore": "0.14.0",
   "description": {
-    "en": "Experimental prototype, not for release. A small shop with a catalogue and stock kept by reservations. The cart holds items for 5 minutes. Orders are paid by hand.",
-    "fr": "Prototype expérimental, pas destiné à être publié. Une petite boutique avec un catalogue et un stock tenu par réservations. Le panier garde les articles 5 minutes. Les commandes se paient à la main."
+    "en": "Experimental, test mode only, not for release yet. A small shop with products, stock kept by reservations, a cart, discount codes and test payments.",
+    "fr": "Expérimental, mode test seulement, pas encore publié. Une petite boutique avec produits, stock tenu par réservations, panier, codes promo et paiements d'essai."
   },
   "author": "Helldog136",
   "license": "Curiosa License 1.0",
@@ -21,8 +21,8 @@
   "page": true,
   "basePath": "shop",
   "privacy": {
-    "en": "Name, e-mail, delivery address, accepted terms version and time are saved. Only the site team reads them. They are erased after the delay the site team has set, from the order's end; a dispute or a payment waiting for a refund holds them. Order number, items, amounts and payment reference stay for the accounts. A one-use-per-person code also keeps your e-mail in coded form, erased with the rest. A private link shows your order. A cookie keeps your cart an hour; it holds no personal data.",
-    "fr": "Nom, e-mail, adresse de livraison et version des conditions acceptée sont enregistrés. Seule l'équipe les lit. Ils sont effacés après le délai fixé, depuis la fin de la commande ; un litige ou un paiement qui attend un remboursement les retient. Numéro, articles, montants, référence du paiement restent (comptabilité). Un code « une fois par personne » garde l'e-mail codé, effacé de même. Un lien privé ouvre la commande. Un témoin garde le panier 1 h ; il ne contient aucune donnée personnelle."
+    "en": "Name, e-mail, address, accepted terms version and time are saved. Only the site team reads them. They are erased after the delay the site team has set, from the order's end. A dispute, a payment waiting for a refund or an unconfirmed refund holds them. The order and payment reference stay for the accounts. A one-use-per-person code also keeps your e-mail in coded form, erased with the rest. A private link shows your order. A cookie keeps your cart an hour; it holds no personal data.",
+    "fr": "Nom, e-mail, adresse, version des conditions acceptée et heure sont gardés. Seule l'équipe les lit. Ils sont effacés après le délai fixé, dès la fin de la commande. Un litige, un paiement qui attend un remboursement ou un remboursement non confirmé les retient. Commande et référence du paiement restent (comptabilité). Un code « une fois par personne » garde l'e-mail codé, effacé de même. Un lien privé ouvre la commande. Un témoin garde le panier 1 h ; il ne contient aucune donnée personnelle."
   },
   "tabs": [
     {

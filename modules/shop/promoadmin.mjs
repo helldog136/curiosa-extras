@@ -102,7 +102,8 @@ function promoRow(ctx, promo, name, zone, currency, now) {
   if (promo.productIds?.length) tips.push(promo.productIds.length === 1 ? ctx.t("promoTipProduct", { name: name.get(promo.productIds[0]) ?? "-" }) : ctx.t("promoTipProducts", { n: promo.productIds.length }));
   if (promo.perPerson) tips.push(ctx.t("promoFPerPerson"));
   const status = statusOf(ctx, promo, promo.usedCount, now), word = ctx.t(`promoStatus_${status}`);
-  const used = promo.maxUses != null ? ctx.t("promoUsedOf", { n: promo.usedCount, max: promo.maxUses }) : String(promo.usedCount);
+  const paid = promo.confirmedCount ?? promo.usedCount, held = promo.heldCount ?? 0;   // only paid uses are "used"; carts that hold one are said only for a code with a limit, where they matter
+  const used = promo.maxUses != null ? ctx.t(held > 0 ? "promoUsedHeld" : "promoUsedOf", { n: paid, max: promo.maxUses, held }) : String(paid);
   return [
     promo.code,
     { text: discountText(ctx, promo, currency), ...(tips.length ? { title: tips.join(" · ") } : {}) },
@@ -141,9 +142,21 @@ async function promoDialog(ctx, id, codes, products, zone, currency) {
       { name: "perPerson", label: ctx.t("promoFPerPerson"), kind: "switch", folded: true, value: promo?.perPerson ? "on" : "", help: `${off ? `${ctx.t("promoNeedsServerHelp")} ` : ""}${ctx.t("promoPerPersonHelp")}` },
       { name: "minOrder", label: ctx.t("promoFMinOrder"), folded: true, value: promo?.minOrderCents ? centsToText(promo.minOrderCents) : "", example: "20.00", help: ctx.t("promoEmptyNoMinimum") },
       { name: "product", label: ctx.t("promoFProduct"), kind: "select", folded: true, value: target, options: productOptions },
-      { name: "confirmFull", label: ctx.t("promoFConfirmFull"), kind: "checkbox", folded: true, value: promo?.kind === "percent" && promo.valueBp === 10_000 ? "on" : "", help: ctx.t("promoConfirmFullHelp") },
+      { name: "confirmFull", label: ctx.t("promoFConfirmFull"), kind: "checkbox", folded: true, value: promo && coversAll(promo, products) ? "on" : "", help: ctx.t("promoConfirmFullHelp") },
     ],
   }];
+}
+
+/**
+ * Does this discount give away everything it can touch? True for 100 %, and for an amount at least as high as the dearest price of the targeted products (every product when none is targeted):
+ * such a code makes an order free, so it needs the same confirmation, whatever its type. `products` are the products of the shop (variants with a `price` in cents).
+ */
+export function coversAll(input, products) {
+  if (input.kind === "percent") return input.valueBp === 10_000;
+  if (input.kind !== "fixed" || !Number.isSafeInteger(input.cents)) return false;
+  const wanted = input.productIds?.length ? products.filter((p) => input.productIds.includes(p.id)) : products;
+  const prices = wanted.flatMap((p) => (p.variants ?? []).map((x) => x.price)).filter((x) => Number.isSafeInteger(x) && x > 0);
+  return prices.length > 0 && input.cents >= Math.max(...prices);
 }
 
 // ── What the window sends ───────────────────────────────────────────────────────────────────────────────────────
@@ -153,9 +166,10 @@ const whole = (text) => (/^\s*\d{1,9}\s*$/.test(String(text ?? "")) ? Number(Str
 
 /**
  * Read the window: { input } for `savePromo`, or { errors } with a sentence under each field in error (what to do, and an example). Nothing is stored here.
+ * `preview`: the box for a code that covers everything is not asked (nothing is saved).
  * `existing`: the code being changed (its dates and its target are kept when the window did not change them).
  */
-export async function readWindow(ctx, values, existing) {
+export async function readWindow(ctx, values, existing, { preview = false } = {}) {
   const errors = {}, input = { code: values.code };
   const zone = zoneOf(ctx);
   if (!Promo.normalizeCode(values.code)) errors.code = ctx.t("promoErrCode");
@@ -167,7 +181,6 @@ export async function readWindow(ctx, values, existing) {
     if (cents === null || cents < 1) errors.value = ctx.t("promoErrFixed"); else Object.assign(input, { kind: "fixed", cents });
   } else errors.value = ctx.t("promoErrPercent");
   input.confirmFull = values.confirmFull === "on";
-  if (input.kind === "percent" && input.valueBp === 10_000 && !input.confirmFull) errors.confirmFull = ctx.t("promoErrFull");
   const period = readPeriod(values.period, zone);
   if (!period.ok) errors.period = ctx.t(period.error === "yearly" ? "promoErrYearly" : "promoErrPeriod");
   else if (existing && String(values.period ?? "").trim() === periodValue(existing, zone)) Object.assign(input, { startsAt: existing.startsAt ?? null, endsAt: existing.endsAt ?? null });   // untouched: the exact moments stay
@@ -185,6 +198,7 @@ export async function readWindow(ctx, values, existing) {
   else if (idOk(product) && (await D.getProduct(ctx, product))) input.productIds = [product];
   else errors.product = ctx.t("promoErrProduct");
   input.enabled = existing ? existing.enabled : true;
+  if (!preview && !errors.value && !errors.product && !input.confirmFull && coversAll(input, await D.listProducts(ctx))) errors.confirmFull = ctx.t("promoErrFull");   // 100 %, or an amount that covers every targeted product
   return Object.keys(errors).length ? { errors } : { input };
 }
 
@@ -228,7 +242,7 @@ export const actions = {
   async previewPromo(ctx, values) {
     if (!can(ctx, "manage")) return fail(ctx, "noRight");
     const existing = idOk(values.id) ? await Promo.getPromo(ctx, values.id) : null;
-    const r = await readWindow(ctx, values, existing);
+    const r = await readWindow(ctx, values, existing, { preview: true });   // a preview of a code that covers everything is allowed: it shows the ceiling
     if (r.errors) return { errors: r.errors };
     const all = await D.listProducts(ctx), currency = currencyOf(ctx), money = (c) => formatMoney(c, currency, ctx.locale);
     const wanted = r.input.productIds?.length ? all.find((p) => p.id === r.input.productIds[0]) : null;

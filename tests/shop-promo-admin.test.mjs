@@ -211,7 +211,7 @@ test("saving: every refusal is a sentence under its field with what to do and an
 test("a code at 100 % needs the box ticked in the window, and the box is the field in error when it is missing", async () => {
   const ctx = mk();
   const r = await save(ctx, { code: "FREE", value: "100" });
-  assert.deepEqual(r.errors, { confirmFull: "Tick this box to give 100 % off, or write a lower percentage, for example 90." });
+  assert.deepEqual(r.errors, { confirmFull: "Tick this box to give everything, or write a smaller discount, for example 10." });
   assert.equal(rowsOf(ctx).length, 0);
   assert.ok((await save(ctx, { code: "FREE", value: "100", confirmFull: "on" })).ok);
   assert.equal(rowsOf(ctx)[0].valueBp, 10_000);
@@ -219,8 +219,8 @@ test("a code at 100 % needs the box ticked in the window, and the box is the fie
   const f = formOf(await panel(ctx, { tab: "promos", promo: id }));
   assert.equal(f.fields.find((x) => x.name === "confirmFull").value, "on", "an existing 100 % code opens ticked: changing its dates does not ask again");
   assert.ok((await save(ctx, { id, code: "FREE", value: "100", confirmFull: "on", maxUses: "" })).ok);
-  assert.match(en.promoConfirmFullHelp, /total is 0 is refused at the checkout/, "the box says what a total of 0 does");
-  assert.match(fr.promoConfirmFullHelp, /refusée à la caisse/);
+  assert.match(en.promoConfirmFullHelp, /total of 0 is refused at the checkout/, "the box says what a total of 0 does");
+  assert.match(fr.promoConfirmFullHelp, /refusé à la caisse/);
 });
 test("a limited code needs the one-server setting: the refusal is under the limit field and says where to turn it on; the banner offers the setting", async () => {
   const off = mk({ settings: {} });
@@ -386,4 +386,60 @@ test("README: the screen is described, the one-server setting is in one plain se
   assert.doesNotMatch(readme, /does not yet say that a code limited/, "the privacy text now says it");
   assert.doesNotMatch(readme, /no screen for discount codes/);
   assert.doesNotMatch(readme, /sell for real|lawyer|accountant/i);
+});
+
+// ── Phase review (A8): an amount that covers everything, the paid uses, the delete message, the cart flag ──────────────
+test("an amount as high as the dearest targeted price needs the same box as 100 %; a smaller amount does not; the preview never asks", async () => {
+  const ctx = mk();
+  const fox = await product(ctx, "15.50"), mug = await product(ctx, "9.00", { title: "Mug" });
+  const huge = await save(ctx, { code: "HUGE", kind: "fixed", value: "100000" });
+  assert.deepEqual(huge.errors, { confirmFull: en.promoErrFull }, "an enormous amount cannot go round the box");
+  assert.equal(rowsOf(ctx).length, 0);
+  assert.deepEqual((await save(ctx, { code: "EDGE", kind: "fixed", value: "15.50" })).errors, { confirmFull: en.promoErrFull }, "equal to the dearest price covers it");
+  assert.ok((await save(ctx, { code: "SMALL", kind: "fixed", value: "15.49" })).ok, "just under: no box");
+  assert.deepEqual((await save(ctx, { code: "MUGS", kind: "fixed", value: "9.00", product: mug.id })).errors, { confirmFull: en.promoErrFull }, "judged on the targeted products only");
+  assert.ok((await save(ctx, { code: "MUGOK", kind: "fixed", value: "9.00", product: fox.id })).ok, "9.00 does not cover the targeted 15.50 product");
+  assert.ok((await save(ctx, { code: "HUGE", kind: "fixed", value: "100000", confirmFull: "on" })).ok, "ticked: allowed");
+  const id = (await Promo.findPromo(ctx, "HUGE")).id;
+  assert.equal(formOf(await panel(ctx, { tab: "promos", promo: id })).fields.find((x) => x.name === "confirmFull").value, "on", "an existing code that covers everything opens ticked");
+  assert.match((await def.adminActions.previewPromo.run(ctx, { id: "", code: "x1", kind: "fixed", value: "100000" })).ok, /the code takes €15\.50 off, never more/, "the preview shows the ceiling without asking");
+  assert.ok(PA.coversAll({ kind: "percent", valueBp: 10_000 }, []), "100 % covers whatever there is");
+  assert.equal(PA.coversAll({ kind: "fixed", cents: 100_000 }, []), false, "no product, nothing to cover");
+});
+test("the column of uses counts paid uses only; carts that hold a use are said only for a code with a limit", async () => {
+  const ctx = mk();
+  assert.ok((await save(ctx, { code: "OPEN" })).ok);
+  assert.ok((await save(ctx, { code: "LIMITED", maxUses: "5" })).ok);
+  const add = async (code, state, extra = {}) => { const p = await Promo.findPromo(ctx, code); await ctx.api.store.add("promoUses", { promoId: p.id, code, cartId: "c", orderId: "o", personKey: "", state, expiresAt: Date.now() + 600_000, amountCents: 100, confirmedAt: Date.now(), ...extra }, { key: p.id }); };
+  await add("OPEN", "confirmed"); await add("OPEN", "reserved"); await add("LIMITED", "confirmed"); await add("LIMITED", "reserved"); await add("LIMITED", "reserved");
+  const cells = Object.fromEntries(tableOf(await panel(ctx)).rows.map((r) => [cellText(r[0]), cellText(r[3])]));
+  assert.deepEqual(cells, { OPEN: "1", LIMITED: "1 of 5, 2 in carts" });
+  const fr_ = Object.fromEntries(tableOf(await panel(mk({ locale: "fr", store: ctx.api.store }))).rows.map((r) => [cellText(r[0]), cellText(r[3])]));
+  assert.equal(fr_.LIMITED, "1 sur 5, 2 en attente dans des paniers");
+});
+test("deleting a code says that creating it again restarts its count", () => {
+  assert.match(en.promoDeleteConfirm, /Creating the code again restarts its count at zero\./);
+  assert.match(fr.promoDeleteConfirm, /Recréer le code remet son compte à zéro\./);
+});
+test("the cart flag is read from one small document, follows every change, and mends itself when it is missing or old", async () => {
+  const ctx = mk();
+  assert.equal(await Promo.anyEnabled(ctx), false);
+  const reads = () => ctx.api.store.dump("promoFlag").length;
+  assert.ok((await save(ctx, { code: "ON1" })).ok);
+  assert.equal(await Promo.anyEnabled(ctx), true);
+  const id = (await Promo.findPromo(ctx, "ON1")).id;
+  await def.adminActions.setPromoEnabled.run(ctx, { id, enabled: "0" });
+  assert.equal(await Promo.anyEnabled(ctx), false, "turned off: the field goes at once");
+  await def.adminActions.setPromoEnabled.run(ctx, { id, enabled: "1" });
+  assert.equal(await Promo.anyEnabled(ctx), true);
+  await def.adminActions.deletePromoCode.run(ctx, { id });
+  assert.equal(await Promo.anyEnabled(ctx), false, "deleted: the field goes at once");
+  assert.equal(reads(), 1, "one document, rewritten, never one per change");
+  // A wrong flag (a write that was lost) is recomputed once it is older than a minute; a fresh one is trusted without reading the codes.
+  await ctx.api.store.add("promos", { code: "RAW", kind: "percent", valueBp: 500, startsAt: null, endsAt: null, maxUses: null, perPerson: false, minOrderCents: 0, productIds: null, enabled: true, createdAt: Date.now() }, { key: "RAW" });
+  assert.equal(await Promo.anyEnabled(ctx), false, "a fresh flag is trusted");
+  assert.equal(await Promo.anyEnabled(ctx, Date.now() + 61_000), true, "an old flag is recomputed from the codes");
+  const empty = mk();
+  await empty.api.store.add("promos", { code: "OLDDATA", kind: "percent", valueBp: 500, startsAt: null, endsAt: null, maxUses: null, perPerson: false, minOrderCents: 0, productIds: null, enabled: true, createdAt: Date.now() }, { key: "OLDDATA" });
+  assert.equal(await Promo.anyEnabled(empty), true, "no flag yet (data from before): it is computed");
 });

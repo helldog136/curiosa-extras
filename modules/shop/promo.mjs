@@ -104,10 +104,13 @@ export async function savePromo(ctx, id, input, now = Date.now()) {
       const row = idOk(id) ? await ctx.api.store.get(id) : null;
       if (!isPromo(row)) return { ok: false, reason: "unknown" };
       await ctx.api.store.update(id, { ...data, createdAt: row.data.createdAt ?? now }, { key: code });
+      await refreshFlag(ctx, now);
       return { ok: true, id };
     }
     if ((await ctx.api.store.page("promos", { limit: MAX_PROMOS + 1 })).items.length >= MAX_PROMOS) return { ok: false, errors: { code: "limit" } };
-    return { ok: true, id: await ctx.api.store.add("promos", { ...data, createdAt: now }, { key: code }) };
+    const added = await ctx.api.store.add("promos", { ...data, createdAt: now }, { key: code });
+    await refreshFlag(ctx, now);
+    return { ok: true, id: added };
   });
 }
 /** Turn a code on or off. Turning on a code with limited uses is refused unless the site is declared to run on one server: { ok: false, reason: "single_server" }. */
@@ -116,25 +119,44 @@ export async function setEnabled(ctx, id, enabled) {
   if (!isPromo(row)) return { ok: false, reason: "unknown" };
   if (enabled && isLimited(row.data) && !singleServer(ctx)) return { ok: false, reason: "single_server" };
   await ctx.api.store.update(id, { ...row.data, enabled: Boolean(enabled) });
+  await refreshFlag(ctx);
   return { ok: true };
 }
 /** Delete a code (idempotent). Placed orders keep their own copy of the discount; the uses stay as the journal of used codes and end by themselves. Carts holding the code lose its discount at once. */
 export async function deletePromo(ctx, id) {
   const row = idOk(id) ? await ctx.api.store.get(id) : null;
   if (!isPromo(row)) return { ok: true };
-  return withLock(`${ctx.instance.key}|promocode|${row.data.code}`, async () => { await ctx.api.store.remove(id); return { ok: true }; });
+  return withLock(`${ctx.instance.key}|promocode|${row.data.code}`, async () => { await ctx.api.store.remove(id); await refreshFlag(ctx); return { ok: true }; });
 }
-/** Is there at least one code turned on (the cart then offers the field to type one). */
-export async function anyEnabled(ctx) {
-  return (await ctx.api.store.page("promos", { order: "asc", limit: MAX_PROMOS })).items.some((r) => isPromo(r) && r.data.enabled === true);
+/** Is there at least one code turned on (the cart then offers the field to type one). Read from one small document, not from every code: see `refreshFlag`. */
+export async function anyEnabled(ctx, now = Date.now()) {
+  const row = await ctx.api.store.getByKey("promoFlag", FLAG_KEY);
+  if (row && typeof row.data?.any === "boolean" && Number.isFinite(row.data.checkedAt) && now - row.data.checkedAt < FLAG_MAX_AGE) return row.data.any;
+  return refreshFlag(ctx, now);
+}
+// The flag only decides whether the cart shows the field for a code (the server checks every typed code anyway). It is rewritten after each change of a code, in this process or another one,
+// and recomputed from the codes when it is missing or older than a minute, so a wrong value (a crash between two writes) mends itself and never decides anything about money.
+const FLAG_KEY = "flag", FLAG_MAX_AGE = 60_000;
+async function refreshFlag(ctx, now = Date.now()) {
+  return withLock(`${ctx.instance.key}|promoflag`, async () => {
+    const any = (await ctx.api.store.page("promos", { order: "asc", limit: MAX_PROMOS })).items.some((r) => isPromo(r) && r.data.enabled === true);
+    const row = await ctx.api.store.getByKey("promoFlag", FLAG_KEY);
+    if (row) await ctx.api.store.update(row.id, { any, checkedAt: now }, { key: FLAG_KEY });
+    else await ctx.api.store.add("promoFlag", { any, checkedAt: now }, { key: FLAG_KEY });
+    return any;
+  });
 }
 export async function getPromo(ctx, id) { const row = idOk(id) ? await ctx.api.store.get(id) : null; return isPromo(row) ? view(row) : null; }
 export async function findPromo(ctx, code) { const k = normalizeCode(code); const row = k ? await ctx.api.store.getByKey("promos", k) : null; return isPromo(row) ? view(row) : null; }
-/** Every code with `usedCount` (derived: confirmed uses and reservations still held). */
+/** Every code with `usedCount` (derived: confirmed uses and reservations still held), `confirmedCount` (paid) and `heldCount` (reserved in carts). */
 export async function listPromos(ctx, now = Date.now()) {
   const rows = (await ctx.api.store.page("promos", { order: "asc", limit: MAX_PROMOS })).items.filter(isPromo);
   const out = [];
-  for (const r of rows) out.push({ ...view(r), usedCount: accepted(await useRows(ctx, r.id), { maxUses: null }, now).used });
+  for (const r of rows) {
+    const uses = await useRows(ctx, r.id);
+    const used = accepted(uses, { maxUses: null }, now).used, paid = uses.filter((u) => u.data.state === "confirmed").length;
+    out.push({ ...view(r), usedCount: used, confirmedCount: paid, heldCount: used - paid });   // `used` = paid + reserved in carts; the screen shows the paid ones
+  }
   return out;
 }
 /** The words of a refusal of `setEnabled` that the person who sells must read. */

@@ -41,7 +41,7 @@ async function overview(ctx) {
   const blocks = [{ type: "markdown", text: ctx.t("pageIntro") }, stateBlock(ctx, status, manage, setup)];
   if (setupRight && !setup.complete) blocks.push(...(await setupBlocks(ctx, setup)));
   // The site cannot write to a customer: the pill says why (its tooltip); the one who can fix it gets the way to do it, the others get nothing more to read.
-  if (setupRight && !(await mailReady(ctx))) blocks.push({ type: "links", items: [{ label: ctx.t("mailSetLink"), href: "/admin/settings" }] });
+  if (setupRight && !(await mailReady(ctx))) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("mailSetLink"), href: "/admin/settings" }] });
   const mailStats = await Mail.stats(ctx);
   if (mailStats.failed) blocks.push({ type: "banner", tone: "warning", text: ctx.t("mailFailedBanner", { n: mailStats.failed }), ...(setupRight ? { href: "/admin/settings" } : {}) });
   const flagged = orders.filter((o) => o.flag), toResolve = orders.filter((o) => o.state === "paid_to_resolve"), twice = orders.filter((o) => R.secondDue(o));
@@ -51,20 +51,20 @@ async function overview(ctx) {
   if (toResolve.length) blocks.push({ type: "banner", tone: "warning", text: ctx.t("toResolveBanner", { n: toResolve.length }), href: `?order=${toResolve[0].id}` });
 
   blocks.push({ type: "heading", text: ctx.t("productsTitle") });
-  if (manage) blocks.push({ type: "links", items: [{ label: ctx.t("addProduct"), href: "?edit=new", presentation: "dialog" }] });
+  if (manage) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("addProduct"), href: "?edit=new", presentation: "dialog" }] });
   blocks.push({
-    type: "table", columns: [ctx.t("colProduct"), ctx.t("colPrice"), ctx.t("colStock"), ctx.t("colStatus")], searchable: true, filters: [{ column: 3 }], truncate: [0], pageSize: 50,
+    type: "table", touch: true, columns: [ctx.t("colProduct"), ctx.t("colPrice"), ctx.t("colStock"), ctx.t("colStatus")], searchable: true, filters: [{ column: 3 }], truncate: [0], pageSize: 50,
     empty: ctx.t("productsEmpty"), rowIds: products.map((p) => p.id),
     rows: products.map((p) => productRow(ctx, p, stockOf, currency, manage, low)),
     rowActions: manage ? [{ label: ctx.t("edit"), href: "?edit={id}", presentation: "dialog" }, { label: ctx.t("variantsAction"), href: "?variants={id}", inMenu: true }] : [],
   });
   // The first time: one click puts a paused sample product in the list, to see how a product looks and to try the shop with.
-  if (manage && !products.length) blocks.push({ type: "adminForm", action: "addExample", submitLabel: ctx.t("addExample"), submitStyle: "secondary", fields: [{ name: "id", kind: "hidden", value: "" }] });
+  if (manage && !products.length) blocks.push({ type: "adminForm", touch: true, action: "addExample", submitLabel: ctx.t("addExample"), submitStyle: "secondary", fields: [{ name: "id", kind: "hidden", value: "" }] });
 
   blocks.push({ type: "heading", text: ctx.t("ordersTitle") });
   const sorted = orders.slice().sort((a, b) => b.at - a.at), seeContact = can(ctx, "email.view");
   blocks.push({
-    type: "table", columns: [ctx.t("colOrder"), ctx.t("colItems"), ctx.t("colState"), ctx.t("colTotal"), ctx.t("colDate"), ctx.t("colFollow")], searchable: true, filters: [{ column: 2 }], truncate: [0, 1], pageSize: 50,
+    type: "table", touch: true, columns: [ctx.t("colOrder"), ctx.t("colItems"), ctx.t("colState"), ctx.t("colTotal"), ctx.t("colDate"), ctx.t("colFollow")], searchable: true, filters: [{ column: 2 }], truncate: [0, 1], pageSize: 50,
     empty: ctx.t("ordersEmpty"), rowIds: sorted.map((o) => o.id),
     rows: sorted.map((o) => orderRow(ctx, o, seeContact)),
     rowActions: [{ label: ctx.t("open"), href: "?order={id}", presentation: "dialog" }, ...(can(ctx, "setup") ? [{ label: ctx.t("refundAction"), href: "?refund={id}", presentation: "dialog", inMenu: true }] : []), ...(seeContact ? [{ label: ctx.t("exportAction"), href: "?export={id}", inMenu: true }] : [])],
@@ -82,7 +82,7 @@ function stateBlock(ctx, status, manage, setup) {
   const paused = status === "paused", open = status === "open";
   const tip = open && setup.providers.some((p) => p.mode === "test") ? ctx.t("testModeTip") : status === "notSetUp" ? ctx.t("closedTip_notSetUp") : status === "noMail" ? ctx.t("closedTip_noMail") : undefined;
   const cell = { text: ctx.t(`shopState_${open ? "open" : paused ? "paused" : "closed"}`), badge: open ? "ok" : paused ? "warn" : "neutral", ...(tip ? { title: tip } : {}) };
-  return { type: "table", columns: [ctx.t("colShop")], rows: [[cell]], rowIds: ["shop"], rowActions: manage && (open || paused) ? [paused ? { label: ctx.t("reopenShop"), action: "reopenShop" } : { label: ctx.t("pauseShop"), action: "pauseShop" }] : [] };
+  return { type: "table", touch: true, columns: [ctx.t("colShop")], rows: [[cell]], rowIds: ["shop"], rowActions: manage && (open || paused) ? [paused ? { label: ctx.t("reopenShop"), action: "reopenShop" } : { label: ctx.t("pauseShop"), action: "pauseShop" }] : [] };
 }
 
 /**
@@ -97,15 +97,15 @@ async function setupBlocks(ctx, setup) {
   const stateOf = (x) => (x.done ? { text: ctx.t("stepDone"), badge: "ok" } : { text: ctx.t(x.partial ? "stepPartial" : "stepTodo"), badge: "warn", ...(tip(x.id) ? { title: tip(x.id) } : {}) });
   const blocks = [
     { type: "heading", text: ctx.t("setupTitle") },
-    { type: "table", columns: [ctx.t("colStep"), ctx.t("colState")], rows: setup.steps.map((x, i) => [`${i + 1}. ${ctx.t(`step_${x.id}`)}`, stateOf(x)]) },
+    { type: "table", touch: true, columns: [ctx.t("colStep"), ctx.t("colState")], rows: setup.steps.map((x, i) => [`${i + 1}. ${ctx.t(`step_${x.id}`)}`, stateOf(x)]) },
   ];
   const links = [{ label: ctx.t(done.seller || partial ? "editSeller" : "addSeller"), href: "?seller=1", presentation: "dialog" }];
   // Step 3: each page still to publish has its own way in (only once the details are complete: the texts are written from them).
   if (!done.legal && identity) for (const d of Legal.DOCS) if (!(await Legal.current(ctx, d))) links.push({ label: ctx.t(`publish_${d}`), href: `?legal=${d}`, presentation: "dialog" });
-  blocks.push({ type: "links", items: links });
+  blocks.push({ type: "links", touch: true, items: links });
   if (!done.payment) {
     const installed = await P.installedProviders(ctx);
-    if (installed.length) blocks.push({ type: "links", items: installed.map((x) => ({ label: ctx.t("openProvider", { name: x.name }), href: `/admin/instances/${x.id}` })) });
+    if (installed.length) blocks.push({ type: "links", touch: true, items: installed.map((x) => ({ label: ctx.t("openProvider", { name: x.name }), href: `/admin/instances/${x.id}` })) });
     else blocks.push({ type: "suggestInstall", service: "payment.provider", reason: ctx.t("suggestProviderReason") });
   }
   return blocks;
@@ -116,17 +116,17 @@ async function sellerDialog(ctx) {
   if (!can(ctx, "setup")) return [];
   const cur = (await St.readIdentity(ctx)) ?? { ...((await St.readSeller(ctx)) ?? { name: "", address: "", email: "" }), ...(await rareDetails(ctx)) };
   return [{
-    type: "adminForm", presentation: "dialog", action: "saveSeller", cancelHref: "?", title: ctx.t("sellerTitle"), submitLabel: ctx.t("saveSeller"),
+    type: "adminForm", touch: true, presentation: "dialog", action: "saveSeller", cancelHref: "?", title: ctx.t("sellerTitle"), submitLabel: ctx.t("saveSeller"),
     fields: [
       { name: "name", label: ctx.t("fSellerName"), required: true, value: cur.name ?? "", example: ctx.t("exSellerName") },
       { name: "address", label: ctx.t("fSellerAddress"), kind: "textarea", required: true, value: cur.address ?? "", example: ctx.t("exSellerAddress") },
       { name: "email", label: ctx.t("fSellerEmail"), kind: "email", required: true, value: cur.email ?? "", example: "contact@example.org" },
-      { name: "sellerKind", label: ctx.t("fSellerKind"), kind: "segmented", required: true, value: cur.sellerKind ?? "", options: St.SELLER_KINDS.map((x) => ({ value: x, label: ctx.t(`kind_${x}`) })) },
+      { name: "sellerKind", label: ctx.t("fSellerKind"), kind: "segmented", required: true, value: cur.sellerKind ?? "", help: ctx.t("sellerKindHelp"), options: St.SELLER_KINDS.map((x) => ({ value: x, label: ctx.t(`kind_${x}`) })) },
       { name: "vatStatus", label: ctx.t("fVatStatus"), kind: "segmented", required: true, value: cur.vatStatus ?? "", options: St.VAT_STATUSES.map((x) => ({ value: x, label: ctx.t(`vat_${x}`) })) },
       { name: "vatNumber", label: ctx.t("fVatNumber"), value: cur.vatNumber ?? "", example: "BE0000000000", help: ctx.t("vatNumberHelp"), folded: true },
       { name: "companyNumber", label: ctx.t("fCompanyNumber"), value: cur.companyNumber ?? "", example: "0000.000.000", help: ctx.t("companyNumberHelp"), folded: true },
       { name: "legalForm", label: ctx.t("fLegalForm"), value: cur.legalForm ?? "", example: ctx.t("exLegalForm"), folded: true },
-      { name: "mediation", label: ctx.t("fMediation"), kind: "textarea", value: cur.mediation ?? "", example: ctx.t("exMediation"), folded: true },
+      { name: "mediation", label: ctx.t("fMediation"), kind: "textarea", value: cur.mediation ?? "", example: ctx.t("exMediation"), help: ctx.t("mediationHelp"), folded: true },
       { name: "privacyUrl", label: ctx.t("fPrivacyUrl"), kind: "url", value: cur.privacyUrl ?? "", example: "https://example.org/privacy", folded: true },
     ],
   }];
@@ -152,9 +152,9 @@ async function legalSection(ctx) {
   }
   return [
     { type: "heading", text: ctx.t("legalTitle") },
-    { type: "table", columns: [ctx.t("colState")], rows: [[{ text: ctx.t("legalTemplateTag"), badge: "warn", title: ctx.t("legalTemplateTip") }]], rowIds: ["template"] },
+    { type: "table", touch: true, columns: [ctx.t("colState")], rows: [[{ text: ctx.t("legalTemplateTag"), badge: "warn", title: ctx.t("legalTemplateTip") }]], rowIds: ["template"] },
     {
-      type: "table", columns: [ctx.t("colPage"), ctx.t("colState"), ctx.t("colSaved")], rowIds: [...Legal.DOCS], rows,
+      type: "table", touch: true, columns: [ctx.t("colPage"), ctx.t("colState"), ctx.t("colSaved")], rowIds: [...Legal.DOCS], rows,
       rowActions: [{ label: ctx.t("edit"), href: "?legal={id}", presentation: "dialog" }, { label: ctx.t("legalRewrite"), href: "?legal={id}&fresh=1", presentation: "dialog", inMenu: true }],
     },
   ];
@@ -168,7 +168,7 @@ async function legalDialog(ctx, doc, fresh) {
   const saved = fresh ? null : await Legal.current(ctx, doc);
   const texts = saved ? saved.texts : Legal.generateAll(doc, await Legal.factsOf(ctx, identity));
   return [{
-    type: "adminForm", presentation: "dialog", action: "saveLegal", cancelHref: "?", title: ctx.t(`legal_${doc}`), submitLabel: ctx.t(`publish_${doc}`),
+    type: "adminForm", touch: true, presentation: "dialog", action: "saveLegal", cancelHref: "?", title: ctx.t(`legal_${doc}`), submitLabel: ctx.t(`publish_${doc}`),
     fields: [
       { name: "id", kind: "hidden", value: doc },
       { name: "textEn", label: ctx.t("fTextEn"), kind: "textarea", required: true, value: texts.en },
@@ -210,7 +210,7 @@ async function shippingSection(ctx, manage, currency) {
   else summary = ctx.t("shipSummaryNone");
   const blocks = [{ type: "heading", text: ctx.t("shippingTitle") }];
   blocks.push({ type: "markdown", text: `**${summary}**` });
-  if (manage) blocks.push({ type: "links", items: Ship.MODES.map((m) => ({ label: ctx.t(`shipMode_${m}`), href: `?shipping=${m}`, presentation: "dialog" })) });
+  if (manage) blocks.push({ type: "links", touch: true, items: Ship.MODES.map((m) => ({ label: ctx.t(`shipMode_${m}`), href: `?shipping=${m}`, presentation: "dialog" })) });
   return blocks;
 }
 
@@ -226,7 +226,7 @@ async function shippingDialog(ctx, mode) {
     { name: "price_europe", label: ctx.t("zone_europe"), value: cents(cfg.prices.europe), example: "9.00", help: ctx.t("shipEmptyHelp") },
     { name: "price_world", label: ctx.t("zone_world"), value: cents(cfg.prices.world), example: "15.00", help: ctx.t("shipEmptyHelp") }, tax);
   if (mode === "none") fields.push({ name: "pickupInfo", label: ctx.t("fPickupInfo"), kind: "textarea", value: cfg.pickupInfo, example: ctx.t("exPickup") });
-  return [{ type: "adminForm", presentation: "dialog", action: "saveShipping", cancelHref: "?", title: ctx.t(`shipMode_${mode}`), submitLabel: ctx.t("saveShipping"), fields }];
+  return [{ type: "adminForm", touch: true, presentation: "dialog", action: "saveShipping", cancelHref: "?", title: ctx.t(`shipMode_${mode}`), submitLabel: ctx.t("saveShipping"), fields }];
 }
 
 /**
@@ -240,7 +240,7 @@ async function productDialog(ctx, id) {
   const v0 = p?.variants[0], many = (p?.variants.length ?? 1) > 1;
   const counted = !p || v0.stockMode === "tracked";            // "pieces in stock" means nothing for a one-of-a-kind or unlimited product that already exists
   return [{
-    type: "adminForm", presentation: "dialog", action: "saveProduct", cancelHref: "?", title: ctx.t(p ? "editProduct" : "newProduct"), submitLabel: ctx.t(p ? "saveProduct" : "addProductSubmit"),
+    type: "adminForm", touch: true, presentation: "dialog", action: "saveProduct", cancelHref: "?", title: ctx.t(p ? "editProduct" : "newProduct"), submitLabel: ctx.t(p ? "saveProduct" : "addProductSubmit"),
     ...(p ? { secondaryAction: { label: ctx.t("deleteProduct"), action: "deleteProduct", confirm: ctx.t("deleteConfirm") } } : {}),
     fields: [
       { name: "id", kind: "hidden", value: p?.id ?? "" },
@@ -264,7 +264,7 @@ async function stockDialog(ctx, id) {
   const first = p.variants.find((v) => v.stockMode !== "unlimited");
   const pick = p.variants.filter((v) => v.stockMode !== "unlimited");
   return [{
-    type: "adminForm", presentation: "dialog", action: "saveStock", cancelHref: "?", title: ctx.t("stockTitle", { name: p.title }), submitLabel: ctx.t("saveStock"),
+    type: "adminForm", touch: true, presentation: "dialog", action: "saveStock", cancelHref: "?", title: ctx.t("stockTitle", { name: p.title }), submitLabel: ctx.t("saveStock"),
     fields: [
       { name: "id", kind: "hidden", value: p.id },
       ...(pick.length > 1 ? [{ name: "variant", label: ctx.t("fVariantPick"), kind: "select", value: first.id, options: pick.map((v) => ({ value: v.id, label: `${labelOf(ctx, v) || p.title} (${v.onHand})` })) }] : [{ name: "variant", kind: "hidden", value: first.id }]),
@@ -276,7 +276,7 @@ async function stockDialog(ctx, id) {
 /** The variants of one product: one line each, one small window each (name, price, stock). A product with a single line has none: it is simple, its price and stock are its own. */
 async function variantsPage(ctx, id, variantId) {
   const p = await D.getProduct(ctx, id);
-  const back = { type: "links", items: [{ label: ctx.t("back"), href: "?" }] };
+  const back = { type: "links", touch: true, items: [{ label: ctx.t("back"), href: "?" }] };
   if (!p) return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }, back];
   const manage = can(ctx, "manage"), money = (c) => formatMoney(c, currencyOf(ctx), ctx.locale), here = `?variants=${p.id}`;
   const blocks = [];
@@ -284,9 +284,9 @@ async function variantsPage(ctx, id, variantId) {
   const list = p.variants.length > 1 ? p.variants : [];
   const rows = [];
   for (const v of list) { const a = await S.availability(ctx, p, v); rows.push([labelOf(ctx, v), money(v.price), a.available === Infinity ? "∞" : String(a.available)]); }
-  blocks.push({ type: "heading", text: ctx.t("variantsTitle", { name: p.title }) }, { type: "links", items: [{ label: ctx.t("back"), href: "?" }, ...(manage ? [{ label: ctx.t("addVariant"), href: `${here}&variant=new`, presentation: "dialog" }] : [])] });
+  blocks.push({ type: "heading", text: ctx.t("variantsTitle", { name: p.title }) }, { type: "links", touch: true, items: [{ label: ctx.t("back"), href: "?" }, ...(manage ? [{ label: ctx.t("addVariant"), href: `${here}&variant=new`, presentation: "dialog" }] : [])] });
   blocks.push({
-    type: "table", columns: [ctx.t("colVariant"), ctx.t("colPrice"), ctx.t("colStock")], searchable: true, truncate: [0], pageSize: 50, empty: ctx.t("variantsEmpty"),
+    type: "table", touch: true, columns: [ctx.t("colVariant"), ctx.t("colPrice"), ctx.t("colStock")], searchable: true, truncate: [0], pageSize: 50, empty: ctx.t("variantsEmpty"),
     rowIds: list.map((v) => v.id), rows,
     rowActions: manage ? [{ label: ctx.t("edit"), href: `${here}&variant={id}`, presentation: "dialog" }] : [],
   });
@@ -299,7 +299,7 @@ function variantDialog(ctx, p, variantId, here) {
   if (variantId !== "new" && (!v || p.variants.length < 2)) return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }];
   const base = p.variants[0];
   return [{
-    type: "adminForm", presentation: "dialog", action: "saveVariant", cancelHref: here, title: ctx.t(v ? "editVariant" : "newVariant"), submitLabel: ctx.t(v ? "saveVariant" : "addVariantSubmit"),
+    type: "adminForm", touch: true, presentation: "dialog", action: "saveVariant", cancelHref: here, title: ctx.t(v ? "editVariant" : "newVariant"), submitLabel: ctx.t(v ? "saveVariant" : "addVariantSubmit"),
     ...(v ? { secondaryAction: { label: ctx.t("deleteVariant"), action: "deleteVariant", confirm: ctx.t("deleteVariantConfirm") } } : {}),
     fields: [
       { name: "id", kind: "hidden", value: p.id },
@@ -362,7 +362,7 @@ async function orderDialog(ctx, id) {
   if (!o.erased) extra.push({ label: ctx.t("resendLink"), action: "resendLink" });
   const erasable = can(ctx, "setup") && !o.erased && Ret.ENDED.includes(o.state) && !Ret.holdReason(o);
   return [{
-    type: "adminForm", presentation: "dialog", action: "saveOrder", cancelHref: "?", title: `${ctx.t("orderNumber", { n: o.number })} · ${money(o.total)}${o.shipping ? ` · ${ctx.t("shipLabel")} ${o.shipping.pickup ? ctx.t("shipPickup") : `${o.shipping.price === 0 ? ctx.t("shipFree") : money(o.shipping.price)}${o.shipping.country ? ` (${o.shipping.country})` : ""}`}` : ""}`, submitLabel: ctx.t("saveOrder"),
+    type: "adminForm", touch: true, presentation: "dialog", action: "saveOrder", cancelHref: "?", title: `${ctx.t("orderNumber", { n: o.number })} · ${money(o.total)}${o.shipping ? ` · ${ctx.t("shipLabel")} ${o.shipping.pickup ? ctx.t("shipPickup") : `${o.shipping.price === 0 ? ctx.t("shipFree") : money(o.shipping.price)}${o.shipping.country ? ` (${o.shipping.country})` : ""}`}` : ""}`, submitLabel: ctx.t("saveOrder"),
     ...(extra.length ? { extraActions: extra } : {}),
     ...(erasable ? { secondaryAction: { label: ctx.t("eraseNow"), action: "eraseNow", confirm: ctx.t("eraseConfirm") } } : {}),
     fields,
@@ -377,7 +377,7 @@ async function refundDialog(ctx, id, which) {
   const second = which === "second", retry = R.requestedLine(o, second ? "second" : "main"), left = R.refundable(o, second ? "second" : "main") + (retry?.amount ?? 0), money = (c) => formatMoney(c, o.currency, ctx.locale);
   if (!left) return [{ type: "banner", tone: "warning", text: ctx.t(o.payment?.mode === "live" ? "errRefund_live" : "errRefund_nothing") }];
   return [{
-    type: "adminForm", presentation: "dialog", action: "refund", cancelHref: "?", title: ctx.t(second ? "refundSecondTitle" : "refundTitle", { n: o.number }), submitLabel: ctx.t(second ? "submitRefundSecond" : "submitRefund"),
+    type: "adminForm", touch: true, presentation: "dialog", action: "refund", cancelHref: "?", title: ctx.t(second ? "refundSecondTitle" : "refundTitle", { n: o.number }), submitLabel: ctx.t(second ? "submitRefundSecond" : "submitRefund"),
     fields: [
       { name: "id", kind: "hidden", value: o.id },
       { name: "payment", kind: "hidden", value: second ? "second" : "main" },
@@ -391,7 +391,7 @@ async function refundDialog(ctx, id, which) {
 
 /** The export of one customer's data: a page of its own (a window holds a form only) with the download button, for the people who can see contact details. */
 async function exportPage(ctx, id) {
-  const back = { type: "links", items: [{ label: ctx.t("back"), href: "?" }] };
+  const back = { type: "links", touch: true, items: [{ label: ctx.t("back"), href: "?" }] };
   if (!can(ctx, "email.view")) return [{ type: "banner", tone: "warning", text: ctx.t("noRightContact") }, back];
   const o = await D.getOrder(ctx, id);
   if (!o) return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }, back];
