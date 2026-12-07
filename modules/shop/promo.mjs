@@ -1,4 +1,4 @@
-// Shop (not published): discount codes. The engine only: no screen yet. Everything here runs on the server; the browser sends a typed code and nothing else.
+// Shop (not published): discount codes. The engine; the screens are in promoadmin.mjs (the administration) and in the cart panel of scripts/shop.js. Everything here runs on the server; the browser sends a typed code and nothing else.
 //
 // ONE CODE PER ORDER, no other discount. The amount comes from `priceOrder` (money.mjs): in cents, rounded down, never above the total of the targeted lines.
 // ONE ANSWER FOR EVERY REFUSAL. Unknown, not started, expired, used up, not applicable, paused: the customer reads the same sentence (`promoInvalid`), with the same
@@ -31,6 +31,8 @@ const { priceOrder } = await import(`./money.mjs${v}`);
 const G = await import(`./promoguard.mjs${v}`);
 
 const MAX_CODE = 32, MAX_USES = 1_000_000, MAX_TARGETS = 50, MAX_PROMOS = 200;
+/** The bounds the screen tells the person about. */
+export const PROMO_LIMITS = { codes: MAX_PROMOS, uses: MAX_USES };
 const lockKey = (ctx, promoId) => `${ctx.instance.key}|promo|${promoId}`;
 
 /** "  summer 20 " → "SUMMER20". "" when the text cannot be a code (2 to 32 letters, digits, "-" or "_"). Compared case-insensitively because both sides are normalised. */
@@ -116,6 +118,16 @@ export async function setEnabled(ctx, id, enabled) {
   await ctx.api.store.update(id, { ...row.data, enabled: Boolean(enabled) });
   return { ok: true };
 }
+/** Delete a code (idempotent). Placed orders keep their own copy of the discount; the uses stay as the journal of used codes and end by themselves. Carts holding the code lose its discount at once. */
+export async function deletePromo(ctx, id) {
+  const row = idOk(id) ? await ctx.api.store.get(id) : null;
+  if (!isPromo(row)) return { ok: true };
+  return withLock(`${ctx.instance.key}|promocode|${row.data.code}`, async () => { await ctx.api.store.remove(id); return { ok: true }; });
+}
+/** Is there at least one code turned on (the cart then offers the field to type one). */
+export async function anyEnabled(ctx) {
+  return (await ctx.api.store.page("promos", { order: "asc", limit: MAX_PROMOS })).items.some((r) => isPromo(r) && r.data.enabled === true);
+}
 export async function getPromo(ctx, id) { const row = idOk(id) ? await ctx.api.store.get(id) : null; return isPromo(row) ? view(row) : null; }
 export async function findPromo(ctx, code) { const k = normalizeCode(code); const row = k ? await ctx.api.store.getByKey("promos", k) : null; return isPromo(row) ? view(row) : null; }
 /** Every code with `usedCount` (derived: confirmed uses and reservations still held). */
@@ -125,7 +137,7 @@ export async function listPromos(ctx, now = Date.now()) {
   for (const r of rows) out.push({ ...view(r), usedCount: accepted(await useRows(ctx, r.id), { maxUses: null }, now).used });
   return out;
 }
-/** The words of a refusal of `savePromo` / `setEnabled` that the person who sells must read (the screen comes later). */
+/** The words of a refusal of `setEnabled` that the person who sells must read. */
 export const refusalMessage = (ctx, reason) => (reason === "single_server" ? ctx.t("promoNeedsOneServer") : ctx.t("promoInvalid"));
 
 // ── Uses ───────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -1,5 +1,5 @@
 // Shop (EXPERIMENTAL prototype): administration. Views of one panel: the state of the shop with its pause and the setup assistant (first), then products (a list with search, filter, on-sale switch and windows),
-// orders, shipping; the variants of one product (`?variants=<product>`, one window per variant), the sheet of one order.
+// orders, shipping; the tab "Promo codes" (promoadmin.mjs); the variants of one product (`?variants=<product>`, one window per variant), the sheet of one order.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const { esc, formatMoney, currencyOf, idOk, num, ORDER_STATES, NEXT_STATES, mailReady, labelOf } = await import(`./lib.mjs${v}`);
 const L = await import(`./lib.mjs${v}`);
@@ -13,6 +13,7 @@ const St = await import(`./state.mjs${v}`);
 const Legal = await import(`./legal.mjs${v}`);
 const R = await import(`./refunds.mjs${v}`);
 const Ret = await import(`./retention.mjs${v}`);
+const PA = await import(`./promoadmin.mjs${v}`);
 
 const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
 const one = (x) => (typeof x === "string" ? x : Array.isArray(x) ? String(x[0] ?? "") : "");
@@ -26,7 +27,7 @@ export async function adminPanel(ctx, { query } = {}) {
   if (idOk(one(q.variants))) return variantsPage(ctx, one(q.variants), one(q.variant));
   // A product or its stock is edited in a window above the list (the list keeps its search and place); the address stays the source of truth.
   const dialog = idOk(one(q.order)) ? await orderDialog(ctx, one(q.order)) : idOk(one(q.refund)) ? await refundDialog(ctx, one(q.refund), one(q.payment)) : one(q.seller) === "1" ? await sellerDialog(ctx) : Legal.DOCS.includes(one(q.legal)) ? await legalDialog(ctx, one(q.legal), one(q.fresh) === "1") : one(q.edit) === "new" || idOk(one(q.edit)) ? await productDialog(ctx, one(q.edit)) : idOk(one(q.stock)) ? await stockDialog(ctx, one(q.stock)) : Ship.MODES.includes(one(q.shipping)) ? await shippingDialog(ctx, one(q.shipping)) : [];
-  return [...dialog, ...(await overview(ctx))];
+  return [...dialog, ...(await overview(ctx)), ...(await PA.promoBlocks(ctx, q))];   // the "Promo codes" tab: its blocks carry `tab`, and its window opens from its own address (`?tab=promos&promo=…`)
 }
 
 async function overview(ctx) {
@@ -581,6 +582,7 @@ actions.refund = async (ctx, values) => {
   if (r.reason === "amount") { const o = await D.getOrder(ctx, values.id); return { errors: { amount: ctx.t("errRefundMax", { max: formatMoney(r.max ?? 0, o?.currency ?? currencyOf(ctx), ctx.locale) }) } }; }
   return fail(ctx, r.reason === "unknown" ? "notFound" : `errRefund_${r.reason}`);
 };
+Object.assign(actions, PA.actions);   // the discount-code screen: create / change, preview, switch, delete (all asked of the right to manage the shop)
 export const adminActions = Object.fromEntries(Object.entries(actions).map(([name, run]) => [name, { right: RIGHT[name] ?? "manage", run }]));
 export async function adminBadge(ctx) {
   return (await D.listOrders(ctx)).filter((o) => o.state === "paid" || o.state === "paid_to_resolve" || o.flag || R.secondDue(o)).length;
