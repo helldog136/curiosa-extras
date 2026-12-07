@@ -1,6 +1,6 @@
 // Shop (EXPERIMENTAL prototype): the public page (catalogue) and the private order page. Everything a person typed goes through esc().
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const { esc, formatMoney, currencyOf, isToken, num, labelOf } = await import(`./lib.mjs${v}`);
+const { esc, formatMoney, currencyOf, isToken, num, labelOf, dateTimeText } = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const S = await import(`./stock.mjs${v}`);
 const P = await import(`./payments.mjs${v}`);
@@ -46,7 +46,7 @@ export async function page(ctx, { segments = [] } = {}) {
       const note = stockNote(ctx, a);
       rows.push(`<form class="sh-var sh-add" method="post" action="${base}/add"><input type="hidden" name="productId" value="${esc(p.id)}"><input type="hidden" name="variantId" value="${esc(v.id)}"><input type="hidden" name="qty" value="1"><input class="sh-hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">`
         + `<span>${esc(labelOf(ctx, v))} <strong>${esc(formatMoney(v.price, currency, ctx.locale))}</strong>${note ? ` <span class="sh-badge">${esc(note)}</span>` : ""}</span>`
-        + `<button class="sh-btn" type="submit"${a.available <= 0 ? " disabled" : ""}>${esc(ctx.t("addToCart"))}</button></form>`);
+        + (a.available <= 0 ? "" : `<button class="sh-btn" type="submit">${esc(ctx.t("addToCart"))}</button>`) + `</form>`);   // sold out: the word "Sold out" is the whole answer, no button that cannot work
     }
     const photos = p.photos ?? [];
     const first = photos[0] ? `<img class="sh-ph" src="${esc(photos[0].src)}?c=1.3333_1_0.5_0.5_ffffff" alt="${esc(photos[0].alt || p.title)}" loading="lazy" width="640" height="480">` : "";
@@ -93,7 +93,7 @@ async function trackPage(ctx, token) {
   }
   const money = (c) => formatMoney(c, order.currency, ctx.locale);
   const sh = order.shipping;
-  const shipLine = !sh ? "" : sh.pickup ? `<li><span>${esc(ctx.t("shipPickup"))}</span><span></span></li>` : `<li><span>${esc(ctx.t("shipLabel"))}${sh.country ? ` (${esc(sh.country)})` : ""}</span><span>${esc(sh.price === 0 ? ctx.t("shipFree") : money(sh.price))}</span></li>`;
+  const shipLine = !sh ? "" : sh.pickup ? `<li><span>${esc(ctx.t("shipPickup"))}</span><span></span></li>` : `<li><span>${esc(ctx.t("shipLabel"))}${sh.country ? ` (${esc(Ship.countryName(sh.country, ctx.locale))})` : ""}</span><span>${esc(sh.price === 0 ? ctx.t("shipFree") : money(sh.price))}</span></li>`;
   const lines = order.lines.map((l) => `<li><span>${esc(l.qty)} × ${esc(l.title)}${l.label ? ` (${esc(l.label)})` : ""}</span><span>${esc(money(l.sum))}</span></li>`).join("") + shipLine;
   const pay = order.payment, waiting = order.state === "awaiting_payment" && order.holdUntil > Date.now();
   // A new payment page is a new checkout: while the shop is closed the button is replaced by the plain sentence (a payment page already open is not touched).
@@ -104,11 +104,14 @@ async function trackPage(ctx, token) {
     : `<p><a class="sh-btn" style="display:inline-block;text-decoration:none;line-height:1.6" href="${esc(pay.checkoutUrl)}" rel="noopener">${esc(ctx.t("payNow"))}</a></p><p class="sh-muted">${esc(ctx.t("payPending"))}</p>`;
   const startFailed = order.state === "awaiting_payment" && !pay && order.history.some((h) => h.s === "payment_start_failed")
     ? `<p role="status">${esc(ctx.t("payStartFailed"))}</p>${again("tryAgain")}` : "";
-  const hist = order.history.filter((h) => ORDER_STATES.includes(h.s)).map((h) => `<li>${esc(ctx.t(`state_${h.s}`))} <time>${esc(h.at.slice(0, 16).replace("T", " "))}</time></li>`).join("");
-  const html = `${style()}<div class="sh"><section class="sh-card"><h3>${esc(ctx.t("orderNumber", { n: order.number }))}</h3><p role="status"><strong>${esc(ctx.t(`state_${order.state}`))}</strong></p>`
+  // The present state is the title (with its date): the list holds only the steps before it, so no state is written twice.
+  const steps = order.history.filter((h) => ORDER_STATES.includes(h.s)), last = steps[steps.length - 1];
+  const nowAt = last && last.s === order.state ? last : null;
+  const hist = (nowAt ? steps.slice(0, -1) : steps).map((h) => `<li>${esc(ctx.t(`state_${h.s}`))} <time datetime="${esc(h.at)}">${esc(dateTimeText(h.at, ctx.locale))}</time></li>`).join("");
+  const html = `${style()}<div class="sh"><section class="sh-card"><h3>${esc(ctx.t("orderNumber", { n: order.number }))}</h3><p role="status"><strong>${esc(ctx.t(`state_${order.state}`))}</strong>${nowAt ? ` <time class="sh-muted" datetime="${esc(nowAt.at)}">${esc(dateTimeText(nowAt.at, ctx.locale))}</time>` : ""}</p>`
     + (order.state === "awaiting_payment" && !pay ? `<p class="sh-muted">${esc(ctx.t("awaitingHelp"))}</p>${String(ctx.setting("manualPayment") ?? "").trim() ? `<p style="white-space:pre-line">${esc(String(ctx.setting("manualPayment")).trim())}</p>` : ""}` : "") + payBlock + startFailed
     + `<ul class="sh-lines">${lines}</ul><p><strong>${esc(ctx.t("total"))} ${esc(money(order.total))}</strong>${order.includedTax ? ` <span class="sh-muted">${esc(ctx.t("includesTax", { amount: money(order.includedTax) }))}</span>` : ""}</p>`
     + (order.tracking ? `<p>${esc(ctx.t("trackingNumber"))} <strong>${esc(order.tracking)}</strong></p>` : "")
-    + `<ul class="sh-lines">${hist}</ul></section></div>`;
+    + (hist ? `<ul class="sh-lines">${hist}</ul>` : "") + `</section></div>`;
   return { title: ctx.t("trackTitle"), blocks: [{ type: "html", html }], robots: "noindex" };
 }

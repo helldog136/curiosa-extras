@@ -76,7 +76,6 @@
   "err_stock": "Écrivez un nombre entier, par exemple 3.",
   "err_tax": "Écrivez un taux entre 0 et 100, par exemple 21.",
   "saveProduct": "Enregistrer le produit",
-  "toResolveBanner": "{n} commande(s) payée(s) à régler",
   "resolveHelp": "Cette commande a été payée après la libération des pièces, qui sont parties. Décidez d'un remboursement ou d'un réapprovisionnement.",
   "markPaid": "Marquer comme payée",
   "markedPaid": "Marquée comme payée.",
@@ -350,7 +349,6 @@
   "followRefundedPart": "Remboursé en partie {amount}",
   "followHold": "Effacement en attente",
   "followErased": "Données effacées",
-  "keepState": "Laisser tel quel",
   "exAddress": "1 rue de l'Exemple, 1000 Bruxelles, Belgique",
   "fCustomerName": "Nom de la personne qui commande",
   "fCustomerEmail": "Adresse e-mail de la personne qui commande",
@@ -473,5 +471,11 @@
   "promoLabel": "Votre code",
   "promoApply": "Appliquer le code",
   "promoRemove": "Retirer le code",
-  "promoLine": "Réduction ({code})"
+  "promoLine": "Réduction ({code})",
+  "toResolveOne": "Voir la commande payée à régler",
+  "toResolveMany": "Voir la première des {n} commandes payées à régler",
+  "resendLinkConfirm": "Envoyer un nouveau lien ? Le précédent ne fonctionne plus.",
+  "markPaidConfirm": "Marquer cette commande comme payée ? À utiliser si le paiement est arrivé autrement.",
+  "errNotWaiting": "Seule une commande en attente de paiement peut être marquée comme payée.",
+  "promoErrEnded": "Ce code est terminé. Choisissez des dates plus tardives, par exemple du 1er au 24 décembre."
 }

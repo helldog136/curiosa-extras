@@ -76,7 +76,6 @@
   "err_stock": "Write a whole number, for example 3.",
   "err_tax": "Write a rate between 0 and 100, for example 21.",
   "saveProduct": "Save the product",
-  "toResolveBanner": "{n} paid order(s) to resolve",
   "resolveHelp": "This order was paid after the pieces were released and they are gone. Decide on a refund or a restock.",
   "markPaid": "Mark as paid",
   "markedPaid": "Marked as paid.",
@@ -350,7 +349,6 @@
   "followRefundedPart": "Partly refunded {amount}",
   "followHold": "Erasure on hold",
   "followErased": "Data erased",
-  "keepState": "Keep as it is",
   "exAddress": "1 Example street, 1000 Brussels, Belgium",
   "fCustomerName": "Customer name",
   "fCustomerEmail": "Customer e-mail address",
@@ -473,5 +471,11 @@
   "promoLabel": "Your code",
   "promoApply": "Apply the code",
   "promoRemove": "Remove the code",
-  "promoLine": "Discount ({code})"
+  "promoLine": "Discount ({code})",
+  "toResolveOne": "View the paid order to resolve",
+  "toResolveMany": "View the first of {n} paid orders to resolve",
+  "resendLinkConfirm": "Send a new link? The previous one no longer works.",
+  "markPaidConfirm": "Mark this order as paid? Use it when the payment came another way.",
+  "errNotWaiting": "Only an order waiting for payment can be marked as paid.",
+  "promoErrEnded": "This code has ended. Pick later dates, for example 1 December to 24 December."
 }

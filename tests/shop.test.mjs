@@ -314,7 +314,8 @@ test("shop page: escapes everything, shows stock notes, loads its script; unknow
   const page = await def.page(ctx, { segments: [] });
   const html = page.blocks[0].html;
   assert.ok(!html.includes("<img src=x") && !html.includes("<b>Saturday"));
-  assert.match(html, /Only 1 left/); assert.match(html, /Sold out/); assert.match(html, /disabled/);
+  assert.match(html, /Only 1 left/); assert.match(html, /Sold out/); assert.doesNotMatch(html.replace(/<style>.*?<\/style>/s, ""), /disabled/, "a sold-out option has the word and no button that cannot work");
+  assert.equal((html.match(/class="sh-btn" type="submit"/g) ?? []).length, 1, "only the option still in stock keeps its button");
   assert.deepEqual(page.scripts, ["shop.js"]);
   assert.equal((await def.page(ctx, { segments: ["nope"] })).notFound, true);
   const empty = mk();

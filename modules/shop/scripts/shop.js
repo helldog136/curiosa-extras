@@ -17,8 +17,17 @@
   var SHIP = { mode: "none", countries: [], info: "" };
   try { SHIP = JSON.parse(root.dataset.ship || "{}"); } catch (e) { /* the default: pickup */ }
   var country = "";
+  // What the visitor typed is kept here as it is typed: the cart is drawn again after every change (country, code, removal, end of the hold), and nothing typed may be lost with it.
+  var draft = { name: "", email: "", address: "", code: "", promoOpen: false, terms: "" };
+  root.addEventListener("input", function (e) {
+    var n = e.target && e.target.name;
+    if (n === "name" || n === "email" || n === "address" || n === "code") draft[n] = e.target.value;
+  });
+  root.addEventListener("change", function (e) { if (e.target && e.target.name === "terms") draft.terms = e.target.checked ? e.target.value : ""; });
+  root.addEventListener("toggle", function (e) { if (e.target && e.target.className === "sh-promo") draft.promoOpen = e.target.open; }, true);
   function render(cart) {
     currency = cart.currency || currency; left = cart.secondsLeft || 0;
+    var focused = document.activeElement && root.contains(document.activeElement) ? document.activeElement.id : "";
     root.textContent = "";
     root.appendChild(el("h3", { text: T.cart }));
     if (!cart.lines || !cart.lines.length) { root.appendChild(el("p", { "class": "sh-muted", text: cart.expired ? T.expired : T.empty })); root.appendChild(el("p", { "class": "sh-msg", role: "status" })); return; }
@@ -43,7 +52,8 @@
       sel.addEventListener("change", function () { country = sel.value; load(); });
       root.appendChild(el("p", {}, [el("label", { "for": "sh-country", text: T.country }), sel]));
     }
-    var shipText = ship.ok ? (ship.pickup ? T.shipPickup + (ship.info ? ": " + ship.info : "") : (ship.price === 0 ? T.shipFree : T.shipLabel + " " + money(ship.price))) : (ship.reason === "undelivered" ? T.shipNone : (SHIP.mode === "zones" ? T.countryPick : ""));
+    // No country chosen yet is not an error: the menu says "Choose a country" by itself. Only a country we do not serve is said here.
+    var shipText = ship.ok ? (ship.pickup ? T.shipPickup + (ship.info ? ": " + ship.info : "") : (ship.price === 0 ? T.shipFree : T.shipLabel + " " + money(ship.price))) : (ship.reason === "undelivered" ? T.shipNone : "");
     if (shipText) root.appendChild(el("p", { "class": ship.ok ? "sh-muted" : "sh-err", role: "status", text: shipText }));
     root.appendChild(el("p", {}, [el("strong", { text: T.total + " " + money(cart.grand != null ? cart.grand : cart.total) })]));
     root.appendChild(el("p", { "class": "sh-muted", id: "sh-left", text: T.left + " " + clock(left) }));
@@ -68,6 +78,15 @@
     f.addEventListener("submit", function (e) { e.preventDefault(); checkout(f); });
     root.appendChild(f);
     root.appendChild(el("p", { "class": "sh-msg", role: "status" }));
+    restore(f, cart, focused);
+  }
+  // Put back what was typed before the cart was drawn again (the terms only if the version they were ticked for is still the one shown).
+  function restore(f, cart, focused) {
+    ["name", "email", "address"].forEach(function (k) { var i = f.elements[k]; if (i && draft[k]) i.value = draft[k]; });
+    var box = f.elements.terms; if (box && draft.terms && cart.terms && draft.terms === cart.terms.id) box.checked = true;
+    var code = document.getElementById("sh-promo"); if (code && draft.code) code.value = draft.code;
+    var pd = root.querySelector(".sh-promo"); if (pd && draft.promoOpen) pd.open = true;
+    if (focused) { var back = document.getElementById(focused); if (back && back.focus) back.focus(); }
   }
   function promoBox() {
     var input = el("input", { "class": "sh-in", id: "sh-promo", name: "code", type: "text", maxlength: "64", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", required: "required" });
@@ -79,7 +98,7 @@
   function applyPromo(code) {
     var s = document.getElementById("sh-err-promo"); if (s) s.textContent = "";
     post("promo", { code: code }, function (r) {
-      if (r.body.ok) { load(); return; }
+      if (r.body.ok) { draft.code = ""; draft.promoOpen = false; load(); return; }
       if (r.body.reason === "expired") { say(T.expired, true); load(); return; }
       if (r.body.reason === "closed") { say(T.closed, true); return; }
       var e = document.getElementById("sh-err-promo"), i = document.getElementById("sh-promo");
@@ -104,7 +123,7 @@
       var errs = r.body.errors || {}, first = null;
       if (errs.promo) { say(T.promoInvalid, true); load(); return; }   // the code stopped being good (dates, uses): the cart is read again without it
       Object.keys(errs).forEach(function (k) { var s = document.getElementById("sh-err-" + k); if (s) { s.textContent = (k === "terms" && errs[k] === "changed" ? T.errTermsChanged : T["err" + k.charAt(0).toUpperCase() + k.slice(1)]) || T.generic; first = first || document.getElementById(k === "address" ? "sh-address" : k === "country" ? "sh-country" : "sh-" + k); } });
-      if (errs.terms === "changed") { fetch(base + "/cart?country=" + encodeURIComponent(country), { credentials: "same-origin" }).then(function (x) { return x.json(); }).then(function (c) { var b = document.getElementById("sh-terms"); if (b && c.terms) { b.value = c.terms.id; b.checked = false; } }).catch(function () {}); }
+      if (errs.terms === "changed") { fetch(base + "/cart?country=" + encodeURIComponent(country), { credentials: "same-origin" }).then(function (x) { return x.json(); }).then(function (c) { var b = document.getElementById("sh-terms"); if (b && c.terms) { b.value = c.terms.id; b.checked = false; draft.terms = ""; } }).catch(function () {}); }
       if (first) first.focus(); else { say(r.body.reason === "expired" ? T.expired : r.body.reason === "closed" ? T.closed : T.generic, true); load(); }
     });
   }
