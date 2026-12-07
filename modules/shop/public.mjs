@@ -22,7 +22,7 @@ const CSS = `.sh{max-width:56rem;display:grid;gap:1rem}.sh *{box-sizing:border-b
 .sh-badge{font-size:.85rem;font-weight:600;color:var(--v-warning)}.sh-msg{min-height:1.2em;margin:0}.sh-err{color:var(--v-danger)}
 .sh-hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}.sh-lines{list-style:none;margin:0;padding:0;display:grid;gap:.4rem}
 .sh-lines li{display:flex;flex-wrap:wrap;gap:.25rem .75rem;align-items:center;justify-content:space-between}
-.sh-link{display:inline-block;min-height:44px;line-height:44px}.sh-block{display:block}.sh-check{display:flex;gap:.6rem;align-items:center;min-height:44px}.sh-check input{width:1.4rem;height:1.4rem;flex:none}
+.sh-link{display:inline-block;min-height:44px;line-height:44px}.sh-block{display:block}.sh-check{display:flex;gap:.6rem;align-items:center;min-height:44px;cursor:pointer}.sh-check input{width:1.4rem;height:1.4rem;flex:none}
 .sh-promo summary{display:flex;align-items:center;min-height:44px;cursor:pointer}.sh-promo form{display:grid;gap:.5rem;margin-top:.5rem}.sh-promo-line{display:flex;flex-wrap:wrap;gap:.25rem .75rem;align-items:center;justify-content:space-between;margin:0}
 .sh-doc{line-height:1.6}.sh-doc h2{font-size:1.1rem;margin:1.25rem 0 .4rem}.sh-doc p,.sh-doc ul{margin:.4rem 0;overflow-wrap:anywhere}.sh-doc ul{padding-left:1.25rem}.sh-nav{display:flex;flex-wrap:wrap;gap:.5rem 1rem;margin:0;padding:0;list-style:none}.sh-nav a{display:inline-block;min-height:44px;line-height:44px}`;
 const style = () => `<style>${CSS}</style>`;
