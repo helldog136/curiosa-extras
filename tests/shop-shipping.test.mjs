@@ -188,7 +188,7 @@ test("the administration: the setup in one line, a warning until it is chosen, o
   assert.ok((await def.adminActions.saveShipping.run(ctx, { mode: "flat", flat: "4.50" })).ok);
   assert.match(await text(), /One price for everyone: €4\.50/);
   assert.ok((await def.adminActions.saveShipping.run(ctx, { mode: "zones", ...ZONES, price_world: "" })).ok);
-  assert.match(await text(), /By zone: Inside BE €5\.00 · Europe €9\.00 · Rest of the world not delivered/);
+  assert.match(await text(), /By zone: Inside Belgium €5\.00 · Europe €9\.00 · Rest of the world not delivered/);
   assert.match((await def.adminActions.saveShipping.run(ctx, { mode: "zones", ...ZONES, homeCountry: "" })).errors.homeCountry, /Choose your country/);
   const viewer = mk({ rights: [] }); viewer.api.store = ctx.api.store;
   assert.ok((await def.adminActions.saveShipping.run(viewer, { mode: "flat", flat: "1" })).error);

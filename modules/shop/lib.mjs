@@ -83,7 +83,14 @@ export function dayText(when, lang) {
   if (Number.isNaN(d.getTime())) return "";
   try { return new Intl.DateTimeFormat(lang || "en", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }).format(d); } catch { return d.toISOString().slice(0, 10); }
 }
-/** A day and a time, written in the language of the page: "15 Jun 2026 10:00" (the time of the server, UTC, as the stored date). */
+/** The same day for a table cell: its spaces cannot break, so "15 juin 2026" stays on one line whatever the room left by the other columns. */
+export function dayCellText(when, lang) { return dayText(when, lang).replace(/ /g, "\u00a0"); }
+/** A text cut to `max` characters with "…" (the full text goes in the tooltip of the cell). */
+export function clipText(text, max) {
+  const t = String(text ?? "");
+  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+}
+/** A day and a time, written in the language of the page: "Jun 15, 2026 10:00" (the time of the server, UTC, as the stored date). */
 export function dateTimeText(when, lang) {
   const d = new Date(when);
   if (Number.isNaN(d.getTime())) return "";
