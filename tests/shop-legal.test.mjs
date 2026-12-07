@@ -670,3 +670,22 @@ test("texts: English and French have the same keys and the same {variables}; eve
   assert.ok([en, fr].every((l) => l.vatNumberHelp.length <= 60 && l.companyNumberHelp.length <= 60), "a visible help is one short line");
   assert.doesNotMatch(JSON.stringify({ r: manifest.rights, s: manifest.settings, l: manifest.logEvents }), /legal|terms/i, "no new right, setting or journal event: only the privacy text mentions the accepted terms");
 });
+
+// ── 9. Phase review (A8): the privacy text, two helps, the README limits ─────────────────────────────────────────
+test("privacy text: the time of acceptance in both languages, an unconfirmed refund holds the data, 500 characters at most", () => {
+  const { en: pe, fr: pf } = manifest.privacy;
+  assert.ok(pe.length <= 500 && pf.length <= 500, `${pe.length} / ${pf.length}`);
+  assert.match(pe, /terms version and time/); assert.match(pf, /version des conditions acceptée et heure/, "the French text says the time too");
+  assert.match(pe, /an unconfirmed refund/); assert.match(pf, /un remboursement non confirmé/);
+});
+test("the helps of the seller window: the dispute body is often required to be confirmed, a person who sells regularly is a business; no named role", () => {
+  assert.match(en.mediationHelp, /often required for online sales\. To be confirmed before any real use\./);
+  assert.match(fr.mediationHelp, /souvent obligatoire pour la vente en ligne\. À confirmer avant tout usage réel\./);
+  assert.match(en.sellerKindHelp, /sells regularly is a business/); assert.match(fr.sellerKindHelp, /vend de façon régulière est un professionnel/);
+  assert.doesNotMatch(JSON.stringify([en.mediationHelp, fr.mediationHelp, en.sellerKindHelp, fr.sellerKindHelp]), /lawyer|accountant|avocat\b|comptable\b/i);
+});
+test("README: the limits are written in plain words (test mode, one server, generated legal text, pending refunds, no idempotency header, migration)", () => {
+  const readme = fs.readFileSync(`${DIR}/README.md`, "utf8");
+  for (const re of [/## Limits/, /Test mode only/, /One server only/, /to be confirmed before any real use/, /\(`amountRefunded`\) already counts a refund that is still pending\. This was not observed/, /No idempotency header is sent to Mollie/, /has no answer stored for it\. Its step 1 reads "To complete"/]) assert.match(readme, re);
+  assert.doesNotMatch(readme, /extension|lawyer|accountant/i);
+});
