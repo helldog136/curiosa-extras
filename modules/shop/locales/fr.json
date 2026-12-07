@@ -396,5 +396,7 @@
   "followCheck": "À vérifier",
   "errRefund_unconfirmed": "Un remboursement attend sa confirmation. Rouvrez le remboursement pour le régler, et vérifiez-le dans le compte de votre module de paiement.",
   "followRefundCheck": "Remboursement à vérifier",
-  "followRefundCheckTip": "Le module de paiement n'a pas confirmé un remboursement depuis longtemps. Vérifiez-le dans le compte de votre module de paiement."
+  "followRefundCheckTip": "Le module de paiement n'a pas confirmé un remboursement depuis longtemps. Vérifiez-le dans le compte de votre module de paiement.",
+  "promoInvalid": "Ce code n'est pas valable. Vérifiez la saisie (par exemple : ETE20) ou continuez sans code.",
+  "promoNeedsOneServer": "Un code à usages limités demande le réglage « Ce site tourne sur un seul serveur ». Activez-le, ou retirez la limite."
 }

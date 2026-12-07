@@ -4,12 +4,14 @@ const v = new URL(import.meta.url).search;   // the module's version travels to 
 const { LIMITS, cartMs, hashToken, newToken, isToken, labelOf } = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const S = await import(`./stock.mjs${v}`);
+const Promo = await import(`./promo.mjs${v}`);
 
 const isLive = (cart, now) => cart && cart.status === "open" && cart.expiresAt > now;
 
 /** Drop every reservation of a dead cart (idempotent). */
 async function discard(ctx, cart) {
   for (const l of cart.lines ?? []) await S.release(ctx, l.rid);
+  if (cart.promo?.useId) await Promo.release(ctx, cart.promo.useId);   // the use of a discount code goes back with the pieces
 }
 
 /**
@@ -59,23 +61,60 @@ async function restartTimer(ctx, cart, expiresAt, now) {
   cart.lines = kept;
   cart.expiresAt = expiresAt;
   await D.saveCart(ctx, cart);
+  if (cart.promo?.useId) await Promo.extend(ctx, cart.promo.useId, expiresAt, now);   // the use of a discount code expires with the cart's reservations
+}
+
+/** The cart's lines as `priceOrder` takes them, with the CURRENT prices of the stored products (never a price from the browser). */
+async function pricingLines(ctx, cart) {
+  const out = [];
+  for (const l of cart.lines) {
+    const product = await D.getProduct(ctx, l.productId);
+    const variant = product?.variants.find((v) => v.id === l.variantId);
+    if (product && variant) out.push({ productId: product.id, unitCents: variant.price, qty: l.qty, taxRate: product.taxRate ?? 0 });
+  }
+  return out;
+}
+
+/**
+ * Put a discount code on the cart (one code per order; typing another replaces it), or take it off when `rawCode` is empty. The use is reserved with the cart.
+ * Returns { ok: true, code, discountCents } | { ok: true, removed: true } | { ok: false, reason: "expired" } (no live cart)
+ * | { ok: false, reason: "promo", detail } (ONE answer for the customer whatever the cause; `detail` is for the journal and the tests, never for the browser).
+ * `ip`: the visitor's salted fingerprint, for the limit of failed tries.
+ */
+export async function applyPromo(ctx, token, rawCode, { ip } = {}, now = Date.now()) {
+  const cart = isToken(token) ? await D.findCart(ctx, token) : null;
+  if (!isLive(cart, now)) return { ok: false, reason: "expired" };
+  if (!String(rawCode ?? "").trim()) {
+    if (cart.promo?.useId) await Promo.release(ctx, cart.promo.useId);
+    if (cart.promo) { delete cart.promo; await D.saveCart(ctx, cart); }
+    return { ok: true, removed: true };
+  }
+  if (!cart.lines.length) return { ok: false, reason: "promo", detail: "empty" };
+  const r = await Promo.reserve(ctx, cart, rawCode, await pricingLines(ctx, cart), { ip }, now);
+  if (!r.ok) return r;
+  cart.promo = r.promo;
+  await D.saveCart(ctx, cart);
+  return { ok: true, code: r.promo.code, discountCents: r.discountCents };
 }
 
 /** What the visitor sees: live lines with snapshot-free current prices, total and seconds left. */
 export async function viewCart(ctx, token, now = Date.now()) {
   const cart = isToken(token) ? await D.findCart(ctx, token) : null;
-  if (!isLive(cart, now)) return { lines: [], total: 0, secondsLeft: 0, expired: Boolean(cart) };
+  if (!isLive(cart, now)) return { lines: [], total: 0, discount: 0, promoCode: "", secondsLeft: 0, expired: Boolean(cart) };
   const lines = [];
   let total = 0;
+  const priced = [];
   for (const l of cart.lines) {
     const product = await D.getProduct(ctx, l.productId);
     const variant = product?.variants.find((v) => v.id === l.variantId);
     if (!product || !variant) continue;
     const sum = variant.price * l.qty;
     total += sum;
+    priced.push({ productId: product.id, unitCents: variant.price, qty: l.qty, taxRate: product.taxRate ?? 0 });
     lines.push({ rid: l.rid, productId: l.productId, variantId: l.variantId, title: product.title, label: labelOf(ctx, variant), qty: l.qty, unit: variant.price, sum });
   }
-  return { lines, total, secondsLeft: Math.max(0, Math.round((cart.expiresAt - now) / 1000)), expired: false };
+  const promo = await Promo.currentDiscount(ctx, cart, priced, now);   // `total` stays the goods before any discount
+  return { lines, total, discount: promo.discountCents, promoCode: promo.code, secondsLeft: Math.max(0, Math.round((cart.expiresAt - now) / 1000)), expired: false };
 }
 /** Opening the payment page also restarts the timer (decision D10). */
 export async function touch(ctx, token, now = Date.now()) {
@@ -93,7 +132,7 @@ export async function sweepCarts(ctx, now = Date.now()) {
   let removed = 0;
   for (const r of page.items) {
     const c = r.data;
-    if (c.status === "open" && c.expiresAt < now - 3_600_000) { await discard(ctx, { lines: c.lines }); await ctx.api.store.remove(r.id); removed++; }
+    if (c.status === "open" && c.expiresAt < now - 3_600_000) { await discard(ctx, { lines: c.lines, promo: c.promo }); await ctx.api.store.remove(r.id); removed++; }
     else if (c.status === "ordered" && c.at < now - 24 * 3_600_000) { await ctx.api.store.remove(r.id); removed++; }
   }
   return removed;

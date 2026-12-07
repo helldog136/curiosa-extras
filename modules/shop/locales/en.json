@@ -396,5 +396,7 @@
   "followCheck": "To check",
   "errRefund_unconfirmed": "A refund is waiting for confirmation. Open the refund again to settle it, and check it in your payment module account.",
   "followRefundCheck": "Refund to check",
-  "followRefundCheckTip": "The payment module has not confirmed a refund for a long time. Check it in your payment module account."
+  "followRefundCheckTip": "The payment module has not confirmed a refund for a long time. Check it in your payment module account.",
+  "promoInvalid": "This code is not valid. Check what you typed (for example: SUMMER20) or continue without a code.",
+  "promoNeedsOneServer": "A code with a limited number of uses needs the setting “This site runs on one server”. Turn it on, or remove the limit."
 }

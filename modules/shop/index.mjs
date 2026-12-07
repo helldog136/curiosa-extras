@@ -12,10 +12,13 @@ const Pay = await import(`./payments.mjs${v}`);
 const Mail = await import(`./mail.mjs${v}`);
 const Ret = await import(`./retention.mjs${v}`);
 const X = await import(`./export.mjs${v}`);
+const Promo = await import(`./promo.mjs${v}`);
 
-/** Housekeeping, safe to replay: dead carts, old dead reservations, orders whose hold ended. */
+/** Housekeeping, safe to replay: dead carts, old dead reservations, orders whose hold ended, ended uses of discount codes. */
 export async function cleanup(ctx, now = Date.now()) {
-  return { carts: await C.sweepCarts(ctx, now), reservations: await S.purgeDead(ctx, now), expiredOrders: await O.expireOrders(ctx, now), mailLog: await Mail.purge(ctx, now) };
+  const out = { carts: await C.sweepCarts(ctx, now), reservations: await S.purgeDead(ctx, now), expiredOrders: await O.expireOrders(ctx, now), mailLog: await Mail.purge(ctx, now) };
+  await Promo.purge(ctx, now);   // ended uses of discount codes and quiet counters of failed tries (after the orders: an expired order releases its use first)
+  return out;
 }
 
 export default {

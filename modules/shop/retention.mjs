@@ -4,7 +4,7 @@
 // (waiting for payment, paid, being prepared, shipped) is never erased. The delay is the setting `retentionDays` (14 to 400, 30 by default).
 // WAITS. Nothing is erased while an order is on hold: a dispute marked by the team (`order.hold`), a refund the payment module has not confirmed, a payment to give back
 // (a second payment, or a payment that arrived after a cancellation). The hold ends by itself when the refund is confirmed or given back.
-// ERASED. Name, delivery address, e-mail address, the private note, the carrier tracking number, the private tracking link (it stops working), the payment page address,
+// ERASED. Name, delivery address, e-mail address, the key a discount code limited per person made from that address, the private note, the carrier tracking number, the private tracking link (it stops working), the payment page address,
 // the dates of the link resends, and any e-mail of that order still waiting to go out.
 // KEPT, for the accounts, without a personal detail: order id and number, date, lines, totals, tax, shipping price and country, payment reference, the accepted terms (version and time),
 // the refund journal (amount, date, reason code). The journal line of the core says only how many orders were erased, never whose.
@@ -13,6 +13,7 @@ const v = new URL(import.meta.url).search;   // the module's version travels to 
 const { LIMITS, DAY, retentionDaysOf, newToken, withLock } = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const R = await import(`./refunds.mjs${v}`);
+const Promo = await import(`./promo.mjs${v}`);
 
 /** States that end an order. */
 export const ENDED = ["delivered", "cancelled", "expired"];
@@ -65,6 +66,7 @@ async function eraseNow(ctx, orderId, { now = Date.now(), manual = false } = {})
   // A new, never shown tracking token: the old private link stops working. The data and the key change in ONE write.
   if (!(await D.rotateOrderToken(ctx, { id, ...next }, newToken()))) return { ok: false, reason: "unknown" };
   await dropOutbox(ctx, id);
+  if (order.promoUseId) await Promo.forgetPerson(ctx, order.promoUseId);   // the key made from the e-mail address goes with it; the code, the date and the amount stay
   return { ok: true, erased: true };
 }
 

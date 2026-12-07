@@ -5,6 +5,7 @@ const { LIMITS, withLock, NEXT_STATES, manualHoldMs, currencyOf, clean, validEma
 const D = await import(`./data.mjs${v}`);
 const { priceOrder } = await import(`./money.mjs${v}`);
 const S = await import(`./stock.mjs${v}`);
+const Promo = await import(`./promo.mjs${v}`);
 const M = await import(`./mail.mjs${v}`);
 const Ship = await import(`./shipping.mjs${v}`);
 const { cartIsLive } = await import(`./cart.mjs${v}`);
@@ -45,7 +46,11 @@ export async function checkout(ctx, cartToken, form, now = Date.now(), { holdMs 
     found.push({ l, product, variant });
   }
   // Every amount comes from the stored products and the shipping setup, and is computed in one place (money.mjs): the browser only ever sent ids and quantities.
-  const priced = priceOrder(found.map(({ l, product, variant }) => ({ productId: product.id, unitCents: variant.price, qty: l.qty, taxRate: product.taxRate ?? 0 })), null, { priceCents: ship.price, includedTaxCents: ship.tax });
+  const pricingLines = found.map(({ l, product, variant }) => ({ productId: product.id, unitCents: variant.price, qty: l.qty, taxRate: product.taxRate ?? 0 }));
+  // One discount code at most, checked again now against these very lines (dates, switch, limit of uses, one use per person); the customer reads the same sentence whatever the cause.
+  const promo = cart.promo ? await Promo.finalize(ctx, cart, email, pricingLines, now) : { ok: true, none: true };
+  if (!promo.ok) return { ok: false, errors: { promo: "promo" } };
+  const priced = priceOrder(pricingLines, promo.none ? null : promo.pricing, { priceCents: ship.price, includedTaxCents: ship.tax });
   const lines = found.map(({ l, product, variant }, i) => ({ rid: l.rid, productId: product.id, variantId: variant.id, kind: product.kind, title: product.title, label: labelOf(ctx, variant), qty: l.qty, unit: variant.price, sum: priced.lines[i].sumCents, taxRate: product.taxRate ?? 0, includedTax: priced.lines[i].includedTaxCents, ...(D.sourceOf(product) ? { source: D.sourceOf(product) } : {}) }));   // `source`: where a product of another shop comes from; absent for the shop's own, shown nowhere yet
   const shipping = { mode: ship.mode, zone: ship.zone ?? null, country: ship.country ?? "", pickup: ship.pickup, price: ship.price, includedTax: ship.tax };   // the price is copied: a later change of the shipping setup never touches this order
   const total = priced.totalCents, tax = priced.includedTaxCents;
@@ -53,9 +58,10 @@ export async function checkout(ctx, cartToken, form, now = Date.now(), { holdMs 
   const token = newToken();
   const orderId = await D.addOrder(ctx, {
     number: newNumber(now), state: "awaiting_payment", provider: "manual", currency: currencyOf(ctx), lines, shipping, total, includedTax: tax,
-    customer: { name, email, address }, terms: { id: terms.id, at: new Date(now).toISOString() }, holdUntil, payment: null, flag: "", paidEventIds: [], tracking: "", privateNote: "", history: [event("awaiting_payment", now, "customer")], lang: ctx.locale,
+    customer: { name, email, address }, discountCents: priced.discountCents, promoCode: promo.none ? "" : promo.code, ...(promo.none ? {} : { promoUseId: promo.useId }), terms: { id: terms.id, at: new Date(now).toISOString() }, holdUntil, payment: null, flag: "", paidEventIds: [], tracking: "", privateNote: "", history: [event("awaiting_payment", now, "customer")], lang: ctx.locale,
   }, token);
   for (const l of lines) await S.extend(ctx, l.rid, holdUntil, now, { orderId });
+  if (!promo.none) await Promo.attach(ctx, promo.useId, orderId, holdUntil, priced.discountCents);
   cart.status = "ordered";
   await D.saveCart(ctx, cart);
   return { ok: true, token, orderId, order: await D.getOrder(ctx, orderId) };
@@ -88,6 +94,7 @@ export async function markPaid(ctx, orderId, { eventId = "", amount, currency, b
   if (eventId) order.paidEventIds = [...order.paidEventIds, eventId].slice(-20);
   order.history = [...order.history, event(order.state, now, by)].slice(-30);
   await D.saveOrder(ctx, order);
+  if (order.promoUseId) await Promo.confirm(ctx, order.promoUseId, now);   // the money is taken: the use of the code is final (idempotent: a replayed notification returned above)
   if (order.state === "paid") { await M.customerMail(ctx, order, "paid", {}, now); await M.noteOwner(ctx, order, "paid", now); }
   else await M.noteOwner(ctx, order, "to_resolve", now);
   return { ok: true, state: order.state };
@@ -99,6 +106,7 @@ export async function setState(ctx, orderId, next, { tracking = "", note = "", b
   if (!order) return { ok: false, reason: "unknown" };
   if (!(NEXT_STATES[order.state] ?? []).includes(next)) return { ok: false, reason: "transition" };
   if (next === "cancelled") for (const l of order.lines) if (l.rid) await S.release(ctx, l.rid);
+  if (next === "cancelled" && order.promoUseId) await Promo.release(ctx, order.promoUseId);   // only a use not yet paid goes back: a paid one goes back with its refund
   if (next === "shipped") order.tracking = clean(tracking, LIMITS.tracking);
   if (note) order.privateNote = clean(note, LIMITS.note, true);
   order.state = next;
@@ -145,6 +153,7 @@ export async function expireOrders(ctx, now = Date.now()) {
     o.state = "expired";
     o.history = [...o.history, event("expired", now)].slice(-30);
     for (const l of o.lines) if (l.rid) await S.release(ctx, l.rid);
+    if (o.promoUseId) await Promo.release(ctx, o.promoUseId);
     await D.saveOrder(ctx, o);
     n++;
   }

@@ -13,6 +13,7 @@ const v = new URL(import.meta.url).search;   // the module's version travels to 
 const { LIMITS, DAY, REFUND_REASONS, withLock } = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const M = await import(`./mail.mjs${v}`);
+const Promo = await import(`./promo.mjs${v}`);
 
 const PROVIDER = "payment.provider";
 export const FINAL_REFUND = ["refunded", "failed", "canceled"];
@@ -112,6 +113,7 @@ export async function refund(ctx, orderId, { n, amount, reason, payment = "main"
     if (which === "second" && fresh.doublePaid && refundedCents(fresh, "second") >= fresh.doublePaid.amount) fresh.doublePaid = { ...fresh.doublePaid, refunded: true };
     if (which === "main" && fresh.flag === "paid_after_cancel" && refundedCents(fresh, "main") >= fresh.total) fresh.flag = "";   // the money went back: nothing left to decide
     await D.saveOrder(ctx, fresh);
+    if (which === "main" && fresh.promoUseId && refundedCents(fresh, "main") >= fresh.total) await Promo.release(ctx, fresh.promoUseId, { force: true });   // the whole payment went back: so does the use of the code
     return { ok: true, refund: done, order: fresh };
   });
 }
