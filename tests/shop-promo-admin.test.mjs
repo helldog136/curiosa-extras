@@ -349,11 +349,14 @@ test("the public page offers the field to type a code only when a code is turned
   assert.doesNotMatch(await html(ctx), /data-promo/, "every code paused: no field");
   const frData = JSON.parse((await def.page(mk({ locale: "fr", store: ctx.api.store }), { segments: [] })).blocks[0].html.match(/data-t="([^"]*)"/)[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&#39;/g, "'"));
   assert.deepEqual([frData.promoOpen, frData.promoApply, frData.promoLine], ["Code promo", "Appliquer le code", "Réduction ({code})"]);
+  assert.equal(frData.promoInvalid, fr.promoInvalid, "a French page carries the French sentence of refusal, an English one the English sentence");
+  assert.notEqual(frData.promoInvalid, data.promoInvalid);
 });
 test("the cart script: the field is folded, a refusal shows the server's sentence under the field, the discount line has its own way out, the checkout reads a code that stopped being good", () => {
   const src = fs.readFileSync(`${DIR}/scripts/shop.js`, "utf8");
   assert.match(src, /root\.dataset\.promo === "1"/); assert.match(src, /el\("details", \{ "class": "sh-promo" \}/); assert.match(src, /post\("promo", \{ code: code \}/);
-  assert.match(src, /e\.textContent = r\.body\.message \|\| T\.generic/, "the browser shows what the server wrote and guesses no reason");
+  assert.match(src, /var why = T\.promoInvalid \|\| T\.generic/, "the page's own sentence, in the visitor's language, guesses no reason");
+  assert.doesNotMatch(src, /r\.body\.message/, "the server's message is never shown: it is written in the site's default language");
   assert.match(src, /T\.promoLine \|\| ""\)\.replace\("\{code\}", cart\.promoCode\)/); assert.match(src, /"\\u2212" \+ money\(cart\.discount\)/);
   assert.match(src, /errs\.promo\) \{ say\(T\.promoInvalid, true\); load\(\)/);
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(/.test(src));
@@ -364,8 +367,9 @@ test("the cart script: the field is folded, a refusal shows the server's sentenc
 test("the privacy text says the person key of a one-use-per-person code is kept until the order's data is erased, in 500 characters, in both languages, and keeps its other facts", () => {
   const { en: pe, fr: pf } = manifest.privacy;
   assert.ok(pe.length <= 500 && pf.length <= 500, `${pe.length} / ${pf.length}`);
+  assert.match(pe, /for the accounts/); assert.match(pf, /\(comptabilité\)/, "both languages say why the order data stays");
   assert.match(pe, /one-use-per-person code also keeps your e-mail in coded form, erased with the rest/); assert.match(pf, /Un code « une fois par personne » garde l'e-mail codé, effacé de même/);
-  for (const [text, words] of [[pe, [/holds no personal data/, /a payment waiting for a refund/, /dispute/, /erased after the delay the site team has set/, /Only the site team reads them/, /private link/, /payment reference stay for the accounts/, /Number, items, amounts and payment/]], [pf, [/il ne contient aucune donnée personnelle/, /un paiement qui attend un remboursement/, /litige/, /effacés après le délai fixé/, /Seule l'équipe les lit/, /lien privé/, /référence du paiement restent/, /Numéro, articles, montants et/]]]) for (const w of words) assert.match(text, w);
+  for (const [text, words] of [[pe, [/holds no personal data/, /a payment waiting for a refund/, /dispute/, /erased after the delay the site team has set/, /Only the site team reads them/, /private link/, /payment reference stay for the accounts/, /Number, items, amounts and payment/]], [pf, [/ne contient aucune donnée personnelle/, /un paiement qui attend un remboursement/, /litige/, /effacés après le délai fixé/, /Seule l'équipe les lit/, /lien privé/, /référence du paiement restent/, /Numéro, articles, montants et/]]]) for (const w of words) assert.match(text, w);
 });
 test("the texts of the screen: same variables in both languages, no word the person should not read, short sentences, neutral wording", () => {
   const keys = Object.keys(en).filter((k) => /^promo/.test(k));

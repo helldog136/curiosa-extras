@@ -593,7 +593,7 @@ test("privacy text: who is responsible, why, who receives the data, how long (th
 });
 test("public privacy text (module.json): the same facts in both languages, the cart cookie holds no personal data, a payment waiting for a refund holds the data", () => {
   const { en: pe, fr: pf } = manifest.privacy;
-  assert.match(pe, /holds no personal data/); assert.match(pf, /il ne contient aucune donnée personnelle/, "the French text keeps the sentence the English one has");
+  assert.match(pe, /holds no personal data/); assert.match(pf, /ne contient aucune donnée personnelle/, "the French text keeps the sentence the English one has");
   assert.match(pe, /a payment waiting for a refund/); assert.match(pf, /un paiement qui attend un remboursement/);
   assert.match(pe, /dispute/); assert.match(pf, /litige/);
   assert.doesNotMatch(JSON.stringify([en, fr, manifest.privacy]), /pour de vrai|for real\b/i, "a neutral phrase, not a familiar one");

@@ -22,7 +22,7 @@
   "basePath": "shop",
   "privacy": {
     "en": "Name, e-mail, address, accepted terms version and time are saved. Only the site team reads them. They are erased after the delay the site team has set, from the order's end. A dispute, a payment waiting for a refund or an unconfirmed refund holds them. Number, items, amounts and payment reference stay for the accounts. A one-use-per-person code also keeps your e-mail in coded form, erased with the rest. A private link shows your order. A cookie keeps your cart an hour; it holds no personal data.",
-    "fr": "Nom, e-mail, adresse, version des conditions acceptée et heure sont gardés. Seule l'équipe les lit. Ils sont effacés après le délai fixé, dès la fin de la commande. Un litige, un paiement qui attend un remboursement ou un remboursement non confirmé les retient. Numéro, articles, montants et référence du paiement restent. Un code « une fois par personne » garde l'e-mail codé, effacé de même. Un lien privé ouvre la commande. Un témoin garde le panier 1 h ; il ne contient aucune donnée personnelle."
+    "fr": "Gardés : nom, e-mail, adresse, version des conditions acceptée et heure. Seule l'équipe les lit. Ils sont effacés après le délai fixé, dès la fin de commande. Un litige, un paiement qui attend un remboursement ou un remboursement non confirmé les garde. Numéro, articles, montants et référence du paiement restent (comptabilité). Un code « une fois par personne » garde l'e-mail codé, effacé de même. Un lien privé ouvre la commande. Le témoin du panier (1 h) ne contient aucune donnée personnelle."
   },
   "tabs": [
     {

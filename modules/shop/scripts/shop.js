@@ -75,7 +75,7 @@
     f.addEventListener("submit", function (e) { e.preventDefault(); applyPromo(input.value); });
     return el("details", { "class": "sh-promo" }, [el("summary", { text: T.promoOpen }), f]);
   }
-  // ONE sentence for every refusal: the server writes it, the browser only shows it under the field (nothing here guesses a reason).
+  // ONE sentence for every refusal: the page carries it in the visitor's language (data-t), the browser only shows it under the field (nothing here guesses a reason).
   function applyPromo(code) {
     var s = document.getElementById("sh-err-promo"); if (s) s.textContent = "";
     post("promo", { code: code }, function (r) {
@@ -83,7 +83,8 @@
       if (r.body.reason === "expired") { say(T.expired, true); load(); return; }
       if (r.body.reason === "closed") { say(T.closed, true); return; }
       var e = document.getElementById("sh-err-promo"), i = document.getElementById("sh-promo");
-      if (e) e.textContent = r.body.message || T.generic; else say(r.body.message || T.generic, true);
+      var why = T.promoInvalid || T.generic;   // the sentence of the page's language (the server answers in the site's default one)
+      if (e) e.textContent = why; else say(why, true);
       if (i) i.focus();
     });
   }
