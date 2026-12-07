@@ -109,7 +109,7 @@ function promoRow(ctx, promo, name, zone, currency, now) {
     { text: discountText(ctx, promo, currency), ...(tips.length ? { title: tips.join(" · ") } : {}) },
     datesText(ctx, promo, zone),
     used,
-    { text: word, switch: { on: promo.enabled, action: "setPromoEnabled", label: ctx.t("promoSwitch", { code: promo.code }), onText: ctx.t("promoStatus_active"), offText: ctx.t("promoStatus_paused"), ...(status !== "active" ? { note: word } : {}) } },
+    { text: word, switch: { on: promo.enabled && status !== "ended", action: "setPromoEnabled", label: ctx.t("promoSwitch", { code: promo.code }), onText: ctx.t("promoStatus_active"), offText: ctx.t("promoStatus_paused"), ...(status !== "active" ? { note: word } : {}) } },
   ];
 }
 
@@ -261,6 +261,8 @@ export const actions = {
   /** The switch of a line: the action says the state wanted, it never flips. Turning on a code with limited uses is refused until the site says it runs on one server. */
   async setPromoEnabled(ctx, values) {
     if (!can(ctx, "manage") || !idOk(values.id)) return fail(ctx, "noRight");
+    const one = (await Promo.listPromos(ctx)).find((c) => c.id === values.id);
+    if (one?.endsAt && Date.now() >= one.endsAt && values.enabled === "1") return fail(ctx, "promoErrEnded");   // the period is over: turning it on would change nothing, the dates are what to edit
     const r = await Promo.setEnabled(ctx, values.id, values.enabled === "1");
     if (r.ok) return { ok: ctx.t("saved") };
     return r.reason === "single_server" ? fail(ctx, "promoErrOneServer") : fail(ctx, "notFound");

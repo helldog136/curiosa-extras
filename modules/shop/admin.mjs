@@ -1,7 +1,7 @@
 // Shop (EXPERIMENTAL prototype): administration. Views of one panel: the state of the shop with its pause and the setup assistant (first), then products (a list with search, filter, on-sale switch and windows),
 // orders, shipping; the tab "Promo codes" (promoadmin.mjs); the variants of one product (`?variants=<product>`, one window per variant), the sheet of one order.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const { esc, formatMoney, currencyOf, idOk, num, ORDER_STATES, NEXT_STATES, mailReady, labelOf } = await import(`./lib.mjs${v}`);
+const { esc, formatMoney, currencyOf, idOk, num, ORDER_STATES, NEXT_STATES, mailReady, labelOf, dayText } = await import(`./lib.mjs${v}`);
 const L = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const S = await import(`./stock.mjs${v}`);
@@ -48,7 +48,8 @@ async function overview(ctx) {
   // A payment that arrived twice is ONE thing to do, with the way to do it (the refund window of the second payment); the person with no right to refund gets a pill in the list, not a box.
   if (twice.length && can(ctx, "setup")) blocks.push({ type: "banner", tone: "warning", text: ctx.t("doublePaidBanner", { n: twice.length }), href: `?refund=${twice[0].id}&payment=second` });
   if (flagged.length) blocks.push({ type: "banner", tone: "warning", text: ctx.t("flaggedBanner", { n: flagged.length }), href: `?order=${flagged[0].id}` });
-  if (toResolve.length) blocks.push({ type: "banner", tone: "warning", text: ctx.t("toResolveBanner", { n: toResolve.length }), href: `?order=${toResolve[0].id}` });
+  // Paid orders the shop could not honour: the button opens the first one (an exact count in its label), there is no sentence to read first.
+  if (toResolve.length) blocks.push({ type: "links", touch: true, items: [{ label: toResolve.length === 1 ? ctx.t("toResolveOne") : ctx.t("toResolveMany", { n: toResolve.length }), href: `?order=${toResolve[0].id}`, presentation: "dialog" }] });
 
   blocks.push({ type: "heading", text: ctx.t("productsTitle") });
   if (manage) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("addProduct"), href: "?edit=new", presentation: "dialog" }] });
@@ -63,11 +64,16 @@ async function overview(ctx) {
 
   blocks.push({ type: "heading", text: ctx.t("ordersTitle") });
   const sorted = orders.slice().sort((a, b) => b.at - a.at), seeContact = can(ctx, "email.view");
+  // The last column ("Follow-up") exists only while at least one order has something to say there: an empty column on every line is noise and steals the room of the "Open" button.
+  const orderRows = sorted.map((o) => orderRow(ctx, o, seeContact)), followed = orderRows.some((r) => r[5] !== "");
   blocks.push({
-    type: "table", touch: true, columns: [ctx.t("colOrder"), ctx.t("colItems"), ctx.t("colState"), ctx.t("colTotal"), ctx.t("colDate"), ctx.t("colFollow")], searchable: true, filters: [{ column: 2 }], truncate: [0, 1], pageSize: 50,
+    type: "table", touch: true, columns: [ctx.t("colOrder"), ctx.t("colItems"), ctx.t("colState"), ctx.t("colTotal"), ctx.t("colDate"), ...(followed ? [ctx.t("colFollow")] : [])], searchable: true, filters: [{ column: 2 }], truncate: [0, 1], pageSize: 50,
     empty: ctx.t("ordersEmpty"), rowIds: sorted.map((o) => o.id),
-    rows: sorted.map((o) => orderRow(ctx, o, seeContact)),
-    rowActions: [{ label: ctx.t("open"), href: "?order={id}", presentation: "dialog" }, ...(can(ctx, "setup") ? [{ label: ctx.t("refundAction"), href: "?refund={id}", presentation: "dialog", inMenu: true }] : []), ...(seeContact ? [{ label: ctx.t("exportAction"), href: "?export={id}", inMenu: true }] : [])],
+    rows: followed ? orderRows : orderRows.map((r) => r.slice(0, 5)),
+    rowActions: [{ label: ctx.t("open"), href: "?order={id}", presentation: "dialog" },
+      ...(can(ctx, "setup") ? [{ label: ctx.t("refundAction"), href: "?refund={id}", presentation: "dialog", inMenu: true }] : []),
+      ...(seeContact ? [{ label: ctx.t("exportAction"), href: "?export={id}", inMenu: true }] : []),
+      ...(can(ctx, "manage") ? [{ label: ctx.t("resendLink"), action: "resendLink", inMenu: true, confirm: ctx.t("resendLinkConfirm") }, { label: ctx.t("markPaid"), action: "markPaid", inMenu: true, confirm: ctx.t("markPaidConfirm") }] : [])],
   });
   blocks.push(...(await shippingSection(ctx, manage, currency)));
   if (setupRight) blocks.push(...(await legalSection(ctx)));
@@ -316,7 +322,7 @@ function orderRow(ctx, o, seeContact) {
   const money = (c) => formatMoney(c, o.currency, ctx.locale);
   const items = o.lines.map((l) => `${l.qty} × ${l.title}${l.label ? ` (${l.label})` : ""}`).join(", ");
   const who = seeContact && o.customer?.name ? ` · ${o.customer.name}` : "";
-  return [`${o.number}${who}`, items, { text: ctx.t(`state_${o.state}`), badge: BADGE[o.state] ?? "neutral", ...(o.state === "paid_to_resolve" ? { title: ctx.t("resolveHelp") } : o.state === "awaiting_payment" && o.payment ? { title: ctx.t(`payState_${o.payment.state}`) } : {}) }, money(o.total), o.at.toISOString().slice(0, 10), followUp(ctx, o, money)];
+  return [`${o.number}${who}`, items, { text: ctx.t(`state_${o.state}`), badge: BADGE[o.state] ?? "neutral", ...(o.state === "paid_to_resolve" ? { title: ctx.t("resolveHelp") } : o.state === "awaiting_payment" && o.payment ? { title: ctx.t(`payState_${o.payment.state}`) } : {}) }, money(o.total), dayText(o.at, ctx.locale), followUp(ctx, o, money)];
 }
 /** The last column: a second payment to give back, a refund made, the erasure on hold or done. A tooltip lists the refund journal (amount, date, reason: no personal data). */
 function followUp(ctx, o, money) {
@@ -345,7 +351,8 @@ async function orderDialog(ctx, id) {
   const next = NEXT_STATES[o.state] ?? [], shipping = next.includes("shipped") || o.state === "shipped";
   const fields = [{ name: "id", kind: "hidden", value: o.id }];
   const accepted = o.terms?.id ? ctx.t("termsAccepted", { id: o.terms.id, date: String(o.terms.at ?? "").slice(0, 10) }) : "";   // the proof of acceptance: a tooltip, not a line
-  if (next.length) fields.push({ name: "state", label: ctx.t("fNextState"), kind: "select", value: "", ...(accepted ? { help: accepted } : {}), options: [{ value: "", label: ctx.t("keepState") }, ...next.map((s) => ({ value: s, label: ctx.t(`state_${s}`) }))] });
+  // The choice starts on the state the order is in (a state, never "leave as it is"): choosing another one moves the order.
+  if (next.length) fields.push({ name: "state", label: ctx.t("fNextState"), kind: "select", value: o.state, ...(accepted ? { help: accepted } : {}), options: [o.state, ...next].map((s) => ({ value: s, label: ctx.t(`state_${s}`) })) });
   if (shipping) fields.push({ name: "tracking", label: ctx.t("trackingNumber"), value: o.tracking ?? "", example: "TRK-0001" });
   if (contact) {
     fields.push({ name: "details", kind: "hidden", value: "1" });
@@ -357,13 +364,9 @@ async function orderDialog(ctx, id) {
     fields.push({ name: "note", label: ctx.t("fNote"), kind: "textarea", value: o.privateNote ?? "", example: ctx.t("exNote"), folded: true });
     fields.push({ name: "hold", label: ctx.t("fHold"), kind: "switch", value: o.hold ? "on" : "", help: ctx.t("holdHelp"), folded: true });
   }
-  const extra = [];
-  if (o.state === "awaiting_payment" || o.state === "expired") extra.push({ label: ctx.t("markPaid"), action: "markPaid" });
-  if (!o.erased) extra.push({ label: ctx.t("resendLink"), action: "resendLink" });
   const erasable = can(ctx, "setup") && !o.erased && Ret.ENDED.includes(o.state) && !Ret.holdReason(o);
   return [{
-    type: "adminForm", touch: true, presentation: "dialog", action: "saveOrder", cancelHref: "?", title: `${ctx.t("orderNumber", { n: o.number })} · ${money(o.total)}${o.shipping ? ` · ${ctx.t("shipLabel")} ${o.shipping.pickup ? ctx.t("shipPickup") : `${o.shipping.price === 0 ? ctx.t("shipFree") : money(o.shipping.price)}${o.shipping.country ? ` (${o.shipping.country})` : ""}`}` : ""}`, submitLabel: ctx.t("saveOrder"),
-    ...(extra.length ? { extraActions: extra } : {}),
+    type: "adminForm", touch: true, presentation: "dialog", action: "saveOrder", cancelHref: "?", title: `${ctx.t("orderNumber", { n: o.number })} · ${money(o.total)}${o.shipping ? ` · ${ctx.t("shipLabel")} ${o.shipping.pickup ? ctx.t("shipPickup") : `${o.shipping.price === 0 ? ctx.t("shipFree") : money(o.shipping.price)}${o.shipping.country ? ` (${Ship.countryName(o.shipping.country, ctx.locale)})` : ""}`}` : ""}`, submitLabel: ctx.t("saveOrder"),
     ...(erasable ? { secondaryAction: { label: ctx.t("eraseNow"), action: "eraseNow", confirm: ctx.t("eraseConfirm") } } : {}),
     fields,
   }];
@@ -524,14 +527,17 @@ const actions = {
   },
   async markPaid(ctx, values) {
     if (!can(ctx, "manage") || !idOk(values.id)) return fail(ctx, "noRight");
+    const o = await D.getOrder(ctx, values.id);
+    if (!o) return fail(ctx, "notFound");
+    if (o.state !== "awaiting_payment" && o.state !== "expired") return fail(ctx, "errNotWaiting");   // the menu offers it on every line: only an order that waits for a payment can be marked
     const r = await O.markPaid(ctx, values.id, { eventId: `manual:${values.id}` });
     Mail.flushSoon(ctx);
-    return r.ok ? { ok: ctx.t(r.state === "paid_to_resolve" ? "paidToResolve" : "markedPaid"), redirect: `?order=${values.id}` } : fail(ctx, "saveFailed");
+    return r.ok ? { ok: ctx.t(r.state === "paid_to_resolve" ? "paidToResolve" : "markedPaid") } : fail(ctx, "saveFailed");
   },
   async resendLink(ctx, values) {
     if (!can(ctx, "manage") || !idOk(values.id)) return fail(ctx, "noRight");
     const r = await O.resendLink(ctx, values.id);
-    if (r.ok) return { ok: ctx.t("linkSent"), redirect: `?order=${values.id}` };
+    if (r.ok) return { ok: ctx.t("linkSent") };
     return fail(ctx, r.reason === "limit" ? "linkLimit" : "linkNotSent");
   },
   async setState(ctx, values) {
@@ -548,7 +554,8 @@ actions.saveOrder = async (ctx, values) => {
   const r = await O.updateOrder(ctx, values.id, { tracking: values.tracking, note: values.note, hold: values.hold === "on", details: contact, name: values.name, email: values.email, address: values.address });
   if (!r.ok && r.errors) return { errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, ctx.t(code === "address" ? "errAddress" : code === "email" ? "errEmail" : "errName")])) };
   if (!r.ok) return fail(ctx, "notFound");
-  if (values.state) {
+  const before = values.state ? await D.getOrder(ctx, values.id) : null;
+  if (values.state && values.state !== before?.state) {   // the choice starts on the present state: choosing it again changes nothing
     const s = await O.setState(ctx, values.id, ORDER_STATES.includes(values.state) ? values.state : "", { tracking: values.tracking, note: values.note });
     Mail.flushSoon(ctx);
     if (!s.ok) return { errors: { state: ctx.t("errTransition") } };

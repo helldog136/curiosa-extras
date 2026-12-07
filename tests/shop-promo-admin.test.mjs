@@ -90,7 +90,8 @@ test("the list: what tells the codes apart, a switch with no state word, the exc
   assert.equal(byCode.SUMMER20[2], "Dec 1, 2026 to Dec 24, 2026"); assert.equal(byCode.FIVE[2], "", "no dates: nothing written");
   assert.deepEqual([byCode.SUMMER20[3], byCode.FIVE[3]], ["0", "0 of 10"]);
   const sw = (code) => byCode[code][4].switch;
-  assert.deepEqual([sw("SUMMER20").on, sw("FIVE").on, sw("OLD").on], [false, true, true]);
+  assert.deepEqual([sw("SUMMER20").on, sw("FIVE").on, sw("OLD").on], [false, true, false], "a code whose dates are over is not shown as on");
+  assert.match((await def.adminActions.setPromoEnabled.run(ctx, { id: (await Promo.findPromo(ctx, "OLD")).id, enabled: "1" })).error, /has ended/, "turning it on says to change the dates");
   assert.deepEqual([sw("SUMMER20").note, sw("FIVE").note, sw("OLD").note], ["Paused", undefined, "Ended"], "a word only for the exception (R37)");
   assert.equal(sw("FIVE").label, "Code FIVE"); assert.equal(sw("FIVE").onText, "Active"); assert.equal(sw("FIVE").offText, "Paused"); assert.equal(sw("FIVE").action, "setPromoEnabled");
   assert.deepEqual([...new Set(t.rows.map((r) => cellText(r[4])))].sort(), ["Active", "Ended", "Paused"], "pills to filter with");

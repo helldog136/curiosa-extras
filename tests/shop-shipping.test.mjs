@@ -152,9 +152,9 @@ test("the tracking page, the owner's order sheet and the confirmation e-mail all
   const { r, f } = await buy(ctx, p, form({ country: "FR" }));
   await O.afterPlaced(ctx, r.orderId, r.token); await M.settle();
   const page = (await def.page(ctx, { segments: ["track", r.token] })).blocks[0].html;
-  assert.match(page, /Shipping \(FR\)/); assert.match(page, /€9\.00/); assert.match(page, /Total €21\.50/);
+  assert.match(page, /Shipping \(France\)/); assert.doesNotMatch(page, /\(FR\)/, "the country is named, never its code"); assert.match(page, /€9\.00/); assert.match(page, /Total €21\.50/);
   const sheet = JSON.stringify(await def.adminPanel(ctx, { query: { order: r.orderId } }));
-  assert.match(sheet, /Shipping €9\.00 \(FR\)/);
+  assert.match(sheet, /Shipping €9\.00 \(France\)/);
   const mail = ctx.calls.mail.find((m) => m.to === f.email);
   assert.match(mail.text, /Total: €21\.50/, "the total in the e-mail includes the shipping");
   const pick = mk(); const q = await product(pick);

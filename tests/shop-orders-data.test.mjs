@@ -99,7 +99,7 @@ test("an order opens in a window above the list: the status and the tracking num
   const list = await def.adminPanel(ctx, {});
   const table = list.find((b) => b.type === "table" && b.columns[0] === "Order");
   assert.equal(table.rowActions[0].presentation, "dialog", "« Open » opens the window, the list keeps its place");
-  assert.deepEqual(table.rowActions.map((a) => a.label), ["Open", "Refund", "Export customer data"]);
+  assert.deepEqual(table.rowActions.map((a) => a.label), ["Open", "Refund", "Export customer data", "Send a new tracking link", "Mark as paid"]);
   assert.ok(table.rowActions.slice(1).every((a) => a.inMenu), "at most two actions in view: the others are in the menu");
   assert.equal(table.searchable, true); assert.equal(table.filters.length, 1);
   assert.match(String(table.rows[0][1]), /1 × Plush fox/, "what to pack is in the list");
@@ -107,7 +107,7 @@ test("an order opens in a window above the list: the status and the tracking num
   const f = dialog(blocks);
   assert.equal(f.presentation, "dialog"); assert.equal(f.cancelHref, "?"); assert.match(f.title, /^Order N-\d{6}-\d{4} · €17\.50 · Shipping €5\.00/);
   assert.equal(f.submitLabel, "Save the order");
-  assert.deepEqual(f.extraActions.map((a) => a.action), ["resendLink"], "a paid order cannot be marked paid again");
+  assert.equal(f.extraActions, undefined, "one main button: the secondary actions are in the row menu");
   const visible = f.fields.filter((x) => x.kind !== "hidden" && !x.folded).map((x) => x.name);
   assert.deepEqual(visible, ["state", "tracking", "address"]);
   assert.deepEqual(f.fields.filter((x) => x.folded).map((x) => x.name), ["name", "email", "note", "hold"]);
@@ -221,7 +221,7 @@ test("a refund needs the Administration's sensitive right, never the editing rig
   const o = await D.getOrder(ctx, r.orderId);
   const editor = mk({ rights: ["manage", "email.view"], store: ctx.api.store });
   assert.ok((await def.adminActions.refund.run(editor, refundForm(o))).error, "managing the shop is not enough");
-  assert.deepEqual((await def.adminPanel(editor, {})).find((b) => b.type === "table" && b.columns[0] === "Order").rowActions.map((a) => a.label), ["Open", "Export customer data"]);
+  assert.deepEqual((await def.adminPanel(editor, {})).find((b) => b.type === "table" && b.columns[0] === "Order").rowActions.map((a) => a.label), ["Open", "Export customer data", "Send a new tracking link", "Mark as paid"]);
   assert.deepEqual((await def.adminPanel(editor, { query: { refund: r.orderId } })).filter((b) => b.type === "adminForm"), []);
   const catalogue = rightsCatalogue([{ moduleId: "shop", name: "shop", rights: manifest.rights }]);
   const person = (level, rights) => ({ id: "u", email: "etoile_nord@example.org", name: "etoile_nord", level, roles: [level], rights: new Set([...systemRights(level, catalogue), ...rights]), locale: null, advanced: false, totp: false, passkeys: 0, twoFactor: false, needsTwoFactor: false, mustChangePassword: false });
@@ -612,4 +612,72 @@ test("the new texts exist in English and French with the same {variables}, and t
   assert.deepEqual(Object.keys(en).sort(), Object.keys(fr).sort());
   for (const e of manifest.logEvents) { assert.ok(e.label.en && e.label.fr); for (const f of e.fields ?? []) assert.ok(e.label.en.includes(`{${f.key}}`) && e.label.fr.includes(`{${f.key}}`), `${e.key} ${f.key}`); }
   assert.ok(Object.keys(en).filter((k) => /^refundReason_/.test(k)).map((k) => k.slice(13)).sort().join() === [...L.REFUND_REASONS].sort().join());
+});
+
+// ── A9: the order list and window, the public tracking page, the checkout script ──────────────────────────────────
+test("A9 order window: one main button, the state choice starts on the present state, a country is named, the secondary actions live in the row menu", async () => {
+  const ctx = mk(); await Ship.saveConfig(ctx, Ship.normaliseConfig("zones", { homeCountry: "BE", price_home: "5.00", price_europe: "9.00", price_world: "" }).value);
+  const p = await product(ctx);
+  const r = await place(ctx, p, { country: "FR" });
+  await pay(ctx, r.orderId, await refOf(ctx, r.orderId));
+  const f = dialog(await def.adminPanel(ctx, { query: { order: r.orderId } }));
+  assert.equal(f.extraActions, undefined); assert.match(f.title, /\(France\)/); assert.doesNotMatch(f.title, /\(FR\)/);
+  const state = f.fields.find((x) => x.name === "state");
+  assert.ok(state.options.every((o) => o.value !== ""), "no option is « leave as it is »");
+  assert.deepEqual([state.value, state.options[0].value], ["paid", "paid"]);
+  assert.ok(!JSON.stringify(en).includes("Keep as it is") && !JSON.stringify(fr).includes("Laisser tel quel"));
+  // Saving with the present state moves nothing and is not an error; another state moves the order.
+  assert.ok((await def.adminActions.saveOrder.run(ctx, { id: r.orderId, state: "paid" })).ok);
+  assert.equal((await D.getOrder(ctx, r.orderId)).state, "paid");
+  assert.ok((await def.adminActions.saveOrder.run(ctx, { id: r.orderId, state: "preparing" })).ok);
+  assert.equal((await D.getOrder(ctx, r.orderId)).state, "preparing");
+  // Marking as paid is refused on an order that is not waiting for a payment.
+  assert.equal((await def.adminActions.markPaid.run(ctx, { id: r.orderId })).error, en.errNotWaiting);
+  const menu = (await def.adminPanel(ctx, {})).find((b) => b.type === "table" && b.columns[0] === "Order").rowActions.filter((a) => a.action);
+  assert.deepEqual(menu.map((a) => [a.action, a.inMenu, Boolean(a.confirm)]), [["resendLink", true, true], ["markPaid", true, true]]);
+});
+test("A9 order list: the empty follow-up column is gone, the date has no hyphen to break on, a count in the button says how many orders to resolve", async () => {
+  const ctx = mk();
+  const p = await product(ctx);
+  const r = await place(ctx, p);
+  const table = () => def.adminPanel(ctx, {}).then((b) => ({ t: b.find((x) => x.type === "table" && x.columns[0] === "Order"), blocks: b }));
+  let { t } = await table();
+  assert.deepEqual(t.columns, ["Order", "Items", "State", "Total", "Date"]); assert.ok(t.rows.every((row) => row.length === 5));
+  assert.match(t.rows[0][4], /^[A-Za-z]{3} \d{1,2}, \d{4}$/, "a month in letters (never 12/07/2026, read as 12 July in Europe), no « 2026-06-15 » that the browser cuts in two lines");
+  const frCtx = mk({ store: ctx.api.store }); frCtx.locale = "fr";
+  assert.match((await def.adminPanel(frCtx, {})).find((x) => x.type === "table" && x.columns[0] === "Order" || x.columns?.[0] === "Commande").rows[0][4], /^\d{1,2} \p{L}+\.? \d{4}$/u);
+  // A flagged order brings the column back.
+  const o = await D.getOrder(ctx, r.orderId); o.flag = "amount"; await D.saveOrder(ctx, o);
+  ({ t } = await table()); assert.equal(t.columns.length, 6);
+  // Paid orders to resolve: no banner, a button with the exact count.
+  const links = (b) => b.filter((x) => x.type === "links").flatMap((x) => x.items.map((i) => i.label));
+  o.flag = ""; o.state = "paid_to_resolve"; await D.saveOrder(ctx, o);
+  let { blocks } = await table();
+  assert.ok(links(blocks).includes("View the paid order to resolve")); assert.ok(!blocks.some((b) => b.type === "banner" && /resolve/.test(b.text)));
+  const r2 = await place(ctx, p); const o2 = await D.getOrder(ctx, r2.orderId); o2.state = "paid_to_resolve"; await D.saveOrder(ctx, o2);
+  ({ blocks } = await table()); assert.ok(links(blocks).includes("View the first of 2 paid orders to resolve"));
+  assert.equal(en.toResolveOne.length < 60 && fr.toResolveOne.length < 60, true);
+});
+test("A9 tracking page: the state is said once with its date, the country is named and the dates are written in the language of the page", async () => {
+  const ctx = mk(); await Ship.saveConfig(ctx, Ship.normaliseConfig("zones", { homeCountry: "BE", price_home: "5.00", price_europe: "9.00", price_world: "" }).value);
+  const r = await place(ctx, await product(ctx), { country: "FR" });
+  let html = (await def.page(ctx, { segments: ["track", r.token] })).blocks[0].html;
+  assert.equal((html.match(/Waiting for payment/g) ?? []).length, 1, "the waiting state is written once");
+  assert.match(html, /Shipping \(France\)/); assert.doesNotMatch(html, /\(FR\)/); assert.doesNotMatch(html.replace(/<style>.*?<\/style>/s, "").replace(/datetime="[^"]*"/g, ""), /\d{4}-\d{2}-\d{2}/, "no raw date");
+  await pay(ctx, r.orderId, await refOf(ctx, r.orderId));
+  html = (await def.page(ctx, { segments: ["track", r.token] })).blocks[0].html;
+  assert.equal((html.match(/Paid/g) ?? []).length, 1); assert.equal((html.match(/Waiting for payment/g) ?? []).length, 1, "a step before the present one is listed once");
+  const fr2 = mk({ store: ctx.api.store, settings: {} }); fr2.locale = "fr"; fr2.t = ((m) => (k, v = {}) => String(m[k] ?? k).replace(/\{(\w+)\}/g, (x, n) => (n in v ? v[n] : x)))(fr);
+  const frHtml = (await def.page(fr2, { segments: ["track", r.token] })).blocks[0].html;
+  assert.match(frHtml, /Livraison \(France\)/); assert.match(frHtml, /<time[^>]*>\d{1,2} \p{L}+\.? \d{4} \d{2}:\d{2}<\/time>/u);
+});
+test("A9 checkout script: what was typed survives every redraw of the cart, a missing country is not an error, nothing is shown that cannot work", () => {
+  const src = fs.readFileSync(`${DIR}/scripts/shop.js`, "utf8");
+  assert.match(src, /var draft = \{ name: "", email: "", address: "", code: "", promoOpen: false, terms: "" \}/);
+  assert.match(src, /root\.addEventListener\("input"/); assert.match(src, /restore\(f, cart, focused\)/);
+  assert.ok(src.indexOf("root.textContent = \"\"") < src.indexOf("function restore"), "the cart is drawn again, then what was typed is put back");
+  assert.match(src, /draft\.terms === cart\.terms\.id/, "the box stays ticked only for the version it was ticked for");
+  assert.doesNotMatch(src, /SHIP\.mode === "zones" \? T\.countryPick/, "no country chosen yet is not an error: the menu says it");
+  const pub = fs.readFileSync(`${DIR}/public.mjs`, "utf8");
+  assert.doesNotMatch(pub, /\$\{a\.available <= 0 \? " disabled" : ""\}/);
 });

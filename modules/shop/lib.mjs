@@ -77,6 +77,18 @@ export function parseMoney(text) {
 export function formatMoney(cents, currency, locale = "en") {
   try { return new Intl.NumberFormat(locale, { style: "currency", currency }).format(cents / 100); } catch { return `${(cents / 100).toFixed(2)} ${currency}`; }
 }
+/** A day, written in the language of the page and without a hyphen to break the line: "15/06/2026". Accepts a date, a number or an ISO text. */
+export function dayText(when, lang) {
+  const d = new Date(when);
+  if (Number.isNaN(d.getTime())) return "";
+  try { return new Intl.DateTimeFormat(lang || "en", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }).format(d); } catch { return d.toISOString().slice(0, 10); }
+}
+/** A day and a time, written in the language of the page: "15 Jun 2026 10:00" (the time of the server, UTC, as the stored date). */
+export function dateTimeText(when, lang) {
+  const d = new Date(when);
+  if (Number.isNaN(d.getTime())) return "";
+  try { return `${dayText(d, lang)} ${new Intl.DateTimeFormat(lang || "en", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d)}`; } catch { return d.toISOString().slice(0, 16).replace("T", " "); }
+}
 /** Tax included in a tax-inclusive price, for information only (integer rounding, half up). `percentTimes100`: 21 % = 2100. */
 export function includedTax(gross, percentTimes100) {
   if (!percentTimes100) return 0;
