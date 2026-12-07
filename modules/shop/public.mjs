@@ -7,6 +7,7 @@ const P = await import(`./payments.mjs${v}`);
 const Ship = await import(`./shipping.mjs${v}`);
 const St = await import(`./state.mjs${v}`);
 const Legal = await import(`./legal.mjs${v}`);
+const Promo = await import(`./promo.mjs${v}`);
 const { ORDER_STATES } = await import(`./lib.mjs${v}`);
 
 const CSS = `.sh{max-width:56rem;display:grid;gap:1rem}.sh *{box-sizing:border-box}
@@ -22,6 +23,7 @@ const CSS = `.sh{max-width:56rem;display:grid;gap:1rem}.sh *{box-sizing:border-b
 .sh-hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}.sh-lines{list-style:none;margin:0;padding:0;display:grid;gap:.4rem}
 .sh-lines li{display:flex;flex-wrap:wrap;gap:.25rem .75rem;align-items:center;justify-content:space-between}
 .sh-link{display:inline-block;min-height:44px;line-height:44px}.sh-block{display:block}.sh-check{display:flex;gap:.6rem;align-items:center;min-height:44px}.sh-check input{width:1.4rem;height:1.4rem;flex:none}
+.sh-promo summary{display:flex;align-items:center;min-height:44px;cursor:pointer}.sh-promo form{display:grid;gap:.5rem;margin-top:.5rem}.sh-promo-line{display:flex;flex-wrap:wrap;gap:.25rem .75rem;align-items:center;justify-content:space-between;margin:0}
 .sh-doc{line-height:1.6}.sh-doc h2{font-size:1.1rem;margin:1.25rem 0 .4rem}.sh-doc p,.sh-doc ul{margin:.4rem 0;overflow-wrap:anywhere}.sh-doc ul{padding-left:1.25rem}.sh-nav{display:flex;flex-wrap:wrap;gap:.5rem 1rem;margin:0;padding:0;list-style:none}.sh-nav a{display:inline-block;min-height:44px;line-height:44px}`;
 const style = () => `<style>${CSS}</style>`;
 
@@ -56,10 +58,12 @@ export async function page(ctx, { segments = [] } = {}) {
   const t = JSON.stringify({ shipLabel: ctx.t("shipLabel"), shipFree: ctx.t("shipFree"), shipPickup: ctx.t("shipPickup"), shipNone: ctx.t("shipNone"), country: ctx.t("fCountry"), countryPick: ctx.t("countryPick"), errCountry: ctx.t("errCountry"), cart: ctx.t("cartTitle"), empty: ctx.t("cartEmpty"), remove: ctx.t("remove"), total: ctx.t("total"), left: ctx.t("timeLeft"), expired: ctx.t("cartExpired"),
     name: ctx.t("fName"), email: ctx.t("fEmail"), address: ctx.t("fAddress"), order: ctx.t("placeOrder"), sold: ctx.t("soldOutNow"), errName: ctx.t("errName"), errEmail: ctx.t("errEmail"), errAddress: ctx.t("errAddress"),
     rate: ctx.t("errRate"), generic: ctx.t("errGeneric"), qty: ctx.t("qtyLimit"), closed: ctx.t("shopClosed"),
-    accept: ctx.t("acceptTerms"), readTerms: ctx.t("readTerms"), errTerms: ctx.t("errTerms"), errTermsChanged: ctx.t("errTermsChanged") });
+    accept: ctx.t("acceptTerms"), readTerms: ctx.t("readTerms"), errTerms: ctx.t("errTerms"), errTermsChanged: ctx.t("errTermsChanged"),
+    promoOpen: ctx.t("promoOpen"), promoLabel: ctx.t("promoLabel"), promoApply: ctx.t("promoApply"), promoRemove: ctx.t("promoRemove"), promoLine: ctx.t("promoLine", { code: "{code}" }), promoInvalid: ctx.t("promoInvalid") });
+  const promoOn = await Promo.anyEnabled(ctx);   // the field to type a code appears only when the shop has a code turned on
   const html = `${style()}<div class="sh">${announcement ? `<p class="sh-card" role="status">${esc(announcement)}</p>` : ""}`
     + (cards.length ? `<div class="sh-grid">${cards.join("")}</div>` : `<p class="sh-card">${esc(ctx.t("noProducts"))}</p>`)
-    + `<section id="shop-cart" class="sh-card" aria-live="polite" data-base="${esc(base)}" data-t="${esc(t)}" data-ship="${esc(shipData)}"></section>${legalNav}</div>`;
+    + `<section id="shop-cart" class="sh-card" aria-live="polite" data-base="${esc(base)}" data-t="${esc(t)}"${promoOn ? ' data-promo="1"' : ""} data-ship="${esc(shipData)}"></section>${legalNav}</div>`;
   return { title: ctx.t("pageTitle"), description: ctx.t("pageDescription"), blocks: [{ type: "html", html }], scripts: ["shop.js"] };
 }
 
