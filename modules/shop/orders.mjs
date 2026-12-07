@@ -51,6 +51,8 @@ export async function checkout(ctx, cartToken, form, now = Date.now(), { holdMs 
   const promo = cart.promo ? await Promo.finalize(ctx, cart, email, pricingLines, now) : { ok: true, none: true };
   if (!promo.ok) return { ok: false, errors: { promo: "promo" } };
   const priced = priceOrder(pricingLines, promo.none ? null : promo.pricing, { priceCents: ship.price, includedTaxCents: ship.tax });
+  // A total of 0 cannot be paid through a payment module: the code is refused like any other refusal and its use goes back.
+  if (!promo.none && priced.totalCents < 1) { await Promo.release(ctx, promo.useId); return { ok: false, errors: { promo: "promo" } }; }
   const lines = found.map(({ l, product, variant }, i) => ({ rid: l.rid, productId: product.id, variantId: variant.id, kind: product.kind, title: product.title, label: labelOf(ctx, variant), qty: l.qty, unit: variant.price, sum: priced.lines[i].sumCents, taxRate: product.taxRate ?? 0, includedTax: priced.lines[i].includedTaxCents, ...(D.sourceOf(product) ? { source: D.sourceOf(product) } : {}) }));   // `source`: where a product of another shop comes from; absent for the shop's own, shown nowhere yet
   const shipping = { mode: ship.mode, zone: ship.zone ?? null, country: ship.country ?? "", pickup: ship.pickup, price: ship.price, includedTax: ship.tax };   // the price is copied: a later change of the shipping setup never touches this order
   const total = priced.totalCents, tax = priced.includedTaxCents;

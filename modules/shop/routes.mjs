@@ -61,7 +61,7 @@ async function promo(request, ctx) {
   const f = await form(request);
   if (!f) return json({ ok: false, reason: "invalid" }, 400);
   if (String(f.get("website") ?? "")) return json({ ok: true });
-  const ip = ctx.api.visitor?.fingerprint?.(request, "promo") ?? visitorOf(request);
+  const ip = ctx.api.visitor.fingerprint(request, "promo");
   if (limited(`promo|${ctx.instance.key}|${ip}`, LIMITS.promoTriesPerVisitorPerHour, HOUR)) return json({ ok: false, message: ctx.t("promoInvalid") }, 400);   // the same answer, not a 429
   const token = cookieOf(request);
   if (!token) return json({ ok: false, reason: "expired" }, 409);

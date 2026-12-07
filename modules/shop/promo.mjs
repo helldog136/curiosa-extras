@@ -186,13 +186,14 @@ export async function reserve(ctx, cart, rawCode, lines, { ip = "unknown" } = {}
   const discountCents = discountOn(promo, lines);
   if (discountCents < 1) return refuse("not_applicable", promo);
 
-  // One code per order: the code already on the cart is kept when it is the same one, and given back when another is typed.
-  if (cart.promo?.useId) {
-    const mine = await ctx.api.store.get(cart.promo.useId);
+  // One code per order. The new use is taken FIRST; the old one is given back only after that succeeded, so a refused replacement leaves the cart exactly as it was
+  // (the old code and its discount stay, and the cart and the checkout agree).
+  const old = cart.promo?.useId ?? null;
+  if (old) {
+    const mine = await ctx.api.store.get(old);
     if (cart.promo.promoId === promo.id && mine?.data?.state === "reserved" && mine.data.expiresAt > now) return { ok: true, promo: cart.promo, discountCents };
-    await release(ctx, cart.promo.useId);
   }
-  return withLock(lockKey(ctx, promo.id), async () => {
+  const res = await withLock(lockKey(ctx, promo.id), async () => {
     const useId = await ctx.api.store.add("promoUses", { promoId: promo.id, code: promo.code, cartId: cart.id, orderId: null, personKey: "", state: "reserved", expiresAt: cart.expiresAt, amountCents: 0, confirmedAt: null }, { key: promo.id });
     if (isLimited(promo)) {
       const { ok } = accepted(await useRows(ctx, promo.id), promo, now);
@@ -200,6 +201,8 @@ export async function reserve(ctx, cart, rawCode, lines, { ip = "unknown" } = {}
     }
     return { ok: true, promo: { promoId: promo.id, useId, code: promo.code }, discountCents };
   });
+  if (res.ok && old) await release(ctx, old);   // outside the lock above: the old use may belong to the same code
+  return res;
 }
 
 /** The use keeps living as long as the cart does (the cart's timer restarted) or, once there is an order, as long as the order's hold. Never revives an ended one. */
@@ -276,7 +279,8 @@ export async function forgetPerson(ctx, useId) {
 export async function currentDiscount(ctx, cart, lines, now = Date.now()) {
   const p = cart?.promo;
   const promo = p?.promoId ? await getPromo(ctx, p.promoId) : null;
-  if (!promo || whyNot(ctx, promo, now)) return { code: "", discountCents: 0 };
+  const use = p?.useId ? await ctx.api.store.get(p.useId) : null;
+  if (!promo || use?.data?.state !== "reserved" || use.data.expiresAt <= now || whyNot(ctx, promo, now)) return { code: "", discountCents: 0 };   // only a use still held gives a discount
   const discountCents = discountOn(promo, lines);
   return discountCents > 0 ? { code: promo.code, discountCents } : { code: "", discountCents: 0 };
 }

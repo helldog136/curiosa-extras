@@ -138,6 +138,12 @@ test("shared vectors: the discount and the total of an order come out exactly, i
     assert.equal(r.ok, true, c.name);
     assert.equal(r.discountCents, c.expect.discountCents, c.name);
     const res = await O.checkout(ctx, token, form(), Date.now());
+    if (c.expect.totalCents === 0) {   // nothing to pay: a payment module cannot take 0, so the code is refused with the one sentence and its use goes back
+      assert.deepEqual(res, { ok: false, errors: { promo: "promo" } }, c.name);
+      assert.equal(uses(ctx)[0].state, "released", c.name);
+      assert.equal((await C.viewCart(ctx, token)).discount, 0, `${c.name}: the cart agrees`);
+      continue;
+    }
     assert.equal(res.ok, true, `${c.name}: ${JSON.stringify(res)}`);
     const o = await D.getOrder(ctx, res.orderId);
     assert.deepEqual([o.discountCents, o.total, o.promoCode], [c.expect.discountCents, c.expect.totalCents, "SUMMER20"], c.name);
@@ -301,6 +307,32 @@ test("one code per order: a second code replaces the first and gives its use bac
   assert.equal(r.discountCents, 250);
   assert.deepEqual(uses(ctx).map((u) => [u.code, u.state]), [["ONE10", "released"], ["TWO20", "reserved"]]);
   assert.equal((await D.findCart(ctx, token)).promo.code, "TWO20");
+});
+
+test("a replacement code that is refused leaves the cart as it was: same discount, same use, and the checkout agrees", async () => {
+  const ctx = mk();
+  const p = await product(ctx);
+  await code(ctx, { code: "ONE10", valueBp: 1000, maxUses: 5 });
+  await code(ctx, { code: "LAST20", valueBp: 2000, maxUses: 1 });
+  assert.ok((await C.applyPromo(ctx, await cartWith(ctx, [{ product: p, qty: 1 }]), "last20", { ip: "t" })).ok, "someone else takes the last use");
+  const token = await cartWith(ctx, [{ product: p, qty: 1 }]);
+  await C.applyPromo(ctx, token, "one10", { ip: "i" });
+  const r = await C.applyPromo(ctx, token, "last20", { ip: "i" });
+  assert.deepEqual([r.ok, r.detail], [false, "exhausted"]);
+  const view = await C.viewCart(ctx, token);
+  assert.deepEqual([view.promoCode, view.discount], ["ONE10", 125]);
+  const res = await O.checkout(ctx, token, form(), Date.now());
+  assert.ok(res.ok, JSON.stringify(res));
+  assert.deepEqual([(await D.getOrder(ctx, res.orderId)).promoCode, (await D.getOrder(ctx, res.orderId)).discountCents], ["ONE10", 125]);
+});
+
+test("a use that was given back shows no discount in the cart", async () => {
+  const ctx = mk();
+  const token = await cartWith(ctx, [{ product: await product(ctx), qty: 1 }]);
+  await code(ctx, { maxUses: 2 });
+  await C.applyPromo(ctx, token, "summer20", { ip: "i" });
+  await Promo.release(ctx, (await D.findCart(ctx, token)).promo.useId);
+  assert.equal((await C.viewCart(ctx, token)).discount, 0);
 });
 
 test("payment confirms the use once; cancelling or letting the hold end releases it; a late payment still counts", async () => {
