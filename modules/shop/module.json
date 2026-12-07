@@ -174,6 +174,19 @@
       }
     },
     {
+      "key": "singleServer",
+      "type": "boolean",
+      "default": false,
+      "label": {
+        "en": "This site runs on one server",
+        "fr": "Ce site tourne sur un seul serveur"
+      },
+      "help": {
+        "en": "Needed for codes with limited uses.",
+        "fr": "Requis pour les codes à usages limités."
+      }
+    },
+    {
       "key": "retentionDays",
       "type": "number",
       "default": 30,
@@ -300,6 +313,102 @@
       "label": {
         "en": "Customer data erased for {orders} order(s)",
         "fr": "Données effacées pour {orders} commande(s)"
+      }
+    },
+    {
+      "key": "shop.promo.unknown",
+      "label": {
+        "en": "A code that does not exist was refused",
+        "fr": "Un code inexistant a été refusé"
+      }
+    },
+    {
+      "key": "shop.promo.dates",
+      "fields": [
+        {
+          "key": "code",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "The code {code} was refused: outside its dates",
+        "fr": "Le code {code} a été refusé : hors de ses dates"
+      }
+    },
+    {
+      "key": "shop.promo.exhausted",
+      "fields": [
+        {
+          "key": "code",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "The code {code} was refused: no use left",
+        "fr": "Le code {code} a été refusé : plus aucun usage"
+      }
+    },
+    {
+      "key": "shop.promo.person",
+      "fields": [
+        {
+          "key": "code",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "The code {code} was refused: already used by this person",
+        "fr": "Le code {code} a été refusé : déjà utilisé par cette personne"
+      }
+    },
+    {
+      "key": "shop.promo.oneserver",
+      "fields": [
+        {
+          "key": "code",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "The code {code} was refused: the setting “This site runs on one server” is off",
+        "fr": "Le code {code} a été refusé : le réglage « Ce site tourne sur un seul serveur » est désactivé"
+      }
+    },
+    {
+      "key": "shop.promo.unusable",
+      "fields": [
+        {
+          "key": "code",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "The code {code} was refused: turned off or not valid for this cart",
+        "fr": "Le code {code} a été refusé : désactivé ou sans effet sur ce panier"
+      }
+    },
+    {
+      "key": "shop.promo.blocked",
+      "label": {
+        "en": "Entering codes is paused after repeated failed tries",
+        "fr": "La saisie des codes est suspendue après des essais ratés"
+      }
+    },
+    {
+      "key": "shop.promo.used",
+      "fields": [
+        {
+          "key": "code",
+          "type": "text"
+        },
+        {
+          "key": "amount",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Code {code} used for {amount}",
+        "fr": "Code {code} utilisé pour {amount}"
       }
     }
   ]

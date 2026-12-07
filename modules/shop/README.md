@@ -19,7 +19,19 @@
 
 ## What it does not do yet
 
-No weight-based rates or carriers (online payment is a separate module, see `payment-mollie`), no discount codes, no photos, no download or ticket products, no link with the Contacts module, no refund of a real-money payment (test mode only), no refund of a manual payment (the payment never went through the payment module).
+No weight-based rates or carriers (online payment is a separate module, see `payment-mollie`), no screen for discount codes (the engine is described below), no photos, no download or ticket products, no link with the Contacts module, no refund of a real-money payment (test mode only), no refund of a manual payment (the payment never went through the payment module).
+
+## Discount codes (the engine, no screen yet)
+
+The server side is there and tested; the screens come later. A code gives a percentage or an amount off, between two dates, for a number of uses, once per person, above a minimum order, on chosen products. One code per order, and no other discount. The server computes the amount in cents, rounded down, and it can never be more than the total of the targeted products. A code at 100 % needs an explicit confirmation when it is saved. An order whose total would be 0 is refused at the checkout with the same sentence, because a payment module cannot take 0.
+
+- **One answer.** Whatever is wrong (unknown, not started, expired, used up, not applicable, paused), the customer reads the same sentence and the browser gets the same answer. The real cause goes to the core's journal, with no person in it; what a visitor typed for a code that does not exist is never written there.
+- **Failed tries.** After 5 refused codes from the same visitor (or for the same typed code), entering codes pauses for 1 hour, then 3, 5, 8, 13, 21, 34, 55 and at most 89 hours. A pause is never permanent, and a week without failure brings the steps back to the first. The whole shop pauses after 200 failures. Only the entry of codes pauses: the cart and the checkout carry on. The counters are kept in the store (a restart unlocks nobody) and hold hashes, not addresses. The visitor is the core's salted fingerprint, which the core renews every day; behind a proxy that is set up wrongly, visitors can look alike.
+- **A use** is reserved when the code is taken in the cart (it expires with the cart, then with the order's hold), confirmed when the payment succeeds (a repeated notification changes nothing), and given back when the order expires or is cancelled before payment, when the cart is dropped, or when the whole payment is refunded. A late payment still counts.
+- **Once per person** compares a key made from the e-mail address (never the address). It does not stop someone who uses another address, or an alias of the same mailbox. The key is erased with the customer's data of the order; the code, the date and the amount stay with the order, with no name and no address.
+- **One server only.** The number of uses is only kept right when the site runs on one server. The store cannot add "only if absent", so two requests for the last use are told apart by a lock inside one process and by reading every use in order; with two servers on the same data, two people could both get the last use. The core gives a module no way to know how many servers run, so the module asks: the setting "This site runs on one server" is off by default, and a code with a limited number of uses (a maximum, or once per person) cannot be turned on until it is on. It is also not applied if the setting is turned off afterwards. A code with no limit works everywhere.
+- **To do before codes can be used for real:** the privacy text (the manifest's is capped at 500 characters, the legal pages are written from the seller's details) does not yet say that a code limited to one use per person keeps a key made from the e-mail address until the customer's data is erased. Add it with the screens.
+- **Tools for an AI assistant:** none, so none can read a name, an address or an e-mail address.
 
 ## Orders
 

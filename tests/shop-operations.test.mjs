@@ -154,7 +154,7 @@ test("the pause is said once in the core journal, with no personal data, and say
   assert.deepEqual(ctx.calls.log.map((l) => l.action), ["shop.paused", "shop.reopened"]);
   assert.ok(ctx.calls.log.every((l) => Object.keys(l.data).length === 0 && l.target === ""), "nothing but the event: no data, no target");
   const declared = manifest.logEvents.map((e) => e.key);
-  assert.deepEqual(declared.sort(), ["shop.erased", "shop.paused", "shop.refunded", "shop.reopened"]);
+  assert.deepEqual(declared.sort(), ["shop.erased", "shop.paused", "shop.promo.blocked", "shop.promo.dates", "shop.promo.exhausted", "shop.promo.oneserver", "shop.promo.person", "shop.promo.unknown", "shop.promo.unusable", "shop.promo.used", "shop.refunded", "shop.reopened"]);
   for (const e of manifest.logEvents) { assert.ok(e.label.en && e.label.fr); if (e.key === "shop.paused" || e.key === "shop.reopened") assert.equal(e.fields, undefined); }
 });
 

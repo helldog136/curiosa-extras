@@ -32,6 +32,7 @@ export const LIMITS = {
   openRefundMaxDays: 45,              // a refund the provider never confirms stops holding the erasure after this long
   erasePerPass: 100,                  // orders erased in one scheduled pass (the rest waits for the next one)
   exportsPerHour: 20,                 // customer data exports for the whole shop
+  promoTriesPerVisitorPerHour: 30,    // discount codes typed by one visitor (on top of the pause after failed tries, see promoguard.mjs)
 };
 /** Days an order's personal data is kept after the order ends (delivered, cancelled or expired). The setting `retentionDays` (advanced) sets it between the floor and the ceiling; the legal pages say the number set. */
 export const RETENTION_DEFAULT_DAYS = 30, RETENTION_MIN_DAYS = 14, RETENTION_MAX_DAYS = 400;
