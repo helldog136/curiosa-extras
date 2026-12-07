@@ -81,9 +81,9 @@ export function formatMoney(cents, currency, locale = "en") {
 export function dayText(when, lang) {
   const d = new Date(when);
   if (Number.isNaN(d.getTime())) return "";
-  try { return new Intl.DateTimeFormat(lang || "en", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" }).format(d); } catch { return d.toISOString().slice(0, 10); }
+  try { return new Intl.DateTimeFormat(lang || "en", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }).format(d); } catch { return d.toISOString().slice(0, 10); }
 }
-/** A day and a time, written in the language of the page: "15/06/2026 10:00" (the time of the server, UTC, as the stored date). */
+/** A day and a time, written in the language of the page: "15 Jun 2026 10:00" (the time of the server, UTC, as the stored date). */
 export function dateTimeText(when, lang) {
   const d = new Date(when);
   if (Number.isNaN(d.getTime())) return "";

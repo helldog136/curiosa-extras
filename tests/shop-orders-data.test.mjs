@@ -643,9 +643,9 @@ test("A9 order list: the empty follow-up column is gone, the date has no hyphen 
   const table = () => def.adminPanel(ctx, {}).then((b) => ({ t: b.find((x) => x.type === "table" && x.columns[0] === "Order"), blocks: b }));
   let { t } = await table();
   assert.deepEqual(t.columns, ["Order", "Items", "State", "Total", "Date"]); assert.ok(t.rows.every((row) => row.length === 5));
-  assert.match(t.rows[0][4], /^\d{2}\/\d{2}\/\d{4}$/, "no « 2026-06-15 » that the browser cuts in two lines");
+  assert.match(t.rows[0][4], /^[A-Za-z]{3} \d{1,2}, \d{4}$/, "a month in letters (never 12/07/2026, read as 12 July in Europe), no « 2026-06-15 » that the browser cuts in two lines");
   const frCtx = mk({ store: ctx.api.store }); frCtx.locale = "fr";
-  assert.match((await def.adminPanel(frCtx, {})).find((x) => x.type === "table" && x.columns[0] === "Order" || x.columns?.[0] === "Commande").rows[0][4], /^\d{2}\/\d{2}\/\d{4}$/);
+  assert.match((await def.adminPanel(frCtx, {})).find((x) => x.type === "table" && x.columns[0] === "Order" || x.columns?.[0] === "Commande").rows[0][4], /^\d{1,2} \p{L}+\.? \d{4}$/u);
   // A flagged order brings the column back.
   const o = await D.getOrder(ctx, r.orderId); o.flag = "amount"; await D.saveOrder(ctx, o);
   ({ t } = await table()); assert.equal(t.columns.length, 6);
@@ -669,7 +669,7 @@ test("A9 tracking page: the state is said once with its date, the country is nam
   assert.equal((html.match(/Paid/g) ?? []).length, 1); assert.equal((html.match(/Waiting for payment/g) ?? []).length, 1, "a step before the present one is listed once");
   const fr2 = mk({ store: ctx.api.store, settings: {} }); fr2.locale = "fr"; fr2.t = ((m) => (k, v = {}) => String(m[k] ?? k).replace(/\{(\w+)\}/g, (x, n) => (n in v ? v[n] : x)))(fr);
   const frHtml = (await def.page(fr2, { segments: ["track", r.token] })).blocks[0].html;
-  assert.match(frHtml, /Livraison \(France\)/); assert.match(frHtml, /<time[^>]*>\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}<\/time>/);
+  assert.match(frHtml, /Livraison \(France\)/); assert.match(frHtml, /<time[^>]*>\d{1,2} \p{L}+\.? \d{4} \d{2}:\d{2}<\/time>/u);
 });
 test("A9 checkout script: what was typed survives every redraw of the cart, a missing country is not an error, nothing is shown that cannot work", () => {
   const src = fs.readFileSync(`${DIR}/scripts/shop.js`, "utf8");
