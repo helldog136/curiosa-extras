@@ -102,7 +102,7 @@ test("an order opens in a window above the list: the status and the tracking num
   assert.deepEqual(table.rowActions.map((a) => a.label), ["Open", "Refund", "Export customer data", "Send a new tracking link", "Mark as paid"]);
   assert.ok(table.rowActions.slice(1).every((a) => a.inMenu), "at most two actions in view: the others are in the menu");
   assert.equal(table.searchable, true); assert.equal(table.filters.length, 1);
-  assert.match(String(table.rows[0][1]), /1 × Plush fox/, "what to pack is in the list");
+  assert.match(table.rows[0][1].title, /1 × Plush fox/, "what to pack is in the list (in full in the tooltip)");
   const blocks = await def.adminPanel(ctx, { query: { order: r.orderId } });
   const f = dialog(blocks);
   assert.equal(f.presentation, "dialog"); assert.equal(f.cancelHref, "?"); assert.match(f.title, /^Order N-\d{6}-\d{4} · €17\.50 · Shipping €5\.00/);
@@ -643,9 +643,9 @@ test("A9 order list: the empty follow-up column is gone, the date has no hyphen 
   const table = () => def.adminPanel(ctx, {}).then((b) => ({ t: b.find((x) => x.type === "table" && x.columns[0] === "Order"), blocks: b }));
   let { t } = await table();
   assert.deepEqual(t.columns, ["Order", "Items", "State", "Total", "Date"]); assert.ok(t.rows.every((row) => row.length === 5));
-  assert.match(t.rows[0][4], /^[A-Za-z]{3} \d{1,2}, \d{4}$/, "a month in letters (never 12/07/2026, read as 12 July in Europe), no « 2026-06-15 » that the browser cuts in two lines");
+  assert.match(t.rows[0][4], /^[A-Za-z]{3}\u00a0\d{1,2},\u00a0\d{4}$/, "a month in letters (never 12/07/2026, read as 12 July in Europe), no « 2026-06-15 » that the browser cuts in two lines");
   const frCtx = mk({ store: ctx.api.store }); frCtx.locale = "fr";
-  assert.match((await def.adminPanel(frCtx, {})).find((x) => x.type === "table" && x.columns[0] === "Order" || x.columns?.[0] === "Commande").rows[0][4], /^\d{1,2} \p{L}+\.? \d{4}$/u);
+  assert.match((await def.adminPanel(frCtx, {})).find((x) => x.type === "table" && x.columns[0] === "Order" || x.columns?.[0] === "Commande").rows[0][4], /^\d{1,2}\u00a0\p{L}+\.?\u00a0\d{4}$/u, "the spaces cannot break: « 15 juin 2026 » stays on one line");
   // A flagged order brings the column back.
   const o = await D.getOrder(ctx, r.orderId); o.flag = "amount"; await D.saveOrder(ctx, o);
   ({ t } = await table()); assert.equal(t.columns.length, 6);
@@ -680,4 +680,55 @@ test("A9 checkout script: what was typed survives every redraw of the cart, a mi
   assert.doesNotMatch(src, /SHIP\.mode === "zones" \? T\.countryPick/, "no country chosen yet is not an error: the menu says it");
   const pub = fs.readFileSync(`${DIR}/public.mjs`, "utf8");
   assert.doesNotMatch(pub, /\$\{a\.available <= 0 \? " disabled" : ""\}/);
+});
+test("A9c order list: the date never breaks, a long name or item list is cut with « … » and complete in the tooltip, the same item is written once", async () => {
+  const ctx = mk();
+  const p = await product(ctx, { title: "Illustrated postcard set" });
+  const who = { ...good, name: "Camille Durand-Lemoine" };
+  // Three clicks on the same item: three lines in the store, one in the list.
+  let token = null;
+  for (let i = 0; i < 3; i++) token = (await C.addToCart(ctx, token, { productId: p.id, variantId: p.variants[0].id, qty: 1 }, Date.now())).token;
+  const r = await O.checkout(ctx, token, { ...who, country: "" }, Date.now(), { holdMs: 60_000 });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const t = (await def.adminPanel(ctx, {})).find((x) => x.type === "table" && x.columns[0] === "Order");
+  const [number, items, , , date] = t.rows[0];
+  assert.match(items.title, /^3 × Illustrated postcard set$/, "one line « 3 × … », not three");
+  assert.ok(items.text.length <= 17 && items.text.endsWith("…"), "cut with « … »");
+  assert.match(number.title, /Camille Durand-Lemoine$/, "the whole name is in the tooltip");
+  assert.ok(number.text.length <= 24 && number.text.endsWith("…"));
+  assert.ok(!/ /.test(date) && / /.test(date), "no space that can break the date");
+  // Short texts stay whole and carry no empty tooltip difference.
+  const q = await product(ctx, { title: "Mug" });
+  await place(ctx, q, { who: { ...good, name: "Lune" } });
+  const rows = (await def.adminPanel(ctx, {})).find((x) => x.type === "table" && x.columns[0] === "Order").rows;
+  const short = rows.find((row) => /Mug/.test(row[1].title));
+  assert.equal(short[1].text, "1 × Mug"); assert.equal(short[1].text, short[1].title);
+  // The search finds an item cut in the list (the tooltip is searched too, in the core's table).
+  assert.ok(rows.every((row) => typeof row[1].title === "string" && typeof row[0].title === "string"));
+});
+test("A9c cart: the same item added several times is one line, and « Remove » takes it away with its stock", async () => {
+  const ctx = mk();
+  const p = await product(ctx, { onHand: "5" });
+  const price = p.variants[0].price;
+  let token = null;
+  for (let i = 0; i < 3; i++) token = (await C.addToCart(ctx, token, { productId: p.id, variantId: p.variants[0].id, qty: 1 }, Date.now())).token;
+  const other = await product(ctx, { title: "Moon print", onHand: "5" });
+  await C.addToCart(ctx, token, { productId: other.id, variantId: other.variants[0].id, qty: 1 }, Date.now());
+  const view = await C.viewCart(ctx, token);
+  assert.equal(view.lines.length, 2); assert.equal(view.lines[0].qty, 3); assert.equal(view.lines[0].sum, 3 * price); assert.equal(view.total, 3 * price + other.variants[0].price);
+  const gone = await C.removeLine(ctx, token, view.lines[0].rid);
+  assert.equal(gone.ok, true);
+  const after = await C.viewCart(ctx, token);
+  assert.deepEqual(after.lines.map((l) => l.title), ["Moon print"]);
+  // The three pieces are for sale again.
+  const again = await C.addToCart(ctx, null, { productId: p.id, variantId: p.variants[0].id, qty: 5 }, Date.now());
+  assert.equal(again.ok, true, JSON.stringify(again));
+});
+test("A9c shipping line: the home country is named in the language of the page, not by its code", async () => {
+  for (const [locale, messages, word] of [["en", en, "Inside Belgium"], ["fr", fr, "Dans le pays Belgique"]]) {
+    const ctx = mk(); ctx.locale = locale; ctx.messages = messages; ctx.t = (k, v) => { let s = messages[k] ?? k; for (const [a, b] of Object.entries(v ?? {})) s = s.replaceAll(`{${a}}`, b); return s; };
+    await Ship.saveConfig(ctx, Ship.normaliseConfig("zones", { homeCountry: "BE", price_home: "5.00", price_europe: "9.00", price_world: "25.00" }).value);
+    const text = JSON.stringify(await def.adminPanel(ctx, {}));
+    assert.ok(text.includes(word), `${locale}: ${word}`); assert.ok(!/ BE /.test(text), "no bare country code");
+  }
 });

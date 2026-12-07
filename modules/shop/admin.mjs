@@ -1,7 +1,7 @@
 // Shop (EXPERIMENTAL prototype): administration. Views of one panel: the state of the shop with its pause and the setup assistant (first), then products (a list with search, filter, on-sale switch and windows),
 // orders, shipping; the tab "Promo codes" (promoadmin.mjs); the variants of one product (`?variants=<product>`, one window per variant), the sheet of one order.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const { esc, formatMoney, currencyOf, idOk, num, ORDER_STATES, NEXT_STATES, mailReady, labelOf, dayText } = await import(`./lib.mjs${v}`);
+const { esc, formatMoney, currencyOf, idOk, num, ORDER_STATES, NEXT_STATES, mailReady, labelOf, dayCellText, clipText } = await import(`./lib.mjs${v}`);
 const L = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const S = await import(`./stock.mjs${v}`);
@@ -17,6 +17,8 @@ const PA = await import(`./promoadmin.mjs${v}`);
 
 const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
 const one = (x) => (typeof x === "string" ? x : Array.isArray(x) ? String(x[0] ?? "") : "");
+/** Room of the two text columns of the orders list: with the state, total, date and buttons, the table must fit 1280 px (the rest is in the tooltip). */
+const ORDER_CLIP = 24, ITEMS_CLIP = 17;
 const BADGE = { awaiting_payment: "warn", paid: "ok", paid_to_resolve: "danger", preparing: "info", shipped: "info", delivered: "neutral", cancelled: "neutral", expired: "neutral" };
 const PRODUCT_ERRORS = new Set(["title", "price", "stock", "tax", "photos"]);
 const centsToText = (c) => `${Math.floor(c / 100)}.${String(c % 100).padStart(2, "0")}`;
@@ -212,7 +214,7 @@ async function shippingSection(ctx, manage, currency) {
   const cfg = await Ship.readConfig(ctx), money = (c) => formatMoney(c, currency, ctx.locale);
   let summary;
   if (cfg.mode === "flat") summary = ctx.t("shipSummaryFlat", { price: money(cfg.flat) });
-  else if (cfg.mode === "zones") summary = ctx.t("shipSummaryZones", { zones: Ship.ZONES.map((z) => `${ctx.t(`zone_${z}`, { country: cfg.homeCountry })} ${cfg.prices[z] === null ? ctx.t("shipUndelivered") : money(cfg.prices[z])}`).join(" · ") });
+  else if (cfg.mode === "zones") summary = ctx.t("shipSummaryZones", { zones: Ship.ZONES.map((z) => `${ctx.t(`zone_${z}`, { country: Ship.countryName(cfg.homeCountry, ctx.locale) })} ${cfg.prices[z] === null ? ctx.t("shipUndelivered") : money(cfg.prices[z])}`).join(" · ") });
   else summary = ctx.t("shipSummaryNone");
   const blocks = [{ type: "heading", text: ctx.t("shippingTitle") }];
   blocks.push({ type: "markdown", text: `**${summary}**` });
@@ -320,9 +322,13 @@ function variantDialog(ctx, p, variantId, here) {
 /** One line of the orders list: what tells the orders apart. Nothing is written for an ordinary order (R14); the last column says only what needs a look. */
 function orderRow(ctx, o, seeContact) {
   const money = (c) => formatMoney(c, o.currency, ctx.locale);
-  const items = o.lines.map((l) => `${l.qty} × ${l.title}${l.label ? ` (${l.label})` : ""}`).join(", ");
+  // The same item added several times is stored as several lines: the list says "3 × Mug" once.
+  const grouped = [];
+  for (const l of o.lines) { const g = grouped.find((x) => x.productId === l.productId && x.variantId === l.variantId); if (g) g.qty += l.qty; else grouped.push({ ...l }); }
+  const items = grouped.map((l) => `${l.qty} × ${l.title}${l.label ? ` (${l.label})` : ""}`).join(", ");
   const who = seeContact && o.customer?.name ? ` · ${o.customer.name}` : "";
-  return [`${o.number}${who}`, items, { text: ctx.t(`state_${o.state}`), badge: BADGE[o.state] ?? "neutral", ...(o.state === "paid_to_resolve" ? { title: ctx.t("resolveHelp") } : o.state === "awaiting_payment" && o.payment ? { title: ctx.t(`payState_${o.payment.state}`) } : {}) }, money(o.total), dayText(o.at, ctx.locale), followUp(ctx, o, money)];
+  const first = `${o.number}${who}`;
+  return [{ text: clipText(first, ORDER_CLIP), title: first }, { text: clipText(items, ITEMS_CLIP), title: items }, { text: ctx.t(`state_${o.state}`), badge: BADGE[o.state] ?? "neutral", ...(o.state === "paid_to_resolve" ? { title: ctx.t("resolveHelp") } : o.state === "awaiting_payment" && o.payment ? { title: ctx.t(`payState_${o.payment.state}`) } : {}) }, money(o.total), dayCellText(o.at, ctx.locale), followUp(ctx, o, money)];
 }
 /** The last column: a second payment to give back, a refund made, the erasure on hold or done. A tooltip lists the refund journal (amount, date, reason: no personal data). */
 function followUp(ctx, o, money) {
