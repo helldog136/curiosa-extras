@@ -26,7 +26,7 @@
   "export.contrast": "« {part} » peu lisible : contraste {ratio}, {min} au moins. Changez sa couleur dans l'apparence du site, ou téléchargez quand même.",
   "export.heavy": "Une carte dépasse 8 Mo, même en qualité réduite : choisissez des images de fond plus légères.",
   "export.failed": "Les fichiers n'ont pas pu être préparés. Rechargez la page, puis réessayez.",
-  "export.unmeasured": "Contraste de « {part} » non mesuré (couleur hors sRGB). Vérifiez que les cartes restent lisibles, ou téléchargez quand même.",
+  "export.unmeasured": "Contraste de « {part} » non mesuré (format que la page ne sait pas mesurer). Vérifiez que les cartes restent lisibles, ou téléchargez quand même.",
   "export.anywayJpeg": "Télécharger quand même en JPEG",
   "export.anywayPng": "Télécharger quand même en PNG",
   "part.title": "Titre de carte",
