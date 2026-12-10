@@ -1,5 +1,5 @@
-// Beta modules: ids listed in catalogue/beta.json are still offered in catalogue/index.json, exactly like a stable module.
-// The marker is this separate file, published with the repository: index.json keeps its format (the core reads it as is and ignores unknown keys).
+// Beta modules: ids listed in catalogue/beta.json are LEFT OUT of catalogue/index.json (an older core would show them as normal modules)
+// and are published in the generated catalogue/beta-index.json, which has the same format as the index. index.json keeps its format.
 // A module is stable, in beta or not yet published, never two at once. See CONTRIBUTING.md.
 import fs from "node:fs";
 import path from "node:path";
