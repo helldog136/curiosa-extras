@@ -12,7 +12,7 @@ The module has two modes, chosen in its settings window: **Trial mode** (the def
 
 ## What it does
 
-- Lets a shop take online payments with **your own SumUp account**, in **euros**, for creators in **Belgium and France**. The money goes straight to you, nothing passes through Curiosa, and the project takes no commission.
+- Lets a shop take online payments with **your own SumUp account**, in **euros**, for creators in **Belgium and France**. The money goes straight to you, nothing passes through Curiosa.
 - Offers the `payment.provider` service (version 1): `describe`, `createCheckout`, `getStatus`. The customer pays on SumUp's hosted page; no card detail ever reaches your site.
 - Receives SumUp's notification (a plain POST with no signature). It only carries the checkout reference: the module passes it on and the shop reads the real state back from SumUp, so a forged call can never mark an order as paid. Without a public https address the shop checks payments itself every few minutes.
 - A setup page with ONE card for the state (Configured, Degraded, Not configured) and one "Edit" button that opens the SumUp access code, the merchant code and the trial box in a window. Neither code is ever shown again once saved.
