@@ -24,7 +24,7 @@
   "worksWith": [
     "blog"
   ],
-  "status": "stable",
+  "status": "beta",
   "screenshots": [],
   "sources": [
     "modules/blog-cards/module.json",

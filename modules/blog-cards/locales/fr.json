@@ -1,3 +1,21 @@
 {
-  "card.continued": "… la suite sur le site"
+  "card.continued": "… la suite sur le site",
+  "card.swipe": "Glisser →",
+  "card.alt": "Carte {n} sur {total}. {text}",
+  "page.title": "Cartes de carrousel",
+  "page.lead": "Les cartes de « {title} », prêtes pour un carrousel.",
+  "page.closing": "Ajouter la carte finale",
+  "page.preview": "Aperçu des cartes",
+  "page.working": "Préparation des cartes…",
+  "page.failed": "Les cartes n'ont pas pu être dessinées. Rechargez la page.",
+  "page.noScript": "Les cartes se dessinent dans le navigateur. Activez JavaScript.",
+  "page.empty": "Aucun texte à découper : ajoutez du texte à l'article.",
+  "panel.open": "Préparer les cartes",
+  "warn.title": "Titre trop long : il est coupé sur la première carte.",
+  "warn.long": "Article long : la dernière carte renvoie vers le site.",
+  "warn.cut": "Un intertitre ou un point de liste est coupé.",
+  "warn.imageOther": "L'image de l'article vient d'un autre site : elle n'est pas reprise.",
+  "warn.imageSmall": "Image de l'article de moins de 1080 px de large : elle sera floue.",
+  "warn.fonts": "Polices du site non chargées : l'aspect diffère du site.",
+  "warn.overflow": "Texte trop long pour une carte : raccourcissez un paragraphe."
 }

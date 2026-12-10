@@ -2,8 +2,8 @@
 
 Prepares, from a blog article, images ready for a carousel. Not yet published.
 
-- Cuts the text of an article into short cards.
-- Follows the look of your site through the parts its skin can style.
+- Cuts the text of a published article into short cards.
+- Draws the cards with the colours and fonts of your site.
 
 ## Why you will like it
 
@@ -15,7 +15,8 @@ Prepares, from a blog article, images ready for a carousel. Not yet published.
 
 ## Good to know
 
-- It is not published yet: it has no page and no setting for now.
+- It is not published yet: the cards cannot be downloaded yet.
+- Only a published article has cards.
 
 ## Since version 0.1.0
 
