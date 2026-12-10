@@ -242,7 +242,8 @@ test("public pages: /legal and /terms under the shop, in the language of the vis
   const page = await def.page(ctx, { segments: ["terms"] });
   assert.equal(page.title, "Terms of sale"); assert.ok(page.description.length > 10);
   assert.match(page.blocks[0].html, /Right of withdrawal/); assert.match(page.blocks[0].html, new RegExp(terms.id));
-  assert.match(page.blocks[0].html, /href="\/m\/lg\d+\/legal">Legal notice/, "a link to the other page and one back to the shop");
+  assert.match(page.blocks[0].html, /href="\/shop\/legal">Legal notice/, "a link to the other page, under the shop's own address (/m/<key>/ serves only the routes)");
+  assert.match(page.blocks[0].html, /href="\/shop">Back to the shop/, "and one back to the shop");
   const fren = mk({ locale: "fr", store: ctx.api.store }); fren.instance.key = ctx.instance.key;
   assert.match(await html(fren, ["terms"]), /Droit de rétractation/, "the French visit reads the French text");
   const other = mk({ locale: "en", store: ctx.api.store }); other.locale = "de"; other.instance.key = ctx.instance.key;
@@ -290,7 +291,7 @@ test("administration: the legal pages table is for the people who can set the sh
   assert.deepEqual(saved, { ok: "Page published." });
   blocks = await blocksOf(ctx);
   const row = legalRows(blocks).rows[1];
-  assert.deepEqual([cellText(row[0]), row[0].href, cellText(row[1]), row[1].badge], ["Terms of sale", `/m/${ctx.instance.key}/terms`, "Published", "ok"], "the name links the public page once it exists");
+  assert.deepEqual([cellText(row[0]), row[0].href, cellText(row[1]), row[1].badge], ["Terms of sale", "/shop/terms", "Published", "ok"], "the name links the public page once it exists");
   assert.match(row[2].text, /^[A-Z][a-z]{2}\u00a0\d{1,2},\u00a0\d{4}$/, "the month in letters, on one line"); assert.match(row[2].title, /^terms-1-/);
   assert.equal(legalRows(blocks).rows[0][0].href, undefined, "no link to a page that does not exist");
   // an edited text opens as saved; «start again» writes it again from the details
