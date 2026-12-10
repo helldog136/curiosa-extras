@@ -472,8 +472,8 @@
   "shopIsClosed": "La boutique est fermée",
   "stepReason_seller": "Votre nom, votre adresse et votre e-mail de contact manquent.",
   "completeSeller": "Compléter vos coordonnées",
-  "stepReason_paymentNotReady": "Un module de paiement est installé, mais pas prêt.",
-  "stepReason_paymentNone": "Aucun module de paiement n'est installé.",
+  "stepReason_paymentNotReady": "Aucun module de paiement n'est prêt. La boutique est fermée.",
+  "stepReason_paymentNone": "Aucun module de paiement installé. La boutique est fermée.",
   "providerTest": "{name}, mode test",
   "stepReason_legal": "Les deux pages doivent être publiées.",
   "legalSummary": "Mentions légales et conditions de vente publiées",
@@ -483,11 +483,11 @@
   "legalEditNotice": "Modifier les mentions légales",
   "stepReason_legalIdentity": "Les pages se rédigent à partir de vos coordonnées.",
   "choosePayment": "Choisir le moyen de paiement",
-  "changePayment": "Changer",
   "savePayment": "Enregistrer le moyen de paiement",
   "fPaymentMethod": "Moyen de paiement",
   "paymentPick": "Choisissez un moyen de paiement",
-  "errPaymentChoose": "Choisissez l'un des moyens de paiement de la liste.",
-  "stepReason_paymentChoose": "Aucun moyen de paiement n'est choisi.",
-  "stepReason_paymentChosenNotReady": "Le moyen de paiement choisi n'est pas prêt."
+  "errPaymentChoose": "Choisissez un moyen dans la liste, par exemple {example}.",
+  "stepReason_paymentChoose": "Aucun moyen de paiement choisi. La boutique est fermée.",
+  "stepReason_paymentChosenNotReady": "Le module choisi n'est pas prêt. La boutique est fermée.",
+  "errPaymentNoneReady": "Aucun module de paiement prêt. Réglez-en un d'abord."
 }
