@@ -2,14 +2,15 @@
 
 A small shop for your site: products with their stock, a cart, an order without an account, legal pages, discount codes, online payment and refunds.
 
-**This module is not published yet, and it works in test mode only.** Test mode means no real money moves: the payment module refuses any live key. Do not use it for real sales. The ideas behind it are in [docs/ideas/BOUTIQUE.md](../../docs/ideas/BOUTIQUE.md).
+**This module is in beta.** It has never been tried with a real account or real money. The ideas behind it are in [docs/ideas/BOUTIQUE.md](../../docs/ideas/BOUTIQUE.md).
 
 ## Limits
 
-- **Test mode only.** The online payment is tried against a Mollie test account. A live key is refused by the shop and by the payment module.
+- **Test mode or real payments.** With Mollie, only test keys (`test_`) work: a live key is refused. With SumUp, an explicit switch turns real payments on. The shop's own refund screen refuses a payment taken for real: refund it by hand in the payment provider's tool.
+- **Never tried with a real account.** The code was tried against fake payment servers. Amounts, Bancontact and refunds have not been observed with Mollie or SumUp themselves.
 - **One server only.** The stock and the number of uses of a code are kept right by a lock inside one process. Several servers on the same data are not tested, and two people could then get the last piece or the last use of a code. A code with limited uses stays off until the setting "This site runs on one server" is on.
-- **The legal pages are generated.** The legal notice, the terms of sale and the privacy text are a draft written from your details. They are to be confirmed before any real use. Every rule they state (withdrawal, VAT, how long data is kept) is to be checked for your country.
-- **Not checked with a real Mollie.** The code was tried against a fake one. Mollie's own answers (amounts, Bancontact, refunds) have not been observed.
+- **The legal pages are drafts.** The legal notice, the terms of sale and the privacy text are written from your details. Confirm them before any real use. Every rule they state (withdrawal, VAT, how long data is kept) is to be checked for your country.
+- **Belgium and France, in euros.** The shop is made for creators based in Belgium or France who sell in euros. Nothing international is planned or promised.
 - **A refund that is still pending.** The module takes it that the refunded amount Mollie returns (`amountRefunded`) already counts a refund that is still pending. This was not observed. If it is wrong, a retry made too soon could refund twice. Observe it with a test key before any real key is used.
 - **No idempotency header is sent to Mollie.** The payment module does not send it when it creates a payment or a refund. The key (`<order>:<attempt>` for a payment, `<order>:rf:<payment>:<n>` for a refund) is kept only in the module's own store, and a refund key is written after Mollie has answered. A refund whose answer was lost is handled by the journal line written before the call (see "Lost answer" below).
 - **A shop set up before the choice "business or person" existed** has no answer stored for it. Its step 1 reads "To complete" and the shop stays closed until the choice is made again in "Your details".
