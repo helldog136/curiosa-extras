@@ -6,7 +6,7 @@ Prepares, from a published blog article, images ready for a carousel. **The modu
 
 - **A section in the editor of a blog article**, shown only when the article is published: one sentence and one button, "Prepare the cards", that opens the page of the cards of this article.
 - **The page of the cards**, `/cartes/<address of the article>` (or `/cartes/<blog>/<address>` when the site has several blogs). It is hidden from search engines and is in no menu. It shows the cards in a strip, a box "Add the closing card" (ticked), and the warnings that need an action (a title too long, a picture from another site, fonts not loaded…).
-- **One setting**: the sentence of the closing card, one line per language of the site. Empty, it is the original sentence ("Tu veux en savoir plus ? Viens sur mon site à l'adresse [adresse]" in French, "Want to know more? Come to my site at [address]" in English). `[adresse]` or `[address]` becomes the address of the site, written as text (an image has no link).
+- **One setting**: the sentence of the closing card, one line per language of the site. Empty, it is the original sentence ("Tu veux en savoir plus ? viens sur mon site à l'adresse [adresse]" in French, "Want to know more? Come to my site at [address]" in English). `[adresse]` or `[address]` becomes the address of the site, written as text (an image has no link).
 
 ## Only published articles
 

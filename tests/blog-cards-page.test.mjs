@@ -41,7 +41,7 @@ test("the page of a published article: no index, one script, the probes, the car
   const data = dataOf(page);
   assert.deepEqual(data.variants.map((v) => v.w), [45, 40, 35, 30, 25, 20, 15]);
   assert.ok(data.variants.every((v) => v.cards.every((c) => c.kind !== "cover" && c.kind !== "cta")), "the page adds the opening and the closing card itself");
-  assert.deepEqual(data.closing, { before: "Tu veux en savoir plus ? Viens sur mon site à l'adresse", address: "lune-douce.example", after: "" });
+  assert.deepEqual(data.closing, { before: "Tu veux en savoir plus ? viens sur mon site à l'adresse", address: "lune-douce.example", after: "" });
   assert.equal(data.cover, "/uploads/carnet.webp");
   assert.equal(data.lang, "fr");
   assert.equal(data.empty, false);
@@ -75,7 +75,7 @@ test("the closing sentence: the setting replaces it, the marker of the address i
   assert.deepEqual(closingCard({ text: "  ", lang: "en", siteUrl: "http://x.example/blog/" }), { before: "Want to know more? Come to my site at", address: "x.example/blog", after: "" });
   assert.deepEqual(closingCard({ text: "Une\nligne\u0007 [adresse] puis [adresse]", siteUrl: "https://x.example" }), { before: "Une ligne", address: "x.example", after: "puis" });
   assert.equal(closingCard({ text: "é".repeat(500) }).before.length, CLOSING_MAX_CHARS);
-  assert.equal(closingDefault("fr-BE"), "Tu veux en savoir plus ? Viens sur mon site à l'adresse [adresse]");
+  assert.equal(closingDefault("fr-BE"), "Tu veux en savoir plus ? viens sur mon site à l'adresse [adresse]");
   assert.equal(closingDefault("de"), closingDefault("en"));
   for (const [url, out] of [["https://example.test/", "example.test"], ["https://www.example.test", "www.example.test"], ["http://example.test:8080/x/?a=1#b", "example.test:8080/x"], ["", ""]]) assert.equal(siteAddress(url), out);
 });

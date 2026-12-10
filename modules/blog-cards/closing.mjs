@@ -6,7 +6,7 @@
 
 /** The default sentence of the closing card, by language (English for a language this file does not know). */
 const DEFAULTS = Object.freeze({
-  fr: "Tu veux en savoir plus ? Viens sur mon site à l'adresse [adresse]",
+  fr: "Tu veux en savoir plus ? viens sur mon site à l'adresse [adresse]",
   en: "Want to know more? Come to my site at [address]",
 });
 export const closingDefault = (lang) => DEFAULTS[String(lang ?? "").slice(0, 2).toLowerCase()] ?? DEFAULTS.en;
