@@ -74,7 +74,7 @@ const style = (part) => ({
 });
 
 /** cards.js on a stand-in of the page. Resolves when the cards are ready (or failed). */
-async function drawInVm(html) {
+async function drawInVm(html, looks = {}) {
   const attrs = { "data-bc": unesc(/data-bc="([^"]*)"/.exec(html)[1]) };
   const root = {
     getAttribute: (k) => attrs[k] ?? null, setAttribute: (k, v) => { attrs[k] = String(v); },
@@ -89,7 +89,7 @@ async function drawInVm(html) {
     createElement: (tag) => (tag === "canvas" ? el({ getContext() { const log = []; logs.push(log); this.log = log; return recorder(log); } }) : el()),
     fonts: { load: async () => [], check: () => true },
   };
-  const context = vm.createContext({ document, getComputedStyle: (p) => style(p.part), location: { href: "https://lune-douce.example/cartes/le-carnet", origin: "https://lune-douce.example" }, URL, Image: class {}, setTimeout, clearTimeout, console });
+  const context = vm.createContext({ document, getComputedStyle: (p) => ({ ...style(p.part), ...looks[p.part] }), location: { href: "https://lune-douce.example/cartes/le-carnet", origin: "https://lune-douce.example" }, URL, Image: class {}, setTimeout, clearTimeout, console });
   vm.runInContext(CARDS, context);
   for (let i = 0; i < 200 && !["ready", "failed"].includes(attrs["data-bc-state"]); i++) await new Promise((r) => setTimeout(r, 5));
   const cards = nodes["bc-strip"].children.map((li) => li.children[0]);
@@ -104,6 +104,13 @@ test("the drawing of every card matches the reference drawing (layout, texts, fo
   const file = new URL("draw-log.json", REFS);
   if (WRITE) { fs.mkdirSync(REFS, { recursive: true }); fs.writeFileSync(file, `${JSON.stringify(got, null, 0).replace(/\],\[/g, "],\n[")}\n`); }
   assert.deepEqual(got, JSON.parse(fs.readFileSync(file, "utf8")), "the drawing changed: if it is wanted, rewrite the references (BLOG_CARDS_WRITE_REFS=1) and look at them");
+});
+
+test("a translucent sheet is laid on the card colour before the contrast check", async () => {
+  const bgs = async (looks) => JSON.parse((await drawInVm(await pageHtml(), looks)).attrs["data-bc-pairs"]).map((p) => p.bg);
+  const sheet = { backgroundColor: "rgba(255, 255, 255, 0.5)" };
+  assert.ok((await bgs({ "blog-cards.page": sheet })).includes("rgb(137,137,138)"), "half-white on rgb(18, 18, 20)");
+  assert.ok((await bgs({ "blog-cards.page": { backgroundColor: "rgb(255, 255, 255)" } })).includes("rgb(255, 255, 255)"), "an opaque sheet is passed as it is");
 });
 
 test("once the cards are drawn, the page keeps one status only: the preparation message is gone", async () => {
