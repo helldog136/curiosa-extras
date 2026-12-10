@@ -215,7 +215,8 @@ async function legalSection(ctx) {
   const rows = [];
   for (const d of Legal.DOCS) {
     const c = await Legal.current(ctx, d);
-    const name = c ? { text: ctx.t(`legal_${d}`), href: `/m/${ctx.instance.key}/${Legal.SLUG[d]}` } : ctx.t(`legal_${d}`);
+    const href = c ? L.pageHref(ctx, Legal.SLUG[d], false) : null;   // the page itself (/shop/legal): /m/<key>/ serves only the routes
+    const name = href ? { text: ctx.t(`legal_${d}`), href } : ctx.t(`legal_${d}`);
     const state = states[d] === "published" ? { text: ctx.t("legalState_published"), badge: "ok" } : states[d] === "changed" ? { text: ctx.t("legalState_changed"), badge: "warn", title: ctx.t("legalChangedTip") } : { text: ctx.t("legalState_none"), badge: "warn", title: ctx.t("legalNoneTip") };
     rows.push([name, state, c ? { text: dayCellText(c.at, ctx.locale), title: c.id } : "–"]);
   }

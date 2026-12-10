@@ -143,6 +143,16 @@ export const cartMs = (ctx) => num(ctx.setting("cartMinutes"), 5, 1, 60) * MIN;
 export const onlineHoldMs = (ctx) => num(ctx.setting("onlineHoldMinutes"), 30, 5, 120) * MIN;
 export const manualHoldMs = (ctx) => num(ctx.setting("manualHoldHours"), 24, 1, 168) * HOUR;
 export const currencyOf = (ctx) => (CURRENCIES.includes(ctx.setting("currency")) ? ctx.setting("currency") : "EUR");
+/**
+ * The address of a page of the shop (`sub`: "" for the shop itself, "legal", "terms"), or null when the shop has no public page. The pages live under the
+ * shop's own address (`basePath`, with the visitor's language when it is not the site's): `/m/<key>/…` only serves the routes (cart, checkout…), never a page.
+ */
+export function pageHref(ctx, sub = "", localized = true) {
+  const b = ctx.instance?.basePath;
+  if (b === null || b === undefined) return null;
+  const lang = localized && ctx.locale && ctx.locale !== ctx.defaultLocale ? `/${ctx.locale}` : "";
+  return `${lang}${b ? `/${String(b).replace(/^\/+|\/+$/g, "")}` : ""}${sub ? `/${sub}` : ""}` || "/";
+}
 
 /**
  * One-at-a-time per key, inside this process. The real store stamps a document with its creation time BEFORE the write is

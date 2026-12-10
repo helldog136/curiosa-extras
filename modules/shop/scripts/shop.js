@@ -7,7 +7,7 @@
   function start() {
   var root = document.getElementById("shop-cart");
   if (!root) return;
-  var base = root.dataset.base, T = {};
+  var base = root.dataset.base, page = root.dataset.page || "", T = {};   // base: the routes (/m/<key>); page: the shop's own address, where its pages live (/shop)
   try { T = JSON.parse(root.dataset.t || "{}"); } catch (e) { T = {}; }
   var left = 0, timer = null, currency = "EUR", PROMO = root.dataset.promo === "1";
   function el(tag, props, kids) { var n = document.createElement(tag); Object.keys(props || {}).forEach(function (k) { if (k === "text") n.textContent = props[k]; else if (k === "class") n.className = props[k]; else n.setAttribute(k, props[k]); }); (kids || []).forEach(function (c) { n.appendChild(c); }); return n; }
@@ -56,7 +56,7 @@
       sel.addEventListener("change", function () { country = sel.value; load(); });
       root.appendChild(el("p", {}, [el("label", { "for": "sh-country", text: T.country }), sel]));
     }
-    // No country chosen yet is not an error: the menu says "Choose a country" by itself. Only a country we do not serve is said here.
+    // No country chosen yet is not an error: the menu says "Choose a country" by itself. Only a country we do not serve is said here (the greyed button says why under it).
     var shipText = ship.ok ? (ship.pickup ? T.shipPickup + (ship.info ? ": " + ship.info : "") : (ship.price === 0 ? T.shipFree : T.shipLabel + " " + money(ship.price))) : (ship.reason === "undelivered" ? T.shipNone : "");
     if (shipText) root.appendChild(el("p", { "class": ship.ok ? "sh-muted" : "sh-err", role: "status", text: shipText }));
     root.appendChild(el("p", {}, [el("strong", { text: T.total + " " + money(cart.grand != null ? cart.grand : cart.total) })]));
@@ -73,13 +73,18 @@
     if (cart.terms && cart.terms.id) {
       var cb = el("input", { type: "checkbox", id: "sh-terms", name: "terms", value: cart.terms.id, required: "required" });
       var lab = el("label", { "for": "sh-terms", "class": "sh-check" }, [cb, el("span", { text: T.accept })]);
-      var read = el("a", { href: base + "/terms", target: "_blank", rel: "noopener", "class": "sh-link", text: T.readTerms });
+      var read = el("a", { href: (page === "/" ? "" : page) + "/terms", target: "_blank", rel: "noopener", "class": "sh-link", text: T.readTerms });
       f.appendChild(el("div", {}, [lab, read, el("span", { "class": "sh-err sh-block", id: "sh-err-terms", role: "alert" })]));
     }
     f.appendChild(el("input", { "class": "sh-hp", type: "text", name: "website", tabindex: "-1", autocomplete: "off", "aria-hidden": "true" }));
     var go = el("button", { "class": "sh-btn", type: "submit", text: T.order });
     if (!ship.ok) go.disabled = true;
     f.appendChild(go);
+    // The button is greyed because no country is chosen yet: the line under it says so (only then), tied to the button and read out politely.
+    if (SHIP.mode === "zones" && !ship.ok && ship.reason === "country") {
+      go.setAttribute("aria-describedby", "sh-why");
+      f.appendChild(el("p", { "class": "sh-muted", id: "sh-why", role: "status", "aria-live": "polite", text: T.countryToContinue }));
+    }
     f.addEventListener("submit", function (e) { e.preventDefault(); checkout(f); });
     root.appendChild(f);
     root.appendChild(el("p", { "class": "sh-msg", role: "status" }));

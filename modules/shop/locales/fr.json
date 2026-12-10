@@ -171,6 +171,7 @@
   "shipNone": "Nous ne livrons pas dans ce pays.",
   "fCountry": "Pays de livraison",
   "countryPick": "Choisissez un pays",
+  "countryToContinue": "Choisissez un pays pour continuer",
   "errCountry": "Choisissez un pays où nous livrons.",
   "zone_home_form": "Dans votre pays",
   "fPhotos": "Photos",
@@ -502,5 +503,5 @@
   "stepReason_paymentNotReady_codeRefused": "Code d'accès du module refusé. La boutique est fermée.",
   "stepReason_paymentNotReady_private": "Le site n'est pas public. La boutique est fermée.",
   "errPaymentNoneReady": "Aucun module de paiement prêt. Configurez-en un d'abord.",
-  "shipNoCountryPayment": "Sans pays de livraison, paiement par carte seulement."
+  "shipNoCountryPayment": "Sans pays de livraison, carte seulement, pas de Bancontact."
 }

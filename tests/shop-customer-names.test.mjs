@@ -196,7 +196,7 @@ test("a chosen module that is uninstalled is no choice any more: Not configured,
   assert.equal(await St.openState(ctx), "notSetUp");
 });
 
-test("without a delivery country (one price, pickup only) the shipping section says payment is by card only, in one line; with zones it says nothing", async () => {
+test("without a delivery country (one price, pickup only) the shipping section says, in one line, card only and no Bancontact; with zones it says nothing", async () => {
   const line = (blocks) => blocks.filter((b) => b.type === "markdown" && b.text === en.shipNoCountryPayment).length;
   const ctx = mk();
   assert.equal(line(await def.adminPanel(ctx, { query: {} })), 1, "pickup only (the default)");
@@ -204,7 +204,10 @@ test("without a delivery country (one price, pickup only) the shipping section s
   assert.equal(line(await def.adminPanel(ctx, { query: {} })), 1, "one price for everyone");
   await zones(ctx);
   assert.equal(line(await def.adminPanel(ctx, { query: {} })), 0, "the cart asks a country: nothing to say");
-  for (const l of [en, fr]) { assert.ok(l.shipNoCountryPayment.length <= 60); assert.doesNotMatch(l.shipNoCountryPayment, /mollie|sumup|bancontact/i, "no provider named"); }
+  assert.equal(en.shipNoCountryPayment, "Without a delivery country, card only, no Bancontact.");
+  assert.equal(fr.shipNoCountryPayment, "Sans pays de livraison, carte seulement, pas de Bancontact.");
+  // Bancontact is a payment method (the one that needs the country), not a provider: it is named; no payment provider is.
+  for (const l of [en, fr]) { assert.ok(l.shipNoCountryPayment.length <= 60); assert.match(l.shipNoCountryPayment, /Bancontact/); assert.doesNotMatch(l.shipNoCountryPayment, /mollie|sumup/i, "no provider named"); assert.doesNotMatch(l.shipNoCountryPayment, /\n/, "one line"); }
 });
 
 test("the privacy section says what the shop sends to the payment provider: the names, and the country only where the cart asks for it", async () => {
