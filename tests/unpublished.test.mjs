@@ -6,6 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { makeTempDir } from "./helpers/tmp.mjs";
 import { readUnpublished, repoModuleIds } from "../scripts/unpublished.mjs";
+import { readBeta } from "../scripts/beta.mjs";
 import { checkShowcase } from "../scripts/showcase-check.mjs";
 import { buildBundle } from "../scripts/showcase-bundle.mjs";
 
@@ -105,10 +106,11 @@ test("a malformed list is refused", (t) => {
 test("this repository: the list names real modules, none is in the published artefacts, every other module is", () => {
   const list = readUnpublished(repo);
   const all = repoModuleIds(repo);
+  const beta = readBeta(repo);
   const index = JSON.parse(fs.readFileSync(path.join(repo, "catalogue/index.json"), "utf8")).modules.map((m) => m.id);
   const show = JSON.parse(fs.readFileSync(path.join(repo, "showcase/index.json"), "utf8")).modules.map((m) => m.id);
   for (const id of list) { assert.ok(all.includes(id)); assert.ok(!index.includes(id), `${id} is in the catalogue`); assert.ok(!show.includes(id), `${id} is in the showcase`); }
-  assert.deepEqual([...index].sort(), all.filter((id) => !list.includes(id)).sort(), "an unlisted module stays published");
+  assert.deepEqual([...index].sort(), all.filter((id) => !list.includes(id) && !beta.includes(id)).sort(), "a module in neither list stays published");
   for (const id of list) assert.ok(fs.existsSync(path.join(repo, "showcase/modules", id, "entry.json")), `${id}: its showcase entry stays in the repository`);
 });
 
@@ -128,7 +130,7 @@ test("a module with a [task A0] reason left in the banner baseline or in NOT_PLA
   const banners = JSON.parse(fs.readFileSync(path.join(repo, "tests/banners-baseline.json"), "utf8"));
   const places = fs.readFileSync(path.join(repo, "tests/places.test.mjs"), "utf8");
   const holders = a0Holders(banners, places);
-  assert.deepEqual(holders, ["payment-mollie", "shop"], "the marker is still written where the A0 leftovers are (if it is gone, the leftovers were redone: update this line)");
+  // The shop and its Mollie payment module left catalogue/unpublished.json for catalogue/beta.json, and their NOT_PLACED reasons no longer carry the marker: no holder today. The check stays for the next module ported "as it was".
   const unpublished = readUnpublished(repo);
   for (const id of holders) assert.ok(unpublished.includes(id), `${id} still has a [task A0] reason in tests/banners-baseline.json or tests/places.test.mjs: redo the screen and remove the reason before it leaves catalogue/unpublished.json`);
   // The check itself, on made-up inputs: it names a module whose reason is still there, and ignores the others.

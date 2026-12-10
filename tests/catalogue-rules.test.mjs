@@ -36,7 +36,9 @@ test("catalogue/index.json de ce dépôt respecte la règle needs.optional", () 
   const unpublished = readUnpublished(root);
   const manifests = Object.entries(readManifests(root)).filter(([id]) => !unpublished.includes(id)).map(([id, m]) => ({ id, requires: m.requires }));
   assert.ok(manifests.length > 10);
-  assert.deepEqual(optionalNeedsProblems(manifests, JSON.parse(fs.readFileSync(path.join(root, "catalogue/index.json"), "utf8"))), []);
+  const read = (f) => JSON.parse(fs.readFileSync(path.join(root, f), "utf8")).modules;
+  // beta modules are published in catalogue/beta-index.json (same format), never in index.json
+  assert.deepEqual(optionalNeedsProblems(manifests, { modules: [...read("catalogue/index.json"), ...read("catalogue/beta-index.json")] }), []);
 });
 
 test("build-index --check échoue quand un besoin facultatif manque dans l'index, et réussit une fois l'index régénéré", () => {

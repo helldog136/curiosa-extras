@@ -2,15 +2,15 @@
   "apiVersion": 2,
   "id": "shop",
   "name": {
-    "en": "Shop (experimental)",
-    "fr": "Boutique (expérimental)"
+    "en": "Shop (beta)",
+    "fr": "Boutique (bêta)"
   },
   "version": "0.1.0",
   "menuGroup": "tools",
-  "minCore": "0.36.0",
+  "minCore": "0.59.0",
   "description": {
-    "en": "Experimental shop, test mode only, with products, a cart, discount codes and test payments.",
-    "fr": "Boutique expérimentale, mode test seulement, avec produits, panier, codes promo et paiements d'essai."
+    "en": "Beta shop with products, a cart, discount codes and online payments.",
+    "fr": "Boutique bêta avec produits, panier, codes promo et paiements en ligne."
   },
   "author": "Helldog136",
   "license": "Curiosa License 1.0",

@@ -74,7 +74,7 @@ test("#13 three steps, each with its own button; a step that is done says what i
   assert.deepEqual(after.map((s) => [s.id, s.state]), [["step-seller", "configured"], ["step-payment", "configured"], ["step-legal", "notConfigured"]]);
   assert.ok(after.slice(0, 2).every((s) => s.summary && s.edit?.href), "configured: one summary line and « Edit »");
   assert.ok(after[2].primary.label, "the legal step has its own button too");
-  assert.equal(manifest.minCore, "0.36.0", "the cards of the setup steps need the core that draws them");
+  assert.equal(manifest.minCore, "0.59.0", "a beta module needs the core that reads catalogue/beta-index.json (the cards of the setup steps need 0.36.0 at least)");
 });
 
 test("#14 no sentence, label or state of the page contains a colon, in English and in French, with each shipping mode and when closed", async () => {
@@ -109,12 +109,12 @@ test("#10 the state of the shop is a sentence with its button, never a table of 
   }
 });
 
-test("#9 the description of the module is one short sentence (20 words at most) and keeps the word « experimental »", () => {
+test("#9 the description of the module is one short sentence (20 words at most) and says it is in beta", () => {
   for (const l of ["en", "fr"]) {
     const t = manifest.description[l];
     assert.ok(t.split(/\s+/).length <= 20, t); assert.equal((t.match(/\./g) ?? []).length, 1, "one sentence"); assert.ok(!/:/.test(t));
   }
-  assert.match(manifest.description.en, /xperimental/);
+  assert.match(manifest.description.en, /Beta/); assert.match(manifest.description.fr, /bêta/);
 });
 
 test("#15 a legal page that is not online says the action, one that is out of date says why; no internal state word", () => {

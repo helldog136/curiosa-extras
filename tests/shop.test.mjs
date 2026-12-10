@@ -50,7 +50,7 @@ test("manifest is valid, texts exist in English and French with the same keys", 
   assert.deepEqual(Object.keys(en).sort(), Object.keys(fr).sort());
   const vars = (s) => (s.match(/\{[a-z]+\}/g) ?? []).sort().join();
   for (const k of Object.keys(en)) assert.equal(vars(en[k]), vars(fr[k]), k);
-  assert.match(m.description.en, /xperimental/);
+  assert.match(m.description.en, /Beta/);
 });
 test("the page script waits until the page is awake before touching it (the framework would otherwise see a different page than the one it expects)", () => {
   const src = fs.readFileSync(`${DIR}/scripts/shop.js`, "utf8");
