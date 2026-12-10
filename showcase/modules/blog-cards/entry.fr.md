@@ -20,7 +20,7 @@ Transforme un article publié de votre blog en une série d'images prêtes pour 
 ## Bon à savoir
 
 - Seul un article publié a des cartes.
-- Un texte trop pâle est signalé avant le téléchargement, avec la couleur à changer.
+- Un texte trop pâle est signalé avant le téléchargement. Le message nomme le texte concerné, le contraste mesuré et ce qu'il faut changer.
 - Une image venue d'un autre site n'est pas reprise sur les cartes.
 
 ## Depuis la version 0.1.0
