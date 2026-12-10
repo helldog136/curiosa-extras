@@ -90,7 +90,7 @@ test("the choice: one field with the ready modules only, nothing pre-selected; t
   const p = await product(ctx);
   let dlg = (await panel(ctx, { payment: "1" })).find((b) => b.type === "adminForm");
   assert.deepEqual(dlg.fields.map((f) => [f.name, f.kind, f.value, f.required]), [["provider", "select", "", true]], "one field, and even a single module ready is not chosen for the seller");
-  assert.deepEqual(dlg.fields[0].options, [{ value: "", label: "Choose a payment method" }, { value: NORTH, label: "North pay, test mode" }], "the empty entry is selected; a module that is not ready is not offered");
+  assert.deepEqual(dlg.fields[0].options, [{ value: "", label: "Choose…" }, { value: NORTH, label: "North pay, test mode" }], "the empty entry is selected; a module that is not ready is not offered");
   assert.deepEqual(adminPageErgonomicsProblems([dlg]), []);
   assert.deepEqual(Object.keys((await def.adminActions.savePayment.run(ctx, { provider: SOUTH })).errors), ["provider"], "a module that is not ready cannot be chosen");
   assert.deepEqual((await def.adminActions.savePayment.run(ctx, { provider: "" })).errors, { provider: "Choose a method in the list, for example North pay." }, "« Save » refuses the empty entry, under the field, with what to do and an example");
@@ -233,7 +233,7 @@ test("the window with the real payment modules: one ready or two ready, the empt
   const one = await realProviders({ mollieReady: false });
   let f = await choiceField(one);
   assert.deepEqual([f.kind, f.value, f.required], ["select", "", true], "nothing pre-selected, even with a single module ready");
-  assert.deepEqual(f.options, [{ value: "", label: "Choose a payment method" }, { value: "id-sumup", label: "SumUp" }]);
+  assert.deepEqual(f.options, [{ value: "", label: "Choose…" }, { value: "id-sumup", label: "SumUp" }]);
   assert.deepEqual((await def.adminActions.savePayment.run(one, { provider: "" })).errors, { provider: "Choose a method in the list, for example SumUp." });
   assert.equal(await P.readChoice(one), "", "nothing stored");
   assert.equal(await St.openState(one), "notSetUp");
@@ -245,7 +245,7 @@ test("the window with the real payment modules: one ready or two ready, the empt
   const two = await realProviders();
   f = await choiceField(two);
   assert.deepEqual([f.kind, f.value], ["select", ""]);
-  assert.deepEqual(f.options, [{ value: "", label: "Choose a payment method" }, { value: "id-sumup", label: "SumUp" }, { value: "id-mollie", label: "Mollie, test mode" }]);
+  assert.deepEqual(f.options, [{ value: "", label: "Choose…" }, { value: "id-sumup", label: "SumUp" }, { value: "id-mollie", label: "Mollie, test mode" }]);
   assert.deepEqual(adminPageErgonomicsProblems([(await panel(two, { payment: "1" })).find((b) => b.type === "adminForm")]), []);
   assert.deepEqual((await def.adminActions.savePayment.run(two, {})).errors, { provider: "Choose a method in the list, for example SumUp." });
   // The error stays within 60 signs, also with a module in test mode first in the list, in both languages.
@@ -269,4 +269,19 @@ test("texts of the choice: EN and FR, short, no colon, no provider name; the sho
     for (const l of [en, fr]) { assert.ok(l[k] && l[k].length <= 60, k); assert.ok(!/:/.test(l[k]), k); assert.doesNotMatch(l[k], /mollie|sumup/i, k); }
   }
   for (const f of fs.readdirSync(DIR).filter((x) => x.endsWith(".mjs"))) assert.doesNotMatch(fs.readFileSync(`${DIR}/${f}`, "utf8").replace(/^\s*\/\/.*$/gm, ""), /mollie|sumup/i, f);
+});
+
+// R19: a list never truncates its labels. Every fixed option of a list in the shop admin (keys found in the `options:` lines of the admin files, prefixes expanded) stays short, EN and FR.
+test("every fixed list option of the shop admin is at most 30 characters, EN and FR", () => {
+  const MAX = 30;
+  const keys = new Set();
+  for (const f of ["admin.mjs", "promoadmin.mjs"]) {
+    for (const line of fs.readFileSync(`${DIR}/${f}`, "utf8").split("\n").filter((l) => /[oO]ptions\b.*[:=]/.test(l))) {
+      const part = line.slice(line.search(/[oO]ptions\b/));   // only what comes after "options:", never the help or the label of the field itself
+      for (const m of part.matchAll(/\bt\("([A-Za-z0-9_]+)"/g)) keys.add(m[1]);
+      for (const m of part.matchAll(/\bt\(`([A-Za-z0-9_]*)\$\{/g)) for (const k of Object.keys(en)) if (k.startsWith(m[1]) && m[1]) keys.add(k);
+    }
+  }
+  for (const k of ["paymentPick", "countryPick", "promoAllProducts", "promoKindPercent", "promoKindFixed", "kind_business", "vat_franchise", "state_paid_to_resolve", "refundReason_customer_request"]) assert.ok(keys.has(k), `${k} should be found in an options line`);
+  for (const k of keys) for (const [name, l] of [["en", en], ["fr", fr]]) if (typeof l[k] === "string") assert.ok(l[k].length <= MAX, `${name}.${k} is ${l[k].length} characters: « ${l[k]} »`);
 });

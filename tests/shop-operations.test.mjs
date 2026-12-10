@@ -218,7 +218,7 @@ test("setup assistant: three steps, each done or to do, the shop stays closed un
   const choose = (await blocksOf(ready, { payment: "1" })).find((b) => b.type === "adminForm");
   assert.deepEqual([choose.presentation, choose.cancelHref, choose.action, choose.submitLabel], ["dialog", "?", "savePayment", "Save the payment method"]);
   assert.deepEqual(choose.fields.map((f) => [f.name, f.kind, f.value, f.required]), [["provider", "select", "", true]], "one field, nothing chosen in advance");
-  assert.deepEqual(choose.fields[0].options, [{ value: "", label: "Choose a payment method" }, { value: FAKE_PROVIDER, label: "Fake, test mode" }], "an empty first entry, then only the modules that are ready");
+  assert.deepEqual(choose.fields[0].options, [{ value: "", label: "Choose…" }, { value: FAKE_PROVIDER, label: "Fake, test mode" }], "an empty first entry, then only the modules that are ready");
   assert.deepEqual(problems([choose]), []);
   const wrong = await def.adminActions.savePayment.run(ready, { provider: "id-elsewhere" });
   assert.deepEqual(Object.keys(wrong.errors), ["provider"], "a module that is not ready cannot be chosen; the error is under the field");
