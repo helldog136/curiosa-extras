@@ -16,7 +16,7 @@
 // A card holds 45 words, 280 characters and 2 paragraphs at most (one word longer than the line stays whole; the page wraps it).
 // A list or a quote has its own card. A sentence is cut only at the end of a sentence; one longer than a card is cut at a ";", a dash or a comma, else at a word.
 
-export const LIMITS = Object.freeze({ maxWords: 45, maxChars: 280, maxParagraphs: 2, maxContentCards: 6, titleMaxChars: 160, headingMaxChars: 120, itemMaxChars: 160, itemMaxWords: 25 });
+export const LIMITS = Object.freeze({ maxWords: 45, minWords: 15, wordStep: 5, maxChars: 280, maxParagraphs: 2, maxContentCards: 6, titleMaxChars: 160, headingMaxChars: 120, itemMaxChars: 160, itemMaxWords: 25 });
 
 const ENDINGS = Object.freeze({ en: "… read more on the site", fr: "… la suite sur le site" });
 /** The ending of the last card when the article is longer than the cards, in the given language (English for a language this file does not know). */
@@ -24,13 +24,17 @@ export const endingFor = (lang) => ENDINGS[String(lang ?? "").slice(0, 2).toLowe
 
 // Words before a full stop that do not end a sentence. Compared in lower case, without the full stop.
 const ABBREVIATIONS = new Set([
-  "m", "mm", "dr", "pr", "prof", "st", "ste", "vs", "etc", "cf", "env", "approx", "apr", "resp", "tél", "bd", "cie", "fig", "vol", "pp", "éd", "n°",
+  "m", "mm", "mme", "mmes", "mlle", "mlles", "dr", "pr", "prof", "st", "ste", "vs", "etc", "cf", "env", "approx", "apr", "resp", "tél", "bd", "cie", "fig", "vol", "pp", "éd", "n°",
   "mr", "mrs", "ms", "jr", "sr", "inc", "ltd",
 ]);
 
 const WS = "[ \\t\\n]"; // plain white space only: a no-break space keeps two words together
 const RE_WS_RUN = /[ \t\n]+/g;
 const ENTITIES = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&apos;": "'", "&nbsp;": " " };
+
+// What a script or a style says is never text of the article: the tag and everything inside it go.
+const RE_CODE_TAGS = /<(script|style|template|noscript)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi;
+const dropCode = (s) => s.replace(RE_CODE_TAGS, " ");
 
 /** Number of words: pieces of text between spaces. */
 export const countWords = (text) => (text.trim() ? text.trim().split(RE_WS_RUN).length : 0);
@@ -39,7 +43,7 @@ export const countChars = (text) => [...text].length;
 
 /** Plain text of one line of Markdown: links keep their words, images and tags go, bold, italic, strike and code marks go. */
 export function cleanInline(input) {
-  let s = String(input ?? "").replace(/\\([\\`*_{}[\]()#+\-.!>|~])/g, (_, c) => `\uE000${c.charCodeAt(0)};`); // escaped marks are text: put aside, restored at the end
+  let s = dropCode(String(input ?? "")).replace(/\\([\\`*_{}[\]()#+\-.!>|~])/g, (_, c) => `\uE000${c.charCodeAt(0)};`); // escaped marks are text: put aside, restored at the end
   s = s.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/!\[[^\]]*\]\[[^\]]*\]/g, "");
   s = s.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1");
   s = s.replace(/<(?:https?:\/\/|mailto:)[^>]*>/gi, "").replace(/<\/?[a-z][^>]*>/gi, "");
@@ -138,7 +142,7 @@ const RE_AUTHOR = /^\s*(?:—|–|--)\s*(\S.*)$/;
 
 /** Reads Markdown into blocks: { type: "heading"|"paragraph"|"list"|"quote", ... }. Code, tables, images, rules and HTML comments are left out. */
 export function parseBlocks(markdown) {
-  const lines = String(markdown ?? "").replace(/\r\n?/g, "\n").replace(/<!--[\s\S]*?-->/g, "").split("\n");
+  const lines = dropCode(String(markdown ?? "").replace(/\r\n?/g, "\n").replace(/<!--[\s\S]*?-->/g, "")).split("\n");
   const blocks = [];
   let para = [], list = null, quote = null, fence = null;
   const closePara = () => { if (para.length) { const t = cleanInline(para.join(" ")); if (t) blocks.push({ type: "paragraph", text: t }); para = []; } };
@@ -280,11 +284,13 @@ function fillCards(blocks, warnings, limits) {
 
 /**
  * The cards of an article. `title` and `summary` are text, `body` is Markdown, `cover` the address of the article image or nothing, `lang` the language of the article ("en", "fr"),
- * `cta` (true by default) adds the closing card. See the top of this file for the cards and the warning codes.
+ * `cta` (true by default) adds the closing card. `maxWords` (15 to 45, 45 by default) lowers the ceiling of a card when the drawn text does not fit:
+ * the characters follow in the same proportion. See the top of this file for the cards and the warning codes.
  */
-export function splitArticle({ title = "", summary = "", body = "", cover = null, lang = "en", cta = true } = {}) {
+export function splitArticle({ title = "", summary = "", body = "", cover = null, lang = "en", cta = true, maxWords = LIMITS.maxWords } = {}) {
   const warnings = [];
-  const limits = { maxWords: LIMITS.maxWords, maxChars: LIMITS.maxChars, maxParagraphs: LIMITS.maxParagraphs };
+  const words = Math.max(LIMITS.minWords, Math.min(LIMITS.maxWords, Math.trunc(Number(maxWords)) || LIMITS.maxWords));
+  const limits = { maxWords: words, maxChars: Math.round((LIMITS.maxChars * words) / LIMITS.maxWords), maxParagraphs: LIMITS.maxParagraphs };
   const cards = [{ kind: "cover", title: openingTitle(title, warnings), image: cover || null }];
   const blocks = parseBlocks(body);
   const lead = cleanInline(summary);

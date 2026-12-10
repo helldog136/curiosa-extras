@@ -230,3 +230,28 @@ test("the result does not depend on the way the lines end, and is the same every
   const body = "Un.\n\nDeux. Trois.";
   assert.deepEqual(splitArticle({ title: "T", body }), splitArticle({ title: "T", body: body.replace(/\n/g, "\r\n") }));
 });
+
+test("titles written with a full stop do not end a sentence", () => {
+  assert.deepEqual(splitSentences("Je vois Mme. Lune hier. Mlle. Douce aussi."), ["Je vois Mme. Lune hier.", "Mlle. Douce aussi."]);
+  assert.deepEqual(splitSentences("Mmes. Lune et Douce sont là. Mlles. aussi."), ["Mmes. Lune et Douce sont là.", "Mlles. aussi."]);
+});
+
+test("what a script or a style says is never kept as text", () => {
+  assert.equal(cleanInline("Avant <script>alert(1)</script> après <style>p{color:red}</style>fin"), "Avant après fin");
+  const blocks = parseBlocks("Un paragraphe.\n\n<script type=\"module\">\nconst x = 1;\nalert(x);\n</script>\n\n<STYLE>\nbody { color: red }\n</STYLE>\n\nLa suite.");
+  assert.deepEqual(blocks, [{ type: "paragraph", text: "Un paragraphe." }, { type: "paragraph", text: "La suite." }]);
+  assert.equal(cleanInline("Texte <script>jamais fermé"), "Texte");
+});
+
+test("a lower ceiling of words keeps every card under it, and the characters follow", () => {
+  const body = Array.from({ length: 10 }, (_, i) => `Phrase numéro ${i + 1} écrite par Camille pour remplir une carte du carnet.`).join(" ");
+  for (const w of [45, 30, 15]) {
+    const { cards } = splitArticle({ title: "Carnet", body, maxWords: w });
+    for (const c of cards.filter((x) => x.paragraphs)) {
+      assert.ok(countWords(c.paragraphs.join(" ")) <= w, `${w} words`);
+      assert.ok(countChars(c.paragraphs.join(" ")) <= Math.round((LIMITS.maxChars * w) / LIMITS.maxWords), `${w}: characters`);
+    }
+  }
+  assert.deepEqual(splitArticle({ title: "T", body: "Un. Deux.", maxWords: 3 }).cards, splitArticle({ title: "T", body: "Un. Deux.", maxWords: LIMITS.minWords }).cards, "never below the floor");
+  assert.deepEqual(splitArticle({ title: "T", body: "Un. Deux.", maxWords: "x" }).cards, splitArticle({ title: "T", body: "Un. Deux." }).cards, "a wrong value: the default");
+});
