@@ -1,4 +1,113 @@
 {
   "version": 1,
-  "modules": []
+  "modules": [
+    {
+      "id": "payment-mollie",
+      "name": "Mollie payments",
+      "description": "Beta. Lets a shop take online payments through your own Mollie account. Payments go straight to you.",
+      "i18n": {
+        "en": {
+          "name": "Mollie payments",
+          "description": "Beta. Lets a shop take online payments through your own Mollie account. Payments go straight to you."
+        },
+        "fr": {
+          "name": "Paiements Mollie",
+          "description": "Bêta. Permet à une boutique d'accepter des paiements en ligne avec votre propre compte Mollie. L'argent va directement chez vous."
+        }
+      },
+      "repo": "https://github.com/helldog136/curiosa-extras",
+      "subdir": "modules/payment-mollie",
+      "ref": "v1.127.0",
+      "version": "0.1.0",
+      "apiVersion": 2,
+      "author": "Helldog136",
+      "icon": "💳",
+      "requires": {
+        "core": "0.59.0"
+      },
+      "offers": [
+        {
+          "service": "payment.provider",
+          "each": true
+        }
+      ],
+      "needs": [
+        {
+          "service": "payment.consumer",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "id": "payment-sumup",
+      "name": "SumUp payments",
+      "description": "Beta. Lets a shop take online payments through your own SumUp account, in euros, for Belgium and France. Payments go straight to you.",
+      "i18n": {
+        "en": {
+          "name": "SumUp payments",
+          "description": "Beta. Lets a shop take online payments through your own SumUp account, in euros, for Belgium and France. Payments go straight to you."
+        },
+        "fr": {
+          "name": "Paiements SumUp",
+          "description": "Bêta. Accepte des paiements en ligne avec votre propre compte SumUp, en euros, pour la Belgique et la France. L'argent va directement chez vous."
+        }
+      },
+      "repo": "https://github.com/helldog136/curiosa-extras",
+      "subdir": "modules/payment-sumup",
+      "ref": "v1.127.0",
+      "version": "0.1.0",
+      "apiVersion": 2,
+      "author": "Helldog136",
+      "icon": "💳",
+      "requires": {
+        "core": "0.59.0"
+      },
+      "offers": [
+        {
+          "service": "payment.provider",
+          "each": true
+        }
+      ],
+      "needs": [
+        {
+          "service": "payment.consumer",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "id": "shop",
+      "name": "Shop (beta)",
+      "description": "Beta shop with products, a cart, discount codes and online payments.",
+      "i18n": {
+        "en": {
+          "name": "Shop (beta)",
+          "description": "Beta shop with products, a cart, discount codes and online payments."
+        },
+        "fr": {
+          "name": "Boutique (bêta)",
+          "description": "Boutique bêta avec produits, panier, codes promo et paiements en ligne."
+        }
+      },
+      "repo": "https://github.com/helldog136/curiosa-extras",
+      "subdir": "modules/shop",
+      "ref": "v1.127.0",
+      "version": "0.1.0",
+      "apiVersion": 2,
+      "author": "Helldog136",
+      "icon": "🛍️",
+      "requires": {
+        "core": "0.59.0"
+      },
+      "offers": [
+        "payment.consumer"
+      ],
+      "needs": [
+        {
+          "service": "payment.provider",
+          "optional": true
+        }
+      ]
+    }
+  ]
 }

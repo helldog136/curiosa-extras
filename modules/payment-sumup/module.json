@@ -7,7 +7,7 @@
   },
   "version": "0.1.0",
   "menuGroup": "connections",
-  "minCore": "0.48.0",
+  "minCore": "0.59.0",
   "description": {
     "en": "Beta. Lets a shop take online payments through your own SumUp account, in euros, for Belgium and France. Payments go straight to you.",
     "fr": "Bêta. Accepte des paiements en ligne avec votre propre compte SumUp, en euros, pour la Belgique et la France. L'argent va directement chez vous."

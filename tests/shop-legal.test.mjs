@@ -692,6 +692,6 @@ test("the helps of the seller window: the dispute body is often required to be c
 });
 test("README: the limits are written in plain words (test mode, one server, generated legal text, pending refunds, no idempotency header, migration)", () => {
   const readme = fs.readFileSync(`${DIR}/README.md`, "utf8");
-  for (const re of [/## Limits/, /Test mode only/, /One server only/, /to be confirmed before any real use/, /\(`amountRefunded`\) already counts a refund that is still pending\. This was not observed/, /No idempotency header is sent to Mollie/, /has no answer stored for it\. Its step 1 reads "To complete"/]) assert.match(readme, re);
+  for (const re of [/## Limits/, /Test mode or real payments/, /One server only/, /Confirm them before any real use/, /\(`amountRefunded`\) already counts a refund that is still pending\. This was not observed/, /No idempotency header is sent to Mollie/, /has no answer stored for it\. Its step 1 reads "To complete"/]) assert.match(readme, re);
   assert.doesNotMatch(readme, /extension|lawyer|accountant/i);
 });

@@ -1,6 +1,6 @@
 # SumUp payments (beta)
 
-**This is a beta.** It has only been tried against a fake SumUp server in the tests, never against SumUp itself.
+**This module is in beta.** It has only been tried against a fake SumUp server in the tests, never against SumUp itself.
 
 ## Trial mode and real payments
 
@@ -8,7 +8,7 @@ The module has two modes, chosen in its settings window: **Trial mode** (the def
 
 - In trial mode the module creates **no payment at all**: it answers "not ready" to the shop, nothing is sent to SumUp to take money. That is all "trial" means here. SumUp has no separate test environment that we could find in its documents, so a try-out with a SumUp test account is for you to do.
 - Choosing Real payments needs an explicit confirmation box. Going back to trial mode needs none.
-- The wording of that confirmation is neutral and still **to be confirmed** by the project owner.
+- The wording of that confirmation is neutral and still to be confirmed.
 
 ## What it does
 
@@ -24,14 +24,14 @@ The module has two modes, chosen in its settings window: **Trial mode** (the def
 
 ## Limits
 
-- **Try it end to end first.** Before any real payment, make a full test order with a SumUp test account, from the shop to the payment and back.
-- **Publish your legal pages first.** The shop stays closed until they are published, so no order can be paid before.
-- **No refunds in the module.** `refund` always answers a clear refusal; the shop drops its journal line and shows "the payment module refused this refund". Refund by hand in SumUp's own tool.
-- **Bancontact is not verified.** SumUp documents it for Belgian merchants through its Payment Widget, not for the hosted page. The code tries it (`payment_type: "bancontact"`, with first name, last name and country only) when the shop sends a Belgian customer, and falls back to the hosted card page when the answer is not a plain redirect. Today the shop sends no customer details, so only the hosted page is used.
-  - Plan B if Bancontact needs a script on a page of the site: a small public page of this module that runs SumUp's widget. Not built, and never added to the admin page, which runs no script.
-- France: no source says Bancontact exists there. Only Belgian customers are offered it.
+- **Trial mode or real payments.** An explicit switch turns real payments on. In trial mode no payment is created at all.
+- **Never tried with a real account.** Only a fake SumUp server was used. Make a full test order with a SumUp test account, from the shop to the payment and back, before anything else.
+- **Refunds are done by hand.** The module refuses every refund; refund in SumUp's own tool. The shop drops its journal line and shows "the payment module refused this refund".
+- **Bancontact is not verified.** SumUp documents it for Belgian merchants through its Payment Widget, not for the hosted page. The code tries it (`payment_type: "bancontact"`) when the shop sends a Belgian customer and falls back to the hosted card page when the answer is not a plain redirect. Today the shop sends no customer details, so only the hosted page is used. In France no source says Bancontact exists: it is not offered there.
+- **Legal pages are drafts.** The shop stays closed until you publish them, and they are to be confirmed before any real use.
+- **One server only.** The "already asked" memory and the locks live in one process and in the module store.
+- **Belgium and France, in euros.** Nothing international is promised.
 - Everything marked `UNVERIFIED` in the code is a guess from what SumUp's pages do not say (formats of the codes and ids, extra statuses, payment time, the lookup after a duplicate checkout). An unknown status reads as "open", never as paid or failed.
-- Only one server: the "already asked" memory and the locks live in this process and the module store.
 
 ## Test
 
