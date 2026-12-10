@@ -88,6 +88,7 @@
   "payPending": "Votre paiement est en cours de confirmation. Cette page se met à jour.",
   "payFailed": "Le paiement n'a pas abouti. Vous pouvez réessayer.",
   "tryAgain": "Réessayer",
+  "contactLine": "Contactez la boutique à l'adresse {email}",
   "payStartFailed": "La page de paiement n'a pas pu s'ouvrir. Réessayez, ou contactez la boutique.",
   "suggestProviderReason": "accepte les paiements en ligne",
   "flaggedBanner": "{n} commande(s) demandent votre attention",

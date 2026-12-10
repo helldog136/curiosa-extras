@@ -22,10 +22,23 @@ const CSS = `.sh{max-width:56rem;display:grid;gap:1rem}.sh *{box-sizing:border-b
 .sh-badge{font-size:.85rem;font-weight:600;color:var(--v-warning)}.sh-msg{min-height:1.2em;margin:0}.sh-err{color:var(--v-danger)}
 .sh-hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}.sh-lines{list-style:none;margin:0;padding:0;display:grid;gap:.4rem}
 .sh-lines li{display:flex;flex-wrap:wrap;gap:.25rem .75rem;align-items:center;justify-content:space-between}
-.sh-link{display:inline-block;min-height:44px;line-height:44px}.sh-block{display:block}.sh-check{display:flex;gap:.6rem;align-items:center;min-height:44px;cursor:pointer}.sh-check input{width:1.4rem;height:1.4rem;flex:none}
-.sh-promo summary{display:flex;align-items:center;min-height:44px;cursor:pointer}.sh-promo form{display:grid;gap:.5rem;margin-top:.5rem}.sh-promo-line{display:flex;flex-wrap:wrap;gap:.25rem .75rem;align-items:center;justify-content:space-between;margin:0}
+.sh-lines .sh-row{display:grid;grid-template-columns:1fr auto;gap:.1rem .75rem;align-items:center;padding-block:.25rem}.sh-row .sh-rl{overflow-wrap:anywhere}.sh-row .sh-rp{text-align:right;white-space:nowrap}.sh-row .sh-btn{grid-column:1/-1;justify-self:start}
+@media(min-width:40rem){.sh-lines .sh-row{grid-template-columns:1fr 6.5rem 11rem}.sh-row .sh-btn{grid-column:auto;justify-self:end}}
+.sh-link,.sh-nav a{text-decoration:underline;text-underline-offset:.2em}.sh-link{display:inline-block;min-height:44px;line-height:44px}.sh-contact{margin:0}.sh-block{display:block}.sh-check{display:flex;gap:.6rem;align-items:center;min-height:44px;cursor:pointer}.sh-check input{width:1.4rem;height:1.4rem;flex:none}
+.sh-promo summary{display:flex;align-items:center;justify-content:space-between;gap:.75rem;min-height:44px;padding:.25rem .75rem;border:1px solid var(--v-line);border-radius:8px;cursor:pointer;list-style:none}.sh-promo summary::-webkit-details-marker{display:none}
+.sh-promo summary::after{content:"";flex:none;width:.55rem;height:.55rem;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-.15rem) rotate(45deg)}.sh-promo[open] summary::after{transform:translateY(.1rem) rotate(-135deg)}
+.sh-promo summary:focus-visible{outline:3px solid var(--v-accent);outline-offset:2px}.sh-promo form{display:grid;gap:.5rem;margin-top:.5rem}
 .sh-doc{line-height:1.6}.sh-doc h2{font-size:1.1rem;margin:1.25rem 0 .4rem}.sh-doc p,.sh-doc ul{margin:.4rem 0;overflow-wrap:anywhere}.sh-doc ul{padding-left:1.25rem}.sh-nav{display:flex;flex-wrap:wrap;gap:.5rem 1rem;margin:0;padding:0;list-style:none}.sh-nav a{display:inline-block;min-height:44px;line-height:44px}`;
 const style = () => `<style>${CSS}</style>`;
+
+/** How to reach the person who sells: the address of the legal notice, and only once that page is published (typing it in the setup publishes nothing). Empty otherwise: nothing is made up. */
+async function contactLine(ctx) {
+  if (!(await Legal.current(ctx, "notice"))) return "";
+  const seller = await St.readSeller(ctx);
+  if (!seller) return "";
+  const link = `<a class="sh-link" href="mailto:${esc(seller.email)}">${esc(seller.email)}</a>`;
+  return `<p class="sh-contact">${esc(ctx.t("contactLine", { email: "\u0001" })).replace("\u0001", () => link)}</p>`;
+}
 
 const stockNote = (ctx, a) => (a.available === Infinity ? "" : a.available <= 0 ? ctx.t("soldOut") : a.available <= num(ctx.setting("lowStock"), 2, 0, 100) ? ctx.t("fewLeft", { n: a.available }) : "");
 
@@ -34,7 +47,7 @@ export async function page(ctx, { segments = [] } = {}) {
   if (segments.length === 1 && Legal.docOfSlug(segments[0])) return legalPage(ctx, Legal.docOfSlug(segments[0]));
   if (segments.length) return { notFound: true };
   const legalNav = await legalLinks(ctx);
-  if (!(await St.isOpen(ctx))) return { title: ctx.t("pageTitle"), description: ctx.t("pageDescription"), blocks: [{ type: "html", html: `${style()}<div class="sh"><p class="sh-card" role="status">${esc(ctx.t("shopClosed"))}</p>${legalNav}</div>` }] };
+  if (!(await St.isOpen(ctx))) return { title: ctx.t("pageTitle"), description: ctx.t("pageDescription"), blocks: [{ type: "html", html: `${style()}<div class="sh"><div class="sh-card" role="status"><p class="sh-msg">${esc(ctx.t("shopClosed"))}</p>${await contactLine(ctx)}</div>${legalNav}</div>` }] };
   const currency = currencyOf(ctx), products = await D.listProducts(ctx, { published: true });
   const base = `/m/${ctx.instance.key}`;
   const announcement = String(ctx.setting("announcement") ?? "").trim();
@@ -99,11 +112,12 @@ async function trackPage(ctx, token) {
   // A new payment page is a new checkout: while the shop is closed the button is replaced by the plain sentence (a payment page already open is not touched).
   const open = await St.isOpen(ctx);
   const again = (key) => (open ? `<form method="post" action="/m/${esc(ctx.instance.key)}/pay"><input type="hidden" name="t" value="${esc(token)}"><button class="sh-btn" type="submit">${esc(ctx.t(key))}</button></form>` : `<p role="status">${esc(ctx.t("shopClosed"))}</p>`);
+  const contact = await contactLine(ctx);   // a payment that did not go through leaves a way to reach the shop besides trying again
   const payBlock = !pay || !waiting ? "" : ["failed", "canceled", "expired"].includes(pay.state)
-    ? `<p role="status">${esc(ctx.t("payFailed"))}</p>${again("tryAgain")}`
+    ? `<p role="status">${esc(ctx.t("payFailed"))}</p>${again("tryAgain")}${contact}`
     : `<p><a class="sh-btn" style="display:inline-block;text-decoration:none;line-height:1.6" href="${esc(pay.checkoutUrl)}" rel="noopener">${esc(ctx.t("payNow"))}</a></p><p class="sh-muted">${esc(ctx.t("payPending"))}</p>`;
   const startFailed = order.state === "awaiting_payment" && !pay && order.history.some((h) => h.s === "payment_start_failed")
-    ? `<p role="status">${esc(ctx.t("payStartFailed"))}</p>${again("tryAgain")}` : "";
+    ? `<p role="status">${esc(ctx.t("payStartFailed"))}</p>${again("tryAgain")}${contact}` : "";
   // The present state is the title (with its date): the list holds only the steps before it, so no state is written twice.
   const steps = order.history.filter((h) => ORDER_STATES.includes(h.s)), last = steps[steps.length - 1];
   const nowAt = last && last.s === order.state ? last : null;

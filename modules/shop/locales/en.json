@@ -88,6 +88,7 @@
   "payPending": "Your payment is being confirmed. This page updates itself.",
   "payFailed": "The payment was not completed. You can try again.",
   "tryAgain": "Try again",
+  "contactLine": "Contact the shop at {email}",
   "payStartFailed": "The payment page could not be opened. Try again, or contact the shop.",
   "suggestProviderReason": "takes online payments",
   "flaggedBanner": "{n} order(s) need your attention",
