@@ -1,6 +1,6 @@
 ## Ce que ça fait
 
-Permet à une boutique d'accepter des paiements en ligne avec votre propre compte SumUp, en euros. Pas encore publié : c'est une bêta, en essai seulement.
+Permet à une boutique d'accepter des paiements en ligne avec votre propre compte SumUp, en euros. Pas encore publié : c'est une bêta.
 
 - Reliez votre compte SumUp avec son code d'accès et son code marchand.
 - La personne paie sur la page de SumUp et revient à la boutique.
@@ -18,7 +18,7 @@ Permet à une boutique d'accepter des paiements en ligne avec votre propre compt
 ## Bon à savoir
 
 - Il vous faut un compte SumUp à vous.
-- Les paiements restent coupés tant que vous ne confirmez pas le mode d'essai. Les remboursements ne sont pas encore disponibles.
+- Les paiements restent coupés tant que vous ne choisissez pas Paiements réels. Les remboursements se font dans SumUp.
 
 ## Depuis la version 0.1.0
 

@@ -1,28 +1,29 @@
-// SumUp payments (beta, trial only): the service "payment.provider" (version 1). Contract: docs/ideas/BOUTIQUE.md, section 14.
+// SumUp payments (beta): the service "payment.provider" (version 1). Contract: docs/ideas/BOUTIQUE.md, section 14.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const L = await import(`./lib.mjs${v}`);
 const S = await import(`./sumup.mjs${v}`);
 
-/** The "I am in trial mode" box, kept in the module's own store (SumUp has no test code prefix: the person says it). */
-export async function trialOn(ctx) {
-  const row = await ctx.api.store.getByKey("sumupConfig", "trial");
-  return row?.data?.on === true;
+/** The mode, kept in the module's own store: "trial" (the default) or "live". SumUp has no separate test environment we could find: in trial mode the module simply creates no payment. */
+export async function liveOn(ctx) {
+  const row = await ctx.api.store.getByKey("sumupConfig", "mode");
+  return row?.data?.mode === "live";
 }
-export async function setTrial(ctx, on) {
-  const row = await ctx.api.store.getByKey("sumupConfig", "trial");
-  if (row) await ctx.api.store.update(row.id, { on: Boolean(on) }, { key: "trial" });
-  else await ctx.api.store.add("sumupConfig", { on: Boolean(on) }, { key: "trial" });
+export async function setLive(ctx, live) {
+  const row = await ctx.api.store.getByKey("sumupConfig", "mode");
+  if (row) await ctx.api.store.update(row.id, { mode: live ? "live" : "trial" }, { key: "mode" });
+  else await ctx.api.store.add("sumupConfig", { mode: live ? "live" : "trial" }, { key: "mode" });
 }
 
-/** { id, name, mode, ready, problems } : what the shop needs to know, never a code. Trial only: without the box ticked it is never ready (this version takes no real money). */
+/** { id, name, mode, ready, problems } : what the shop needs to know, never a code. Never ready in trial mode (the default): the person must choose "Real payments" on purpose. */
 export async function describe(ctx) {
   const key = await S.keyOf(ctx), merchant = await S.merchantOf(ctx);
   const problems = [];
   if (!key) problems.push("no_key"); else if (!L.accessCodeOk(key)) problems.push("bad_key");
   if (!merchant) problems.push("no_merchant"); else if (!L.merchantCodeOk(merchant)) problems.push("bad_merchant");
-  if (!problems.length && !(await trialOn(ctx))) problems.push("not_trial");
+  const live = await liveOn(ctx);
+  if (!problems.length && !live) problems.push("not_live");
   const site = L.isPublicSite(ctx.api.siteUrl);
-  return { id: ctx.instance.key, name: "SumUp", mode: "test", ready: problems.length === 0, problems, publicSite: site, webhook: site, refunds: false };
+  return { id: ctx.instance.key, name: "SumUp", mode: live ? "live" : "test", ready: problems.length === 0, problems, publicSite: site, webhook: site, refunds: false };
 }
 
 /** { idempotencyKey, amount (cents), currency, description, returnUrl, metadata?, locale?, customer? } → { ok, providerRef, checkoutUrl, expiresAt } | { ok: false, reason }.

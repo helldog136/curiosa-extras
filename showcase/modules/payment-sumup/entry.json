@@ -11,12 +11,12 @@
     "fr": "Paiements SumUp"
   },
   "summary": {
-    "en": "Lets a shop take online payments through your own SumUp account, in euros. Trial only for now.",
-    "fr": "Permet à une boutique d'accepter des paiements en ligne avec votre propre compte SumUp, en euros. En essai seulement pour l'instant."
+    "en": "Lets a shop take online payments through your own SumUp account, in euros.",
+    "fr": "Permet à une boutique d'accepter des paiements en ligne avec votre propre compte SumUp, en euros."
   },
   "pitch": {
-    "en": "Lets a shop take online payments through your own SumUp account, in euros. Trial only for now.",
-    "fr": "Permet à une boutique d'accepter des paiements en ligne avec votre propre compte SumUp, en euros. En essai seulement pour l'instant."
+    "en": "Lets a shop take online payments through your own SumUp account, in euros.",
+    "fr": "Permet à une boutique d'accepter des paiements en ligne avec votre propre compte SumUp, en euros."
   },
   "since": "0.1.0",
   "moduleVersion": "0.1.0",

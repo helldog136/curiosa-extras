@@ -1,4 +1,4 @@
-// SumUp payments (beta, trial only): small shared tools. No storage and no network here.
+// SumUp payments (beta): small shared tools. No storage and no network here.
 import crypto from "node:crypto";
 
 /** An address a provider can reach: https, a real domain name (no IP address, no localhost, no internal name), default port. Same rule as the Mollie module. */

@@ -1,5 +1,5 @@
 // Online payment through SumUp: the shop (any module offering "payment.provider"), the SumUp module, and a FAKE SumUp that follows SumUp's developer pages (tests/helpers/fakeSumup.mjs).
-// Proves OUR side of the contract: amounts, replays, forged calls, late payments, the fallback without notifications, the trial guard. It does NOT prove that SumUp accepts our calls.
+// Proves OUR side of the contract: amounts, replays, forged calls, late payments, the fallback without notifications, the trial mode. It does NOT prove that SumUp accepts our calls.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -34,14 +34,14 @@ async function wired(opts) {
   const methods = {};
   const serviceInstances = { "payment.provider": [{ instance: `sumup${id}`, name: "SumUp", methods }] };
   const shopEn = readJson(SHOP, "locales/en.json"), sumEn = readJson(SUM, "locales/en.json");
-  const { siteUrl = "https://example.test", key = FAKE_KEY, merchant = FAKE_MERCHANT, trial = true, noProvider = false } = opts ?? {};
+  const { siteUrl = "https://example.test", key = FAKE_KEY, merchant = FAKE_MERCHANT, live = true, noProvider = false } = opts ?? {};
   const shop = fakeCtx({ key: `shop${id}`, basePath: "shop", moduleId: "shop", locale: "en", defaultLocale: "en", locales: ["en", "fr"], messages: shopEn, settings: {}, siteUrl, serviceInstances: noProvider ? {} : serviceInstances });
   const secrets = {}; if (key) secrets.sumupAccess = key; if (merchant) secrets.sumupMerchant = merchant;
   const sum = fakeCtx({ key: `sumup${id}`, basePath: null, moduleId: "payment-sumup", locale: "en", defaultLocale: "en", locales: ["en"], messages: sumEn, permissions: SUM_PERMISSIONS, secrets, siteUrl,
     services: { "payment.consumer": { notify: (args) => shopDef.services["payment.consumer"].notify(shop, args) } } });
   for (const c of [shop, sum]) { c.api.store = memStore({ start: Date.now() - 3_600_000 }); c.can = () => true; }
   openShop(shop, { payment: noProvider });
-  if (trial) await Svc.setTrial(sum, true);
+  if (live) await Svc.setLive(sum, true);
   Object.assign(methods, { describe: () => Svc.describe(sum), createCheckout: (a) => Svc.createCheckout(sum, a), getStatus: (a) => Svc.getStatus(sum, a), refund: (a) => Svc.refund(sum, a) });
   return { shop, sum };
 }
@@ -79,7 +79,7 @@ test("manifest is valid, FR and EN match, the offer is payment.provider v1, and 
 });
 
 // ── The provider on its own ─────────────────────────────────────────────────────────────────────────────────────
-test("describe: ready only with both codes AND the trial box ticked; no code is ever in the answer", async () => {
+test("describe: ready only with both codes AND Real payments chosen; no code is ever in the answer", async () => {
   const mk = (secrets, siteUrl = "https://shop.example.org") => fakeCtx({ key: "m", moduleId: "payment-sumup", permissions: SUM_PERMISSIONS, secrets, siteUrl, locale: "en", messages: readJson(SUM, "locales/en.json") });
   const withStore = (c) => { c.api.store = memStore(); return c; };
   assert.deepEqual((await Svc.describe(withStore(mk({})))).problems, ["no_key", "no_merchant"]);
@@ -87,25 +87,25 @@ test("describe: ready only with both codes AND the trial box ticked; no code is 
   assert.deepEqual((await Svc.describe(withStore(mk({ sumupAccess: FAKE_KEY, sumupMerchant: "no good!" })))).problems, ["bad_merchant"]);
   const c = withStore(mk({ sumupAccess: FAKE_KEY, sumupMerchant: FAKE_MERCHANT }));
   const off = await Svc.describe(c);
-  assert.equal(off.ready, false); assert.deepEqual(off.problems, ["not_trial"], "the box is the guard: unticked by default, nothing is ready");
-  await Svc.setTrial(c, true);
+  assert.equal(off.ready, false); assert.deepEqual(off.problems, ["not_live"], "trial mode is the default: nothing is ready");
+  await Svc.setLive(c, true);
   const on = await Svc.describe(c);
-  assert.equal(on.ready, true); assert.equal(on.mode, "test"); assert.equal(on.name, "SumUp"); assert.equal(on.publicSite, true); assert.equal(on.refunds, false);
-  await Svc.setTrial(c, false);
-  assert.equal((await Svc.describe(c)).ready, false, "unticked again: off again");
+  assert.equal(on.ready, true); assert.equal(on.mode, "live"); assert.equal(on.name, "SumUp"); assert.equal(on.publicSite, true); assert.equal(on.refunds, false);
+  await Svc.setLive(c, false);
+  assert.equal((await Svc.describe(c)).ready, false, "back to trial: off again");
   const unreadable = fakeCtx({ key: "m", moduleId: "payment-sumup", permissions: SUM_PERMISSIONS, secrets: { sumupAccess: FAKE_KEY, sumupMerchant: FAKE_MERCHANT }, secretsUnreadable: ["sumupAccess"], siteUrl: "https://shop.example.org", locale: "en", messages: {} });
   unreadable.api.store = memStore();
   assert.deepEqual((await Svc.describe(unreadable)).problems, ["no_key"], "a code sealed by another server counts as not configured");
   assert.doesNotMatch(JSON.stringify(on), /Ab3dE5|MCAMILLE/);
 });
-test("the trial guard: nothing reaches SumUp and the shop never picks the module while the box is unticked", async () => {
+test("trial mode creates no payment: nothing reaches SumUp and the shop never picks the module", async () => {
   const fs_ = fakeSumup();
   await withFakeFetch(fs_.routes, async () => {
-    const { shop, sum } = await wired({ trial: false });
+    const { shop, sum } = await wired({ live: false });
     assert.deepEqual(await Svc.createCheckout(sum, args), { ok: false, reason: "not_ready" });
     assert.equal(fs_.calls.length, 0, "no call at all");
     assert.equal(await P.pickProvider(shop), null, "the shop sees no payment module ready");
-    await Svc.setTrial(sum, true);
+    await Svc.setLive(sum, true);
     assert.equal((await Svc.createCheckout(sum, args)).ok, true);
   });
 });
@@ -154,11 +154,11 @@ test("409 DUPLICATED_CHECKOUT is « already created »: the existing checkout is
     const { sum } = await wired();
     const first = await Svc.createCheckout(sum, args);
     // the module's own memory is lost (restore, another server): SumUp still knows the reference
-    sum.api.store = memStore(); await Svc.setTrial(sum, true);
+    sum.api.store = memStore(); await Svc.setLive(sum, true);
     const again = await Svc.createCheckout(sum, args);
     assert.equal(again.ok, true); assert.equal(again.providerRef, first.providerRef, "the one that exists");
     assert.equal(fs_.checkouts.size, 1);
-    sum.api.store = memStore(); await Svc.setTrial(sum, true);
+    sum.api.store = memStore(); await Svc.setLive(sum, true);
     fs_.flags.noList = true;
     assert.deepEqual(await Svc.createCheckout(sum, args), { ok: false, reason: "unavailable" });
     assert.equal(fs_.checkouts.size, 1, "still one checkout");
@@ -219,12 +219,12 @@ test("refund is not supported: a clear refusal that the shop treats as « refuse
     assert.equal((await reload(shop, b.orderId)).state, "paid");
     assert.deepEqual(await Svc.refund(sum, { providerRef: ref, amount: 500, currency: "EUR", idempotencyKey: "rf1" }), { ok: false, reason: "rejected", detail: "not_supported" });
     const r = await R.refund(shop, b.orderId, { n: 1, amount: 500, reason: "customer_request" });
-    assert.deepEqual([r.ok, r.reason], [false, "refused"]);
+    assert.deepEqual([r.ok, r.reason], [false, "live"], "real payments: the shop refuses before calling the module, the person refunds in SumUp");
     const o = await reload(shop, b.orderId);
     assert.deepEqual(R.refundsOf(o), [], "the line was dropped: nothing waits for an answer that never comes");
     assert.equal(R.requestedLine(o), null);
     const again = await R.refund(shop, b.orderId, { n: 1, amount: 500, reason: "customer_request" });
-    assert.equal(again.reason, "refused", "and the next try is not blocked by an unconfirmed refund");
+    assert.equal(again.reason, "live", "and nothing is left waiting");
     assert.equal(fs_.calls.filter((c) => c.method !== "GET" && c.method !== "POST").length, 0);
   });
 });
@@ -289,7 +289,7 @@ test("online order: held 30 minutes, the notification marks it paid once, a dupl
     const b = await buy(shop, p);
     assert.equal(b.pay.ok, true); assert.match(b.pay.url, /^https:\/\/checkout\.sumup\.com\//);
     const o = await reload(shop, b.orderId);
-    assert.equal(o.state, "awaiting_payment"); assert.equal(o.payment.state, "open"); assert.equal(o.payment.mode, "test"); assert.equal(o.payment.providerName, "SumUp");
+    assert.equal(o.state, "awaiting_payment"); assert.equal(o.payment.state, "open"); assert.equal(o.payment.mode, "live"); assert.equal(o.payment.providerName, "SumUp");
     assert.equal((await fs_.deliver(o.payment.providerRef, hook(sum))).status, 200);
     assert.equal((await reload(shop, b.orderId)).state, "awaiting_payment", "a notification alone proves nothing: SumUp still says PENDING");
     fs_.pay(o.payment.providerRef); await wait();

@@ -1,4 +1,4 @@
-// SumUp payments (beta, trial only): offers the service "payment.provider". Knows no shop by name: when SumUp calls the notification address,
+// SumUp payments (beta): offers the service "payment.provider". Knows no shop by name: when SumUp calls the notification address,
 // the module only passes SumUp's own checkout reference to whoever offers "payment.consumer" (optional), which then asks back for the real state.
 const v = new URL(import.meta.url).search;
 const S = await import(`./service.mjs${v}`);

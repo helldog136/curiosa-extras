@@ -1,4 +1,4 @@
-// SumUp payments (beta, trial only): the calls to SumUp, through the core's network client (timeouts, pauses on "too many requests", no retry of a POST).
+// SumUp payments (beta): the calls to SumUp, through the core's network client (timeouts, pauses on "too many requests", no retry of a POST).
 // Shapes follow SumUp's own developer pages, read on 2026-12-10 (developer.sumup.com: create checkout, get checkout, process checkout, webhooks, payment methods).
 // Whatever those pages do not state is marked UNVERIFIED and must never break the flow. The access code never appears in a log, an error or an answer: it is only put in the Authorization header.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory

@@ -9,8 +9,8 @@
   "menuGroup": "connections",
   "minCore": "0.48.0",
   "description": {
-    "en": "Beta, trial only. Lets a shop take online payments through your own SumUp account, in euros, for Belgium and France. Payments go straight to you.",
-    "fr": "Bêta, en essai seulement. Accepte des paiements en ligne avec votre propre compte SumUp, en euros, pour la Belgique et la France. L'argent va directement chez vous."
+    "en": "Beta. Lets a shop take online payments through your own SumUp account, in euros, for Belgium and France. Payments go straight to you.",
+    "fr": "Bêta. Accepte des paiements en ligne avec votre propre compte SumUp, en euros, pour la Belgique et la France. L'argent va directement chez vous."
   },
   "author": "Helldog136",
   "license": "Curiosa License 1.0",

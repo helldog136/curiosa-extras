@@ -1,6 +1,6 @@
 ## What it does
 
-Lets a shop take online payments through your own SumUp account, in euros. Not yet published: it is a beta, for trial use only.
+Lets a shop take online payments through your own SumUp account, in euros. Not yet published: it is a beta.
 
 - Connect your SumUp account with its access code and merchant code.
 - The customer pays on the SumUp page and comes back to the shop.
@@ -18,7 +18,7 @@ Lets a shop take online payments through your own SumUp account, in euros. Not y
 ## Good to know
 
 - You need a SumUp account of your own.
-- Payments stay off until you confirm trial mode. Refunds are not available yet.
+- Payments stay off until you choose Real payments. Refunds are made in SumUp.
 
 ## Since version 0.1.0
 

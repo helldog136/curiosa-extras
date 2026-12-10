@@ -1,4 +1,4 @@
-// SumUp payments (beta, trial only): the setup page. ONE card says where the payment stands (Configured, Degraded or Not configured) with ONE "Edit" button that opens the form
+// SumUp payments (beta): the setup page. ONE card says where the payment stands (Configured, Degraded or Not configured) with ONE "Edit" button that opens the form
 // in a window; no code is ever shown. Only people with the right to change the payment settings see it (the Administration role by default); everyone else sees who can help.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const S = await import(`./service.mjs${v}`);
@@ -14,8 +14,8 @@ function connectionBlock(ctx, d, hasKey, hasMerchant) {
   if (!hasKey || !hasMerchant) return { ...base, state: "notConfigured", reason: ctx.t(hasKey ? "problem_no_merchant" : "problem_no_key"), primary: { label: ctx.t("addCodes"), href: EDIT }, setup: [{ type: "links", items: [{ label: ctx.t("openSumUp"), href: "https://me.sumup.com" }] }] };
   const net = [{ host: "api.sumup.com", label: "SumUp" }];
   // Bancontact has not been tried against SumUp yet (UNVERIFIED in the code): said plainly, in the line of what is configured.
-  const summary = ctx.t("summaryTrial");
-  if (!d.ready) return { ...base, edit, state: "degraded", summary, reason: ctx.t(`problem_${d.problems[0]}`), primary: { label: ctx.t(d.problems[0] === "not_trial" ? "confirmTrial" : "replaceCodes"), href: EDIT }, net };
+  const summary = ctx.t(d.mode === "live" ? "summaryLive" : "summaryTrial");
+  if (!d.ready) return { ...base, edit, state: "degraded", summary, reason: ctx.t(`problem_${d.problems[0]}`), primary: { label: ctx.t(d.problems[0] === "not_live" ? "chooseMode" : "replaceCodes"), href: EDIT }, net };
   // The codes work. Without a public secure address SumUp cannot tell the site about a payment: the shop asks for it itself, a little later.
   if (!d.publicSite) return { ...base, edit, state: "degraded", summary, reason: ctx.t("sitePrivate"), primary: { label: ctx.t("siteSettings"), href: "/admin/settings" }, net };
   return { ...base, edit, state: "configured", summary, net };
@@ -29,10 +29,13 @@ export async function adminPanel(ctx, { query } = {}) {
   const blocks = [{ type: "markdown", text: ctx.t("pageIntro") }];
   // The codes are kept sealed (ctx.api.secrets), never as a setting: a set code shows as dots, never as an empty field.
   if (q.edit === "codes") {
+    const live = await S.liveOn(ctx);
     blocks.push({ type: "adminForm", presentation: "dialog", action: "saveCodes", cancelHref: "?", title: ctx.t("editTitle"), submitLabel: ctx.t("saveCodes"), fields: [
       { name: KEY_NAME, label: ctx.t("keyLabel"), kind: "secret", help: ctx.t("keyHelp"), example: ctx.t("keyExample"), ...(hasKey ? { valueHint: "kept" } : { required: true }) },
       { name: MERCHANT_NAME, label: ctx.t("merchantLabel"), kind: "secret", help: ctx.t("merchantHelp"), example: ctx.t("merchantExample"), ...(hasMerchant ? { valueHint: "kept" } : { required: true }) },
-      { name: "trial", label: ctx.t("trialLabel"), help: ctx.t("trialHelp"), kind: "switch", value: (await S.trialOn(ctx)) ? "on" : "" },
+      { name: "mode", label: ctx.t("modeLabel"), help: ctx.t("modeHelp"), kind: "segmented", value: live ? "live" : "trial", options: [{ value: "trial", label: ctx.t("modeTrial") }, { value: "live", label: ctx.t("modeLive") }] },
+      // The confirmation is asked only while real payments are off: it is the one step before they start. TO CONFIRM (owner): the exact wording of the two texts below.
+      ...(live ? [] : [{ name: "confirmLive", label: ctx.t("confirmLabel"), help: ctx.t("confirmHelp"), kind: "switch", value: "" }]),
     ] });
   }
   blocks.push(connectionBlock(ctx, d, hasKey, hasMerchant));
@@ -45,7 +48,7 @@ export async function adminPanel(ctx, { query } = {}) {
 }
 
 const actions = {
-  /** Never stores nonsense; an empty field keeps what is there. The message never repeats what was typed. The trial box is saved with the codes. */
+  /** Never stores nonsense; an empty field keeps what is there. The message never repeats what was typed. The mode is saved with the codes; real payments need the confirmation box. */
   async saveCodes(ctx, values) {
     if (!can(ctx)) return { error: ctx.t("reserved") };
     const key = String(values?.[KEY_NAME] ?? "").trim(), merchant = String(values?.[MERCHANT_NAME] ?? "").trim();
@@ -54,17 +57,19 @@ const actions = {
     else if (key && !accessCodeOk(key)) errors[KEY_NAME] = ctx.t("errBadKey");
     if (!merchant && !(await ctx.api.secrets.has(MERCHANT_NAME))) errors[MERCHANT_NAME] = ctx.t("errBadMerchant");
     else if (merchant && !merchantCodeOk(merchant)) errors[MERCHANT_NAME] = ctx.t("errBadMerchant");
+    const wantLive = values?.mode === "live";
+    if (wantLive && !(await S.liveOn(ctx)) && values?.confirmLive !== "on") errors.confirmLive = ctx.t("errConfirm");   // nothing is stored without the confirmation
     if (Object.keys(errors).length) return { errors: errors };
     for (const [name, value] of [[KEY_NAME, key], [MERCHANT_NAME, merchant]]) {
       if (!value) continue;
       const r = await ctx.api.secrets.set(name, value);
       if (!r.ok) return { error: ctx.t("errSave") };
     }
-    await S.setTrial(ctx, values?.trial === "on");
+    await S.setLive(ctx, wantLive);
     return { ok: ctx.t("saved") };
   },
 
-  /** One test payment of 1.00 EUR, only once the trial box is ticked (never real money from here). The result is a page to open. */
+  /** One test payment of 1.00 EUR, only in real-payments mode. The result is a page to open. */
   async testPayment(ctx) {
     if (!can(ctx)) return { error: ctx.t("reserved") };
     const d = await S.describe(ctx);
