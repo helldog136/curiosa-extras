@@ -10,6 +10,8 @@
   "page.failed": "The cards could not be drawn. Reload the page.",
   "page.noScript": "The cards are drawn in the browser. Turn on JavaScript.",
   "page.empty": "No text to cut into cards: add text to the article.",
+  "page.jpeg": "Download as JPEG (Instagram)",
+  "page.png": "Download as PNG",
   "panel.open": "Prepare the cards",
   "warn.title": "Title too long: it is cut on the first card.",
   "warn.long": "Long article: the last card points to the site.",
@@ -17,5 +19,11 @@
   "warn.imageOther": "The article image comes from another site: it is left out.",
   "warn.imageSmall": "Article image under 1080 px wide: it will be blurred.",
   "warn.fonts": "Fonts of the site not loaded: the look differs from the site.",
-  "warn.overflow": "Text too long for a card: shorten a paragraph."
+  "warn.overflow": "Text too long for a card: shorten a paragraph.",
+  "export.working": "Preparing the files…",
+  "export.done": "Downloaded: {name}",
+  "export.shared": "{count} cards shared.",
+  "export.contrast": "Text hard to read (contrast {ratio}, {min} at least): change the colours of the look of the site.",
+  "export.heavy": "A card is over 8 MB even at a lower quality: use lighter background pictures.",
+  "export.failed": "The files could not be prepared. Reload the page, then try again."
 }

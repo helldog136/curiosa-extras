@@ -89,7 +89,7 @@ test("no word of code in what people read, no capitals shouting, no exclamation 
     for (const w of FORBIDDEN) assert.ok(!new RegExp(`(?<![\\p{L}\\p{N}])${w}(?![\\p{L}\\p{N}])`, "iu").test(lower), `"${w}" in: ${text}`);
     for (const w of EXTENSION_WORDS) assert.ok(!lower.includes(w), `"${w}" in: ${text}`);
     assert.ok(!text.includes("!"), text);
-    assert.ok(!/\b[A-ZÀ-Ý]{4,}\b/.test(text), text);
+    assert.ok(!/\b[A-ZÀ-Ý]{4,}\b/.test(text.replace(/\bJPEG\b/g, "")), text); // JPEG: the name of a file format, always written in capitals
     assert.ok(!/veuillez/i.test(text), text);
   }
 });

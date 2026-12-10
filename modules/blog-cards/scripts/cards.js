@@ -4,6 +4,8 @@
 // Read from the skin: colours, fonts, letter spacing, capitals, background colour, background images and linear gradients (several layers),
 // size, position and repetition of a background, a simple border, a rounded corner, one simple shadow. Not read: outline, several shadows, inset shadows,
 // radial gradients, filters, animations (a card is a still image). Nothing leaves the browser; nothing is stored.
+// For the downloads (export.js), the page carries the state of the drawing (data-bc-state: drawing, ready, failed) and the colours of the texts drawn,
+// with the solid colour behind each (data-bc-pairs; a text on a picture or a gradient is not listed).
 (() => {
   "use strict";
   const root = document.querySelector(".bc[data-bc]");
@@ -208,7 +210,7 @@
     const o = ornamentH();
     if (o) { const w = Math.min(W - 2 * f.inner, L.ornament.w || W - 2 * f.inner); await drawBox(g, { ...L.ornament, shadow: null }, (W - w) / 2, H - f.inner - o, w, o); }
   }
-  function drawLine(g, st, size, text, x, y, align, weight) { setFont(g, st, size, weight); g.fillStyle = st.color; g.textAlign = align || "left"; g.textBaseline = "alphabetic"; g.fillText(text, x, y); }
+  function drawLine(g, st, size, text, x, y, align, weight) { used.add(st); setFont(g, st, size, weight); g.fillStyle = st.color; g.textAlign = align || "left"; g.textBaseline = "alphabetic"; g.fillText(text, x, y); }
   function header(g, n, total) {
     const f = frame();
     drawLine(g, L.number, 40, caseOf(L.number, `${n} / ${total}${D.site.name ? ` · ${D.site.name}` : ""}`), f.inner, f.inner + 40);
@@ -261,7 +263,7 @@
     g.save(); g.beginPath(); g.rect(0, a.y, W, a.h); g.clip(); // a text that does not fit (warned) never covers the ornament
     for (const b of blocks) {
       if (b.rule) { const rw = Math.min(a.w, L.rule.w || 120); await drawBox(g, { ...L.rule, shadow: null }, a.x, y, rw, ruleH()); y += ruleH() + b.gap; continue; }
-      setFont(g, b.st, b.size, b.weight); g.fillStyle = b.st.color; g.textAlign = "left"; g.textBaseline = "alphabetic";
+      used.add(b.st); setFont(g, b.st, b.size, b.weight); g.fillStyle = b.st.color; g.textAlign = "left"; g.textBaseline = "alphabetic";
       b.lines.forEach((ln, i) => {
         const base = y + b.size + i * b.size * LEAD - b.size * 0.15;
         if (b.bullet && i === 0) { g.save(); g.fillStyle = L.rule.bg && visible(L.rule.bg) ? L.rule.bg : b.st.color; g.beginPath(); g.arc(a.x + b.size * 0.3, base - b.size * 0.32, b.size * 0.14, 0, Math.PI * 2); g.fill(); g.restore(); }
@@ -322,6 +324,22 @@
     try { return fonts.every((f) => document.fonts.check(f, "Aa")); } catch { return true; }
   }
 
+  /* ───────── the colours of the texts, for the contrast check of the downloads ───────── */
+  let used = new Set(); // the looks of the texts drawn by the last drawing
+  const norm = (() => { const n = document.createElement("canvas").getContext("2d"); return (c) => { n.fillStyle = "#000"; n.fillStyle = c; const a = n.fillStyle; n.fillStyle = "#fff"; n.fillStyle = c; return a === n.fillStyle ? a : String(c); }; })();
+  const solid = (st) => (st.images.length ? null : st.bg);
+  function pairsOf() {
+    const sheet = hasLook(L.page) ? L.page : null;
+    const surface = sheet && (sheet.images.length || visible(sheet.bg)) ? solid(sheet) : solid(L.card);
+    const cta = L.cta.images.length ? null : visible(L.cta.bg) ? L.cta.bg : surface;
+    const out = [];
+    for (const st of used) {
+      const part = Object.keys(L).find((k) => L[k] === st), bg = st === L.cta ? cta : surface;
+      if (part && bg) out.push({ part, fg: norm(st.color), bg: norm(bg) });
+    }
+    return out;
+  }
+
   let chosen = null, failed = false, drawing = Promise.resolve();
   async function render() {
     const warnings = new Set(D.warnings.filter((c) => T[c]));
@@ -330,12 +348,13 @@
     if (!chosen) chosen = choose(scratch);
     if (chosen.overflow) warnings.add("overflow");
     if (!L.fontsOk) warnings.add("fonts");
+    used = new Set();
     const list = [{ kind: "cover" }, ...chosen.cards, ...(box && box.checked ? [{ kind: "cta" }] : [])];
     const items = [];
     for (let i = 0; i < list.length; i++) {
       const canvas = document.createElement("canvas");
       canvas.width = W; canvas.height = H;
-      const g = canvas.getContext("2d");
+      const g = canvas.getContext("2d", { colorSpace: "srgb" });
       await background(g);
       const card = list[i];
       if (card.kind === "cover") await coverCard(g, list.length, warnings);
@@ -346,10 +365,16 @@
       const li = document.createElement("li"); li.appendChild(canvas); items.push(li);
     }
     strip.replaceChildren(...items);
+    root.setAttribute("data-bc-pairs", JSON.stringify(pairsOf()));
     warnBox.replaceChildren(...[...new Set([...warnings].map((c) => T[c]).filter(Boolean))].map((text) => { const li = document.createElement("li"); li.textContent = text; return li; }));
   }
-  const fail = () => { failed = true; status.hidden = false; status.textContent = say("failed"); };
-  const redraw = () => { drawing = drawing.then(render).then(() => { if (!failed) status.hidden = true; }, fail); return drawing; };
+  const fail = () => { failed = true; root.setAttribute("data-bc-state", "failed"); status.hidden = false; status.textContent = say("failed"); };
+  let pending = 0; // drawings asked for and not finished: the cards are "ready" only when none is left
+  const redraw = () => {
+    pending++; root.setAttribute("data-bc-state", "drawing");
+    drawing = drawing.then(render).then(() => { if (--pending === 0 && !failed) { status.hidden = true; root.setAttribute("data-bc-state", "ready"); } }, () => { pending--; fail(); });
+    return drawing;
+  };
 
   (async () => {
     const parts = ["blog-cards.card", "blog-cards.page", "blog-cards.card-title", "blog-cards.card-text", "blog-cards.card-number", "blog-cards.card-rule",

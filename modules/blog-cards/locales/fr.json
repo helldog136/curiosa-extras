@@ -10,6 +10,8 @@
   "page.failed": "Les cartes n'ont pas pu être dessinées. Rechargez la page.",
   "page.noScript": "Les cartes se dessinent dans le navigateur. Activez JavaScript.",
   "page.empty": "Aucun texte à découper : ajoutez du texte à l'article.",
+  "page.jpeg": "Télécharger en JPEG (Instagram)",
+  "page.png": "Télécharger en PNG",
   "panel.open": "Préparer les cartes",
   "warn.title": "Titre trop long : il est coupé sur la première carte.",
   "warn.long": "Article long : la dernière carte renvoie vers le site.",
@@ -17,5 +19,11 @@
   "warn.imageOther": "L'image de l'article vient d'un autre site : elle n'est pas reprise.",
   "warn.imageSmall": "Image de l'article de moins de 1080 px de large : elle sera floue.",
   "warn.fonts": "Polices du site non chargées : l'aspect diffère du site.",
-  "warn.overflow": "Texte trop long pour une carte : raccourcissez un paragraphe."
+  "warn.overflow": "Texte trop long pour une carte : raccourcissez un paragraphe.",
+  "export.working": "Préparation des fichiers…",
+  "export.done": "Téléchargé : {name}",
+  "export.shared": "{count} cartes partagées.",
+  "export.contrast": "Texte peu lisible (contraste {ratio}, {min} au moins) : changez les couleurs de l'apparence du site.",
+  "export.heavy": "Une carte dépasse 8 Mo, même en qualité réduite : choisissez des images de fond plus légères.",
+  "export.failed": "Les fichiers n'ont pas pu être préparés. Rechargez la page, puis réessayez."
 }

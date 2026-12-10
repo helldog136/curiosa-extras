@@ -4,6 +4,7 @@ Prépare, à partir d'un article du blog, des images prêtes pour un carrousel. 
 
 - Découpe le texte d'un article publié en cartes courtes.
 - Dessine les cartes avec les couleurs et les polices de votre site.
+- Les télécharge en JPEG pour Instagram ou en PNG ; sur un téléphone, les envoie au partage.
 
 ## Pourquoi vous allez l'aimer
 
@@ -15,7 +16,7 @@ Prépare, à partir d'un article du blog, des images prêtes pour un carrousel. 
 
 ## Bon à savoir
 
-- Pas encore publié : les cartes ne se téléchargent pas encore.
+- Pas encore publié.
 - Seul un article publié a des cartes.
 
 ## Depuis la version 0.1.0

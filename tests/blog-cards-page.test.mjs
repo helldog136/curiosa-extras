@@ -32,7 +32,7 @@ const dataOf = (page) => JSON.parse(/data-bc="([^"]*)"/.exec(page.blocks[0].html
 test("the page of a published article: no index, one script, the probes, the cards for every ceiling, the closing sentence", async () => {
   const page = await def.page(ctxFor(), { segments: ["carnet"] });
   assert.equal(page.robots, "noindex");
-  assert.deepEqual(page.scripts, ["cards.js"]);
+  assert.deepEqual(page.scripts, ["cards.js", "export.js"]);
   assert.equal(page.title, "Cartes de carrousel");
   const html = page.blocks[0].html;
   for (const id of PART_IDS) assert.ok(html.includes(`data-skin-part="${id}"`), id);
