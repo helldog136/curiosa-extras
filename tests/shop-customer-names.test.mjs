@@ -185,6 +185,7 @@ test("the chosen module is not ready: the Degraded card says WHY when the module
     assert.deepEqual([c.state, c.reason], ["degraded", en[key]], problems.join());
     assert.deepEqual(adminPageErgonomicsProblems(await def.adminPanel(ctx, { query: {} })), []);
   }
+  for (const l of [en, fr]) for (const k of Object.keys(en).filter((x) => x.startsWith("stepReason_"))) assert.ok(l[k].length <= 60, `${k}: ${l[k].length} characters (60 at most, R11)`);
   for (const l of [en, fr]) for (const k of Object.keys(en).filter((x) => x.startsWith("stepReason_paymentNotReady_"))) { assert.match(l[k], /(The shop is closed|La boutique est fermée)\.$/, k); assert.doesNotMatch(l[k], /mollie|sumup|clé|key\b|jeton|token/i, k); }
 });
 
@@ -215,7 +216,15 @@ test("the privacy section says what the shop sends to the payment provider: the 
   assert.ok((await text("en")).includes(en.lg_data_payment)); assert.ok((await text("fr")).includes(fr.lg_data_payment));
   await zones(ctx); facts = await Legal.factsOf(ctx, id);
   assert.ok((await text("en")).includes(en.lg_data_payment_country)); assert.ok(!(await text("en")).includes(en.lg_data_payment));
-  for (const l of [en, fr]) for (const k of ["lg_data_payment", "lg_data_payment_country"]) assert.doesNotMatch(l[k], /mollie|sumup|lawyer|juriste|avocat|guarantee|garanti/i, k);
+  // Not every payment method passes these on (a card page may need none): the sentence says « depending on the payment method », never an unconditional « we send ».
+  for (const [l, cond] of [[en, /^Depending on the payment method, /], [fr, /^Selon le moyen de paiement, /]]) for (const k of ["lg_data_payment", "lg_data_payment_country"]) {
+    assert.match(l[k], cond, `${k}: conditional`);
+    assert.doesNotMatch(l[k], /mollie|sumup|bancontact|lawyer|juriste|avocat|guarantee|garanti/i, k);
+  }
+  // The module's privacy text says it too, conditionally.
+  const manifest = JSON.parse(fs.readFileSync(`${DIR}/module.json`, "utf8"));
+  assert.match(manifest.privacy.en, /Some payment methods get name and country\./); assert.match(manifest.privacy.fr, /Certains paiements reçoivent nom et pays\./);
+  assert.ok(manifest.privacy.en.length <= 500 && manifest.privacy.fr.length <= 500);
 });
 
 test("update 0.1.0 → 0.2.1 → 0.3.0: the shop is closed only until the choice (never again at 0.3.0), and the orders with one name are kept as they were", async () => {
