@@ -23,6 +23,11 @@ export function countryOptions(lang) {
   return COUNTRIES.map((c) => [c, name(c)]).sort((a, b) => a[1].localeCompare(b[1], lang || "en"));
 }
 
+/** The name of one country in a language (the code itself when the platform does not know it). */
+export function countryName(code, lang) {
+  try { return new Intl.DisplayNames([lang || "en"], { type: "region" }).of(code) || String(code); } catch { return String(code); }
+}
+
 const DEFAULT = { mode: "none", configured: false, flat: 0, homeCountry: "", prices: { home: null, europe: null, world: null }, taxRate: 0, pickupInfo: "" };
 export async function readConfig(ctx) {
   const row = await ctx.api.store.getByKey("config", "shipping");

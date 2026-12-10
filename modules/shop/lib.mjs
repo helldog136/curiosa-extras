@@ -28,9 +28,15 @@ export const LIMITS = {
   paymentAttempts: 5,         // payment pages created for one order
   notifyMinGapMs: 5000,       // one provider notification per payment per 5 seconds is enough: it only triggers a state read
   pollBatch: 20, pollMinGapMs: 120_000, pollWindowMs: 3 * 24 * 3_600_000,
+  refundsPerOrder: 20,                // refunds written in one order's journal
+  openRefundMaxDays: 45,              // a refund the provider never confirms stops holding the erasure after this long
+  erasePerPass: 100,                  // orders erased in one scheduled pass (the rest waits for the next one)
+  exportsPerHour: 20,                 // customer data exports for the whole shop
+  promoTriesPerVisitorPerHour: 30,    // discount codes typed by one visitor (on top of the pause after failed tries, see promoguard.mjs)
 };
-/** Days an order's personal data is kept after the order ends. The legal pages say it; the setting itself comes with the order-data task, until then this default is the one written. */
-export const RETENTION_DEFAULT_DAYS = 30;
+/** Days an order's personal data is kept after the order ends (delivered, cancelled or expired). The setting `retentionDays` (advanced) sets it between the floor and the ceiling; the legal pages say the number set. */
+export const RETENTION_DEFAULT_DAYS = 30, RETENTION_MIN_DAYS = 14, RETENTION_MAX_DAYS = 400;
+export const retentionDaysOf = (ctx) => num(ctx.setting("retentionDays"), RETENTION_DEFAULT_DAYS, RETENTION_MIN_DAYS, RETENTION_MAX_DAYS);
 export const ORDER_STATES = ["awaiting_payment", "paid", "paid_to_resolve", "preparing", "shipped", "delivered", "cancelled", "expired"];
 /** Allowed manual moves made by the seller. `paid` is reached through markPaid (it re-checks the stock). */
 export const NEXT_STATES = {
@@ -47,6 +53,8 @@ export const NEXT_STATES = {
  */
 export const DEFAULT_LABEL = "{default}";
 export const labelOf = (ctx, variant) => (variant?.label === DEFAULT_LABEL ? ctx.t("firstOption") : String(variant?.label ?? ""));
+/** Why a refund is made: a code, never free text, so the journal of an order never holds a name or a sentence about a person. */
+export const REFUND_REASONS = ["customer_request", "damaged", "unavailable", "duplicate_payment", "other"];
 export const CURRENCIES = ["EUR", "USD", "GBP", "CHF", "CAD", "AUD"];
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -68,6 +76,25 @@ export function parseMoney(text) {
 }
 export function formatMoney(cents, currency, locale = "en") {
   try { return new Intl.NumberFormat(locale, { style: "currency", currency }).format(cents / 100); } catch { return `${(cents / 100).toFixed(2)} ${currency}`; }
+}
+/** A day, written in the language of the page and without a hyphen to break the line: "15/06/2026". Accepts a date, a number or an ISO text. */
+export function dayText(when, lang) {
+  const d = new Date(when);
+  if (Number.isNaN(d.getTime())) return "";
+  try { return new Intl.DateTimeFormat(lang || "en", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }).format(d); } catch { return d.toISOString().slice(0, 10); }
+}
+/** The same day for a table cell: its spaces cannot break, so "15 juin 2026" stays on one line whatever the room left by the other columns. */
+export function dayCellText(when, lang) { return dayText(when, lang).replace(/ /g, "\u00a0"); }
+/** A text cut to `max` characters with "…" (the full text goes in the tooltip of the cell). */
+export function clipText(text, max) {
+  const t = String(text ?? "");
+  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+}
+/** A day and a time, written in the language of the page: "Jun 15, 2026 10:00" (the time of the server, UTC, as the stored date). */
+export function dateTimeText(when, lang) {
+  const d = new Date(when);
+  if (Number.isNaN(d.getTime())) return "";
+  try { return `${dayText(d, lang)} ${new Intl.DateTimeFormat(lang || "en", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d)}`; } catch { return d.toISOString().slice(0, 16).replace("T", " "); }
 }
 /** Tax included in a tax-inclusive price, for information only (integer rounding, half up). `percentTimes100`: 21 % = 2100. */
 export function includedTax(gross, percentTimes100) {

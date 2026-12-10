@@ -2,15 +2,15 @@
   "apiVersion": 2,
   "id": "shop",
   "name": {
-    "en": "Shop (experimental)",
-    "fr": "Boutique (expérimental)"
+    "en": "Shop (beta)",
+    "fr": "Boutique (bêta)"
   },
   "version": "0.1.0",
   "menuGroup": "tools",
-  "minCore": "0.14.0",
+  "minCore": "0.59.0",
   "description": {
-    "en": "Experimental prototype, not for release. A small shop with a catalogue and stock kept by reservations. The cart holds items for 5 minutes. Orders are paid by hand.",
-    "fr": "Prototype expérimental, pas destiné à être publié. Une petite boutique avec un catalogue et un stock tenu par réservations. Le panier garde les articles 5 minutes. Les commandes se paient à la main."
+    "en": "Beta shop with products, a cart, discount codes and online payments.",
+    "fr": "Boutique bêta avec produits, panier, codes promo et paiements en ligne."
   },
   "author": "Helldog136",
   "license": "Curiosa License 1.0",
@@ -21,9 +21,19 @@
   "page": true,
   "basePath": "shop",
   "privacy": {
-    "en": "When you place an order, your name, e-mail address and delivery address are saved. So are the version of the terms of sale you accepted and the time. Only the site team reads them. A private page, open only with the long link you receive, shows your order. A small cookie keeps your cart for one hour; it holds no personal data.",
-    "fr": "Quand vous passez une commande, votre nom, votre adresse e-mail et votre adresse de livraison sont enregistrés. La version des conditions de vente acceptée et l'heure le sont aussi. Seule l'équipe du site les lit. Une page privée, ouverte avec le long lien que vous recevez, montre votre commande. Un petit témoin garde votre panier pendant une heure ; il ne contient aucune donnée personnelle."
+    "en": "Name, e-mail, address, accepted terms version and time are saved. Only the site team reads them. They are erased after the delay the site team has set, from the order's end. A dispute, a payment waiting for a refund or an unconfirmed refund holds them. Number, items, amounts and payment reference stay for the accounts. A one-use-per-person code also keeps your e-mail in coded form, erased with the rest. A private link shows your order. A cookie keeps your cart an hour; it holds no personal data.",
+    "fr": "Gardés : nom, e-mail, adresse, version des conditions acceptée et heure. Seule l'équipe les lit. Ils sont effacés après le délai fixé, dès la fin de commande. Un litige, un paiement qui attend un remboursement ou un remboursement non confirmé les garde. Numéro, articles, montants et référence du paiement restent (comptabilité). Un code « une fois par personne » garde l'e-mail codé, effacé de même. Un lien privé ouvre la commande. Le témoin du panier (1 h) ne contient aucune donnée personnelle."
   },
+  "tabs": [
+    {
+      "id": "promos",
+      "label": {
+        "en": "Promo codes",
+        "fr": "Codes promo"
+      },
+      "panel": true
+    }
+  ],
   "permissions": [
     "admin",
     "files",
@@ -172,6 +182,40 @@
         "en": "At most one summary per hour.",
         "fr": "Un seul récapitulatif par heure au plus."
       }
+    },
+    {
+      "key": "singleServer",
+      "type": "boolean",
+      "default": false,
+      "label": {
+        "en": "This site runs on one server",
+        "fr": "Ce site tourne sur un seul serveur"
+      },
+      "help": {
+        "en": "Needed for codes with limited uses.",
+        "fr": "Requis pour les codes à usages limités."
+      }
+    },
+    {
+      "key": "retentionDays",
+      "type": "number",
+      "default": 30,
+      "min": 14,
+      "max": 400,
+      "advanced": true,
+      "unit": {
+        "en": "days",
+        "fr": "jours"
+      },
+      "example": "30",
+      "label": {
+        "en": "Keep customer details for",
+        "fr": "Conserver les coordonnées pendant"
+      },
+      "help": {
+        "en": "After delivery, cancellation or expiry. 14 to 400 days.",
+        "fr": "Après livraison, annulation ou expiration. De 14 à 400."
+      }
     }
   ],
   "rights": [
@@ -213,8 +257,8 @@
         "fr": "mettre la boutique en place"
       },
       "help": {
-        "en": "Seller details and payment.",
-        "fr": "Coordonnées de la personne qui vend et paiement."
+        "en": "Seller details, payment, refunds and erasing.",
+        "fr": "Coordonnées, paiement, remboursements, effacement."
       },
       "sensitive": true,
       "default": {
@@ -249,6 +293,132 @@
       "label": {
         "en": "Shop reopened",
         "fr": "Boutique rouverte"
+      }
+    },
+    {
+      "key": "shop.refunded",
+      "fields": [
+        {
+          "key": "order",
+          "type": "text"
+        },
+        {
+          "key": "amount",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Refund of {amount} for order {order}",
+        "fr": "Remboursement de {amount} pour la commande {order}"
+      }
+    },
+    {
+      "key": "shop.erased",
+      "fields": [
+        {
+          "key": "orders",
+          "type": "number"
+        }
+      ],
+      "label": {
+        "en": "Customer data erased for {orders} order(s)",
+        "fr": "Données effacées pour {orders} commande(s)"
+      }
+    },
+    {
+      "key": "shop.promo.unknown",
+      "label": {
+        "en": "A code that does not exist was refused",
+        "fr": "Un code inexistant a été refusé"
+      }
+    },
+    {
+      "key": "shop.promo.dates",
+      "fields": [
+        {
+          "key": "code",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "The code {code} was refused: outside its dates",
+        "fr": "Le code {code} a été refusé : hors de ses dates"
+      }
+    },
+    {
+      "key": "shop.promo.exhausted",
+      "fields": [
+        {
+          "key": "code",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "The code {code} was refused: no use left",
+        "fr": "Le code {code} a été refusé : plus aucun usage"
+      }
+    },
+    {
+      "key": "shop.promo.person",
+      "fields": [
+        {
+          "key": "code",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "The code {code} was refused: already used by this person",
+        "fr": "Le code {code} a été refusé : déjà utilisé par cette personne"
+      }
+    },
+    {
+      "key": "shop.promo.oneserver",
+      "fields": [
+        {
+          "key": "code",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "The code {code} was refused: the setting “This site runs on one server” is off",
+        "fr": "Le code {code} a été refusé : le réglage « Ce site tourne sur un seul serveur » est désactivé"
+      }
+    },
+    {
+      "key": "shop.promo.unusable",
+      "fields": [
+        {
+          "key": "code",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "The code {code} was refused: turned off or not valid for this cart",
+        "fr": "Le code {code} a été refusé : désactivé ou sans effet sur ce panier"
+      }
+    },
+    {
+      "key": "shop.promo.blocked",
+      "label": {
+        "en": "Entering codes is paused after repeated failed tries",
+        "fr": "La saisie des codes est suspendue après des essais ratés"
+      }
+    },
+    {
+      "key": "shop.promo.used",
+      "fields": [
+        {
+          "key": "code",
+          "type": "text"
+        },
+        {
+          "key": "amount",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Code {code} used for {amount}",
+        "fr": "Code {code} utilisé pour {amount}"
       }
     }
   ]

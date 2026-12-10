@@ -7,10 +7,10 @@
   },
   "version": "0.1.0",
   "menuGroup": "connections",
-  "minCore": "0.48.0",
+  "minCore": "0.59.0",
   "description": {
-    "en": "Experimental prototype, not for release. Lets a shop take online payments through your own Mollie account. Payments go straight to you.",
-    "fr": "Prototype expérimental, pas destiné à être publié. Permet à une boutique d'accepter des paiements en ligne avec votre propre compte Mollie. L'argent va directement chez vous."
+    "en": "Beta. Lets a shop take online payments through your own Mollie account. Payments go straight to you.",
+    "fr": "Bêta. Permet à une boutique d'accepter des paiements en ligne avec votre propre compte Mollie. L'argent va directement chez vous."
   },
   "author": "Helldog136",
   "license": "Curiosa License 1.0",

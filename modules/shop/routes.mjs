@@ -24,7 +24,7 @@ async function cart(request, ctx) {
   const cfg = await Ship.readConfig(ctx), country = new URL(request.url).searchParams.get("country") ?? "";
   const ship = Ship.quote(cfg, country);
   const terms = await Legal.termsState(ctx);   // the version the checkout asks to accept: its id goes back with the order
-  return json({ ...view, currency: currencyOf(ctx), shipping: ship, grand: ship.ok ? view.total + ship.price : null, terms: terms ? { id: terms.id } : null });
+  return json({ ...view, currency: currencyOf(ctx), shipping: ship, grand: ship.ok ? Math.max(0, view.total - (view.discount ?? 0)) + ship.price : null, terms: terms ? { id: terms.id } : null });
 }
 async function add(request, ctx) {
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
@@ -48,8 +48,28 @@ async function remove(request, ctx) {
   const token = cookieOf(request);
   if (!f || !token || !idOk(String(f.get("rid") ?? ""))) return json({ ok: false, reason: "invalid" }, 400);
   if (limited(`rm|${ctx.instance.key}|${visitorOf(request)}`, LIMITS.addsPerVisitorPerHour, HOUR)) return json({ ok: false, reason: "rate" }, 429);
-  const r = await C.removeLine(ctx, token, String(f.get("rid")));
+  const rids = String(f.get("rids") ?? "").split(",").filter(idOk).slice(0, LIMITS.linesPerCart);   // the clicks the visitor saw in the line (absent: the whole item)
+  const r = await C.removeLine(ctx, token, String(f.get("rid")), Date.now(), rids.length ? rids : null);
   return json({ ok: r.ok, reason: r.reason, cart: { ...(await C.viewCart(ctx, token)), currency: currencyOf(ctx) } });
+}
+/**
+ * A discount code typed in the cart (or an empty one, to take it off). ONE answer for every refusal: the same sentence and the same status, whatever the cause
+ * (unknown, expired, used up, not applicable, paused after too many tries). The real cause goes to the journal. Only a missing cart answers differently (it has nothing to do with the code).
+ */
+async function promo(request, ctx) {
+  if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+  if (!(await St.isOpen(ctx))) return json({ ok: false, reason: "closed" }, 503);
+  const f = await form(request);
+  if (!f) return json({ ok: false, reason: "invalid" }, 400);
+  if (String(f.get("website") ?? "")) return json({ ok: true });
+  const ip = ctx.api.visitor.fingerprint(request, "promo");
+  if (limited(`promo|${ctx.instance.key}|${ip}`, LIMITS.promoTriesPerVisitorPerHour, HOUR)) return json({ ok: false, message: ctx.t("promoInvalid") }, 400);   // the same answer, not a 429
+  const token = cookieOf(request);
+  if (!token) return json({ ok: false, reason: "expired" }, 409);
+  const r = await C.applyPromo(ctx, token, String(f.get("code") ?? "").slice(0, 200), { ip });
+  if (!r.ok && r.reason === "expired") return json({ ok: false, reason: "expired" }, 409);
+  if (!r.ok) return json({ ok: false, message: ctx.t("promoInvalid") }, 400);
+  return json({ ok: true, cart: { ...(await C.viewCart(ctx, token)), currency: currencyOf(ctx) } });
 }
 async function checkout(request, ctx) {
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
@@ -85,4 +105,4 @@ async function pay(request, ctx) {
   }
   return back(token);
 }
-export default { cart, add, remove, checkout, pay };
+export default { cart, add, remove, promo, checkout, pay };

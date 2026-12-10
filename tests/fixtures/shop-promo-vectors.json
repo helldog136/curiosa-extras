@@ -1,0 +1,21 @@
+{
+"comment": "Shared vectors for the discount-code engine (modules/shop/promo.mjs) end to end: products priced in cents, a cart, a stored code, and what the server must answer (the discount and the total with no shipping). `p` is the position in `products`; `targets` lists positions (null = every product). `expect: null` means the code must be refused for this cart. Invented data only.",
+"products": ["12.50", "9.99", "0.07", "100.00"],
+"cases": [
+{"name":"20 % of one 12.50 piece","cart":[{"p":0,"qty":1}],"promo":{"kind":"percent","valueBp":2000},"expect":{"discountCents":250,"totalCents":1000}},
+{"name":"20 % of three pieces","cart":[{"p":0,"qty":3}],"promo":{"kind":"percent","valueBp":2000},"expect":{"discountCents":750,"totalCents":3000}},
+{"name":"10 % of 9.99 rounds down to 99","cart":[{"p":1,"qty":1}],"promo":{"kind":"percent","valueBp":1000},"expect":{"discountCents":99,"totalCents":900}},
+{"name":"33.33 % of 10.00 is 333, not 334","cart":[{"p":3,"qty":1}],"promo":{"kind":"percent","valueBp":3333,"targets":[3]},"expect":{"discountCents":3333,"totalCents":6667}},
+{"name":"50 % of 7 cents rounds down to 3","cart":[{"p":2,"qty":1}],"promo":{"kind":"percent","valueBp":5000},"expect":{"discountCents":3,"totalCents":4}},
+{"name":"1 basis point of 9.99 gives nothing: refused","cart":[{"p":1,"qty":1}],"promo":{"kind":"percent","valueBp":1},"expect":null},
+{"name":"fixed 3.00 off 12.50","cart":[{"p":0,"qty":1}],"promo":{"kind":"fixed","cents":300},"expect":{"discountCents":300,"totalCents":950}},
+{"name":"fixed above the targeted total is capped at it","cart":[{"p":0,"qty":1},{"p":1,"qty":1}],"promo":{"kind":"fixed","cents":5000,"targets":[0]},"expect":{"discountCents":1250,"totalCents":999}},
+{"name":"fixed above the whole cart gives a total of zero, never below","cart":[{"p":2,"qty":2}],"promo":{"kind":"fixed","cents":10000},"expect":{"discountCents":14,"totalCents":0}},
+{"name":"a targeted product only","cart":[{"p":0,"qty":2},{"p":1,"qty":1}],"promo":{"kind":"percent","valueBp":1000,"targets":[1]},"expect":{"discountCents":99,"totalCents":3400}},
+{"name":"a targeted product that is not in the cart: refused","cart":[{"p":0,"qty":1}],"promo":{"kind":"percent","valueBp":1000,"targets":[1]},"expect":null},
+{"name":"minimum order met exactly","cart":[{"p":0,"qty":2}],"promo":{"kind":"percent","valueBp":1000,"minOrderCents":2500},"expect":{"discountCents":250,"totalCents":2250}},
+{"name":"minimum order missed by one cent: refused","cart":[{"p":0,"qty":2}],"promo":{"kind":"percent","valueBp":1000,"minOrderCents":2501},"expect":null},
+{"name":"minimum counts the whole cart, not only the targeted lines","cart":[{"p":0,"qty":1},{"p":1,"qty":1}],"promo":{"kind":"percent","valueBp":1000,"targets":[1],"minOrderCents":2000},"expect":{"discountCents":99,"totalCents":2150}},
+{"name":"100 % (confirmed) gives a total of zero","cart":[{"p":0,"qty":1}],"promo":{"kind":"percent","valueBp":10000,"confirmFull":true},"expect":{"discountCents":1250,"totalCents":0}}
+]
+}

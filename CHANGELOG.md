@@ -4,6 +4,24 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.128.0 — 2026-12-10
+
+*In short: a shop and two payment modules (Mollie and SumUp) arrive in beta. They are hidden by default in the catalogue, ask you to confirm before installing, and need Curiosa 0.59.0 or later. Nothing changes on a site that does not install them.*
+
+### Improvements
+
+- **A shop arrives in beta.** It is made to be tried: it has never been used with a real account. It is not offered like the other modules.
+- **Two payment modules arrive in beta: Mollie and SumUp.** The same applies: they have never been used with a real account.
+- **Beta modules are hidden by default in the catalogue.** You show them with a switch, and you confirm before installing one. Installing needs Curiosa 0.59.0 or later; an older Curiosa does not see them.
+
+### Known limits
+
+- The shop and the payment modules are beta modules. Try them first with the test account of the payment provider, and read the limits written in the description of each module before you install it.
+
+### For developers
+
+- No module of the stable catalogue changes. `shop`, `payment-mollie` and `payment-sumup` are listed in `catalogue/beta.json`: `catalogue/index.json` leaves them out and `catalogue/beta-index.json` lists them (same format, pinned on `v1.128.0`). They leave `catalogue/unpublished.json`. See `docs/changelog-parts/shop-beta.md`.
+
 ## 1.127.0 — 2026-12-06
 
 *In short: your résumé page now uses the full width of your site, and an AI assistant can show a row of your résumé that it has written, if you allow it. The width changes as soon as you update the module; the new tool does nothing until you give it to an assistant.*

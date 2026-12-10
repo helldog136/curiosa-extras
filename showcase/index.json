@@ -1543,6 +1543,61 @@
         "pipeline"
       ],
       "shots": 1
+    },
+    {
+      "id": "shop",
+      "category": "tools",
+      "order": 50,
+      "title": {
+        "en": "Shop",
+        "fr": "Boutique"
+      },
+      "pitch": {
+        "en": "A small shop: a catalogue, a cart that holds items briefly, and orders you follow in the administration.",
+        "fr": "Une petite boutique : un catalogue, un panier qui garde les articles un moment, et des commandes à suivre."
+      },
+      "tags": [
+        "shop",
+        "orders",
+        "stock"
+      ],
+      "shots": 0
+    },
+    {
+      "id": "payment-mollie",
+      "category": "tools",
+      "order": 51,
+      "title": {
+        "en": "Mollie payments",
+        "fr": "Paiements Mollie"
+      },
+      "pitch": {
+        "en": "Lets a shop take online payments through your own Mollie account. The money goes straight to you.",
+        "fr": "Permet à une boutique d'accepter des paiements en ligne avec votre propre compte Mollie. L'argent va directement chez vous."
+      },
+      "tags": [
+        "payment",
+        "shop"
+      ],
+      "shots": 0
+    },
+    {
+      "id": "payment-sumup",
+      "category": "tools",
+      "order": 52,
+      "title": {
+        "en": "SumUp payments",
+        "fr": "Paiements SumUp"
+      },
+      "pitch": {
+        "en": "Lets a shop take online payments through your own SumUp account, in euros.",
+        "fr": "Permet à une boutique d'accepter des paiements en ligne avec votre propre compte SumUp, en euros."
+      },
+      "tags": [
+        "payment",
+        "shop"
+      ],
+      "shots": 0
     }
   ]
 }

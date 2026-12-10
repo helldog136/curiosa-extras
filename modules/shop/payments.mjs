@@ -6,6 +6,7 @@ const { LIMITS, onlineHoldMs, isToken } = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const O = await import(`./orders.mjs${v}`);
 const M = await import(`./mail.mjs${v}`);
+const R = await import(`./refunds.mjs${v}`);
 
 export const PROVIDER = "payment.provider";
 const FINAL_BAD = ["failed", "canceled", "expired"];
@@ -122,7 +123,7 @@ export const consumer = {
 };
 /**
  * A notification names ONE payment attempt. The order's current attempt is read and applied as usual. An older attempt is read too, but only a PAID answer counts
- * (money really arrived through the older page: the order is paid and that payment is the one a refund must use). Any other state of an older attempt
+ * (money really arrived through the older page: the order is paid and that payment is the one a refund must use; when the order is already paid, it is a second payment, see below). Any other state of an older attempt
  * (expired, canceled, failed, still open) says nothing about the current attempt: it is dropped, and `payment.providerRef` and `payment.state` stay as they are.
  */
 async function refreshOrderByRef(ctx, order, ref, now) {
@@ -130,7 +131,10 @@ async function refreshOrderByRef(ctx, order, ref, now) {
   if (!order.payment.attempts?.some((a) => a.ref === ref)) return { ok: true, ignored: true, state: order.state };
   const r = await ctx.api.services.call(PROVIDER, "getStatus", { providerRef: ref }, { provider: order.payment.providerId });
   if (!r.ok || !r.value?.ok) return { ok: false, reason: "provider_unavailable" };
-  if (r.value.state !== "paid" || order.payment.state === "paid") return { ok: true, ignored: true, state: order.state };
+  if (r.value.state !== "paid") return { ok: true, ignored: true, state: order.state };
+  // Both pages of one order are paid: the order is already paid, so this second payment is never applied, and never ignored either: it is recorded on the order
+  // (`doublePaid`, with its amount) and the administration shows it as one thing to give back.
+  if (order.payment.state === "paid") { const noted = await R.noteSecondPayment(ctx, order, ref, r.value, now); return { ok: true, ignored: !noted, doublePaid: noted, state: order.state }; }
   return applyStatus(ctx, { ...order, payment: { ...order.payment, providerRef: ref } }, r.value, now);
 }
 
@@ -144,6 +148,29 @@ export async function pollOpenPayments(ctx, now = Date.now()) {
     if (now - o.at.getTime() > LIMITS.pollWindowMs || now - (p.checkedAt ?? 0) < LIMITS.pollMinGapMs) continue;
     checked++;
     await refreshOrder(ctx, o, now);
+  }
+  return checked;
+}
+/**
+ * Scheduled, after the open payments: an order that is paid keeps its other payment pages watched for a few days, so a second payment is seen even on a site
+ * that no payment module can call (no public address). One read per page, never more than every two minutes, bounded.
+ */
+export async function pollOtherAttempts(ctx, now = Date.now()) {
+  let checked = 0;
+  for (const o of await D.listOrders(ctx)) {
+    if (checked >= LIMITS.pollBatch) break;
+    const p = o.payment;
+    if (!p?.providerRef || p.state !== "paid" || o.doublePaid || (p.attempts?.length ?? 0) < 2) continue;
+    if (now - o.at.getTime() > LIMITS.pollWindowMs || now - (p.otherCheckedAt ?? 0) < LIMITS.pollMinGapMs) continue;
+    checked++;
+    const fresh = (await D.getOrder(ctx, o.id)) ?? o;
+    fresh.payment = { ...fresh.payment, otherCheckedAt: now };
+    await D.saveOrder(ctx, fresh);
+    for (const a of p.attempts) {
+      if (a.ref === p.providerRef) continue;
+      const r = await ctx.api.services.call(PROVIDER, "getStatus", { providerRef: a.ref }, { provider: p.providerId });
+      if (r.ok && r.value?.ok && r.value.state === "paid" && (await R.noteSecondPayment(ctx, fresh, a.ref, r.value, now))) break;
+    }
   }
   return checked;
 }

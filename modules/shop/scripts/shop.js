@@ -9,7 +9,7 @@
   if (!root) return;
   var base = root.dataset.base, T = {};
   try { T = JSON.parse(root.dataset.t || "{}"); } catch (e) { T = {}; }
-  var left = 0, timer = null, currency = "EUR";
+  var left = 0, timer = null, currency = "EUR", PROMO = root.dataset.promo === "1";
   function el(tag, props, kids) { var n = document.createElement(tag); Object.keys(props || {}).forEach(function (k) { if (k === "text") n.textContent = props[k]; else if (k === "class") n.className = props[k]; else n.setAttribute(k, props[k]); }); (kids || []).forEach(function (c) { n.appendChild(c); }); return n; }
   function money(c) { try { return new Intl.NumberFormat(document.documentElement.lang || undefined, { style: "currency", currency: currency }).format(c / 100); } catch (e) { return (c / 100).toFixed(2) + " " + currency; } }
   function clock(s) { return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
@@ -17,18 +17,37 @@
   var SHIP = { mode: "none", countries: [], info: "" };
   try { SHIP = JSON.parse(root.dataset.ship || "{}"); } catch (e) { /* the default: pickup */ }
   var country = "";
+  // What the visitor typed is kept here as it is typed: the cart is drawn again after every change (country, code, removal, end of the hold), and nothing typed may be lost with it.
+  var draft = { name: "", email: "", address: "", code: "", promoOpen: false, terms: "" };
+  root.addEventListener("input", function (e) {
+    var n = e.target && e.target.name;
+    if (n === "name" || n === "email" || n === "address" || n === "code") draft[n] = e.target.value;
+  });
+  root.addEventListener("change", function (e) { if (e.target && e.target.name === "terms") draft.terms = e.target.checked ? e.target.value : ""; });
+  root.addEventListener("toggle", function (e) { if (e.target && e.target.className === "sh-promo") draft.promoOpen = e.target.open; }, true);
   function render(cart) {
     currency = cart.currency || currency; left = cart.secondsLeft || 0;
+    var focused = document.activeElement && root.contains(document.activeElement) ? document.activeElement.id : "";
     root.textContent = "";
     root.appendChild(el("h3", { text: T.cart }));
     if (!cart.lines || !cart.lines.length) { root.appendChild(el("p", { "class": "sh-muted", text: cart.expired ? T.expired : T.empty })); root.appendChild(el("p", { "class": "sh-msg", role: "status" })); return; }
+    // Every row (an item, the discount) has the same shape: what it is on the left, its amount on the right, its one action under it (beside it on a wide screen).
     var ul = el("ul", { "class": "sh-lines" });
+    function row(label, amount, button) { return el("li", { "class": "sh-row" }, [el("span", { "class": "sh-rl", text: label }), el("span", { "class": "sh-rp", text: amount }), button]); }
     cart.lines.forEach(function (l) {
       var b = el("button", { type: "button", "class": "sh-btn sh-btn-quiet", text: T.remove, "aria-label": T.remove + " " + l.title });
-      b.addEventListener("click", function () { post("remove", { rid: l.rid }); });
-      ul.appendChild(el("li", {}, [el("span", { text: l.qty + " \u00d7 " + l.title + (l.label ? " (" + l.label + ")" : "") }), el("span", { text: money(l.sum) }), b]));
+      // The click removes the clicks that were on screen (their reservations), never one made since in another tab.
+      b.addEventListener("click", function () { post("remove", { rid: l.rid, rids: (l.rids || [l.rid]).join(",") }); });
+      ul.appendChild(row(l.qty + " \u00d7 " + l.title + (l.label ? " (" + l.label + ")" : ""), money(l.sum), b));
     });
+    // A discount code: the row that says what it takes off (with the way to remove it), or the folded field to type one (only when the shop has a code turned on).
+    if (cart.discount > 0) {
+      var rm = el("button", { type: "button", "class": "sh-btn sh-btn-quiet", text: T.promoRemove, "aria-label": T.promoRemove + " " + cart.promoCode });
+      rm.addEventListener("click", function () { applyPromo(""); });
+      ul.appendChild(row((T.promoLine || "").replace("{code}", cart.promoCode), "\u2212" + money(cart.discount), rm));
+    }
     root.appendChild(ul);
+    if (cart.discount <= 0 && PROMO) root.appendChild(promoBox());
     var ship = cart.shipping || { ok: true, price: 0, pickup: true };
     if (SHIP.mode === "zones") {
       var sel = el("select", { "class": "sh-in", id: "sh-country", name: "country", "aria-label": T.country });
@@ -37,7 +56,8 @@
       sel.addEventListener("change", function () { country = sel.value; load(); });
       root.appendChild(el("p", {}, [el("label", { "for": "sh-country", text: T.country }), sel]));
     }
-    var shipText = ship.ok ? (ship.pickup ? T.shipPickup + (ship.info ? ": " + ship.info : "") : (ship.price === 0 ? T.shipFree : T.shipLabel + " " + money(ship.price))) : (ship.reason === "undelivered" ? T.shipNone : (SHIP.mode === "zones" ? T.countryPick : ""));
+    // No country chosen yet is not an error: the menu says "Choose a country" by itself. Only a country we do not serve is said here.
+    var shipText = ship.ok ? (ship.pickup ? T.shipPickup + (ship.info ? ": " + ship.info : "") : (ship.price === 0 ? T.shipFree : T.shipLabel + " " + money(ship.price))) : (ship.reason === "undelivered" ? T.shipNone : "");
     if (shipText) root.appendChild(el("p", { "class": ship.ok ? "sh-muted" : "sh-err", role: "status", text: shipText }));
     root.appendChild(el("p", {}, [el("strong", { text: T.total + " " + money(cart.grand != null ? cart.grand : cart.total) })]));
     root.appendChild(el("p", { "class": "sh-muted", id: "sh-left", text: T.left + " " + clock(left) }));
@@ -62,6 +82,34 @@
     f.addEventListener("submit", function (e) { e.preventDefault(); checkout(f); });
     root.appendChild(f);
     root.appendChild(el("p", { "class": "sh-msg", role: "status" }));
+    restore(f, cart, focused);
+  }
+  // Put back what was typed before the cart was drawn again (the terms only if the version they were ticked for is still the one shown).
+  function restore(f, cart, focused) {
+    ["name", "email", "address"].forEach(function (k) { var i = f.elements[k]; if (i && draft[k]) i.value = draft[k]; });
+    var box = f.elements.terms; if (box && draft.terms && cart.terms && draft.terms === cart.terms.id) box.checked = true;
+    var code = document.getElementById("sh-promo"); if (code && draft.code) code.value = draft.code;
+    var pd = root.querySelector(".sh-promo"); if (pd && draft.promoOpen) pd.open = true;
+    if (focused) { var back = document.getElementById(focused); if (back && back.focus) back.focus(); }
+  }
+  function promoBox() {
+    var input = el("input", { "class": "sh-in", id: "sh-promo", name: "code", type: "text", maxlength: "64", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", required: "required", "aria-label": T.promoLabel });   // the folded title is the one visible label
+    var f = el("form", { novalidate: "novalidate" }, [input, el("button", { "class": "sh-btn", type: "submit", text: T.promoApply }), el("span", { "class": "sh-err", id: "sh-err-promo", role: "alert" })]);
+    f.addEventListener("submit", function (e) { e.preventDefault(); applyPromo(input.value); });
+    return el("details", { "class": "sh-promo" }, [el("summary", { text: T.promoOpen }), f]);
+  }
+  // ONE sentence for every refusal: the page carries it in the visitor's language (data-t), the browser only shows it under the field (nothing here guesses a reason).
+  function applyPromo(code) {
+    var s = document.getElementById("sh-err-promo"); if (s) s.textContent = "";
+    post("promo", { code: code }, function (r) {
+      if (r.body.ok) { draft.code = ""; draft.promoOpen = false; load(); return; }
+      if (r.body.reason === "expired") { say(T.expired, true); load(); return; }
+      if (r.body.reason === "closed") { say(T.closed, true); return; }
+      var e = document.getElementById("sh-err-promo"), i = document.getElementById("sh-promo");
+      var why = T.promoInvalid || T.generic;   // the sentence of the page's language (the server answers in the site's default one)
+      if (e) e.textContent = why; else say(why, true);
+      if (i) i.focus();
+    });
   }
   function field(name, type, label) { var id = "sh-" + name; return el("p", {}, [el("label", { "for": id, text: label }), el("input", { "class": "sh-in", id: id, name: name, type: type, required: "required", autocomplete: name }), el("span", { "class": "sh-err", id: "sh-err-" + name, role: "alert" })]); }
   function post(route, data, done) {
@@ -72,13 +120,14 @@
       .catch(function () { say(T.generic, true); });
   }
   function checkout(f) {
-    ["name", "email", "address", "country", "terms"].forEach(function (k) { var s = document.getElementById("sh-err-" + k); if (s) s.textContent = ""; });
+    ["name", "email", "address", "country", "terms", "promo"].forEach(function (k) { var s = document.getElementById("sh-err-" + k); if (s) s.textContent = ""; });
     var data = {}; new FormData(f).forEach(function (v, k) { data[k] = v; }); data.country = country;
     post("checkout", data, function (r) {
       if (r.body.ok && r.body.url) { window.location.href = r.body.url; return; }
       var errs = r.body.errors || {}, first = null;
+      if (errs.promo) { say(T.promoInvalid, true); load(); return; }   // the code stopped being good (dates, uses): the cart is read again without it
       Object.keys(errs).forEach(function (k) { var s = document.getElementById("sh-err-" + k); if (s) { s.textContent = (k === "terms" && errs[k] === "changed" ? T.errTermsChanged : T["err" + k.charAt(0).toUpperCase() + k.slice(1)]) || T.generic; first = first || document.getElementById(k === "address" ? "sh-address" : k === "country" ? "sh-country" : "sh-" + k); } });
-      if (errs.terms === "changed") { fetch(base + "/cart?country=" + encodeURIComponent(country), { credentials: "same-origin" }).then(function (x) { return x.json(); }).then(function (c) { var b = document.getElementById("sh-terms"); if (b && c.terms) { b.value = c.terms.id; b.checked = false; } }).catch(function () {}); }
+      if (errs.terms === "changed") { fetch(base + "/cart?country=" + encodeURIComponent(country), { credentials: "same-origin" }).then(function (x) { return x.json(); }).then(function (c) { var b = document.getElementById("sh-terms"); if (b && c.terms) { b.value = c.terms.id; b.checked = false; draft.terms = ""; } }).catch(function () {}); }
       if (first) first.focus(); else { say(r.body.reason === "expired" ? T.expired : r.body.reason === "closed" ? T.closed : T.generic, true); load(); }
     });
   }

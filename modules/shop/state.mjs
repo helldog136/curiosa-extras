@@ -23,6 +23,8 @@ export async function readSeller(ctx) {
   return name && address.length >= 5 && validEmail(email) ? { name, address, email } : null;
 }
 export const VAT_STATUSES = ["subject", "franchise"];
+/** How the seller sells: as a business (the company number is required) or as a person (no company number). A statement about the seller, like the VAT status: no default. */
+export const SELLER_KINDS = ["business", "person"];
 const vatNumberOk = (n) => /^[A-Za-z]{2}[A-Za-z0-9 .-]{2,22}$/.test(n);
 const httpsOk = (u) => { try { const x = new URL(u); return x.protocol === "https:" && !x.username && !x.password && Boolean(x.hostname); } catch { return false; } };
 /** The seller's legal identity (the contact details plus the VAT status and the rare details), or null while it is not complete. The legal pages are written from it. */
@@ -32,11 +34,13 @@ export async function readIdentity(ctx) {
   if (!base) return null;
   const vatStatus = VAT_STATUSES.includes(d?.vatStatus) ? d.vatStatus : "";
   const vatNumber = clean(d?.vatNumber, LIMITS.vatNumber);
-  if (!vatStatus || (vatStatus === "subject" && !vatNumberOk(vatNumber))) return null;
+  const sellerKind = SELLER_KINDS.includes(d?.sellerKind) ? d.sellerKind : "";
+  const companyNumber = sellerKind === "business" ? clean(d?.companyNumber, LIMITS.companyNumber) : "";
+  if (!vatStatus || !sellerKind || (vatStatus === "subject" && !vatNumberOk(vatNumber)) || (sellerKind === "business" && !companyNumber)) return null;
   const privacyUrl = clean(d?.privacyUrl, LIMITS.privacyUrl);
   return {
-    ...base, vatStatus, vatNumber: vatStatus === "subject" ? vatNumber : "",
-    legalForm: clean(d?.legalForm, LIMITS.legalForm), companyNumber: clean(d?.companyNumber, LIMITS.companyNumber),
+    ...base, vatStatus, vatNumber: vatStatus === "subject" ? vatNumber : "", sellerKind,
+    legalForm: sellerKind === "business" ? clean(d?.legalForm, LIMITS.legalForm) : "", companyNumber,
     mediation: clean(d?.mediation, LIMITS.mediation, true), privacyUrl: httpsOk(privacyUrl) ? privacyUrl : "",
   };
 }
@@ -51,12 +55,16 @@ export function normaliseSeller(values) {
   const vatNumber = clean(values?.vatNumber, LIMITS.vatNumber);
   if (!VAT_STATUSES.includes(vatStatus)) errors.vatStatus = "vatStatus";
   else if (vatStatus === "subject" && !vatNumberOk(vatNumber)) errors.vatNumber = "vatNumber";
+  const sellerKind = String(values?.sellerKind ?? "");
+  const companyNumber = clean(values?.companyNumber, LIMITS.companyNumber);
+  if (!SELLER_KINDS.includes(sellerKind)) errors.sellerKind = "sellerKind";
+  else if (sellerKind === "business" && !companyNumber) errors.companyNumber = "companyNumber";
   const privacyUrl = clean(values?.privacyUrl, LIMITS.privacyUrl);
   if (privacyUrl && !httpsOk(privacyUrl)) errors.privacyUrl = "privacyUrl";
   if (Object.keys(errors).length) return { errors };
   return { value: {
-    name, address, email, vatStatus, vatNumber: vatStatus === "subject" ? vatNumber : "",
-    legalForm: clean(values?.legalForm, LIMITS.legalForm), companyNumber: clean(values?.companyNumber, LIMITS.companyNumber),
+    name, address, email, vatStatus, vatNumber: vatStatus === "subject" ? vatNumber : "", sellerKind,
+    legalForm: sellerKind === "business" ? clean(values?.legalForm, LIMITS.legalForm) : "", companyNumber: sellerKind === "business" ? companyNumber : "",
     mediation: clean(values?.mediation, LIMITS.mediation, true), privacyUrl,
   } };
 }
@@ -98,11 +106,21 @@ async function readyPayment(ctx, { fresh = false, now = Date.now() } = {}) {
 }
 export const forget = (ctx) => { memo.delete(ctx.instance.key); };
 
-/** { steps: [{ id, done }], opens: the three steps are done (the shop opens to the public), complete: the same (the assistant goes), providers: the payment modules ready to take a payment }. */
+/**
+ * Step 1 is done only when the seller's identity is COMPLETE (the contact details, how the seller sells, the VAT status and number, the company number of a business): the legal pages are written from it.
+ * `partial`: the contact details are there but something required is missing (the step then says "To complete", not "Done").
+ */
+export async function sellerStep(ctx) {
+  const done = Boolean(await readIdentity(ctx));
+  return { done, partial: !done && Boolean(await readSeller(ctx)) };
+}
+
+/** { steps: [{ id, done, partial? }], opens: the three steps are done (the shop opens to the public), complete: the same (the assistant goes), providers: the payment modules ready to take a payment }. */
 export async function setup(ctx, { fresh = false } = {}) {
   const providers = await readyPayment(ctx, { fresh });
-  const done = { seller: Boolean(await readSeller(ctx)), payment: providers.length > 0, legal: await legalDone(ctx) };
-  return { steps: STEPS.map((id) => ({ id, done: done[id] })), opens: STEPS.every((id) => done[id]), complete: STEPS.every((id) => done[id]), providers };
+  const seller = await sellerStep(ctx);
+  const done = { seller: seller.done, payment: providers.length > 0, legal: await legalDone(ctx) };
+  return { steps: STEPS.map((id) => ({ id, done: done[id], ...(id === "seller" && seller.partial ? { partial: true } : {}) })), opens: STEPS.every((id) => done[id]), complete: STEPS.every((id) => done[id]), providers };
 }
 
 /**

@@ -176,6 +176,15 @@ export async function saveCart(ctx, cart) {
 export async function listOrders(ctx) {
   return (await ctx.api.store.page("orders", { limit: 1000 })).items.map(view);
 }
+/** Every order, page by page (the list above stops at 1000): `fn(order)` for each one. Used by the scheduled passes and the data export, never by a page. */
+export async function eachOrder(ctx, fn) {
+  let cursor = null;
+  do {
+    const page = await ctx.api.store.page("orders", { limit: 1000, order: "asc", ...(cursor ? { cursor } : {}) });
+    for (const r of page.items) if (r.data?.number && Array.isArray(r.data.lines)) { if ((await fn(view(r))) === false) return; }
+    cursor = page.next ?? null;
+  } while (cursor);
+}
 export async function getOrder(ctx, id) {
   if (!idOk(id)) return null;
   const r = await ctx.api.store.get(id);

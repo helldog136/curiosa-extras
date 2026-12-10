@@ -356,6 +356,8 @@ test("only people who manage the shop can send a new link, and the order sheet o
   assert.ok((await def.adminActions.resendLink.run(viewer, { id: o.orderId })).error);
   assert.equal((await def.page(ctx, { segments: ["track", o.token] })).notFound, undefined, "nothing changed");
   const sheet = JSON.stringify(await def.adminPanel(ctx, { query: { order: o.orderId } }));
-  assert.match(sheet, /Send a new tracking link/); assert.match(sheet, /previous link stops working/); assert.match(sheet, /"submitStyle":"secondary"/);
+  assert.doesNotMatch(JSON.stringify((await def.adminPanel(ctx, { query: { order: o.orderId } })).filter((b) => b.type === "adminForm")), /resendLink/, "the order window has one main button: the new link is in the row menu");
+  const menu = (await def.adminPanel(ctx, {})).find((b) => b.type === "table" && b.columns[0] === "Order").rowActions.find((a) => a.action === "resendLink");
+  assert.deepEqual([menu.inMenu, menu.confirm], [true, "Send a new link? The previous one no longer works."]); assert.match((await def.adminActions.resendLink.run(ctx, { id: o.orderId })).ok, /previous one no longer works/, "the loss is said in the answer");
   assert.doesNotMatch(JSON.stringify(await def.adminPanel(viewer, { query: { order: o.orderId } })), /Send a new tracking link/);
 });

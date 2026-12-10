@@ -370,7 +370,7 @@ test("a wrong amount is never accepted, and a payment for a cancelled order is f
     await fm.deliver(ref, hook(mol));
     let o = await reload(shop, b.orderId);
     assert.equal(o.state, "awaiting_payment"); assert.equal(o.flag, "payment_mismatch");
-    assert.match(JSON.stringify(await shopDef.adminPanel(shop, { query: { order: b.orderId } })), /amount paid is not/);
+    assert.match(JSON.stringify(await shopDef.adminPanel(shop, {})), /amount paid is not/, "the list says why the order is to check");
 
     const c = await buy(shop, await product(shop, { title: "Plush hare" }));
     const cref = await refOf(shop, c.orderId);
@@ -407,7 +407,7 @@ test("if the provider cannot start a payment the order is kept and the customer 
     const unready = wired({ key: "" });                     // installed, but its access code is still empty
     const u = JSON.stringify(await shopDef.adminPanel(unready.shop, { query: {} }));
     assert.match(u, /Open Mollie/); assert.match(u, /\/admin\/instances\/id-mollie\d+/); assert.doesNotMatch(u, /suggestInstall/);
-    assert.match(JSON.stringify(await shopDef.adminPanel(shop, { query: {} })), /Test mode/);
+    assert.match(JSON.stringify(await shopDef.adminPanel(shop, { query: {} })), /test mode/i);
   });
 });
 test("the access code is never stored by the shop, shown, logged or returned", async () => {

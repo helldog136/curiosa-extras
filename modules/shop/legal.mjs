@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import { createHash } from "node:crypto";
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const { LIMITS, clean, esc, currencyOf, num, RETENTION_DEFAULT_DAYS, formatMoney } = await import(`./lib.mjs${v}`);
+const { LIMITS, clean, esc, currencyOf, num, retentionDaysOf, formatMoney } = await import(`./lib.mjs${v}`);
 const Ship = await import(`./shipping.mjs${v}`);
 
 /** The two pages: the id used in the store, the last part of the public address (`/m/<shop>/<slug>`), the title key. */
@@ -41,7 +41,7 @@ export async function factsOf(ctx, identity) {
     identity,
     currency: currencyOf(ctx),
     cartMinutes: num(ctx.setting("cartMinutes"), 5, 1, 60),
-    retentionDays: num(ctx.setting("retentionDays"), RETENTION_DEFAULT_DAYS, 14, 365),
+    retentionDays: retentionDaysOf(ctx),   // the setting: the text always says the number in force, and a changed number marks the saved pages "Details changed"
     ship: { mode: ship.mode, flat: ship.flat, pickupInfo: ship.pickupInfo },
   };
 }
@@ -56,8 +56,18 @@ export function generate(doc, lang, facts) {
   const tr = translator(lang), id = facts.identity, money = (c) => formatMoney(c, facts.currency, lang);
   const section = (title, ...parts) => `## ${tr(title)}\n\n${parts.flat().filter(Boolean).join("\n\n")}`;
   const list = (...lines) => lines.filter(Boolean).map((l) => `- ${l}`).join("\n");
-  const data = section("lg_h_data", tr("lg_data_summary", { days: facts.retentionDays }), tr("lg_data_rights", { email: id.email }), id.privacyUrl ? tr("lg_data_privacy", { url: id.privacyUrl }) : "");
-  const complaints = section("lg_h_mediation", tr("lg_complaints", { email: id.email }), id.mediation ? String(id.mediation).trim() : "");   // the mediation line is the seller's own words: nothing is invented when it is empty
+  // The information a person receives when data is collected: who is responsible, why, who receives it, how long it is kept (the setting in force), the rights and how to use them, the right to complain.
+  const data = section("lg_h_data",
+    tr("lg_data_controller", { name: id.name, address: oneLine(id.address), email: id.email }),
+    tr("lg_data_purposes"),
+    tr(facts.ship.mode === "none" ? "lg_data_recipients_pickup" : "lg_data_recipients"),
+    tr("lg_data_summary", { days: facts.retentionDays }),
+    tr("lg_data_rights", { email: id.email }),
+    tr("lg_data_authority"),
+    id.privacyUrl ? tr("lg_data_privacy", { url: id.privacyUrl }) : "");
+  // The dispute-resolution body is the seller's own words (the body of the seller's country): the line exists only when something is written, and nothing is invented when it is empty.
+  const body = String(id.mediation ?? "").trim();
+  const complaints = section("lg_h_mediation", tr("lg_complaints", { email: id.email }), body ? tr("lg_dispute") : "", body);
   if (doc === "notice") {
     return [
       section("lg_h_seller", list(
@@ -81,7 +91,7 @@ export function generate(doc, lang, facts) {
     section("lg_h_order", tr("lg_t_order", { minutes: facts.cartMinutes })),
     section("lg_h_payment", tr("lg_t_payment")),
     section("lg_h_delivery", delivery),
-    section("lg_h_withdrawal", tr("lg_t_w1"), tr("lg_t_w2", { email: id.email }), tr("lg_t_w3"), tr("lg_t_w4"), tr("lg_t_w5")),
+    section("lg_h_withdrawal", tr("lg_t_w1"), tr("lg_t_w2", { email: id.email }), tr("lg_t_w3"), tr("lg_t_w4"), tr("lg_t_w5"), tr("lg_t_wf_intro"), tr("lg_t_wf", { name: id.name, address: oneLine(id.address), email: id.email })),
     section("lg_h_returns", tr("lg_t_r1", { email: id.email }), tr("lg_t_r2"), tr("lg_t_r3")),
     section("lg_h_guarantee", tr("lg_t_g")),
     complaints,
