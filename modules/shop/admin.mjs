@@ -17,8 +17,8 @@ const PA = await import(`./promoadmin.mjs${v}`);
 
 const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
 const one = (x) => (typeof x === "string" ? x : Array.isArray(x) ? String(x[0] ?? "") : "");
-/** Room of the two text columns of the orders list: with the state, total, date and buttons, the table must fit 1280 px (the rest is in the tooltip). */
-const ORDER_CLIP = 24, ITEMS_CLIP = 17;
+/** Room of the two lines of the first column of the orders list (number and name, then the items): with the state, total, date and buttons, the table must fit 1280 px (the rest is in the tooltip). */
+const ORDER_CLIP = 36, ITEMS_CLIP = 36;
 const BADGE = { awaiting_payment: "warn", paid: "ok", paid_to_resolve: "danger", preparing: "info", shipped: "info", delivered: "neutral", cancelled: "neutral", expired: "neutral" };
 const PRODUCT_ERRORS = new Set(["title", "price", "stock", "tax", "photos"]);
 const centsToText = (c) => `${Math.floor(c / 100)}.${String(c % 100).padStart(2, "0")}`;
@@ -55,66 +55,86 @@ async function overview(ctx) {
 
   blocks.push({ type: "heading", text: ctx.t("productsTitle") });
   if (manage) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("addProduct"), href: "?edit=new", presentation: "dialog" }] });
-  blocks.push({
+  if (!products.length) {
+    // The first time: ONE empty state (no second card, no second "Add a product"): the main action is the button above, the example is one click and puts a paused sample product in the list.
+    blocks.push(manage ? { type: "adminForm", touch: true, action: "addExample", title: ctx.t("productsEmpty"), submitLabel: ctx.t("addExample"), submitStyle: "secondary", fields: [{ name: "id", kind: "hidden", value: "" }] } : { type: "markdown", text: ctx.t("productsEmpty") });
+  } else blocks.push({
     type: "table", touch: true, columns: [ctx.t("colProduct"), ctx.t("colPrice"), ctx.t("colStock"), ctx.t("colStatus")], searchable: true, filters: [{ column: 3 }], truncate: [0], pageSize: 50,
-    empty: ctx.t("productsEmpty"), rowIds: products.map((p) => p.id),
+    rowIds: products.map((p) => p.id),
     rows: products.map((p) => productRow(ctx, p, stockOf, currency, manage, low)),
     rowActions: manage ? [{ label: ctx.t("edit"), href: "?edit={id}", presentation: "dialog" }, { label: ctx.t("variantsAction"), href: "?variants={id}", inMenu: true }] : [],
   });
-  // The first time: one click puts a paused sample product in the list, to see how a product looks and to try the shop with.
-  if (manage && !products.length) blocks.push({ type: "adminForm", touch: true, action: "addExample", submitLabel: ctx.t("addExample"), submitStyle: "secondary", fields: [{ name: "id", kind: "hidden", value: "" }] });
 
+  // Orders: with no product and no order there is nothing to list (the products above say what to do).
+  if (products.length || orders.length) {
   blocks.push({ type: "heading", text: ctx.t("ordersTitle") });
   const sorted = orders.slice().sort((a, b) => b.at - a.at), seeContact = can(ctx, "email.view");
   // The last column ("Follow-up") exists only while at least one order has something to say there: an empty column on every line is noise and steals the room of the "Open" button.
-  const orderRows = sorted.map((o) => orderRow(ctx, o, seeContact)), followed = orderRows.some((r) => r[5] !== "");
+  const orderRows = sorted.map((o) => orderRow(ctx, o, seeContact)), followed = orderRows.some((r) => r[4] !== "");
   blocks.push({
-    type: "table", touch: true, columns: [ctx.t("colOrder"), ctx.t("colItems"), ctx.t("colState"), ctx.t("colTotal"), ctx.t("colDate"), ...(followed ? [ctx.t("colFollow")] : [])], searchable: true, filters: [{ column: 2 }], truncate: [0, 1], pageSize: 50,
+    type: "table", touch: true, columns: [ctx.t("colOrder"), ctx.t("colState"), ctx.t("colTotal"), ctx.t("colDate"), ...(followed ? [ctx.t("colFollow")] : [])], searchable: true, filters: [{ column: 1 }], pageSize: 50,
     empty: ctx.t("ordersEmpty"), rowIds: sorted.map((o) => o.id),
-    rows: followed ? orderRows : orderRows.map((r) => r.slice(0, 5)),
+    rows: followed ? orderRows : orderRows.map((r) => r.slice(0, 4)),
     rowActions: [{ label: ctx.t("open"), href: "?order={id}", presentation: "dialog" },
       ...(can(ctx, "setup") ? [{ label: ctx.t("refundAction"), href: "?refund={id}", presentation: "dialog", inMenu: true }] : []),
       ...(seeContact ? [{ label: ctx.t("exportAction"), href: "?export={id}", inMenu: true }] : []),
       ...(can(ctx, "manage") ? [{ label: ctx.t("resendLink"), action: "resendLink", inMenu: true, confirm: ctx.t("resendLinkConfirm") }, { label: ctx.t("markPaid"), action: "markPaid", inMenu: true, confirm: ctx.t("markPaidConfirm") }] : [])],
   });
+  }
   blocks.push(...(await shippingSection(ctx, manage, currency)));
   if (setupRight) blocks.push(...(await legalSection(ctx)));
   return blocks;
 }
 
 /**
- * The state of the shop and the ONE emergency control, first on the page: a pill (Open / Paused / Closed) and the button that says what it does next ("Pause the shop" / "Reopen the shop").
- * Closed (the setup is not done, or the site cannot send e-mail) has no button: the way out is the setup, shown right below.
+ * The state of the shop and the ONE emergency control, first on the page: one card that says the state in words ("The shop is open") with the button that says what it does next
+ * ("Pause the shop" / "Reopen the shop") for the people who manage it; the others read the sentence. Closed (the setup is not done, or the site cannot send e-mail) has no button:
+ * the sentence says why, and the way out is the setup, shown right below. No one-line table: the state is a sentence, not a column.
  */
 function stateBlock(ctx, status, manage, setup) {
   const paused = status === "paused", open = status === "open";
-  const tip = open && setup.providers.some((p) => p.mode === "test") ? ctx.t("testModeTip") : status === "notSetUp" ? ctx.t("closedTip_notSetUp") : status === "noMail" ? ctx.t("closedTip_noMail") : undefined;
-  const cell = { text: ctx.t(`shopState_${open ? "open" : paused ? "paused" : "closed"}`), badge: open ? "ok" : paused ? "warn" : "neutral", ...(tip ? { title: tip } : {}) };
-  return { type: "table", touch: true, columns: [ctx.t("colShop")], rows: [[cell]], rowIds: ["shop"], rowActions: manage && (open || paused) ? [paused ? { label: ctx.t("reopenShop"), action: "reopenShop" } : { label: ctx.t("pauseShop"), action: "pauseShop" }] : [] };
+  const test = open && setup.providers.some((p) => p.mode === "test");
+  const title = ctx.t(open ? (test ? "shopIsOpenTest" : "shopIsOpen") : paused ? "shopIsPaused" : "shopIsClosed");
+  if (manage && (open || paused)) return { type: "adminForm", touch: true, action: paused ? "reopenShop" : "pauseShop", title, submitLabel: ctx.t(paused ? "reopenShop" : "pauseShop"), submitStyle: "secondary", fields: [{ name: "id", kind: "hidden", value: "" }] };
+  const why = status === "notSetUp" ? ctx.t("closedTip_notSetUp") : status === "noMail" ? ctx.t("closedTip_noMail") : "";
+  return { type: "markdown", text: `**${title}**${why ? `\n\n${why}` : ""}` };
 }
 
 /**
- * The setup assistant (three steps, each done or to do, a pill with its shape and its word). It is shown only while a step is to do, and only to the people who can do something about it:
- * the seller's details (a window), the payment (the payment module, or the offer to add one), the legal pages (a window for each one still to publish).
+ * The setup assistant: three steps, each one a card with its state (Configured / Degraded / Not configured, written by the core), what is missing and ITS OWN button:
+ * the seller's details (a window), the payment (the payment module, or the offer to add one), the legal pages (a button for each page still to publish).
+ * It is shown only while a step is to do, and only to the people who can do something about it.
  */
 async function setupBlocks(ctx, setup) {
   const done = Object.fromEntries(setup.steps.map((x) => [x.id, x.done]));
   const identity = await St.readIdentity(ctx);
   const partial = setup.steps.find((x) => x.id === "seller")?.partial === true;
-  const tip = (id) => (id === "legal" && !identity ? ctx.t("legalTipIdentity") : id === "seller" && partial ? ctx.t("stepPartialTip") : undefined);
-  const stateOf = (x) => (x.done ? { text: ctx.t("stepDone"), badge: "ok" } : { text: ctx.t(x.partial ? "stepPartial" : "stepTodo"), badge: "warn", ...(tip(x.id) ? { title: tip(x.id) } : {}) });
-  const blocks = [
-    { type: "heading", text: ctx.t("setupTitle") },
-    { type: "table", touch: true, columns: [ctx.t("colStep"), ctx.t("colState")], rows: setup.steps.map((x, i) => [`${i + 1}. ${ctx.t(`step_${x.id}`)}`, stateOf(x)]) },
-  ];
-  const links = [{ label: ctx.t(done.seller || partial ? "editSeller" : "addSeller"), href: "?seller=1", presentation: "dialog" }];
-  // Step 3: each page still to publish has its own way in (only once the details are complete: the texts are written from them).
-  if (!done.legal && identity) for (const d of Legal.DOCS) if (!(await Legal.current(ctx, d))) links.push({ label: ctx.t(`publish_${d}`), href: `?legal=${d}`, presentation: "dialog" });
-  blocks.push({ type: "links", touch: true, items: links });
-  if (!done.payment) {
-    const installed = await P.installedProviders(ctx);
-    if (installed.length) blocks.push({ type: "links", touch: true, items: installed.map((x) => ({ label: ctx.t("openProvider", { name: x.name }), href: `/admin/instances/${x.id}` })) });
-    else blocks.push({ type: "suggestInstall", service: "payment.provider", reason: ctx.t("suggestProviderReason") });
+  const blocks = [{ type: "heading", text: ctx.t("setupTitle") }];
+  // 1. Who sells.
+  const sellerHref = "?seller=1";
+  blocks.push(done.seller
+    ? { type: "connection", id: "step-seller", title: `1. ${ctx.t("step_seller")}`, state: "configured", summary: identity?.name ?? "", edit: { href: sellerHref } }
+    : partial
+      ? { type: "connection", id: "step-seller", title: `1. ${ctx.t("step_seller")}`, state: "degraded", summary: (await St.readSeller(ctx))?.name ?? "", reason: ctx.t("stepPartialTip"), primary: { label: ctx.t("completeSeller"), href: sellerHref } }
+      : { type: "connection", id: "step-seller", title: `1. ${ctx.t("step_seller")}`, state: "notConfigured", summary: "", reason: ctx.t("stepReason_seller"), primary: { label: ctx.t("addSeller"), href: sellerHref } });
+  // 2. Payment.
+  if (done.payment) {
+    blocks.push({ type: "connection", id: "step-payment", title: `2. ${ctx.t("step_payment")}`, state: "configured", summary: setup.providers.map((p) => (p.mode === "test" ? ctx.t("providerTest", { name: p.name }) : p.name)).join(" · "), edit: { href: `/admin/instances/${setup.providers[0].id}` } });
+  } else {
+    const installed = await P.installedProviders(ctx), one = installed.length === 1 ? installed[0] : null;
+    blocks.push({
+      type: "connection", id: "step-payment", title: `2. ${ctx.t("step_payment")}`, state: "notConfigured", summary: "", reason: ctx.t(installed.length ? "stepReason_paymentNotReady" : "stepReason_paymentNone"),
+      ...(one ? { primary: { label: ctx.t("openProvider", { name: one.name }), href: `/admin/instances/${one.id}` } } : {}),
+      ...(installed.length > 1 ? { rows: installed.map((x) => ({ text: x.name, state: "notConfigured", primary: { label: ctx.t("openProvider", { name: x.name }), href: `/admin/instances/${x.id}` } })) } : {}),
+      ...(installed.length ? {} : { setup: [{ type: "suggestInstall", service: "payment.provider", reason: ctx.t("suggestProviderReason") }] }),
+    });
+  }
+  // 3. Legal pages: each page still to publish has its own button (only once the details are complete: the texts are written from them).
+  if (done.legal) blocks.push({ type: "connection", id: "step-legal", title: `3. ${ctx.t("step_legal")}`, state: "configured", summary: ctx.t("legalSummary"), edit: { href: "?legal=notice", label: ctx.t("legalEditNotice") } });
+  else {
+    const todo = [];
+    if (identity) for (const d of Legal.DOCS) if (!(await Legal.current(ctx, d))) todo.push({ text: ctx.t(`legal_${d}`), state: "notConfigured", primary: { label: ctx.t(`publish_${d}`), href: `?legal=${d}` } });
+    blocks.push({ type: "connection", id: "step-legal", title: `3. ${ctx.t("step_legal")}`, state: "notConfigured", summary: "", reason: ctx.t(identity ? "stepReason_legal" : "stepReason_legalIdentity"), ...(identity ? { primary: todo[0].primary, ...(todo.length > 1 ? { rows: todo.slice(1) } : {}) } : { setup: [{ type: "markdown", text: ctx.t("legalTipIdentity") }] }) });   // before the details are complete there is nothing to press here: step 1 has the button
   }
   return blocks;
 }
@@ -155,12 +175,12 @@ async function legalSection(ctx) {
   for (const d of Legal.DOCS) {
     const c = await Legal.current(ctx, d);
     const name = c ? { text: ctx.t(`legal_${d}`), href: `/m/${ctx.instance.key}/${Legal.SLUG[d]}` } : ctx.t(`legal_${d}`);
-    const state = states[d] === "published" ? { text: ctx.t("legalState_published"), badge: "ok" } : states[d] === "changed" ? { text: ctx.t("legalState_changed"), badge: "warn", title: ctx.t("legalChangedTip") } : { text: ctx.t("legalState_none"), badge: "warn" };
-    rows.push([name, state, c ? { text: c.at.slice(0, 10), title: c.id } : "-"]);
+    const state = states[d] === "published" ? { text: ctx.t("legalState_published"), badge: "ok" } : states[d] === "changed" ? { text: ctx.t("legalState_changed"), badge: "warn", title: ctx.t("legalChangedTip") } : { text: ctx.t("legalState_none"), badge: "warn", title: ctx.t("legalNoneTip") };
+    rows.push([name, state, c ? { text: dayCellText(c.at, ctx.locale), title: c.id } : "–"]);
   }
   return [
     { type: "heading", text: ctx.t("legalTitle") },
-    { type: "table", touch: true, columns: [ctx.t("colState")], rows: [[{ text: ctx.t("legalTemplateTag"), badge: "warn", title: ctx.t("legalTemplateTip") }]], rowIds: ["template"] },
+    { type: "markdown", text: ctx.t("legalTemplateNote") },
     {
       type: "table", touch: true, columns: [ctx.t("colPage"), ctx.t("colState"), ctx.t("colSaved")], rowIds: [...Legal.DOCS], rows,
       rowActions: [{ label: ctx.t("edit"), href: "?legal={id}", presentation: "dialog" }, { label: ctx.t("legalRewrite"), href: "?legal={id}&fresh=1", presentation: "dialog", inMenu: true }],
@@ -195,12 +215,15 @@ function productRow(ctx, p, stockOf, currency, manage, low) {
   const price = many && prices.some((x) => x !== cheapest) ? ctx.t("priceFrom", { price: money(cheapest) }) : money(cheapest);
   const shown = p.variants.map((x) => ({ x, a: stockOf.get(`${p.id}:${x.id}`) }));
   const counted = shown.filter(({ a }) => a.available !== Infinity), total = counted.reduce((n, { a }) => n + a.available, 0);
+  const soldOut = counted.length === shown.length && total === 0;   // nothing left in any option: said in words, never as a bare "0"
+  const held = counted.reduce((n, { a }) => n + a.used, 0);
   // "∞" only when every option is unlimited; a mix shows what is counted and says the rest is unlimited.
-  const text = !counted.length ? "∞" : counted.length < shown.length ? ctx.t("stockAndUnlimited", { n: total }) : String(total);
-  const title = many ? shown.map(({ x, a }) => `${labelOf(ctx, x)}: ${a.available === Infinity ? "∞" : a.available}`).join(" · ") : counted.length && manage ? ctx.t("changeStock") : "";
+  const text = soldOut ? ctx.t("soldOut") : !counted.length ? "∞" : counted.length < shown.length ? ctx.t("stockAndUnlimited", { n: total }) : String(total);
+  const word = (a) => (a.available === Infinity ? "∞" : a.available === 0 ? ctx.t("soldOut") : a.available);
+  const title = many ? shown.map(({ x, a }) => `${labelOf(ctx, x)}: ${word(a)}`).join(" · ") : soldOut && held > 0 ? ctx.t("soldOutHeldTip", { n: held }) : counted.length && manage ? ctx.t("changeStock") : "";
   const stock = { text, ...(manage && counted.length ? { href: `?stock=${p.id}` } : {}), ...(title ? { title } : {}) };
   const on = p.status === "published";
-  const lowStock = on && shown.some(({ x, a }) => x.stockMode === "tracked" && a.available !== Infinity && a.available <= low);
+  const lowStock = on && shown.some(({ x, a }) => x.stockMode === "tracked" && a.available !== Infinity && a.available > 0 && a.available <= low);   // "low" means some left: nothing left says "Sold out"
   const name = p.photos?.length ? { text: p.title, image: { src: `${p.photos[0].src}?c=1_1_0.5_0.5_ffffff`, alt: p.photos[0].alt || p.title } } : p.title;
   const status = ctx.t(on ? "published" : "paused");
   const note = !on ? status : lowStock ? ctx.t("lowStockNote") : undefined;
@@ -328,7 +351,8 @@ function orderRow(ctx, o, seeContact) {
   const items = grouped.map((l) => `${l.qty} × ${l.title}${l.label ? ` (${l.label})` : ""}`).join(", ");
   const who = seeContact && o.customer?.name ? ` · ${o.customer.name}` : "";
   const first = `${o.number}${who}`;
-  return [{ text: clipText(first, ORDER_CLIP), title: first }, { text: clipText(items, ITEMS_CLIP), title: items }, { text: ctx.t(`state_${o.state}`), badge: BADGE[o.state] ?? "neutral", ...(o.state === "paid_to_resolve" ? { title: ctx.t("resolveHelp") } : o.state === "awaiting_payment" && o.payment ? { title: ctx.t(`payState_${o.payment.state}`) } : {}) }, money(o.total), dayCellText(o.at, ctx.locale), followUp(ctx, o, money)];
+  // One cell, two lines (the number and the name, then the items): a card on a phone has four lines, not six.
+  return [{ text: `${clipText(first, ORDER_CLIP)}\n${clipText(items, ITEMS_CLIP)}`, title: `${first}\n${items}` }, { text: ctx.t(`state_${o.state}`), badge: BADGE[o.state] ?? "neutral", ...(o.state === "paid_to_resolve" ? { title: ctx.t("resolveHelp") } : o.state === "awaiting_payment" && o.payment ? { title: ctx.t(`payState_${o.payment.state}`) } : {}) }, money(o.total), dayCellText(o.at, ctx.locale), followUp(ctx, o, money)];
 }
 /** The last column: a second payment to give back, a refund made, the erasure on hold or done. A tooltip lists the refund journal (amount, date, reason: no personal data). */
 function followUp(ctx, o, money) {
@@ -393,7 +417,7 @@ async function refundDialog(ctx, id, which) {
       { name: "n", kind: "hidden", value: String(retry?.n ?? R.refundsOf(o).length + 1) },
       { name: "amount", label: ctx.t("fRefundAmount"), kind: "number", min: 0.01, max: left / 100, step: 0.01, unit: o.currency, required: true, value: centsToText(retry?.amount ?? left), help: ctx.t("refundHelp", { max: money(left) }) },
       { name: "reason", label: ctx.t("fRefundReason"), kind: "select", required: true, value: retry?.reason ?? (second ? "duplicate_payment" : "customer_request"), options: L.REFUND_REASONS.map((x) => ({ value: x, label: ctx.t(`refundReason_${x}`) })) },
-      { name: "confirm", label: ctx.t("fRefundConfirm"), kind: "checkbox", required: true, value: "" },
+      { name: "confirm", label: ctx.t("fRefundConfirm"), kind: "switch", required: true, value: "" },
     ],
   }];
 }
