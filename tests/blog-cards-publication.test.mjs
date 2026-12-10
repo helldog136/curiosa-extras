@@ -80,7 +80,7 @@ test("a published article gets its page of cards: no index, its script, its text
     const r = await page(segments);
     assert.equal(r.notFound, undefined);
     assert.equal(r.robots, "noindex");
-    assert.deepEqual(r.scripts, ["cards.js"]);
+    assert.deepEqual(r.scripts, ["cards.js", "export.js"]);
     const html = r.blocks[0].html;
     const data = JSON.parse(/data-bc="([^"]*)"/.exec(html)[1].replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"));
     assert.equal(data.title, "Article publie");
