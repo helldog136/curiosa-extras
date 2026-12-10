@@ -43,13 +43,15 @@ export async function addToCart(ctx, token, { productId, variantId, qty }, now =
   return { ok: true, token };
 }
 
-export async function removeLine(ctx, token, rid, now = Date.now()) {
+/** `rids`: the clicks the visitor saw in the line they removed (the cart page sends them). Without it, every click on the same item goes; with it, a click made since (another tab) stays. */
+export async function removeLine(ctx, token, rid, now = Date.now(), rids = null) {
   const cart = isToken(token) ? await D.findCart(ctx, token) : null;
   if (!isLive(cart, now)) return { ok: false, reason: "expired" };
   const line = cart.lines.find((l) => l.rid === rid);
   if (!line) return { ok: false, reason: "unknown" };
   // Every click on the same item is a line of its own in the store; the visitor sees one line, so it goes away as one.
-  const gone = cart.lines.filter((l) => l.productId === line.productId && l.variantId === line.variantId);
+  const seen = Array.isArray(rids) ? new Set([rid, ...rids]) : null;
+  const gone = cart.lines.filter((l) => (seen ? seen.has(l.rid) : l.productId === line.productId && l.variantId === line.variantId));
   for (const l of gone) await S.release(ctx, l.rid);
   cart.lines = cart.lines.filter((l) => !gone.includes(l));
   await restartTimer(ctx, cart, now + cartMs(ctx), now);
@@ -115,8 +117,8 @@ export async function viewCart(ctx, token, now = Date.now()) {
     priced.push({ productId: product.id, unitCents: variant.price, qty: l.qty, taxRate: product.taxRate ?? 0 });
     // The same item added three times is one line "3 ×" (each click keeps its own stock reservation behind it); "Remove" takes the whole line away.
     const same = lines.find((x) => x.productId === l.productId && x.variantId === l.variantId);
-    if (same) { same.qty += l.qty; same.sum += sum; }
-    else lines.push({ rid: l.rid, productId: l.productId, variantId: l.variantId, title: product.title, label: labelOf(ctx, variant), qty: l.qty, unit: variant.price, sum });
+    if (same) { same.qty += l.qty; same.sum += sum; same.rids.push(l.rid); }
+    else lines.push({ rid: l.rid, rids: [l.rid], productId: l.productId, variantId: l.variantId, title: product.title, label: labelOf(ctx, variant), qty: l.qty, unit: variant.price, sum });
   }
   const promo = await Promo.currentDiscount(ctx, cart, priced, now);   // `total` stays the goods before any discount
   return { lines, total, discount: promo.discountCents, promoCode: promo.code, secondsLeft: Math.max(0, Math.round((cart.expiresAt - now) / 1000)), expired: false };

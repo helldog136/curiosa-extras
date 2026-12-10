@@ -48,7 +48,8 @@ async function remove(request, ctx) {
   const token = cookieOf(request);
   if (!f || !token || !idOk(String(f.get("rid") ?? ""))) return json({ ok: false, reason: "invalid" }, 400);
   if (limited(`rm|${ctx.instance.key}|${visitorOf(request)}`, LIMITS.addsPerVisitorPerHour, HOUR)) return json({ ok: false, reason: "rate" }, 429);
-  const r = await C.removeLine(ctx, token, String(f.get("rid")));
+  const rids = String(f.get("rids") ?? "").split(",").filter(idOk).slice(0, LIMITS.linesPerCart);   // the clicks the visitor saw in the line (absent: the whole item)
+  const r = await C.removeLine(ctx, token, String(f.get("rid")), Date.now(), rids.length ? rids : null);
   return json({ ok: r.ok, reason: r.reason, cart: { ...(await C.viewCart(ctx, token)), currency: currencyOf(ctx) } });
 }
 /**

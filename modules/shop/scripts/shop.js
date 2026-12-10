@@ -31,19 +31,23 @@
     root.textContent = "";
     root.appendChild(el("h3", { text: T.cart }));
     if (!cart.lines || !cart.lines.length) { root.appendChild(el("p", { "class": "sh-muted", text: cart.expired ? T.expired : T.empty })); root.appendChild(el("p", { "class": "sh-msg", role: "status" })); return; }
+    // Every row (an item, the discount) has the same shape: what it is on the left, its amount on the right, its one action under it (beside it on a wide screen).
     var ul = el("ul", { "class": "sh-lines" });
+    function row(label, amount, button) { return el("li", { "class": "sh-row" }, [el("span", { "class": "sh-rl", text: label }), el("span", { "class": "sh-rp", text: amount }), button]); }
     cart.lines.forEach(function (l) {
       var b = el("button", { type: "button", "class": "sh-btn sh-btn-quiet", text: T.remove, "aria-label": T.remove + " " + l.title });
-      b.addEventListener("click", function () { post("remove", { rid: l.rid }); });
-      ul.appendChild(el("li", {}, [el("span", { text: l.qty + " \u00d7 " + l.title + (l.label ? " (" + l.label + ")" : "") }), el("span", { text: money(l.sum) }), b]));
+      // The click removes the clicks that were on screen (their reservations), never one made since in another tab.
+      b.addEventListener("click", function () { post("remove", { rid: l.rid, rids: (l.rids || [l.rid]).join(",") }); });
+      ul.appendChild(row(l.qty + " \u00d7 " + l.title + (l.label ? " (" + l.label + ")" : ""), money(l.sum), b));
     });
-    root.appendChild(ul);
-    // A discount code: the line that says what it takes off (with the way to remove it), or the folded field to type one (only when the shop has a code turned on).
+    // A discount code: the row that says what it takes off (with the way to remove it), or the folded field to type one (only when the shop has a code turned on).
     if (cart.discount > 0) {
       var rm = el("button", { type: "button", "class": "sh-btn sh-btn-quiet", text: T.promoRemove, "aria-label": T.promoRemove + " " + cart.promoCode });
       rm.addEventListener("click", function () { applyPromo(""); });
-      root.appendChild(el("p", { "class": "sh-promo-line" }, [el("span", { text: (T.promoLine || "").replace("{code}", cart.promoCode) }), el("strong", { text: "\u2212" + money(cart.discount) }), rm]));
-    } else if (PROMO) root.appendChild(promoBox());
+      ul.appendChild(row((T.promoLine || "").replace("{code}", cart.promoCode), "\u2212" + money(cart.discount), rm));
+    }
+    root.appendChild(ul);
+    if (cart.discount <= 0 && PROMO) root.appendChild(promoBox());
     var ship = cart.shipping || { ok: true, price: 0, pickup: true };
     if (SHIP.mode === "zones") {
       var sel = el("select", { "class": "sh-in", id: "sh-country", name: "country", "aria-label": T.country });
@@ -89,8 +93,8 @@
     if (focused) { var back = document.getElementById(focused); if (back && back.focus) back.focus(); }
   }
   function promoBox() {
-    var input = el("input", { "class": "sh-in", id: "sh-promo", name: "code", type: "text", maxlength: "64", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", required: "required" });
-    var f = el("form", { novalidate: "novalidate" }, [el("label", { "for": "sh-promo", text: T.promoLabel }), input, el("button", { "class": "sh-btn", type: "submit", text: T.promoApply }), el("span", { "class": "sh-err", id: "sh-err-promo", role: "alert" })]);
+    var input = el("input", { "class": "sh-in", id: "sh-promo", name: "code", type: "text", maxlength: "64", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", required: "required", "aria-label": T.promoLabel });   // the folded title is the one visible label
+    var f = el("form", { novalidate: "novalidate" }, [input, el("button", { "class": "sh-btn", type: "submit", text: T.promoApply }), el("span", { "class": "sh-err", id: "sh-err-promo", role: "alert" })]);
     f.addEventListener("submit", function (e) { e.preventDefault(); applyPromo(input.value); });
     return el("details", { "class": "sh-promo" }, [el("summary", { text: T.promoOpen }), f]);
   }
