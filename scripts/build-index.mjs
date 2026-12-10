@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readUnpublished } from "./unpublished.mjs";
+import { readBeta } from "./beta.mjs";
 import { entryTexts, optionalNeedsProblems, placesOf, previewIndex, previewProblems, serviceList } from "./rules.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -29,8 +30,8 @@ const readLocales = (dir) => {
 const services = serviceList;
 // A `social` block with `detect: false` (a network that is never guessed from a pasted address) stays in the module and is NOT copied here: a core older than that key would read it
 // from the index and guess the network anyway.
-let unpublished;
-try { unpublished = readUnpublished(root); } catch (e) { console.error(e.message); process.exit(1); }
+let unpublished, beta;
+try { unpublished = readUnpublished(root); beta = readBeta(root); } catch (e) { console.error(e.message); process.exit(1); }
 const modules = [];
 const previewErrors = [];
 for (const group of ["modules", "examples"]) {
@@ -39,13 +40,14 @@ for (const group of ["modules", "examples"]) {
     // Visuels de la fiche (`previews`) : la déclaration est recopiée dans l'entrée (le cœur peut ainsi les annoncer sans télécharger le module) ; les images restent dans le dépôt.
     // Un visuel invalide ou absent fait échouer l'index (écriture comme --check) : mieux vaut le savoir ici que voir le cœur l'écarter en silence.
     // Not yet published (catalogue/unpublished.json): validated above, never written to the index.
+    // In beta (catalogue/beta.json): validated above, written to the index like any module (the marker is the separate file, not the index).
     if (unpublished.includes(m.id)) continue;
     for (const p of previewProblems(m.previews, path.join(root, group, id))) previewErrors.push(`${m.id} : ${p}`);
     modules.push({ id: m.id, ...entryTexts(m, readLocales(path.join(root, group, id))), repo, subdir: `${group}/${id}`, ref, version: m.version, ...(m.platform ? { platform: m.platform } : {}), apiVersion: m.apiVersion, author: m.author, icon: m.icon, ...(m.provides?.length ? { provides: m.provides.map((p) => p.topic) } : {}), ...(m.social && m.social.detect !== false ? { social: m.social } : {}), ...(m.minCore ? { requires: { core: m.minCore } } : {}), ...(m.offers?.length ? { offers: services(m.offers, "version") } : {}), ...(m.requires?.length ? { needs: services(m.requires, "min") } : {}), ...(m.previews?.length ? { previews: previewIndex(m.previews) } : {}), ...(placesOf(m).length ? { places: placesOf(m) } : {}) });
   }
 }
 if (previewErrors.length) { console.error("Visuels de fiche (previews) :\n- " + previewErrors.join("\n- ")); process.exit(1); }
-console.log(`${modules.length} published module(s), ${unpublished.length} not yet published${unpublished.length ? ` (${unpublished.join(", ")})` : ""}.`);
+console.log(`${modules.length} published module(s), ${unpublished.length} not yet published${unpublished.length ? ` (${unpublished.join(", ")})` : ""}${beta.length ? `, ${beta.length} in beta (${beta.join(", ")}) still offered` : ""}.`);
 const out = JSON.stringify({ version: 1, modules }, null, 2) + "\n";
 const file = path.join(root, "catalogue/index.json");
 if (process.argv.includes("--check")) {
