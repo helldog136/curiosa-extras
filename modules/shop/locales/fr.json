@@ -489,5 +489,5 @@
   "errPaymentChoose": "Choisissez un moyen dans la liste, par exemple {example}.",
   "stepReason_paymentChoose": "Aucun moyen de paiement choisi. La boutique est fermée.",
   "stepReason_paymentChosenNotReady": "Le module choisi n'est pas prêt. La boutique est fermée.",
-  "errPaymentNoneReady": "Aucun module de paiement prêt. Réglez-en un d'abord."
+  "errPaymentNoneReady": "Aucun module de paiement prêt. Configurez-en un d'abord."
 }

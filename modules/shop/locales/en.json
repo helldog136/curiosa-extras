@@ -489,5 +489,5 @@
   "errPaymentChoose": "Choose a method in the list, for example {example}.",
   "stepReason_paymentChoose": "No payment method is chosen. The shop is closed.",
   "stepReason_paymentChosenNotReady": "The chosen module is not ready. The shop is closed.",
-  "errPaymentNoneReady": "No payment module is ready. Set one up first."
+  "errPaymentNoneReady": "No payment module is ready. Configure one first."
 }

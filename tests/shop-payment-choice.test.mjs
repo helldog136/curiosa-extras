@@ -93,7 +93,7 @@ test("the choice: one field with the ready modules only, nothing pre-selected; t
   assert.deepEqual(dlg.fields[0].options, [{ value: "", label: "Choose a payment method" }, { value: NORTH, label: "North pay, test mode" }], "the empty entry is selected; a module that is not ready is not offered");
   assert.deepEqual(adminPageErgonomicsProblems([dlg]), []);
   assert.deepEqual(Object.keys((await def.adminActions.savePayment.run(ctx, { provider: SOUTH })).errors), ["provider"], "a module that is not ready cannot be chosen");
-  assert.deepEqual((await def.adminActions.savePayment.run(ctx, { provider: "" })).errors, { provider: "Choose a method in the list, for example North pay, test mode." }, "« Save » refuses the empty entry, under the field, with what to do and an example");
+  assert.deepEqual((await def.adminActions.savePayment.run(ctx, { provider: "" })).errors, { provider: "Choose a method in the list, for example North pay." }, "« Save » refuses the empty entry, under the field, with what to do and an example");
   assert.deepEqual(Object.keys((await def.adminActions.savePayment.run(ctx, {})).errors), ["provider"], "no value at all: the same error");
   assert.equal(await P.readChoice(ctx), "");
   assert.ok((await def.adminActions.savePayment.run(ctx, { provider: NORTH })).ok);
@@ -206,7 +206,7 @@ test("update 0.1.0 to 0.2.x: a shop set up with the old settings (no « config/p
  * The real payment modules of this repository behind the same window: SumUp (both codes, real payments on) and Mollie (a test code), each answering « describe » from its
  * own code, with invented codes only (tests/helpers/fakeSumup.mjs, fakeMollie.mjs). Nothing reaches a network: « describe » reads the codes and settings only.
  */
-async function realProviders({ sumupReady = true, mollieReady = true } = {}) {
+async function realProviders({ sumupReady = true, mollieReady = true, locale = "en" } = {}) {
   const sumSvc = await import("../modules/payment-sumup/service.mjs"), molSvc = await import("../modules/payment-mollie/service.mjs");
   const perms = (id) => readJsonAt(`../modules/${id}/module.json`).permissions;
   const site = "https://shop.example.org";
@@ -214,7 +214,7 @@ async function realProviders({ sumupReady = true, mollieReady = true } = {}) {
   const mol = fakeCtx({ key: `ps-mol${n}`, moduleId: "payment-mollie", permissions: perms("payment-mollie"), secrets: mollieReady ? { mollieCode: MOLLIE_KEY } : {}, siteUrl: site, locale: "en", messages: {} });
   for (const c of [sum, mol]) c.api.store = memStore();
   if (sumupReady) await sumSvc.setLive(sum, true);
-  const ctx = fakeCtx({ mailConfigured: true, key: `ps-shop${n}`, basePath: "shop", moduleId: "shop", locale: "en", defaultLocale: "en", locales: ["en", "fr"], messages: en, settings: {}, siteUrl: site, site: { name: "Atelier", tagline: "", logo: null },
+  const ctx = fakeCtx({ mailConfigured: true, key: `ps-shop${n}`, basePath: "shop", moduleId: "shop", locale, defaultLocale: "en", locales: ["en", "fr"], messages: locale === "fr" ? fr : en, settings: {}, siteUrl: site, site: { name: "Atelier", tagline: "", logo: null },
     serviceInstances: { "payment.provider": [
       { instance: "sumup", name: "SumUp", methods: { describe: () => sumSvc.describe(sum) } },
       { instance: "mollie", name: "Mollie", methods: { describe: () => molSvc.describe(mol) } },
@@ -248,12 +248,20 @@ test("the window with the real payment modules: one ready or two ready, the empt
   assert.deepEqual(f.options, [{ value: "", label: "Choose a payment method" }, { value: "id-sumup", label: "SumUp" }, { value: "id-mollie", label: "Mollie, test mode" }]);
   assert.deepEqual(adminPageErgonomicsProblems([(await panel(two, { payment: "1" })).find((b) => b.type === "adminForm")]), []);
   assert.deepEqual((await def.adminActions.savePayment.run(two, {})).errors, { provider: "Choose a method in the list, for example SumUp." });
+  // The error stays within 60 signs, also with a module in test mode first in the list, in both languages.
+  const molFirst = await realProviders({ sumupReady: false });
+  const errEn = (await def.adminActions.savePayment.run(molFirst, {})).errors.provider;
+  assert.equal(errEn, "Choose a method in the list, for example Mollie.");
+  const frCtx = await realProviders({ sumupReady: false, locale: "fr" });
+  const errFr = (await def.adminActions.savePayment.run(frCtx, {})).errors.provider;
+  assert.equal(errFr, "Choisissez un moyen dans la liste, par exemple Mollie.");
+  for (const m of [errEn, errFr, en.errPaymentNoneReady, fr.errPaymentNoneReady]) assert.ok(m.length <= 60, m);
   assert.equal(await St.openState(two), "notSetUp", "two ready modules are not a choice");
   assert.ok((await def.adminActions.savePayment.run(two, { provider: "id-mollie" })).ok);
   assert.equal((await St.setup(two, { fresh: true })).chosen?.id, "id-mollie");
   // None ready any more: the error says where to go first.
   const none = await realProviders({ sumupReady: false, mollieReady: false });
-  assert.deepEqual((await def.adminActions.savePayment.run(none, { provider: "" })).errors, { provider: "No payment module is ready. Set one up first." });
+  assert.deepEqual((await def.adminActions.savePayment.run(none, { provider: "" })).errors, { provider: "No payment module is ready. Configure one first." });
 });
 
 test("texts of the choice: EN and FR, short, no colon, no provider name; the shop code names no provider", () => {

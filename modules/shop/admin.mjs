@@ -500,7 +500,7 @@ const actions = {
     const ready = await P.readyProviders(ctx);
     const r = await P.saveChoice(ctx, String(values?.provider ?? ""), ready);
     // The error sits under the field and says what to do, with a real entry of the list as the example (or, when none is ready any more, where to go first).
-    if (!r.ok) return r.reason === "choose" ? { errors: { provider: ready.length ? ctx.t("errPaymentChoose", { example: providerLabel(ctx, ready[0]) }) : ctx.t("errPaymentNoneReady") } } : fail(ctx, "saveFailed");
+    if (!r.ok) return r.reason === "choose" ? { errors: { provider: ready.length ? ctx.t("errPaymentChoose", { example: ready[0].name }) : ctx.t("errPaymentNoneReady") } } : fail(ctx, "saveFailed");
     St.forget(ctx);
     return { ok: ctx.t("saved") };
   },
