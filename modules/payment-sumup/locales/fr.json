@@ -23,11 +23,11 @@
   "errBadMerchant": "Collez votre code marchand SumUp, par exemple des lettres et des chiffres.",
   "errSave": "Les codes n'ont pas pu être enregistrés. Réessayez.",
   "saved": "Réglages enregistrés.",
-  "testPayment": "Faire un paiement de 1,00 €",
+  "testPayment": "Faire un vrai paiement de 1,00 €",
   "openTest": "Ouvrir la page du paiement",
-  "testNotReady": "Un paiement de test demande les codes et les Paiements réels.",
-  "testFailed": "Le paiement de test n'a pas pu être créé. Vérifiez vos codes.",
-  "testCreated": "Paiement de 1,00 € créé. Ouvrez-le ci-dessous.",
+  "testNotReady": "Un paiement de 1,00 € demande les codes et les Paiements réels.",
+  "testFailed": "Le paiement de 1,00 € n'a pas pu être créé. Vérifiez vos codes.",
+  "testCreated": "Paiement réel de 1,00 € créé. Ouvrez-le ci-dessous.",
   "reserved": "Réservé à l'administration. Demandez à la personne qui gère le site.",
   "problem_not_live": "Le mode d'essai ne crée aucun paiement. Choisissez Paiements réels pour encaisser.",
   "summaryLive": "Paiements réels · Bancontact non vérifié, à essayer avec un compte de test",
@@ -38,5 +38,8 @@
   "modeLive": "Paiements réels",
   "confirmLabel": "Je veux démarrer les paiements réels",
   "confirmHelp": "La clientèle paie vraiment. L'argent va sur votre compte.",
-  "errConfirm": "Cochez la case pour démarrer les paiements réels."
+  "errConfirm": "Cochez la case pour démarrer les paiements réels.",
+  "confirmRealLabel": "Je confirme que ce paiement est réel",
+  "confirmRealHelp": "Le débit est réel. Remboursement à la main dans SumUp.",
+  "errConfirmReal": "Cochez la case pour faire un vrai paiement."
 }

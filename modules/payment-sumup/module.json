@@ -37,8 +37,8 @@
         "fr": "modifier les réglages de paiement"
       },
       "help": {
-        "en": "SumUp access code, merchant code and test payments.",
-        "fr": "Code d'accès SumUp, code marchand et paiements de test."
+        "en": "SumUp access code, merchant code and the payment of 1.00 EUR.",
+        "fr": "Code d'accès SumUp, code marchand et paiement de 1,00 €."
       },
       "sensitive": true,
       "default": {

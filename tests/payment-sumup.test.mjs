@@ -357,3 +357,25 @@ test("an expired checkout ends the wait and the order is released", async () => 
     assert.equal((await reload(shop, b.orderId)).payment.state, "expired");
   });
 });
+
+test("the 1.00 EUR payment is real: only in real mode, refused on the server without the box, created with it, texts in both languages", async () => {
+  const fs_ = fakeSumup();
+  await withFakeFetch(fs_.routes, async () => {
+    const { sum } = await wired();
+    const en = readJson(SUM, "locales/en.json"), fr = readJson(SUM, "locales/fr.json");
+    const form = async (c) => (await sumDef.adminPanel(c, { query: {} })).find((b) => b.type === "adminForm" && b.action === "testPayment");
+    assert.equal((await form(sum)).submitLabel, "Make a real payment of 1.00 EUR");
+    assert.equal(fr.testPayment, "Faire un vrai paiement de 1,00 €"); assert.equal(fr.testCreated, "Paiement réel de 1,00 € créé. Ouvrez-le ci-dessous.");
+    assert.ok(en.confirmRealHelp.length <= 60 && fr.confirmRealHelp.length <= 60); assert.match(en.confirmRealHelp, /real/); assert.match(fr.confirmRealHelp, /réel/);
+    const run = (v) => sumDef.adminActions.testPayment.run(sum, v);
+    for (const v of [undefined, {}, { confirmReal: "" }, { go: "1" }]) assert.equal((await run(v)).errors.confirmReal, en.errConfirmReal);
+    assert.equal(fs_.calls.length, 0, "nothing reaches SumUp without the box");
+    const ok = await run({ confirmReal: "on" });
+    assert.equal(ok.ok, "Real payment of 1.00 EUR created. Open it below."); assert.equal(fs_.count("POST", "/v0.1/checkouts"), 1);
+    assert.equal(fs_.calls[0].body.amount, 1);
+    await Svc.setLive(sum, false);
+    assert.equal(await form(sum), undefined, "trial mode: no button");
+    assert.equal((await run({ confirmReal: "on" })).error, en.testNotReady);
+    assert.doesNotMatch(JSON.stringify([en, fr, readJson(SUM, "module.json")]), /test payment|paiements? de test|\bVAT\b/i, "no « test » left for a real payment");
+  });
+});

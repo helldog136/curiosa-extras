@@ -41,7 +41,7 @@ export async function adminPanel(ctx, { query } = {}) {
   blocks.push(connectionBlock(ctx, d, hasKey, hasMerchant));
   const last = (await ctx.api.store.page("sumupTests", { limit: 1 })).items[0];
   if (d.ready) {
-    blocks.push({ type: "adminForm", action: "testPayment", submitLabel: ctx.t("testPayment"), submitStyle: "secondary", fields: [{ name: "go", kind: "hidden", value: "1" }] });
+    blocks.push({ type: "adminForm", action: "testPayment", submitLabel: ctx.t("testPayment"), submitStyle: "secondary", fields: [{ name: "confirmReal", label: ctx.t("confirmRealLabel"), help: ctx.t("confirmRealHelp"), kind: "switch", value: "" }] });   // TO CONFIRM (owner): the wording of these two texts
     if (last?.data.checkoutUrl) blocks.push({ type: "links", items: [{ label: ctx.t("openTest"), href: last.data.checkoutUrl }] });
   }
   return blocks;
@@ -69,13 +69,14 @@ const actions = {
     return { ok: ctx.t("saved") };
   },
 
-  /** One test payment of 1.00 EUR, only in real-payments mode. The result is a page to open. */
-  async testPayment(ctx) {
+  /** One REAL payment of 1.00 EUR (it is charged if paid), only in real-payments mode and only with the confirmation box. The result is a page to open. */
+  async testPayment(ctx, values) {
     if (!can(ctx)) return { error: ctx.t("reserved") };
     const d = await S.describe(ctx);
     if (!d.ready) return { error: ctx.t("testNotReady") };
+    if (values?.confirmReal !== "on") return { errors: { confirmReal: ctx.t("errConfirmReal") } };   // a real charge: refused on the server without the box
     const base = String(ctx.api.siteUrl ?? "").replace(/\/+$/, "") || "https://example.org";
-    const r = await S.createCheckout(ctx, { idempotencyKey: `test:${Date.now()}`, amount: 100, currency: "EUR", description: "Test payment", returnUrl: `${base}/` });
+    const r = await S.createCheckout(ctx, { idempotencyKey: `test:${Date.now()}`, amount: 100, currency: "EUR", description: "Payment of 1.00 EUR", returnUrl: `${base}/` });
     if (!r.ok) return { error: ctx.t("testFailed") };
     await ctx.api.store.add("sumupTests", { checkoutUrl: r.checkoutUrl, at: Date.now() });
     return { ok: ctx.t("testCreated"), redirect: "?" };

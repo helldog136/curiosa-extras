@@ -23,11 +23,11 @@
   "errBadMerchant": "Paste your SumUp merchant code, for example letters and digits.",
   "errSave": "The codes could not be saved. Try again.",
   "saved": "Settings saved.",
-  "testPayment": "Make a 1.00 EUR payment",
+  "testPayment": "Make a real payment of 1.00 EUR",
   "openTest": "Open the payment page",
-  "testNotReady": "A test payment needs the codes and Real payments.",
-  "testFailed": "The test payment could not be created. Check your codes.",
-  "testCreated": "Payment of 1.00 EUR created. Open it below.",
+  "testNotReady": "A payment of 1.00 EUR needs the codes and Real payments.",
+  "testFailed": "The payment of 1.00 EUR could not be created. Check your codes.",
+  "testCreated": "Real payment of 1.00 EUR created. Open it below.",
   "reserved": "Reserved to the administration. Ask the site owner.",
   "problem_not_live": "Trial mode creates no payment. Choose Real payments to take payments.",
   "summaryLive": "Real payments · Bancontact not verified, to try with a test account",
@@ -38,5 +38,8 @@
   "modeLive": "Real payments",
   "confirmLabel": "I want to start real payments",
   "confirmHelp": "Customers pay for real. The money goes to your account.",
-  "errConfirm": "Tick the box to start real payments."
+  "errConfirm": "Tick the box to start real payments.",
+  "confirmRealLabel": "I confirm this payment is real",
+  "confirmRealHelp": "The charge is real. Refund by hand in SumUp.",
+  "errConfirmReal": "Tick the box to make a real payment."
 }
