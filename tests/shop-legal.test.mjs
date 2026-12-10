@@ -274,10 +274,11 @@ test("administration: the legal pages table is for the people who can set the sh
   await def.adminActions.saveSeller.run(ctx, SUBJECT);
   let blocks = await blocksOf(ctx);
   assert.ok(headings(blocks).includes("Legal pages"));
-  const tag = tableOf(blocks, "State").rows[0][0];
-  assert.deepEqual([tag.text, tag.badge], ["Template: have it checked before real sales", "warn"]);
-  assert.match(tag.title, /not legal advice/); assert.ok(tag.text.length <= 60, "one short line");
-  assert.deepEqual(legalRows(blocks).rows.map((r) => [cellText(r[0]), cellText(r[1]), r[1].badge]), [["Legal notice", "Not published", "warn"], ["Terms of sale", "Not published", "warn"]]);
+  const note = blocks.find((b) => b.type === "markdown" && /templates/.test(b.text));
+  assert.equal(note.text, "These texts are templates, not legal advice. Have them checked before selling.", "a sentence, not a one-line table with a pill; no colon");
+  assert.ok(!tableOf(blocks, "State"), "no table of one pill");
+  assert.deepEqual(legalRows(blocks).rows.map((r) => [cellText(r[0]), cellText(r[1]), r[1].badge]), [["Legal notice", "To publish", "warn"], ["Terms of sale", "To publish", "warn"]]);
+  assert.ok(legalRows(blocks).rows.every((r) => /publish/i.test(r[1].title)), "the state says the action");
   assert.deepEqual(legalRows(blocks).rowActions.map((a) => [a.label, a.presentation, a.inMenu ?? false]), [["Edit", "dialog", false], ["Start again from my details", "dialog", true]]);
   assert.deepEqual(problems(blocks), []);
   const dlg = form(await blocksOf(ctx, { legal: "terms" }));
@@ -290,7 +291,7 @@ test("administration: the legal pages table is for the people who can set the sh
   blocks = await blocksOf(ctx);
   const row = legalRows(blocks).rows[1];
   assert.deepEqual([cellText(row[0]), row[0].href, cellText(row[1]), row[1].badge], ["Terms of sale", `/m/${ctx.instance.key}/terms`, "Published", "ok"], "the name links the public page once it exists");
-  assert.match(row[2].text, /^\d{4}-\d{2}-\d{2}$/); assert.match(row[2].title, /^terms-1-/);
+  assert.match(row[2].text, /^[A-Z][a-z]{2}\u00a0\d{1,2},\u00a0\d{4}$/, "the month in letters, on one line"); assert.match(row[2].title, /^terms-1-/);
   assert.equal(legalRows(blocks).rows[0][0].href, undefined, "no link to a page that does not exist");
   // an edited text opens as saved; «start again» writes it again from the details
   const edited = (await blocksOf(ctx, { legal: "terms" })).find((b) => b.type === "adminForm");
@@ -307,13 +308,13 @@ test("administration: «Details changed» when the details or the delivery moved
   const states = async () => legalRows(await blocksOf(ctx)).rows.map((r) => cellText(r[1]));
   assert.deepEqual(await states(), ["Published", "Published"]);
   await Ship.saveConfig(ctx, Ship.normaliseConfig("flat", { flat: "7.00" }).value);
-  assert.deepEqual(await states(), ["Details changed", "Details changed"]);
+  assert.deepEqual(await states(), ["To review, details changed", "To review, details changed"]);
   const warn = legalRows(await blocksOf(ctx)).rows[0][1];
   assert.equal(warn.badge, "warn"); assert.match(warn.title, /start again from your details/);
   const f = form(await blocksOf(ctx, { legal: "terms", fresh: "1" }));
   assert.match(valueOf(f, "textEn"), /Delivery costs €7\.00/);
   assert.ok((await def.adminActions.saveLegal.run(ctx, { id: "terms", textEn: valueOf(f, "textEn"), textFr: valueOf(f, "textFr") })).ok);
-  assert.deepEqual(await states(), ["Details changed", "Published"]);
+  assert.deepEqual(await states(), ["To review, details changed", "Published"]);
   assert.equal(await St.legalDone(ctx), true, "a text that is out of date is still published: the shop does not close on it");
 });
 test("administration: errors under the field with an example, nothing saved on an error; the right and the details are needed; a refusal says who can help", async () => {
@@ -435,7 +436,9 @@ test("checkout script: the box carries the version, the error shows under it, a 
 });
 
 // ── 7. The setup assistant, step 3 ──────────────────────────────────────────────────────────────────────────────
-const steps = (blocks) => tableOf(blocks, "Step")?.rows.map((r) => [r[0], cellText(r[1])]);
+const stepBlocks = (blocks) => blocks.filter((b) => b.type === "connection" && b.id.startsWith("step-"));
+const steps = (blocks) => { const l = stepBlocks(blocks); return l.length ? l.map((b) => [b.title, b.state]) : undefined; };
+const publishButtons = (blocks) => stepBlocks(blocks).flatMap((b) => [b.primary?.label, ...(b.rows ?? []).map((r) => r.primary?.label)]).filter((l) => /^Publish/.test(l ?? ""));
 test("setup assistant: step 3 is done only with the complete identity AND both pages; the shop is closed until then; the card goes at the end and does not come back", async () => {
   const ctx = mk({ seller: false, legal: false });
   assert.equal((await St.setup(ctx, { fresh: true })).opens, false);
@@ -444,33 +447,34 @@ test("setup assistant: step 3 is done only with the complete identity AND both p
   assert.deepEqual(s.steps.map((x) => x.done), [false, true, false], "the contact details alone are not a complete identity: step 1 is not done, the pages cannot be written");
   assert.equal(s.opens, false); assert.equal(await St.openState(ctx), "notSetUp");
   let blocks = await blocksOf(ctx);
-  assert.deepEqual(steps(blocks).map((r) => r[1]), ["To complete", "Done", "To do"], "step 1 says «To complete», not «Done»");
-  assert.match(tableOf(blocks, "Step").rows[0][1].title, /how you sell/, "the reason is on the pill");
-  assert.match(tableOf(blocks, "Step").rows[2][1].title, /Complete your details first/, "the reason is on the pill, the way is the details link");
-  assert.deepEqual(blocks.flatMap((b) => b.items ?? []).map((i) => i.label).filter((l) => /Publish/.test(l)), [], "no page window before the details are complete");
+  assert.deepEqual(steps(blocks).map((r) => r[1]), ["degraded", "configured", "notConfigured"], "step 1 says « Degraded » (to complete), not « Configured »");
+  assert.match(stepBlocks(blocks)[0].reason, /how you sell/, "the reason is written on the card");
+  assert.match(stepBlocks(blocks)[2].setup[0].text, /Complete your details first/, "the card says what comes first, and does not repeat the button of step 1");
+  assert.equal(stepBlocks(blocks)[2].primary, undefined);
+  assert.deepEqual(publishButtons(blocks), [], "no page window before the details are complete");
   assert.ok((await def.adminActions.saveSeller.run(ctx, SUBJECT)).ok);
   blocks = await blocksOf(ctx);
-  assert.deepEqual(steps(blocks).map((r) => r[1]), ["Done", "Done", "To do"]);
-  assert.equal(tableOf(blocks, "Step").rows[2][1].title, undefined);
-  assert.deepEqual(blocks.flatMap((b) => b.items ?? []).map((i) => i.label).filter((l) => /Publish/.test(l)), ["Publish the legal notice", "Publish the terms of sale"]);
+  assert.deepEqual(steps(blocks).map((r) => r[1]), ["configured", "configured", "notConfigured"]);
+  assert.match(stepBlocks(blocks)[2].reason, /Both pages/);
+  assert.deepEqual(publishButtons(blocks), ["Publish the legal notice", "Publish the terms of sale"]);
   for (const d of ["notice", "terms"]) {
     assert.equal((await St.setup(ctx, { fresh: true })).opens, false, `before ${d}`);
     const dlg = form(await blocksOf(ctx, { legal: d }));
     assert.ok((await def.adminActions.saveLegal.run(ctx, { id: d, textEn: valueOf(dlg, "textEn"), textFr: valueOf(dlg, "textFr") })).ok);
-    if (d === "notice") assert.deepEqual(steps(await blocksOf(ctx)).map((r) => r[1]), ["Done", "Done", "To do"], "one page is not enough");
+    if (d === "notice") assert.deepEqual(steps(await blocksOf(ctx)).map((r) => r[1]), ["configured", "configured", "notConfigured"], "one page is not enough");
   }
   s = await St.setup(ctx, { fresh: true });
   assert.deepEqual([s.steps.every((x) => x.done), s.opens, s.complete], [true, true, true]);
   assert.equal(await St.openState(ctx), "open");
   blocks = await blocksOf(ctx);
-  assert.equal(tableOf(blocks, "Step"), undefined); assert.ok(!headings(blocks).includes("Set up the shop"));
+  assert.equal(steps(blocks), undefined); assert.ok(!headings(blocks).includes("Set up the shop"));
   assert.deepEqual(problems(blocks), []);
   const p = await product(ctx);
   assert.equal((await def.routes.add(post("add", { productId: p.id, variantId: "v1", qty: "1" }), ctx)).status, 200);
   // pausing or losing the e-mail does not bring the card back: it was about the setup, and the pill says the rest
   await def.adminActions.pauseShop.run(ctx);
-  assert.equal(tableOf(await blocksOf(ctx), "Step"), undefined);
-  assert.equal(tableOf(await blocksOf(mk({ mailConfigured: false, store: ctx.api.store })), "Step"), undefined);
+  assert.equal(steps(await blocksOf(ctx)), undefined);
+  assert.equal(steps(await blocksOf(mk({ mailConfigured: false, store: ctx.api.store }))), undefined);
 });
 test("setup assistant: removing the details or a page closes the shop again, and it says so", async () => {
   const ctx = mk();
@@ -480,23 +484,23 @@ test("setup assistant: removing the details or a page closes the shop again, and
   assert.equal(await St.openState(ctx), "notSetUp");
   assert.equal(await html(ctx, ["terms"]), null);
   const blocks = await blocksOf(ctx);
-  assert.deepEqual(steps(blocks).map((r) => r[1]), ["Done", "Done", "To do"]);
+  assert.deepEqual(steps(blocks).map((r) => r[1]), ["configured", "configured", "notConfigured"]);
   assert.match(await html(ctx, []), /The shop is closed\./);
 });
 
 // ── 8. The notes of the operations task ─────────────────────────────────────────────────────────────────────────
-test("N2: no box for «e-mail not set up»; the pill says why, the person who can fix it gets the link, the others get nothing more", async () => {
+test("N2: no box for «e-mail not set up»; the sentence says why, the person who can fix it gets the link, the others get nothing more", async () => {
   assert.ok(!("needMailBanner" in en) && !("needMailBanner" in fr), "the text is gone from both languages");
   assert.doesNotMatch(fs.readFileSync(`${DIR}/admin.mjs`, "utf8"), /needMailBanner/);
   const baseline = fs.readFileSync(new URL("./banners-baseline.json", import.meta.url), "utf8");
   assert.doesNotMatch(baseline, /needMail|shop\//, "no baseline entry for the shop");
   const withRight = await blocksOf(mk({ mailConfigured: false }));
   assert.ok(!withRight.some((b) => b.type === "banner"));
-  assert.match(tableOf(withRight, "Shop").rows[0][0].title, /e-mail/);
+  assert.match(withRight[1].text, /e-mail/, "the sentence says why the shop is closed");
   assert.deepEqual(withRight.filter((b) => b.type === "links").flatMap((b) => b.items).filter((i) => i.href === "/admin/settings").map((i) => i.label), ["Set up e-mail sending"]);
   const without = await blocksOf(mk({ mailConfigured: false, rights: ["manage"] }));
   assert.ok(!without.some((b) => b.type === "banner") && !without.some((b) => b.type === "links" && b.items.some((i) => i.href === "/admin/settings")), "nothing for someone who cannot act");
-  assert.match(tableOf(without, "Shop").rows[0][0].title, /e-mail/, "the pill and its bubble are still there");
+  assert.match(without[1].text, /e-mail/, "the reason is still written");
   assert.deepEqual(problems(withRight), []); assert.deepEqual(problems(without), []);
 });
 test("N3: the administration shows the exact state the public gets: it reads the payment module live and the public uses that answer at once", async () => {
@@ -507,7 +511,7 @@ test("N3: the administration shows the exact state the public gets: it reads the
   openShop(ctx, { payment: false });
   const p = await product(ctx);
   const add = async () => (await def.routes.add(post("add", { productId: p.id, variantId: "v1", qty: "1" }), ctx)).status;
-  const pill = async () => cellText(tableOf(await blocksOf(ctx), "Shop").rows[0][0]);
+  const pill = async () => { const b = (await blocksOf(ctx))[1]; return /closed/.test(b.title ?? b.text) ? "Closed" : "Open"; };
   assert.equal(await add(), 200); assert.equal(await pill(), "Open");
   ready = false;                                                    // the payment module's access code was removed a moment ago
   assert.equal(await add(), 200, "the public answer is kept for a few seconds: it has not looked yet");
@@ -619,7 +623,7 @@ test("business or person: a two-choice control with no default; a business must 
 });
 test("step 1 states are exact: «To do» with nothing, «To complete» with contact details but no identity or no company number, «Done» only with the whole identity", async () => {
   const ctx = mk({ seller: false, legal: false });
-  const first = async () => { const b = await blocksOf(ctx); return tableOf(b, "Step")?.rows[0].map((c) => cellText(c)); };
+  const first = async () => { const b = await blocksOf(ctx); return stepBlocks(b).length ? [stepBlocks(b)[0].title, { notConfigured: "To do", degraded: "To complete", configured: "Done" }[stepBlocks(b)[0].state]] : ["1. Your details", "Done"]; };
   assert.equal((await first())[1], "To do");
   // saved before this task: no «how you sell»
   ctx.api.store.seed([{ collection: "config", key: "seller", data: { name: "Atelier Lune Douce", address: "1 Example street, 1000 Brussels", email: "contact@example.org", vatStatus: "franchise" } }]);
@@ -647,12 +651,12 @@ test("«Details changed» also follows the identity (how you sell, the e-mail) a
   const states = async () => legalRows(await blocksOf(ctx)).rows.map((r) => cellText(r[1]));
   assert.deepEqual(await states(), ["Published", "Published"]);
   await def.adminActions.saveSeller.run(ctx, { ...SUBJECT, email: "other@example.org" });
-  assert.deepEqual(await states(), ["Details changed", "Details changed"], "the identity moved");
+  assert.deepEqual(await states(), ["To review, details changed", "To review, details changed"], "the identity moved");
   await def.adminActions.saveSeller.run(ctx, SUBJECT);
   assert.deepEqual(await states(), ["Published", "Published"], "back to the same facts");
   const longer = mk({ store: ctx.api.store, settings: { retentionDays: 90 } });
   longer.can = ctx.can;
-  assert.deepEqual(legalRows(await blocksOf(longer)).rows.map((r) => cellText(r[1])), ["Details changed", "Details changed"], "the retention setting moved");
+  assert.deepEqual(legalRows(await blocksOf(longer)).rows.map((r) => cellText(r[1])), ["To review, details changed", "To review, details changed"], "the retention setting moved");
 });
 
 // ── 9. Texts ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -660,13 +664,13 @@ test("texts: English and French have the same keys and the same {variables}; eve
   assert.deepEqual(Object.keys(en).sort(), Object.keys(fr).sort());
   const vars = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join();
   for (const k of Object.keys(en)) assert.equal(vars(fr[k]), vars(en[k]), k);
-  const labels = ["fVatStatus", "vat_subject", "vat_franchise", "fVatNumber", "fLegalForm", "fCompanyNumber", "fMediation", "fPrivacyUrl", "fTextEn", "fTextFr", "publish_notice", "publish_terms", "legalRewrite", "legalTemplateTag", "legalState_published", "legalState_changed", "legalState_none", "legal_notice", "legal_terms", "colPage", "colSaved", "legalTitle", "acceptTerms", "readTerms", "placeOrder", "fSellerKind", "kind_business", "kind_person", "stepPartial", "companyNumberHelp"];
+  const labels = ["fVatStatus", "vat_subject", "vat_franchise", "fVatNumber", "fLegalForm", "fCompanyNumber", "fMediation", "fPrivacyUrl", "fTextEn", "fTextFr", "publish_notice", "publish_terms", "legalRewrite", "legalState_published", "legalState_changed", "legalState_none", "legal_notice", "legal_terms", "colPage", "colSaved", "legalTitle", "acceptTerms", "readTerms", "placeOrder", "fSellerKind", "kind_business", "kind_person", "completeSeller", "companyNumberHelp"];
   for (const k of labels) for (const l of [en, fr]) {
     assert.ok(l[k].length <= 60, `${k}: ${l[k].length} characters`);
     assert.deepEqual(labelProblems(l[k]), [], k);
     assert.deepEqual(forbiddenWords(l[k], "shop"), [], k);
   }
-  for (const k of ["legalTemplateTip", "legalChangedTip", "legalNeedsIdentity", "legalTipIdentity", "vatNumberHelp", "exMediation", "stepPartialTip", "errSeller_sellerKind", "errSeller_companyNumber", "errTerms"]) for (const l of [en, fr]) assert.deepEqual(toneProblems(l[k], l === en ? "en" : "fr"), [], k);
+  for (const k of ["legalTemplateNote", "legalNoneTip", "legalChangedTip", "legalNeedsIdentity", "legalTipIdentity", "vatNumberHelp", "exMediation", "stepPartialTip", "errSeller_sellerKind", "errSeller_companyNumber", "errTerms"]) for (const l of [en, fr]) assert.deepEqual(toneProblems(l[k], l === en ? "en" : "fr"), [], k);
   assert.ok([en, fr].every((l) => l.vatNumberHelp.length <= 60 && l.companyNumberHelp.length <= 60), "a visible help is one short line");
   assert.doesNotMatch(JSON.stringify({ r: manifest.rights, s: manifest.settings, l: manifest.logEvents }), /legal|terms/i, "no new right, setting or journal event: only the privacy text mentions the accepted terms");
 });

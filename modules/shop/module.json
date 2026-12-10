@@ -7,10 +7,10 @@
   },
   "version": "0.1.0",
   "menuGroup": "tools",
-  "minCore": "0.14.0",
+  "minCore": "0.36.0",
   "description": {
-    "en": "Experimental, test mode only, not for release yet. A small shop with products, stock kept by reservations, a cart, discount codes and test payments.",
-    "fr": "Expérimental, mode test seulement, pas encore publié. Une petite boutique avec produits, stock tenu par réservations, panier, codes promo et paiements d'essai."
+    "en": "Experimental shop, test mode only, with products, a cart, discount codes and test payments.",
+    "fr": "Boutique expérimentale, mode test seulement, avec produits, panier, codes promo et paiements d'essai."
   },
   "author": "Helldog136",
   "license": "Curiosa License 1.0",

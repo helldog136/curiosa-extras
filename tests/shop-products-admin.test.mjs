@@ -86,12 +86,15 @@ test("price and stock of a product with variants: 'from' the lowest price, the t
 test("an empty shop: one sentence, one action to add, one click for a paused example that visitors never see", async () => {
   const ctx = mk();
   const blocks = await blocksOf(ctx);
-  const t = tableOf(blocks, "Product");
-  assert.equal(t.rows.length, 0); assert.match(t.empty, /^No product yet\. Add your first product\.$/);
-  const add_ = blocks.filter((b) => b.type === "links").flatMap((b) => b.items).filter((i) => i.label === "Add a product");
-  assert.equal(add_.length, 1);
-  const ex = blocks.filter((b) => b.type === "adminForm").find((b) => b.action === "addExample");
-  assert.equal(ex.submitLabel, "Add an example product");
+  assert.equal(tableOf(blocks, "Product"), undefined, "no empty table beside the empty state: ONE state, not two cards");
+  const add_ = blocks.filter((b) => b.type === "links").flatMap((b) => b.items).filter((i) => i.href === "?edit=new");
+  assert.deepEqual(add_.map((i) => i.label), ["Add a product"], "one main action, written once");
+  const forms = blocks.filter((b) => b.type === "adminForm" && b.action !== "pauseShop");
+  assert.equal(forms.length, 1, "the example is the only other control");
+  const ex = forms[0];
+  assert.equal(ex.action, "addExample"); assert.equal(ex.title, "No product yet, try an example");
+  assert.equal(ex.submitLabel, "Add an example product"); assert.equal(ex.submitStyle, "secondary", "the example never competes with the main action");
+  assert.equal(blocks.filter((b) => b.type === "heading").some((h) => h.text === "Orders"), false, "with no product and no order there is no orders list to read");
   assert.deepEqual(problems(blocks), []);
   assert.ok((await def.adminActions.addExample.run(ctx)).ok);
   const [p] = await D.listProducts(ctx);

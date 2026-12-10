@@ -65,7 +65,7 @@ test("the empty list says what to do with ONE action, offers an example code, an
   const blocks = await panel(ctx);
   const t = tableOf(blocks), links = inTab(blocks).find((b) => b.type === "links");
   assert.equal(t.empty, "No code yet. Add one, for example SUMMER20.");
-  assert.equal(t.searchable, true); assert.equal(t.pageSize, 50); assert.deepEqual(t.filters, [{ column: 4 }]); assert.deepEqual(t.truncate, [0]);
+  assert.equal(t.searchable, true); assert.equal(t.pageSize, 50); assert.deepEqual(t.columns, ["Code", "Discount", "Used", "Status"], "no code has dates: no empty column"); assert.deepEqual(t.filters, [{ column: 3 }]); assert.deepEqual(t.truncate, [0]);
   assert.deepEqual(links.items, [{ label: "Add a code", href: "?tab=promos&promo=new", presentation: "dialog" }], "the one action opens the window");
   assert.equal(inTab(blocks).filter((b) => b.type === "adminForm").length, 0, "no second form beside it");
   assert.deepEqual(problems(blocks), []);
@@ -87,7 +87,7 @@ test("the list: what tells the codes apart, a switch with no state word, the exc
   assert.deepEqual(Object.keys(byCode).sort(), ["FIVE", "OLD", "SUMMER20"]);
   assert.equal(cellText(byCode.SUMMER20[1]), "−20%"); assert.equal(cellText(byCode.FIVE[1]), "−€5.00");
   assert.equal(byCode.FIVE[1].title, "Minimum order €20.00 · Only on Plush fox");
-  assert.equal(byCode.SUMMER20[2], "Dec 1, 2026 to Dec 24, 2026"); assert.equal(byCode.FIVE[2], "", "no dates: nothing written");
+  assert.equal(spaces(byCode.SUMMER20[2]), "Dec 1 – 24, 2026", "a short range, the month in letters"); assert.ok(!/ /.test(byCode.SUMMER20[2]), "no space that can break the line"); assert.equal(byCode.FIVE[2], "–", "no dates: a dash among the others");
   assert.deepEqual([byCode.SUMMER20[3], byCode.FIVE[3]], ["0", "0 of 10"]);
   const sw = (code) => byCode[code][4].switch;
   assert.deepEqual([sw("SUMMER20").on, sw("FIVE").on, sw("OLD").on], [false, true, false], "a code whose dates are over is not shown as on");
@@ -106,7 +106,7 @@ test("the list: what tells the codes apart, a switch with no state word, the exc
   const ft = tableOf(await panel(frCtx));
   assert.deepEqual(ft.columns, ["Code", "Réduction", "Dates", "Utilisations", "Statut"]);
   const fr20 = ft.rows.find((r) => cellText(r[0]) === "SUMMER20");
-  assert.equal(spaces(cellText(fr20[1])), "−20 %"); assert.equal(fr20[4].switch.note, "En pause"); assert.match(spaces(fr20[2]), /^Du 1 déc\. 2026 au 24 déc\. 2026$/);
+  assert.equal(spaces(cellText(fr20[1])), "−20 %"); assert.equal(fr20[4].switch.note, "En pause"); assert.match(spaces(fr20[2]), /^1.24 déc\. 2026$/);
 });
 test("the status says used up and not started, and a limited code says it is not applied when the site is not declared to run on one server", async () => {
   const ctx = mk();
@@ -116,9 +116,9 @@ test("the status says used up and not started, and a limited code says it is not
   const one = await Promo.findPromo(ctx, "ONE");
   await ctx.api.store.add("promoUses", { promoId: one.id, code: "ONE", cartId: "c", orderId: "o", personKey: "", state: "confirmed", expiresAt: null, amountCents: 100, confirmedAt: Date.now() }, { key: one.id });
   const status = async (c) => Object.fromEntries(tableOf(await panel(c)).rows.map((r) => [cellText(r[0]), r[4].switch.note]));
-  assert.deepEqual(await status(ctx), { ONE: "Used up", TWO: undefined, LATER: "Not started" });
+  assert.deepEqual(await status(ctx), { ONE: "Used up", TWO: undefined, LATER: "Upcoming" });
   const off = mk({ store: ctx.api.store, settings: {} });
-  assert.deepEqual(await status(off), { ONE: "Used up", TWO: "Not applied", LATER: "Not started" }, "the setting is turned off afterwards: the code that needs it says it is not applied");
+  assert.deepEqual(await status(off), { ONE: "Used up", TWO: "Not applied", LATER: "Upcoming" }, "the setting is turned off afterwards: the code that needs it says it is not applied");
 });
 
 // ── The window ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -426,9 +426,9 @@ test("the column of uses counts paid uses only; carts that hold a use are said o
   assert.ok((await save(ctx, { code: "LIMITED", maxUses: "5" })).ok);
   const add = async (code, state, extra = {}) => { const p = await Promo.findPromo(ctx, code); await ctx.api.store.add("promoUses", { promoId: p.id, code, cartId: "c", orderId: "o", personKey: "", state, expiresAt: Date.now() + 600_000, amountCents: 100, confirmedAt: Date.now(), ...extra }, { key: p.id }); };
   await add("OPEN", "confirmed"); await add("OPEN", "reserved"); await add("LIMITED", "confirmed"); await add("LIMITED", "reserved"); await add("LIMITED", "reserved");
-  const cells = Object.fromEntries(tableOf(await panel(ctx)).rows.map((r) => [cellText(r[0]), cellText(r[3])]));
+  const cells = Object.fromEntries(tableOf(await panel(ctx)).rows.map((r) => [cellText(r[0]), cellText(r[2])]));
   assert.deepEqual(cells, { OPEN: "1", LIMITED: "1 of 5, 2 in carts" });
-  const fr_ = Object.fromEntries(tableOf(await panel(mk({ locale: "fr", store: ctx.api.store }))).rows.map((r) => [cellText(r[0]), cellText(r[3])]));
+  const fr_ = Object.fromEntries(tableOf(await panel(mk({ locale: "fr", store: ctx.api.store }))).rows.map((r) => [cellText(r[0]), cellText(r[2])]));
   assert.equal(fr_.LIMITED, "1 sur 5, 2 en attente dans des paniers");
 });
 test("deleting a code says that creating it again restarts its count", () => {

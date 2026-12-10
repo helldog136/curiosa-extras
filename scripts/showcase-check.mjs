@@ -17,6 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { readUnpublished } from "./unpublished.mjs";
+import { readBeta } from "./beta.mjs";
 import { FORBIDDEN_WORDS, SENTENCE_MAX_WORDS } from "../tests/helpers/ergonomics.mjs";
 
 export const LIMITS = { summary: 160, alt: 125, shotBytes: 80 * 1024, desktopWidth: 1280, mobileWidth: 390, sentenceWords: SENTENCE_MAX_WORDS };
@@ -72,6 +73,8 @@ export function checkShowcase(root, { write = false } = {}) {
   const problems = [], warnings = [];
   let unpublished = [];
   try { unpublished = readUnpublished(root); } catch (e) { problems.push(`catalogue: ${e.message}`); }
+  let beta = [];
+  try { beta = readBeta(root); } catch (e) { problems.push(`catalogue: ${e.message}`); }
   const bad = (id, msg) => problems.push(`${id}: ${msg}`);
   const dir = path.join(root, "showcase");
   const modDir = path.join(root, "modules");
@@ -181,6 +184,14 @@ export function checkShowcase(root, { write = false } = {}) {
         if (!heads.some((h) => /^(Since version|Depuis la version) \d/.test(h))) bad(id, `${l} body has no "Since version" section`);
       }
     }
+  }
+
+  // Beta consistency: a WARNING, not an error, on purpose. Showcase statuses were written before catalogue/beta.json existed, so some
+  // `status: "beta"` entries are in neither list today; deciding whether each one becomes a beta module, stays stable or is not yet published
+  // is a human decision made later. Failing here would block every release until then.
+  for (const e of entries) {
+    if (e.status === "beta" && !beta.includes(e.id) && !unpublished.includes(e.id)) warnings.push(`${e.id}: showcase status is "beta" but the module is in neither catalogue/beta.json nor catalogue/unpublished.json`);
+    if (beta.includes(e.id) && e.status !== "beta") warnings.push(`${e.id}: listed in catalogue/beta.json but the showcase status is "${e.status}", not "beta"`);
   }
 
   const index = {

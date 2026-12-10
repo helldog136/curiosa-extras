@@ -102,7 +102,7 @@ test("an order opens in a window above the list: the status and the tracking num
   assert.deepEqual(table.rowActions.map((a) => a.label), ["Open", "Refund", "Export customer data", "Send a new tracking link", "Mark as paid"]);
   assert.ok(table.rowActions.slice(1).every((a) => a.inMenu), "at most two actions in view: the others are in the menu");
   assert.equal(table.searchable, true); assert.equal(table.filters.length, 1);
-  assert.match(table.rows[0][1].title, /1 × Plush fox/, "what to pack is in the list (in full in the tooltip)");
+  assert.match(table.rows[0][0].title, /1 × Plush fox/, "what to pack is in the list (in full in the tooltip)");
   const blocks = await def.adminPanel(ctx, { query: { order: r.orderId } });
   const f = dialog(blocks);
   assert.equal(f.presentation, "dialog"); assert.equal(f.cancelHref, "?"); assert.match(f.title, /^Order N-\d{6}-\d{4} · €17\.50 · Shipping €5\.00/);
@@ -222,7 +222,7 @@ test("a refund needs the Administration's sensitive right, never the editing rig
   const editor = mk({ rights: ["manage", "email.view"], store: ctx.api.store });
   assert.ok((await def.adminActions.refund.run(editor, refundForm(o))).error, "managing the shop is not enough");
   assert.deepEqual((await def.adminPanel(editor, {})).find((b) => b.type === "table" && b.columns[0] === "Order").rowActions.map((a) => a.label), ["Open", "Export customer data", "Send a new tracking link", "Mark as paid"]);
-  assert.deepEqual((await def.adminPanel(editor, { query: { refund: r.orderId } })).filter((b) => b.type === "adminForm"), []);
+  assert.deepEqual((await def.adminPanel(editor, { query: { refund: r.orderId } })).filter((b) => b.type === "adminForm" && b.action === "refund"), []);
   const catalogue = rightsCatalogue([{ moduleId: "shop", name: "shop", rights: manifest.rights }]);
   const person = (level, rights) => ({ id: "u", email: "etoile_nord@example.org", name: "etoile_nord", level, roles: [level], rights: new Set([...systemRights(level, catalogue), ...rights]), locale: null, advanced: false, totp: false, passkeys: 0, twoFactor: false, needsTwoFactor: false, mustChangePassword: false });
   const may = (u, name) => { const d = decideAdminAction(u, "shop", def.adminActions, name); return Boolean(d && "handler" in d); };
@@ -314,7 +314,7 @@ for (const order of [["the current page is paid first, then an older one", "curr
     const banners = blocks.filter((b) => b.type === "banner" && /paid twice/.test(b.text));
     assert.equal(banners.length, 1); assert.equal(banners[0].href, `?refund=${r.orderId}&payment=second`);
     const row = blocks.find((b) => b.type === "table" && b.columns[0] === "Order").rows[0];
-    assert.deepEqual([row[5].text, row[5].badge], ["Second payment to refund", "warn"]);
+    assert.deepEqual([row[4].text, row[4].badge], ["Second payment to refund", "warn"]);
     assert.equal(await def.adminBadge(ctx) >= 1, true);
     const form = dialog(await def.adminPanel(ctx, { query: { refund: r.orderId, payment: "second" } }));
     assert.match(form.title, /Refund the second payment/); assert.equal(form.submitLabel, "Refund the second payment");
@@ -436,7 +436,7 @@ test("a hold stops the erasure: a dispute marked by the team, an unconfirmed ref
   assert.equal((await Ret.runRetention(ctx, far)).erased, 0); assert.equal(Ret.holdReason(await D.getOrder(ctx, a.orderId)), "dispute");
   assert.deepEqual(await Ret.erase(ctx, a.orderId, { manual: true }), { ok: false, reason: "hold", hold: "dispute" }, "even a manual erasure waits");
   assert.match((await def.adminActions.eraseNow.run(ctx, { id: a.orderId })).error, /kept for a dispute/);
-  const listed = (await def.adminPanel(ctx, {})).find((b) => b.type === "table" && b.columns[0] === "Order").rows.find((x) => x[5].text === "Erasure on hold");
+  const listed = (await def.adminPanel(ctx, {})).find((b) => b.type === "table" && b.columns[0] === "Order").rows.find((x) => x[4].text === "Erasure on hold");
   assert.ok(listed, "the list says the erasure is on hold");
   assert.ok(!dialog(await def.adminPanel(ctx, { query: { order: a.orderId } })).secondaryAction, "no erase button while on hold");
   await def.adminActions.saveOrder.run(ctx, { id: a.orderId });
@@ -489,7 +489,7 @@ test("erasing by hand: for an order that is over, with the loss said first; refu
   assert.equal((await D.getOrder(ctx, r.orderId)).customer.email, "");
   const after = dialog(await def.adminPanel(ctx, { query: { order: r.orderId } }));
   assert.ok(!after.secondaryAction && !after.fields.some((x) => ["address", "name", "email", "note", "hold"].includes(x.name)), "an erased order shows no personal field");
-  assert.equal((await def.adminPanel(ctx, {})).find((b) => b.type === "table" && b.columns[0] === "Order").rows[0][5].text, "Data erased");
+  assert.equal((await def.adminPanel(ctx, {})).find((b) => b.type === "table" && b.columns[0] === "Order").rows[0][4].text, "Data erased");
   const open = await place(ctx, p, { online: false });
   assert.match((await def.adminActions.eraseNow.run(ctx, { id: open.orderId })).error, /not over/);
   assert.equal((await def.adminActions.saveOrder.run(ctx, { id: r.orderId, note: "Camille called", details: "1", name: "Camille" })).ok !== undefined, true);
@@ -642,13 +642,13 @@ test("A9 order list: the empty follow-up column is gone, the date has no hyphen 
   const r = await place(ctx, p);
   const table = () => def.adminPanel(ctx, {}).then((b) => ({ t: b.find((x) => x.type === "table" && x.columns[0] === "Order"), blocks: b }));
   let { t } = await table();
-  assert.deepEqual(t.columns, ["Order", "Items", "State", "Total", "Date"]); assert.ok(t.rows.every((row) => row.length === 5));
-  assert.match(t.rows[0][4], /^[A-Za-z]{3}\u00a0\d{1,2},\u00a0\d{4}$/, "a month in letters (never 12/07/2026, read as 12 July in Europe), no « 2026-06-15 » that the browser cuts in two lines");
+  assert.deepEqual(t.columns, ["Order", "State", "Total", "Date"]); assert.ok(t.rows.every((row) => row.length === 4), "four columns: a card on a phone has four lines");
+  assert.match(t.rows[0][3], /^[A-Za-z]{3}\u00a0\d{1,2},\u00a0\d{4}$/, "a month in letters (never 12/07/2026, read as 12 July in Europe), no « 2026-06-15 » that the browser cuts in two lines");
   const frCtx = mk({ store: ctx.api.store }); frCtx.locale = "fr";
-  assert.match((await def.adminPanel(frCtx, {})).find((x) => x.type === "table" && x.columns[0] === "Order" || x.columns?.[0] === "Commande").rows[0][4], /^\d{1,2}\u00a0\p{L}+\.?\u00a0\d{4}$/u, "the spaces cannot break: « 15 juin 2026 » stays on one line");
+  assert.match((await def.adminPanel(frCtx, {})).find((x) => x.type === "table" && x.columns[0] === "Order" || x.columns?.[0] === "Commande").rows[0][3], /^\d{1,2}\u00a0\p{L}+\.?\u00a0\d{4}$/u, "the spaces cannot break: « 15 juin 2026 » stays on one line");
   // A flagged order brings the column back.
   const o = await D.getOrder(ctx, r.orderId); o.flag = "amount"; await D.saveOrder(ctx, o);
-  ({ t } = await table()); assert.equal(t.columns.length, 6);
+  ({ t } = await table()); assert.equal(t.columns.length, 5);
   // Paid orders to resolve: no banner, a button with the exact count.
   const links = (b) => b.filter((x) => x.type === "links").flatMap((x) => x.items.map((i) => i.label));
   o.flag = ""; o.state = "paid_to_resolve"; await D.saveOrder(ctx, o);
@@ -691,20 +691,26 @@ test("A9c order list: the date never breaks, a long name or item list is cut wit
   const r = await O.checkout(ctx, token, { ...who, country: "" }, Date.now(), { holdMs: 60_000 });
   assert.equal(r.ok, true, JSON.stringify(r));
   const t = (await def.adminPanel(ctx, {})).find((x) => x.type === "table" && x.columns[0] === "Order");
-  const [number, items, , , date] = t.rows[0];
-  assert.match(items.title, /^3 × Illustrated postcard set$/, "one line « 3 × … », not three");
-  assert.ok(items.text.length <= 17 && items.text.endsWith("…"), "cut with « … »");
-  assert.match(number.title, /Camille Durand-Lemoine$/, "the whole name is in the tooltip");
-  assert.ok(number.text.length <= 24 && number.text.endsWith("…"));
+  const [first, , , date] = t.rows[0];
+  const [numberText, itemsText] = first.text.split("\n"), [numberTitle, itemsTitle] = first.title.split("\n");
+  assert.equal(itemsTitle, "3 × Illustrated postcard set", "one line « 3 × … », not three");
+  assert.equal(itemsText, itemsTitle, "short enough to be written whole on its own line");
+  assert.match(numberTitle, /Camille Durand-Lemoine$/, "the whole name is in the tooltip");
+  assert.ok(numberText.length <= 36 && numberText.endsWith("…"), "the name is cut with « … » on its line");
+  assert.equal(t.truncate, undefined, "the cell has two lines: the core must not squeeze it onto one");
   assert.ok(!/ /.test(date) && / /.test(date), "no space that can break the date");
   // Short texts stay whole and carry no empty tooltip difference.
   const q = await product(ctx, { title: "Mug" });
   await place(ctx, q, { who: { ...good, name: "Lune" } });
   const rows = (await def.adminPanel(ctx, {})).find((x) => x.type === "table" && x.columns[0] === "Order").rows;
-  const short = rows.find((row) => /Mug/.test(row[1].title));
-  assert.equal(short[1].text, "1 × Mug"); assert.equal(short[1].text, short[1].title);
+  const short = rows.find((row) => /Mug/.test(row[0].title));
+  assert.match(short[0].text.split("\n")[1], /^1 × Mug$/); assert.equal(short[0].text.split("\n")[1], short[0].title.split("\n")[1]);
+  const longItems = await product(ctx, { title: "Hand-printed linen tote bag with a very long name indeed" });
+  await place(ctx, longItems);
+  const cut = (await def.adminPanel(ctx, {})).find((x) => x.type === "table" && x.columns[0] === "Order").rows.find((row) => /Hand-printed/.test(row[0].title));
+  assert.ok(cut[0].text.split("\n")[1].length <= 36 && cut[0].text.split("\n")[1].endsWith("…"), "a long item list is cut with « … » and complete in the tooltip");
   // The search finds an item cut in the list (the tooltip is searched too, in the core's table).
-  assert.ok(rows.every((row) => typeof row[1].title === "string" && typeof row[0].title === "string"));
+  assert.ok(rows.every((row) => typeof row[0].title === "string" && row[0].title.includes("\n")));
 });
 test("A9c cart: the same item added several times is one line, and « Remove » takes it away with its stock", async () => {
   const ctx = mk();
@@ -725,10 +731,10 @@ test("A9c cart: the same item added several times is one line, and « Remove » 
   assert.equal(again.ok, true, JSON.stringify(again));
 });
 test("A9c shipping line: the home country is named in the language of the page, not by its code", async () => {
-  for (const [locale, messages, word] of [["en", en, "Inside Belgium"], ["fr", fr, "Dans le pays Belgique"]]) {
+  for (const [locale, messages, word] of [["en", en, "By zone, Belgium"], ["fr", fr, "Par zone, Belgique"]]) {
     const ctx = mk(); ctx.locale = locale; ctx.messages = messages; ctx.t = (k, v) => { let s = messages[k] ?? k; for (const [a, b] of Object.entries(v ?? {})) s = s.replaceAll(`{${a}}`, b); return s; };
     await Ship.saveConfig(ctx, Ship.normaliseConfig("zones", { homeCountry: "BE", price_home: "5.00", price_europe: "9.00", price_world: "25.00" }).value);
     const text = JSON.stringify(await def.adminPanel(ctx, {}));
-    assert.ok(text.includes(word), `${locale}: ${word}`); assert.ok(!/ BE /.test(text), "no bare country code");
+    assert.ok(text.includes(word), `${locale}: ${word}`); assert.ok(!/ BE /.test(text), "no bare country code"); assert.ok(!/Inside|Dans le pays/.test(text), "the country alone, not « Inside … » / « Dans le pays … »");
   }
 });

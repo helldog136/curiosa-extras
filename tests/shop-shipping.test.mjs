@@ -175,7 +175,7 @@ test("the payment asks for the whole amount, shipping included", async () => {
 test("the administration: the setup in one line, a warning until it is chosen, one window per mode showing only what the mode needs", async () => {
   const ctx = mk();
   const text = async () => JSON.stringify(await def.adminPanel(ctx, { query: {} }));
-  assert.match(await text(), /No shipping: pickup only/); assert.doesNotMatch(await text(), /Shipping is not set up/, "the one line already says it, and the three choices are right below: no box");
+  assert.match(await text(), /No shipping, pickup only/); assert.doesNotMatch(await text(), /Shipping is not set up/, "the one line already says it, and the three choices are right below: no box");
   const links = (await def.adminPanel(ctx, { query: {} })).filter((b) => b.type === "links").flatMap((b) => b.items).filter((i) => /shipping=/.test(i.href));
   assert.deepEqual(links.map((i) => [i.label, i.presentation]), [["One price", "dialog"], ["By zone", "dialog"], ["No shipping", "dialog"]]);
   const fields = async (mode) => (await def.adminPanel(ctx, { query: { shipping: mode } })).find((b) => b.type === "adminForm");
@@ -186,9 +186,9 @@ test("the administration: the setup in one line, a warning until it is chosen, o
   const r = await def.adminActions.saveShipping.run(ctx, { mode: "flat", flat: "" });
   assert.match(r.errors.flat, /for example 5\.00/);
   assert.ok((await def.adminActions.saveShipping.run(ctx, { mode: "flat", flat: "4.50" })).ok);
-  assert.match(await text(), /One price for everyone: €4\.50/);
+  assert.match(await text(), /One price for everyone, €4\.50/);
   assert.ok((await def.adminActions.saveShipping.run(ctx, { mode: "zones", ...ZONES, price_world: "" })).ok);
-  assert.match(await text(), /By zone: Inside Belgium €5\.00 · Europe €9\.00 · Rest of the world not delivered/);
+  assert.match(await text(), /By zone, Belgium €5\.00 · Europe €9\.00 · Rest of the world not delivered/);
   assert.match((await def.adminActions.saveShipping.run(ctx, { mode: "zones", ...ZONES, homeCountry: "" })).errors.homeCountry, /Choose your country/);
   const viewer = mk({ rights: [] }); viewer.api.store = ctx.api.store;
   assert.ok((await def.adminActions.saveShipping.run(viewer, { mode: "flat", flat: "1" })).error);

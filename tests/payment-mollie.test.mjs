@@ -407,7 +407,7 @@ test("if the provider cannot start a payment the order is kept and the customer 
     const unready = wired({ key: "" });                     // installed, but its access code is still empty
     const u = JSON.stringify(await shopDef.adminPanel(unready.shop, { query: {} }));
     assert.match(u, /Open Mollie/); assert.match(u, /\/admin\/instances\/id-mollie\d+/); assert.doesNotMatch(u, /suggestInstall/);
-    assert.match(JSON.stringify(await shopDef.adminPanel(shop, { query: {} })), /Test mode/);
+    assert.match(JSON.stringify(await shopDef.adminPanel(shop, { query: {} })), /test mode/i);
   });
 });
 test("the access code is never stored by the shop, shown, logged or returned", async () => {
