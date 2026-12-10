@@ -23,7 +23,15 @@
   "export.working": "Préparation des fichiers…",
   "export.done": "Téléchargé : {name}",
   "export.shared": "{count} cartes partagées.",
-  "export.contrast": "Texte peu lisible (contraste {ratio}, {min} au moins) : changez les couleurs de l'apparence du site.",
+  "export.contrast": "« {part} » peu lisible : contraste {ratio}, {min} au moins. Changez sa couleur dans l'apparence du site, ou téléchargez quand même.",
   "export.heavy": "Une carte dépasse 8 Mo, même en qualité réduite : choisissez des images de fond plus légères.",
-  "export.failed": "Les fichiers n'ont pas pu être préparés. Rechargez la page, puis réessayez."
+  "export.failed": "Les fichiers n'ont pas pu être préparés. Rechargez la page, puis réessayez.",
+  "export.unmeasured": "Contraste de « {part} » non mesuré (couleur hors sRGB). Vérifiez que les cartes restent lisibles, ou téléchargez quand même.",
+  "export.anywayJpeg": "Télécharger quand même en JPEG",
+  "export.anywayPng": "Télécharger quand même en PNG",
+  "part.title": "Titre de carte",
+  "part.text": "Texte de carte",
+  "part.number": "Numéro de carte",
+  "part.cta": "Adresse de fin",
+  "part.quote": "Citation"
 }

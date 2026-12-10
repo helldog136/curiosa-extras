@@ -1,7 +1,7 @@
 // The page of the cards (/cartes/<address of the article>) and the section in the editor of an article.
 // The server finds the PUBLISHED article, cuts it into cards (split.mjs) for every ceiling of words, and writes the result in the page; the script of the page
 // (scripts/cards.js) reads the look of the site on the probes, measures the real text and draws each card in a canvas; scripts/export.js makes the files
-// (JPEG for Instagram, PNG), checks the contrast first and hands them over (share sheet of a phone, else a download). Nothing is stored, nothing is sent.
+// (JPEG for Instagram, PNG), checks the contrast first (a warning and a second click, never a block) and hands them over (share sheet of a phone, else a download). Nothing is stored, nothing is sent.
 //
 // Publication rule: an article that is not published (a draft, an article taken down, a scheduled one) gives NO card, through the editor or by typing the address.
 // The page reads articles only through `ctx.api.entries.list`, which returns published articles only, and checks the publication date once more. Every case
@@ -62,6 +62,8 @@ const T_KEYS = {
   "title-truncated": "warn.title", "title-cut": "warn.title", "content-truncated": "warn.long", "heading-truncated": "warn.cut", "item-truncated": "warn.cut",
   "image-other": "warn.imageOther", "image-small": "warn.imageSmall", fonts: "warn.fonts", overflow: "warn.overflow",
   exportWorking: "export.working", exportDone: "export.done", exportShared: "export.shared", exportContrast: "export.contrast", exportHeavy: "export.heavy", exportFailed: "export.failed",
+  exportUnmeasured: "export.unmeasured", exportAnywayJpeg: "export.anywayJpeg", exportAnywayPng: "export.anywayPng",
+  "part-title": "part.title", "part-text": "part.text", "part-number": "part.number", "part-cta": "part.cta", "part-quote": "part.quote",
 };
 
 /** The names of the files, from the address of the article (names.mjs): `count` cards at most, in JPEG and in PNG, and the two zip files. */
@@ -91,7 +93,7 @@ export async function pageData(ctx, { entry }) {
 }
 
 const STYLE = `<style>
-.bc{display:grid;gap:1rem}.bc>*{min-width:0}.bc p{margin:0}
+.bc{display:grid;gap:1rem}.bc>*{min-width:0}.bc p{margin:0}.bc [hidden]{display:none!important}
 .bc-check{display:inline-flex;align-items:center;gap:.6rem;min-height:44px;cursor:pointer;justify-self:start}
 .bc-check input{width:1.25rem;height:1.25rem;margin:0;accent-color:var(--v-accent)}
 .bc-warn{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}.bc-warn:empty{display:none}

@@ -23,7 +23,15 @@
   "export.working": "Preparing the files…",
   "export.done": "Downloaded: {name}",
   "export.shared": "{count} cards shared.",
-  "export.contrast": "Text hard to read (contrast {ratio}, {min} at least): change the colours of the look of the site.",
+  "export.contrast": "“{part}” hard to read: contrast {ratio}, {min} at least. Change its colour in the look of the site, or download anyway.",
   "export.heavy": "A card is over 8 MB even at a lower quality: use lighter background pictures.",
-  "export.failed": "The files could not be prepared. Reload the page, then try again."
+  "export.failed": "The files could not be prepared. Reload the page, then try again.",
+  "export.unmeasured": "Contrast of “{part}” not measured (colour outside sRGB). Check that the cards stay readable, or download anyway.",
+  "export.anywayJpeg": "Download as JPEG anyway",
+  "export.anywayPng": "Download as PNG anyway",
+  "part.title": "Card title",
+  "part.text": "Card text",
+  "part.number": "Card number",
+  "part.cta": "Closing address",
+  "part.quote": "Quote"
 }
