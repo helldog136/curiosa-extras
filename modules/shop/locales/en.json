@@ -207,7 +207,7 @@
   "shopClosed": "The shop is closed.",
   "setupTitle": "Set up the shop",
   "step_seller": "Your details",
-  "step_payment": "Payment",
+  "step_payment": "Payment method",
   "step_legal": "Legal pages",
   "stepPartialTip": "A required detail is missing: how you sell, the VAT status, or the company number of a business.",
   "addSeller": "Add your details",
@@ -481,5 +481,13 @@
   "legalNoneTip": "The page is not online yet. Publish it.",
   "soldOutHeldTip": "{n} in carts or orders",
   "legalEditNotice": "Edit the legal notice",
-  "stepReason_legalIdentity": "The pages are written from your details."
+  "stepReason_legalIdentity": "The pages are written from your details.",
+  "choosePayment": "Choose the payment method",
+  "changePayment": "Change",
+  "savePayment": "Save the payment method",
+  "fPaymentMethod": "Payment method",
+  "paymentPick": "Choose a payment method",
+  "errPaymentChoose": "Choose one of the payment methods in the list.",
+  "stepReason_paymentChoose": "No payment method is chosen.",
+  "stepReason_paymentChosenNotReady": "The chosen payment method is not ready."
 }

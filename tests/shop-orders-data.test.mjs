@@ -48,7 +48,7 @@ function mk({ rights = ["manage", "email.view", "setup"], settings = {}, store, 
   };
   const ctx = fakeCtx({ mailConfigured, key: `od${++n}`, basePath: "shop", moduleId: "shop", locale: "en", defaultLocale: "en", locales: ["en", "fr"], messages: en, settings, logEvents: manifest.logEvents, site: { name: "Atelier", tagline: "", logo: null }, serviceInstances: { "payment.provider": [{ instance: `fake${n}`, name: "Fake", methods }] } });
   ctx.api.store = store ?? memStore({ start: Date.now() - 3_600_000 });
-  openShop(ctx, { payment: false, seller: !store, legal: !store });
+  openShop(ctx, { payment: false, seller: !store, legal: !store, choose: `id-fake${n}` });   // the seller chose the fake payment module
   ctx.instance.id = `oid${n}`;
   const set = new Set(rights);
   ctx.can = (r) => set.has(r);
@@ -64,7 +64,7 @@ async function product(ctx, over = {}) {
 /** An order placed the way the checkout does it. `online`: with a payment page of the fake module. */
 async function place(ctx, p, { online = true, who = good, country = "" } = {}) {
   const c = await C.addToCart(ctx, null, { productId: p.id, variantId: p.variants[0].id, qty: 1 }, Date.now());
-  const provider = online ? await P.pickProvider(ctx) : null;
+  const provider = online ? await P.chosenProvider(ctx) : null;
   const r = await O.checkout(ctx, c.token, { ...who, country }, Date.now(), { holdMs: P.holdFor(ctx, provider) });
   assert.equal(r.ok, true, JSON.stringify(r));
   if (provider) await P.startPayment(ctx, r.order, r.token, provider);
@@ -286,7 +286,7 @@ async function twoPages(ctx) {
   const r = await place(ctx, await product(ctx));
   const o1 = await D.getOrder(ctx, r.orderId);
   const ref1 = o1.payment.providerRef;
-  await P.startPayment(ctx, o1, r.token, await P.pickProvider(ctx));          // « Try again »: a second page for the same order
+  await P.startPayment(ctx, o1, r.token, await P.chosenProvider(ctx));          // « Try again »: a second page for the same order
   const ref2 = await refOf(ctx, r.orderId);
   assert.notEqual(ref1, ref2);
   return { r, ref1, ref2 };

@@ -23,7 +23,7 @@ const P = await import("../modules/shop/public.mjs");
 
 let n = 0;
 function mk({ rights = ["manage", "email.view"], settings = {}, locale = "en", mailConfigured = true, provider = false } = {}) {
-  const serviceInstances = provider ? { "payment.provider": [{ instance: `fake${n + 1}`, name: "Fake", methods: { describe: () => ({ ready: true, name: "Fake", mode: "test" }) } }] } : undefined;
+  const serviceInstances = provider ? { "payment.provider": [{ instance: "fake", name: "Fake", methods: { describe: () => ({ ready: true, name: "Fake", mode: "test" }) } }] } : undefined;
   const ctx = fakeCtx({ mailConfigured, key: `sh${++n}`, basePath: "shop", moduleId: "shop", locale, defaultLocale: "en", locales: ["en", "fr"], messages: locale === "en" ? en : fr, settings, site: { name: "Atelier", tagline: "", logo: null }, ...(serviceInstances ? { serviceInstances } : {}) });
   ctx.api.store = memStore();
   openShop(ctx);

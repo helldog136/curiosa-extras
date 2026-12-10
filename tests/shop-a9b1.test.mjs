@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
 import { memStore } from "./helpers/contactsStore.mjs";
-import { openShop } from "./helpers/shopOpen.mjs";
+import { openShop, FAKE_PROVIDER } from "./helpers/shopOpen.mjs";
 import { adminPageErgonomicsProblems } from "./helpers/ergonomics.mjs";
 import { cellText } from "@/core/adminkit/table";
 
@@ -21,9 +21,9 @@ let n = 0;
 /** A shop context with one fake payment module. `open: false`: nothing is set up (no details, no payment code, no legal page); `legal: false`: only the legal pages are missing. */
 function mk({ rights = ["manage", "setup", "email.view"], locale = "en", store, open = true, legal = open } = {}) {
   const methods = { describe: () => ({ ready: open, name: "Fake", mode: "test" }) };
-  const ctx = fakeCtx({ mailConfigured: true, key: `a9b${++n}`, basePath: "shop", moduleId: "shop", locale, defaultLocale: "en", locales: ["en", "fr"], messages: locale === "en" ? en : fr, settings: {}, logEvents: manifest.logEvents, site: { name: "Atelier", tagline: "", logo: null }, serviceInstances: { "payment.provider": [{ instance: `fake${n}`, name: "Fake", methods }] } });
+  const ctx = fakeCtx({ mailConfigured: true, key: `a9b${++n}`, basePath: "shop", moduleId: "shop", locale, defaultLocale: "en", locales: ["en", "fr"], messages: locale === "en" ? en : fr, settings: {}, logEvents: manifest.logEvents, site: { name: "Atelier", tagline: "", logo: null }, serviceInstances: { "payment.provider": [{ instance: "fake", name: "Fake", methods }] } });
   ctx.api.store = store ?? memStore({ start: Date.now() - 3_600_000 });
-  openShop(ctx, { seller: open && !store, payment: false, legal: legal && !store });
+  openShop(ctx, { seller: open && !store, payment: false, legal: legal && !store, choose: open ? FAKE_PROVIDER : null });   // a set-up shop: the seller chose the fake payment module
   ctx.instance.id = `a9bid${n}`;
   const set = new Set(rights);
   ctx.can = (r) => set.has(r);

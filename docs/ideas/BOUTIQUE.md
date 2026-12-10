@@ -299,7 +299,7 @@ Not stated in the pages read, so assumed in the fake: the exact text of the 401 
 
 ### NOT checked
 
-Against Mollie itself (needs the owner's own free test account, D16). In a running core: the setup page and the shop's administration were tested as data, not looked at. No screen for refunds. The customer cannot choose between several providers (the first ready one is used). No e-mail. No cancellation at Mollie. The text of the setup page has not been reviewed against the ergonomics rules by a person.
+Against Mollie itself (needs the owner's own free test account, D16). In a running core: the setup page and the shop's administration were tested as data, not looked at. No screen for refunds. The customer cannot choose between several providers (until shop 0.1.0 the first ready one was used; since shop 0.2.0 the seller chooses one in the setup, the shop stays closed until then, and every call names that module with `{ provider: id }`). No e-mail. No cancellation at Mollie. The text of the setup page has not been reviewed against the ergonomics rules by a person.
 
 ## 15. Run in a real core (2026-11-15)
 

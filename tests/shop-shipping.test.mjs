@@ -168,7 +168,7 @@ test("the payment asks for the whole amount, shipping included", async () => {
   const ctx = mk({ serviceInstances: { "payment.provider": [{ instance: "p1", name: "Fake", methods }] } });
   await setup(ctx, "flat", { flat: "4.50" });
   const { r, c } = await buy(ctx, await product(ctx));
-  const provider = await P.pickProvider(ctx);
+  const provider = await P.pickProvider(ctx, "id-p1");
   const pay = await P.startPayment(ctx, r.order, r.token, provider);
   assert.equal(pay.ok, true); assert.equal(asked.amount, 1700); assert.ok(c.ok);
 });
