@@ -7,8 +7,8 @@
 
 - **EN: with delivery zones, a line under the greyed order button says "Choose a country to continue".** It goes away once a country is chosen.
 - **FR : avec des zones de livraison, une ligne sous le bouton de commande grisé dit « Choisissez un pays pour continuer ».** Elle disparaît dès qu'un pays est choisi.
-- **EN: without a delivery country, the shipping section now says "Without a delivery country, card only, no Bancontact."**
-- **FR : sans pays de livraison, la section Livraison dit maintenant « Sans pays de livraison, carte seulement, pas de Bancontact. »**
+- **EN: without a delivery country, the shipping section now says "Without a delivery country, some payments are not offered."**
+- **FR : sans pays de livraison, la section Livraison dit maintenant « Sans pays de livraison, certains paiements sont écartés. »**
 - **EN: the links to the legal notice and the terms of sale now open the pages.** They pointed at an address that did not exist.
 - **FR : les liens vers les mentions légales et les conditions de vente ouvrent maintenant les pages.** Ils menaient à une adresse qui n'existait pas.
 

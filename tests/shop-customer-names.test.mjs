@@ -196,7 +196,7 @@ test("a chosen module that is uninstalled is no choice any more: Not configured,
   assert.equal(await St.openState(ctx), "notSetUp");
 });
 
-test("without a delivery country (one price, pickup only) the shipping section says, in one line, card only and no Bancontact; with zones it says nothing", async () => {
+test("without a delivery country (one price, pickup only) the shipping section says, in one line, that some payments are not offered; with zones it says nothing", async () => {
   const line = (blocks) => blocks.filter((b) => b.type === "markdown" && b.text === en.shipNoCountryPayment).length;
   const ctx = mk();
   assert.equal(line(await def.adminPanel(ctx, { query: {} })), 1, "pickup only (the default)");
@@ -204,10 +204,17 @@ test("without a delivery country (one price, pickup only) the shipping section s
   assert.equal(line(await def.adminPanel(ctx, { query: {} })), 1, "one price for everyone");
   await zones(ctx);
   assert.equal(line(await def.adminPanel(ctx, { query: {} })), 0, "the cart asks a country: nothing to say");
-  assert.equal(en.shipNoCountryPayment, "Without a delivery country, card only, no Bancontact.");
-  assert.equal(fr.shipNoCountryPayment, "Sans pays de livraison, carte seulement, pas de Bancontact.");
-  // Bancontact is a payment method (the one that needs the country), not a provider: it is named; no payment provider is.
-  for (const l of [en, fr]) { assert.ok(l.shipNoCountryPayment.length <= 60); assert.match(l.shipNoCountryPayment, /Bancontact/); assert.doesNotMatch(l.shipNoCountryPayment, /mollie|sumup/i, "no provider named"); assert.doesNotMatch(l.shipNoCountryPayment, /\n/, "one line"); }
+  assert.equal(en.shipNoCountryPayment, "Without a delivery country, some payments are not offered.");
+  assert.equal(fr.shipNoCountryPayment, "Sans pays de livraison, certains paiements sont écartés.");
+  // The line is shown whatever payment module is chosen, and the shop does not know which: it must be true for a module that keeps every method
+  // (a hosted page that offers its own methods, country or not). So: « some », never « only » / « card », never a method or a provider by name.
+  for (const l of [en, fr]) {
+    const s = l.shipNoCountryPayment;
+    assert.ok(s.length <= 60, s); assert.doesNotMatch(s, /:/); assert.doesNotMatch(s, /\n/, "one line");
+    assert.doesNotMatch(s, /bancontact|ideal|paypal|apple pay|google pay|sofort|giropay|klarna|mollie|sumup|stripe/i, "no method, no provider named");
+    assert.doesNotMatch(s, /\b(only|card|cards|seulement|uniquement|carte|cartes|no payment|aucun paiement)\b/i, "no claim that holds for one module only");
+    assert.match(s, /\b(some|certains)\b/i, "says « some », true for every module");
+  }
 });
 
 test("the privacy section says what the shop sends to the payment provider: the names, and the country only where the cart asks for it", async () => {

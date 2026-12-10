@@ -1,5 +1,6 @@
 // Shop 0.3.2: the REAL cart script (modules/shop/scripts/shop.js) runs in a small fake browser, and its requests go to the REAL routes of the module.
-// (a) With delivery zones, the order button is greyed until a country is chosen: one line under it says why, only then, tied to the button and read out politely.
+// (a) With delivery zones, the order button is greyed until a country is chosen: one line under it says why, only then, tied to the button, in a live region
+//     that is in the page before its text arrives (so it is read out).
 // (c) The links to the legal pages point at the shop's own address (/shop/legal, /shop/terms): /m/<key>/ serves only the routes (cart, checkout…), never a page.
 // Invented data only.
 import test from "node:test";
@@ -47,7 +48,7 @@ class El {
   set value(v) { this._v = String(v); }
   appendChild(c) { c.parent = this; this.children.push(c); return c; }
   get textContent() { return this._text + this.children.map((c) => c.textContent).join(""); }
-  set textContent(v) { for (const c of this.children) c.parent = null; this.children = []; this._text = String(v); }
+  set textContent(v) { for (const c of this.children) c.parent = null; this.children = []; this._text = String(v); if (this.attrs.id === "sh-why") this.doc.whyLog.push({ text: this._text, inPage: Boolean(this.doc.root && this.doc.root.contains(this)) }); }
   contains(x) { for (let y = x; y; y = y.parent) if (y === this) return true; return false; }
   addEventListener(t, fn) { (this.listeners[t] ||= []).push(fn); }
   dispatch(t) { const ev = { type: t, target: this, preventDefault() {} }; for (let x = this; x; x = x.parent) for (const f of x.listeners[t] || []) f.call(x, ev); }
@@ -59,10 +60,11 @@ class El {
 /** Runs the shop page's cart: the html of def.page gives the section and its data; every fetch of the script goes to def.routes with the visitor's cart cookie. */
 async function browse(ctx, cookie) {
   const html = (await def.page(ctx, {})).blocks[0].html;
-  const doc = { readyState: "complete", activeElement: null, documentElement: { lang: ctx.locale }, listeners: {}, addEventListener() {} };
+  const doc = { readyState: "complete", activeElement: null, documentElement: { lang: ctx.locale }, listeners: {}, addEventListener() {}, whyLog: [] };
   doc.createElement = (tag) => new El(tag, doc);
   const root = new El("section", doc);
   root.setAttribute("id", "shop-cart");
+  doc.root = root;
   for (const [, k, val] of html.match(/<section id="shop-cart"[^>]*>/)[0].matchAll(/data-([a-z]+)="([^"]*)"/g)) root.dataset[k] = unesc(val);
   doc.getElementById = (id) => (id === "shop-cart" ? root : [...root.all()].find((x) => x.id === id) ?? null);
   const timers = [];
@@ -73,12 +75,13 @@ async function browse(ctx, cookie) {
   };
   vm.runInNewContext(SCRIPT, { document: doc, window: { addEventListener() {} }, setTimeout: (fn) => timers.push(fn), setInterval: () => 1, fetch, Intl, String, Math, JSON, Object, FormData });
   const settle = async () => { for (let i = 0; i < 40; i++) await new Promise((r) => setImmediate(r)); };
-  while (timers.length) timers.shift()();
+  const tick = async () => { await settle(); while (timers.length) timers.shift()(); await settle(); };
+  while (timers.length) timers.shift()();   // the page is awake: the script draws the cart (its own later timers wait for tick())
   await settle();
   const $ = (id) => doc.getElementById(id);
   const button = () => [...root.all()].find((x) => x.tagName === "BUTTON" && x.getAttribute("type") === "submit" && x.textContent === ctx.t("placeOrder"));
   const choose = async (code) => { const sel = $("sh-country"); for (const o of sel.children) o.selected = o.getAttribute("value") === code; sel.dispatch("change"); await settle(); };
-  return { root, $, button, choose, html };
+  return { root, $, button, choose, html, tick, log: doc.whyLog };
 }
 async function cartCookie(ctx) {
   const p = await product(ctx);
@@ -88,23 +91,30 @@ async function cartCookie(ctx) {
   return `shop_cart=${/shop_cart=([a-z2-7]{32})/.exec(add.headers.get("set-cookie"))[1]}`;
 }
 
-test("(a) zones, no country chosen: the greyed button says why under it, tied to it and read out politely; the line goes away once a country is chosen", async () => {
+test("(a) zones, no country chosen: the greyed button says why under it, tied to it, in a live region that is in the page before its text; the line goes away once a country is chosen", async () => {
   const ctx = mk();
   await zones(ctx);
   const b = await browse(ctx, await cartCookie(ctx));
   const why = b.$("sh-why");
   assert.equal(b.button().disabled, true, "nothing can be paid without a country");
-  assert.ok(why, "a line says why the button is greyed");
-  assert.equal(why.textContent, en.countryToContinue);
-  assert.equal(b.button().getAttribute("aria-describedby"), "sh-why", "the screen reader reads it with the button");
+  assert.ok(Boolean(why), "the live region is in the page");
+  assert.equal(why.textContent, "", "drawn empty: a region inserted together with its text is not always read out");
   assert.equal(why.getAttribute("aria-live"), "polite"); assert.equal(why.getAttribute("role"), "status");
+  assert.equal(b.button().getAttribute("aria-describedby"), "sh-why", "the screen reader reads it with the button");
+  await b.tick();
+  assert.equal(why.textContent, en.countryToContinue, "then the text arrives in it");
+  assert.deepEqual(b.log.at(-1), { text: en.countryToContinue, inPage: true }, "the text was put into a region already in the page");
   assert.ok(b.button().parent.children.indexOf(why) > b.button().parent.children.indexOf(b.button()), "under the button");
-  await b.choose("BE");
+  await b.choose("BE"); await b.tick();
   assert.equal(b.button().disabled, false, "a country is chosen: the button works");
-  assert.equal(b.$("sh-why"), null, "and nothing is said under it");
+  assert.ok(b.$("sh-why") === why, "the same region stays in the page, kept from one drawing to the next");
+  assert.equal(why.textContent, "", "and nothing is said in it");
   assert.equal(b.button().getAttribute("aria-describedby"), null);
   await b.choose("");
-  assert.equal(b.button().disabled, true); assert.equal(b.$("sh-why").textContent, en.countryToContinue, "back to no country: the line is back");
+  assert.equal(b.button().disabled, true); assert.ok(b.$("sh-why") === why, "the same region"); assert.equal(why.textContent, "", "back to no country: the region is back in the page first");
+  await b.tick();
+  assert.equal(why.textContent, en.countryToContinue, "then the line is back");
+  assert.ok(b.log.every((x) => x.inPage || x.text === ""), "the text is never set while the region is out of the page");
 });
 
 test("(a) one price for everyone: no country is asked, the button works and nothing is said under it; the French page says it in French", async () => {
@@ -116,6 +126,7 @@ test("(a) one price for everyone: no country is asked, the button works and noth
   const frCtx = mk({ locale: "fr" });
   await zones(frCtx);
   const f = await browse(frCtx, await cartCookie(frCtx));
+  await f.tick();
   assert.equal(f.$("sh-why").textContent, fr.countryToContinue);
 });
 

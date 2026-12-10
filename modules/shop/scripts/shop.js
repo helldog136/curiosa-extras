@@ -17,6 +17,7 @@
   var SHIP = { mode: "none", countries: [], info: "" };
   try { SHIP = JSON.parse(root.dataset.ship || "{}"); } catch (e) { /* the default: pickup */ }
   var country = "";
+  var why = el("p", { "class": "sh-muted", id: "sh-why", role: "status", "aria-live": "polite" }), whyText = "";   // the one line under the greyed button (see render)
   // What the visitor typed is kept here as it is typed: the cart is drawn again after every change (country, code, removal, end of the hold), and nothing typed may be lost with it.
   var draft = { firstName: "", lastName: "", email: "", address: "", code: "", promoOpen: false, terms: "" };
   root.addEventListener("input", function (e) {
@@ -81,9 +82,13 @@
     if (!ship.ok) go.disabled = true;
     f.appendChild(go);
     // The button is greyed because no country is chosen yet: the line under it says so (only then), tied to the button and read out politely.
-    if (SHIP.mode === "zones" && !ship.ok && ship.reason === "country") {
-      go.setAttribute("aria-describedby", "sh-why");
-      f.appendChild(el("p", { "class": "sh-muted", id: "sh-why", role: "status", "aria-live": "polite", text: T.countryToContinue }));
+    // A live region is announced only when its text changes AFTER it is in the page: ONE region, kept from one drawing to the next, put back empty
+    // or with the text it already had, and its text changed a moment later (never inserted together with a new text).
+    if (SHIP.mode === "zones") {
+      whyText = !ship.ok && ship.reason === "country" ? T.countryToContinue || "" : "";
+      if (whyText) go.setAttribute("aria-describedby", "sh-why");
+      f.appendChild(why);
+      if (why.textContent !== whyText) setTimeout(function () { if (why.textContent !== whyText) why.textContent = whyText; }, 100);   // the latest drawing wins
     }
     f.addEventListener("submit", function (e) { e.preventDefault(); checkout(f); });
     root.appendChild(f);
