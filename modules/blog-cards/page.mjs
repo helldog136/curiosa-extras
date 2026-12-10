@@ -86,7 +86,6 @@ const STYLE = `<style>
 .bc-warn{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}.bc-warn:empty{display:none}
 .bc-warn li{border-left:4px solid var(--v-warning,var(--v-accent));padding:.5rem .75rem;background:var(--v-surface)}
 .bc-empty{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem 1rem;padding:1rem;border:1px solid var(--v-line);border-radius:var(--sk-radius-card,.75rem)}
-.bc-btn{display:inline-flex;align-items:center;min-height:44px;padding:0 1.1rem;border-radius:var(--sk-radius-button,.5rem);background:var(--v-accent);color:var(--v-accent-fg);text-decoration:none;font-weight:600}
 .bc-strip{display:flex;gap:1rem;overflow-x:auto;margin:0;padding:.25rem .25rem 1rem;list-style:none;scroll-snap-type:x proximity}
 .bc-strip li{flex:0 0 auto;scroll-snap-align:start}
 .bc-strip canvas{display:block;width:min(270px,68vw);height:auto;border-radius:.4rem;box-shadow:0 1px 4px rgba(0,0,0,.35)}
@@ -109,7 +108,7 @@ export async function cardsPage(ctx, { segments } = {}) {
   if (!found) return NOT_FOUND;
   const data = await pageData(ctx, found);
   const empty = data.empty
-    ? `<div class="bc-empty" role="status"><p>${esc(ctx.t("page.empty"))}</p><a class="bc-btn" href="/admin/entries/${encodeURIComponent(found.entry.id)}">${esc(ctx.t("page.emptyAction"))}</a></div>`
+    ? `<div class="bc-empty" role="status"><p>${esc(ctx.t("page.empty"))}</p></div>`
     : "";
   const html = `${STYLE}<div class="bc" data-bc="${esc(JSON.stringify(data))}">`
     + `<p>${esc(ctx.t("page.lead", { title: data.title }))}</p>${empty}`

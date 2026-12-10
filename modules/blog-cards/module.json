@@ -35,8 +35,8 @@
         "fr": "Phrase de la carte finale"
       },
       "help": {
-        "en": "Empty: the original sentence. [address] becomes the address.",
-        "fr": "Vide : la phrase d'origine. [adresse] devient l'adresse."
+        "en": "Empty: the default sentence. [address] becomes the address.",
+        "fr": "Vide : la phrase par défaut. [adresse] devient l'adresse."
       },
       "example": {
         "en": "Read the whole article at [address]",
