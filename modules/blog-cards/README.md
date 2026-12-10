@@ -10,7 +10,7 @@ Prepares, from a published blog article, images ready for a carousel. **The modu
 
 ## Only published articles
 
-An article that is not published (a draft, an article taken back to draft, an article planned for later) gives no card: the section of the editor is not shown, and its address gives the same "page not found" as an address that does not exist. The page reads articles only through the core, which gives published articles only; `tests/blog-cards-publication.test.mjs` proves it on the real core. The core gives the 200 most recent published articles of a blog: an older article has no page of cards.
+An article that is not published (a draft, an article taken back to draft, an article planned for later) gives no card: the section of the editor is not shown, and its address gives the same "page not found" as an address that does not exist. The page reads articles only through the core, which gives published articles only, and checks once more that the publication date has come. `tests/blog-cards-publication.test.mjs` proves the rule on the real core; `tests/blog-cards-page.test.mjs` proves the second check alone, with a reading that would also return drafts and planned articles. The core gives the first 200 articles of the public list of a blog: an article further down has no page of cards.
 
 ## How the cards are drawn
 

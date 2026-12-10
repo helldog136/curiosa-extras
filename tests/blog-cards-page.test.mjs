@@ -59,6 +59,27 @@ test("every case without cards is the same 'not found'", async () => {
   assert.equal(await findArticle(ctxFor({ blogs: [{ ...BLOG, module: "pages" }] }), ["carnet"]), null);
 });
 
+test("defence in depth: even if the reading of the site returned drafts or planned articles, only the published one has cards", async () => {
+  // A stand-in for a core that would regress: entries.list returns everything, whatever its state.
+  const mixed = [
+    entry("publie"),
+    entry("brouillon", { publishedAt: null }),
+    entry("sans-date", { publishedAt: undefined }),
+    entry("date-illisible", { publishedAt: "pas une date" }),
+    entry("programme", { publishedAt: new Date(Date.now() + DAY) }),
+    entry("programme-texte", { publishedAt: new Date(Date.now() + DAY).toISOString() }),
+  ];
+  const ctx = ctxFor({ entries: mixed });
+  assert.equal((await findArticle(ctx, ["publie"]))?.entry.slug, "publie");
+  assert.notEqual((await def.page(ctx, { segments: ["publie"] })).notFound, true);
+  for (const slug of ["brouillon", "sans-date", "date-illisible", "programme", "programme-texte"]) {
+    assert.equal(await findArticle(ctx, [slug]), null, slug);
+    assert.equal(await def.page(ctx, { segments: [slug] }), NOT_FOUND, slug);
+  }
+  // An article taken back to draft keeps its first date in the core: the reading of the site carries no state, so only the core's filter
+  // (proved by tests/blog-cards-publication.test.mjs) keeps it out. This test cannot tell it from a published one, and does not claim to.
+});
+
 test("the address of an article in one of several blogs, and the language of the article", async () => {
   const blogs = [BLOG, { ...BLOG, id: "i2", key: "notes", basePath: "notes" }];
   const ctx = ctxFor({ blogs, entries: [entry("carnet", { path: "/en/notes/carnet" })] });
@@ -80,10 +101,11 @@ test("the closing sentence: the setting replaces it, the marker of the address i
   for (const [url, out] of [["https://example.test/", "example.test"], ["https://www.example.test", "www.example.test"], ["http://example.test:8080/x/?a=1#b", "example.test:8080/x"], ["", ""]]) assert.equal(siteAddress(url), out);
 });
 
-test("an article without text: the empty state says it and offers to edit the article", async () => {
+test("an article without text: the empty state says what to do, with no address of the administration", async () => {
   const page = await def.page(ctxFor({ entries: [entry("vide", { summary: "", body: "![photo](/uploads/a.webp)\n\n```\ncode\n```" })] }), { segments: ["vide"] });
   const html = page.blocks[0].html;
-  assert.match(html, /Aucun texte à découper\.<\/p><a class="bc-btn" href="\/admin\/entries\/e-vide">Modifier l&#39;article<\/a>/);
+  assert.match(html, /<div class="bc-empty" role="status"><p>Aucun texte à découper : ajoutez du texte à l&#39;article\.<\/p><\/div>/);
+  assert.ok(!/\/admin|e-vide/.test(html), "the public page shows no path of the administration and no number of the article");
   assert.equal(dataOf(page).empty, true);
 });
 
