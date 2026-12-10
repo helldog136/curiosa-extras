@@ -33,6 +33,7 @@ const services = serviceList;
 let unpublished, beta;
 try { unpublished = readUnpublished(root); beta = readBeta(root); } catch (e) { console.error(e.message); process.exit(1); }
 const modules = [];
+const betaModules = [];
 const previewErrors = [];
 for (const group of ["modules", "examples"]) {
   for (const id of fs.readdirSync(path.join(root, group)).sort()) {
@@ -40,19 +41,22 @@ for (const group of ["modules", "examples"]) {
     // Visuels de la fiche (`previews`) : la déclaration est recopiée dans l'entrée (le cœur peut ainsi les annoncer sans télécharger le module) ; les images restent dans le dépôt.
     // Un visuel invalide ou absent fait échouer l'index (écriture comme --check) : mieux vaut le savoir ici que voir le cœur l'écarter en silence.
     // Not yet published (catalogue/unpublished.json): validated above, never written to the index.
-    // In beta (catalogue/beta.json): validated above, written to the index like any module (the marker is the separate file, not the index).
     if (unpublished.includes(m.id)) continue;
     for (const p of previewProblems(m.previews, path.join(root, group, id))) previewErrors.push(`${m.id} : ${p}`);
-    modules.push({ id: m.id, ...entryTexts(m, readLocales(path.join(root, group, id))), repo, subdir: `${group}/${id}`, ref, version: m.version, ...(m.platform ? { platform: m.platform } : {}), apiVersion: m.apiVersion, author: m.author, icon: m.icon, ...(m.provides?.length ? { provides: m.provides.map((p) => p.topic) } : {}), ...(m.social && m.social.detect !== false ? { social: m.social } : {}), ...(m.minCore ? { requires: { core: m.minCore } } : {}), ...(m.offers?.length ? { offers: services(m.offers, "version") } : {}), ...(m.requires?.length ? { needs: services(m.requires, "min") } : {}), ...(m.previews?.length ? { previews: previewIndex(m.previews) } : {}), ...(placesOf(m).length ? { places: placesOf(m) } : {}) });
+    // In beta (catalogue/beta.json): never in index.json, which a current core reads as "stable"; the entry (same shape) goes to catalogue/beta-index.json.
+    (beta.includes(m.id) ? betaModules : modules).push({ id: m.id, ...entryTexts(m, readLocales(path.join(root, group, id))), repo, subdir: `${group}/${id}`, ref, version: m.version, ...(m.platform ? { platform: m.platform } : {}), apiVersion: m.apiVersion, author: m.author, icon: m.icon, ...(m.provides?.length ? { provides: m.provides.map((p) => p.topic) } : {}), ...(m.social && m.social.detect !== false ? { social: m.social } : {}), ...(m.minCore ? { requires: { core: m.minCore } } : {}), ...(m.offers?.length ? { offers: services(m.offers, "version") } : {}), ...(m.requires?.length ? { needs: services(m.requires, "min") } : {}), ...(m.previews?.length ? { previews: previewIndex(m.previews) } : {}), ...(placesOf(m).length ? { places: placesOf(m) } : {}) });
   }
 }
 if (previewErrors.length) { console.error("Visuels de fiche (previews) :\n- " + previewErrors.join("\n- ")); process.exit(1); }
-console.log(`${modules.length} published module(s), ${unpublished.length} not yet published${unpublished.length ? ` (${unpublished.join(", ")})` : ""}${beta.length ? `, ${beta.length} in beta (${beta.join(", ")}) still offered` : ""}.`);
+console.log(`${modules.length} published module(s), ${unpublished.length} not yet published${unpublished.length ? ` (${unpublished.join(", ")})` : ""}${beta.length ? `, ${beta.length} in beta (${beta.join(", ")}) kept out of index.json` : ""}.`);
 const out = JSON.stringify({ version: 1, modules }, null, 2) + "\n";
+const betaOut = JSON.stringify({ version: 1, modules: betaModules }, null, 2) + "\n";
 const file = path.join(root, "catalogue/index.json");
+const betaFile = path.join(root, "catalogue/beta-index.json");
 if (process.argv.includes("--check")) {
   if (!fs.existsSync(file) || fs.readFileSync(file, "utf8") !== out) { console.error("catalogue/index.json n'est pas à jour : lancez « node scripts/build-index.mjs »."); process.exit(1); }
+  if (!fs.existsSync(betaFile) || fs.readFileSync(betaFile, "utf8") !== betaOut) { console.error("catalogue/beta-index.json n'est pas à jour : lancez « node scripts/build-index.mjs »."); process.exit(1); }
   // Règle explicite (en plus de l'égalité) : un besoin facultatif du manifeste (`requires[].optional: true`) est facultatif dans l'index, et rien d'autre ne l'est.
-  const problems = optionalNeedsProblems(modules.map((m) => ({ id: m.id, requires: JSON.parse(fs.readFileSync(path.join(root, m.subdir, "module.json"), "utf8")).requires })), JSON.parse(fs.readFileSync(file, "utf8")));
+  const problems = optionalNeedsProblems([...modules, ...betaModules].map((m) => ({ id: m.id, requires: JSON.parse(fs.readFileSync(path.join(root, m.subdir, "module.json"), "utf8")).requires })), { modules: [...JSON.parse(fs.readFileSync(file, "utf8")).modules, ...JSON.parse(fs.readFileSync(betaFile, "utf8")).modules] });
   if (problems.length) { console.error("catalogue/index.json :\n- " + problems.join("\n- ")); process.exit(1); }
-} else fs.writeFileSync(file, out);
+} else { fs.writeFileSync(file, out); fs.writeFileSync(betaFile, betaOut); }

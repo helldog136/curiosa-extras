@@ -1,4 +1,4 @@
-// Beta modules (catalogue/beta.json): still in catalogue/index.json, never also "not yet published", warnings in the showcase check.
+// Beta modules (catalogue/beta.json): left out of catalogue/index.json, written to catalogue/beta-index.json, never also "not yet published", warnings in the showcase check.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -77,19 +77,30 @@ test("an id in both unpublished.json and beta.json is an error everywhere", (t) 
   assert.ok(checkShowcase(root).problems.some((p) => /never two at once/.test(p)));
 });
 
-test("an empty list leaves the index exactly as with no list; a beta module stays in the index", (t) => {
+test("an empty list leaves index.json exactly as with no list; a beta module is only in beta-index.json", (t) => {
   const root = tinyRepo(t, { beta: undefined });
   assert.equal(build(root).status, 0);
-  const without = fs.readFileSync(path.join(root, "catalogue/index.json"), "utf8");
+  const idx = () => fs.readFileSync(path.join(root, "catalogue/index.json"), "utf8");
+  const without = idx();
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, "catalogue/beta-index.json"), "utf8")), { version: 1, modules: [] });
   setList(root, "beta", []);
   assert.equal(build(root, "--check").status, 0, "an empty list changes nothing");
-  assert.equal(fs.readFileSync(path.join(root, "catalogue/index.json"), "utf8"), without);
+  assert.equal(idx(), without);
   setList(root, "beta", ["beta-one"]);
-  const r = build(root, "--check");
+  assert.equal(build(root, "--check").status, 1, "both generated files are checked");
+  const r = build(root);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /3 published module\(s\), 0 not yet published, 1 in beta \(beta-one\) still offered/);
-  assert.deepEqual(published(root), IDS);
-  assert.equal(fs.readFileSync(path.join(root, "catalogue/index.json"), "utf8"), without, "the index format does not change");
+  assert.match(r.stdout, /2 published module\(s\), 0 not yet published, 1 in beta \(beta-one\) kept out of index\.json/);
+  assert.equal(build(root, "--check").status, 0);
+  assert.deepEqual(published(root), ["alpha", "gamma"]);
+  const beta = JSON.parse(fs.readFileSync(path.join(root, "catalogue/beta-index.json"), "utf8"));
+  assert.equal(beta.version, 1);
+  assert.deepEqual(beta.modules.map((m) => m.id), ["beta-one"]);
+  const stable = JSON.parse(idx()).modules[0];
+  assert.equal(beta.modules[0].ref, stable.ref, "same pinned ref as the other entries");
+  assert.deepEqual(Object.keys(beta.modules[0]).sort(), Object.keys(stable).sort(), "same entry shape");
+  fs.writeFileSync(path.join(root, "catalogue/beta-index.json"), "{}\n");
+  assert.equal(build(root, "--check").status, 1, "a stale beta-index.json fails --check");
 });
 
 test("list-beta sorts modules into stable, beta and not yet published", (t) => {

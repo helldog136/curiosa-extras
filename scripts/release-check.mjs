@@ -26,7 +26,7 @@ try { sh("node scripts/i18n-baseline.mjs --check"); } catch (error) { problems.p
 const manifests = readManifests(".");
 const unpublished = readUnpublished(".");
 console.log(`${unpublished.length} module(s) not yet published${unpublished.length ? ` (${unpublished.join(", ")})` : ""}: left out of the catalogue and the showcase.`);
-problems.push(...optionalNeedsProblems(Object.entries(manifests).filter(([id]) => !unpublished.includes(id)).map(([id, m]) => ({ id, requires: m.requires })), JSON.parse(readFileSync("catalogue/index.json", "utf8"))));
+problems.push(...optionalNeedsProblems(Object.entries(manifests).filter(([id]) => !unpublished.includes(id)).map(([id, m]) => ({ id, requires: m.requires })), { modules: [...JSON.parse(readFileSync("catalogue/index.json", "utf8")).modules, ...JSON.parse(readFileSync("catalogue/beta-index.json", "utf8")).modules] }));
 try { sh("git fetch -q --tags origin"); } catch { /* hors ligne : on se contente des étiquettes locales */ }
 const before = previousTag(".", version);
 if (before) problems.push(...dataVersionProblems(manifests, manifestsAt(".", before)));
