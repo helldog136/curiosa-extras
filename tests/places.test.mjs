@@ -120,6 +120,7 @@ const NOT_PLACED = {
   streamerbot: "MVP: one page of its own (link, allowed actions, signals) until it is tried with a real Streamer.bot; it joins Live › Rewards after that",
   shop: "in beta (catalogue/beta.json): the shop admin is one page of its own; it joins a shared page when the shop screens are shared",
   "payment-mollie": "in beta (catalogue/beta.json): one status card of its own; it joins a shared page when the payment screens of the shop are shared",
+  "blog-cards": "not yet published (catalogue/unpublished.json): no page and no setting in this step",
   "payment-sumup": "in beta (catalogue/beta.json): one status card of its own; it joins a shared page when the payment screens of the shop are shared",
 };
 

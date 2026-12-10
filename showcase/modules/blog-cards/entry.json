@@ -1,0 +1,33 @@
+{
+  "id": "blog-cards",
+  "category": "content",
+  "tags": [
+    "blog",
+    "images"
+  ],
+  "order": 6,
+  "title": {
+    "en": "Carousel cards",
+    "fr": "Cartes de carrousel"
+  },
+  "summary": {
+    "en": "Prepares, from a blog article, images ready for a carousel.",
+    "fr": "Prépare, à partir d'un article du blog, des images prêtes pour un carrousel."
+  },
+  "pitch": {
+    "en": "Prepares, from a blog article, images ready for a carousel.",
+    "fr": "Prépare, à partir d'un article du blog, des images prêtes pour un carrousel."
+  },
+  "since": "0.1.0",
+  "moduleVersion": "0.1.0",
+  "requires": [],
+  "worksWith": [
+    "blog"
+  ],
+  "status": "stable",
+  "screenshots": [],
+  "sources": [
+    "modules/blog-cards/module.json",
+    "modules/blog-cards/README.md"
+  ]
+}
