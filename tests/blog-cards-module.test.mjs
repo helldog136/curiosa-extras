@@ -1,4 +1,4 @@
-// Carousel cards: the manifest, the 12 skin parts, the locales and the words people read.
+// Carousel cards: the manifest, the 12 skin parts, the setting, the section of the editor, the locales and the words people read.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -19,7 +19,8 @@ const FORBIDDEN = ["clé", "clés", "slug", "instance", "topic", "token", "jeton
 const EXTENSION_WORDS = ["extension", "plugin", "add-on", "fonctionnalité", "feature"]; // R34: a piece installed from the catalogue is a "module"
 
 function visibleTexts() {
-  const out = [manifest.name, manifest.description, ...manifest.skin.parts.flatMap((p) => [p.name, p.description])];
+  const out = [manifest.name, manifest.description, ...manifest.skin.parts.flatMap((p) => [p.name, p.description]),
+    ...manifest.settings.flatMap((s) => [s.label, s.help, s.example]), ...manifest.entryPanels.flatMap((p) => [p.title, p.help])];
   return out.flatMap((t) => [t.en, t.fr]).concat(Object.values(en), Object.values(fr));
 }
 
@@ -29,10 +30,23 @@ test("the manifest is valid for the core, with the right id, name and minimum co
   assert.equal(parsed.manifest.id, "blog-cards");
   assert.deepEqual(manifest.name, { en: "Carousel cards", fr: "Cartes de carrousel" });
   assert.equal(manifest.minCore, "0.59.0");
-  assert.equal(manifest.page, false, "no page in this step");
-  assert.equal(manifest.entryPanels, undefined);
-  assert.equal(manifest.settings, undefined, "no settings");
-  assert.deepEqual(manifest.permissions, []);
+  assert.equal(manifest.page, true, "the page of the cards");
+  assert.equal(manifest.basePath, "cartes");
+  assert.deepEqual(manifest.permissions, ["admin", "pages"], "admin: the section in the editor of an article; pages: the page of the cards");
+  assert.deepEqual(manifest.entryPanels.map((p) => [p.id, p.for]), [["cards", { module: "blog" }]]);
+  assert.ok(manifest.entryPanels[0].help.fr.length <= 60 && manifest.entryPanels[0].help.en.length <= 60, "one short sentence that says what the section is for");
+});
+
+test("one setting, nothing to fill in: the sentence of the closing card, one line per language, empty = the original sentence", () => {
+  assert.equal(manifest.settings.length, 1);
+  const [s] = manifest.settings;
+  assert.deepEqual([s.key, s.type, s.translatable, s.optional, s.default], ["closingText", "text", true, true, undefined]);
+  for (const lang of ["fr", "en"]) {
+    assert.ok(s.label[lang].length <= 60 && !s.label[lang].trim().endsWith(":"), s.label[lang]);
+    assert.ok(s.help[lang].length <= 60, s.help[lang]);
+    assert.match(s.help[lang], lang === "fr" ? /\[adresse\]/ : /\[address\]/, "the marker of the address is explained");
+    assert.match(s.example[lang], lang === "fr" ? /\[adresse\]/ : /\[address\]/, "a concrete example uses it");
+  }
 });
 
 test("the description promises nothing and has the same shape in both languages", () => {

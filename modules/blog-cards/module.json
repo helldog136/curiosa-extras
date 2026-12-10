@@ -17,9 +17,49 @@
   "main": "index.mjs",
   "type": "utility",
   "instances": "single",
-  "page": false,
+  "page": true,
+  "basePath": "cartes",
   "menuGroup": "content",
-  "permissions": [],
+  "permissions": [
+    "admin",
+    "pages"
+  ],
+  "settings": [
+    {
+      "key": "closingText",
+      "type": "text",
+      "translatable": true,
+      "optional": true,
+      "label": {
+        "en": "Sentence of the closing card",
+        "fr": "Phrase de la carte finale"
+      },
+      "help": {
+        "en": "Empty: the original sentence. [address] becomes the address.",
+        "fr": "Vide : la phrase d'origine. [adresse] devient l'adresse."
+      },
+      "example": {
+        "en": "Read the whole article at [address]",
+        "fr": "L'article complet sur [adresse]"
+      }
+    }
+  ],
+  "entryPanels": [
+    {
+      "id": "cards",
+      "for": {
+        "module": "blog"
+      },
+      "title": {
+        "en": "Carousel cards",
+        "fr": "Cartes de carrousel"
+      },
+      "help": {
+        "en": "Carousel images made from this article.",
+        "fr": "Des images de carrousel, faites à partir de cet article."
+      }
+    }
+  ],
   "skin": {
     "since": 1,
     "parts": [
@@ -98,7 +138,7 @@
           "fr": "Ornement de carte"
         },
         "description": {
-          "en": "The decoration that signs the card.",
+          "en": "The decoration that belongs to the look of the site.",
           "fr": "Le décor propre à l'apparence du site."
         }
       },
