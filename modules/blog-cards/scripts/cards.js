@@ -372,7 +372,7 @@
   let pending = 0; // drawings asked for and not finished: the cards are "ready" only when none is left
   const redraw = () => {
     pending++; root.setAttribute("data-bc-state", "drawing");
-    drawing = drawing.then(render).then(() => { if (--pending === 0 && !failed) { status.hidden = true; root.setAttribute("data-bc-state", "ready"); } }, () => { pending--; fail(); });
+    drawing = drawing.then(render).then(() => { if (--pending === 0 && !failed) { status.hidden = true; status.textContent = ""; root.setAttribute("data-bc-state", "ready"); } }, () => { pending--; fail(); });
     return drawing;
   };
 

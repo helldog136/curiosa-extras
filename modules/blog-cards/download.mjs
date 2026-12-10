@@ -36,6 +36,27 @@ export function lowContrast(pairs, ratioOf, min) {
   return out.sort((a, b) => a.ratio - b.ratio);
 }
 
+/** The parts whose colours cannot be measured (a colour space other than sRGB, such as display-p3 or oklch): the page says so instead of staying silent. */
+export function unmeasured(pairs, ratioOf) {
+  const out = [];
+  for (const p of Array.isArray(pairs) ? pairs : []) {
+    try { ratioOf(p.fg, p.bg); } catch { out.push(String(p.part ?? "")); }
+  }
+  return out;
+}
+
+/**
+ * The warning a download shows before it goes, or null when every text is measured and readable: the palest text first
+ * (`{ kind: "low", part, ratio }`), else the first colour that could not be measured (`{ kind: "unmeasured", part }`).
+ * A warning never blocks: the person reads it, then downloads anyway with a second click.
+ */
+export function downloadWarning(pairs, ratioOf, min) {
+  const low = lowContrast(pairs, ratioOf, min);
+  if (low.length) return { kind: "low", part: low[0].part, ratio: low[0].ratio };
+  const odd = unmeasured(pairs, ratioOf);
+  return odd.length ? { kind: "unmeasured", part: odd[0] } : null;
+}
+
 /** A ratio written for people: one decimal, rounded DOWN, so that 4.46 never reads as 4.5. */
 export const ratioText = (ratio) => Math.floor(ratio * 10) / 10;
 

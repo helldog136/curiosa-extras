@@ -1,5 +1,6 @@
 // Carousel cards: the downloads. Runs after cards.js, which draws the cards in the strip and writes on the page their state (data-bc-state) and the
-// colours of their texts (data-bc-pairs). Before any file: the contrast of every text is checked. JPEG: sRGB, 1080 × 1350, on white, 8 MB at most (the quality
+// colours of their texts (data-bc-pairs). Before any file: the contrast of every text is checked; a pale text (under 4.5) or a colour that cannot be
+// measured gives a warning under the buttons, and the button clicked becomes "download anyway": a second click makes the files. JPEG: sRGB, 1080 × 1350, on white, 8 MB at most (the quality
 // goes down by steps when a file is too heavy). PNG: 1080 × 1350. On a phone that can share files, the cards go to the share sheet; elsewhere one zip
 // (or one file for a single card). The names come from the server (names.mjs). Nothing is sent and nothing is stored.
 (() => {
@@ -185,6 +186,27 @@ function lowContrast(pairs, ratioOf, min) {
   return out.sort((a, b) => a.ratio - b.ratio);
 }
 
+/** The parts whose colours cannot be measured (a colour space other than sRGB, such as display-p3 or oklch): the page says so instead of staying silent. */
+function unmeasured(pairs, ratioOf) {
+  const out = [];
+  for (const p of Array.isArray(pairs) ? pairs : []) {
+    try { ratioOf(p.fg, p.bg); } catch { out.push(String(p.part ?? "")); }
+  }
+  return out;
+}
+
+/**
+ * The warning a download shows before it goes, or null when every text is measured and readable: the palest text first
+ * (`{ kind: "low", part, ratio }`), else the first colour that could not be measured (`{ kind: "unmeasured", part }`).
+ * A warning never blocks: the person reads it, then downloads anyway with a second click.
+ */
+function downloadWarning(pairs, ratioOf, min) {
+  const low = lowContrast(pairs, ratioOf, min);
+  if (low.length) return { kind: "low", part: low[0].part, ratio: low[0].ratio };
+  const odd = unmeasured(pairs, ratioOf);
+  return odd.length ? { kind: "unmeasured", part: odd[0] } : null;
+}
+
 /** A ratio written for people: one decimal, rounded DOWN, so that 4.46 never reads as 4.5. */
 const ratioText = (ratio) => Math.floor(ratio * 10) / 10;
 
@@ -206,11 +228,20 @@ function shouldShare(nav, files, coarse) {
   const box = document.getElementById("bc-export"), status = document.getElementById("bc-export-status");
   if (!box || !status || !D.files) return;
   const buttons = [...box.querySelectorAll("button[data-format]")];
+  const labels = new Map(buttons.map((b) => [b, b.textContent]));
   const say = (key, vars) => String(T[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? String(vars[k]) : m));
   const number = (n) => { try { return new Intl.NumberFormat(document.documentElement.lang || D.lang || "en", { maximumFractionDigits: 1 }).format(n); } catch { return String(n); } };
   const TYPES = { jpeg: "image/jpeg", png: "image/png" };
 
   let busy = false;
+  /** The button that asked for a confirmation: its next click downloads despite the warning. One at a time; a new drawing forgets it. */
+  let armed = null;
+  function disarm() { if (armed) armed.textContent = labels.get(armed); armed = null; }
+  function arm(button, format) { disarm(); armed = button; button.textContent = say(format === "png" ? "exportAnywayPng" : "exportAnywayJpeg"); }
+  const partName = (part) => T[`part-${part}`] || T["part-text"] || part;
+  const warningText = (w) => (w.kind === "low"
+    ? say("exportContrast", { part: partName(w.part), ratio: number(ratioText(w.ratio)), min: number(MIN_CONTRAST) })
+    : say("exportUnmeasured", { part: partName(w.part) }));
   const state = () => root.getAttribute("data-bc-state");
   function sync() {
     box.hidden = !!D.empty || (state() !== "ready" && state() !== "drawing");
@@ -243,8 +274,9 @@ function shouldShare(nav, files, coarse) {
     if (busy || state() !== "ready" || !TYPES[format]) return;
     let pairs = [];
     try { pairs = JSON.parse(root.getAttribute("data-bc-pairs") || "[]"); } catch { pairs = []; }
-    const low = lowContrast(pairs, contrastRatio, MIN_CONTRAST);
-    if (low.length) { tell(say("exportContrast", { ratio: number(ratioText(low[0].ratio)), min: number(MIN_CONTRAST) }), true); return; }
+    const warning = downloadWarning(pairs, contrastRatio, MIN_CONTRAST);
+    if (warning && armed !== button) { arm(button, format); tell(warningText(warning), true); return; } // first click: the warning, never a block
+    disarm();
     busy = true; sync(); button.setAttribute("aria-busy", "true"); tell(say("exportWorking"));
     try {
       const canvases = [...document.querySelectorAll("#bc-strip canvas")];
@@ -276,6 +308,6 @@ function shouldShare(nav, files, coarse) {
   }
 
   for (const b of buttons) b.addEventListener("click", () => run(b));
-  new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ["data-bc-state"] });
+  new MutationObserver(() => { if (armed) { disarm(); tell(""); } sync(); }).observe(root, { attributes: true, attributeFilter: ["data-bc-state"] });
   sync();
 })();

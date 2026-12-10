@@ -1,14 +1,17 @@
 ## What it does
 
-Prepares, from a blog article, images ready for a carousel. Not yet published.
+Turns a published article of your blog into a set of images ready for a carousel.
 
-- Cuts the text of a published article into short cards.
-- Draws the cards with the colours and fonts of your site.
-- Downloads them in JPEG for Instagram or in PNG; on a phone, sends them to the share sheet.
+- Cuts the text of the article into short cards, easy to read.
+- Draws each card with the colours and fonts of your site.
+- Adds an opening card with the title, and a closing card with the address of your site.
+- Downloads the cards for Instagram or as PNG; on a phone, sends them straight to the share sheet.
 
 ## Why you will like it
 
-- The text of your article is cut into short cards for you.
+- An article becomes a carousel in a few clicks, without a drawing program.
+- Your cards keep the look of your site.
+- The sentence of the closing card can be set in your language.
 
 ## Works well with
 
@@ -16,8 +19,9 @@ Prepares, from a blog article, images ready for a carousel. Not yet published.
 
 ## Good to know
 
-- It is not published yet.
 - Only a published article has cards.
+- A text too pale is pointed out before the download, with the colour to change.
+- A picture from another site is not taken onto the cards.
 
 ## Since version 0.1.0
 

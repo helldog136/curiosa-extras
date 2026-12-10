@@ -9,7 +9,7 @@ import def from "../modules/blog-cards/index.mjs";
 import { fileNames } from "../modules/blog-cards/page.mjs";
 import { cardFileNames, zipName } from "../modules/blog-cards/names.mjs";
 import { contrastRatio, MIN_CONTRAST } from "../modules/blog-cards/contrast.mjs";
-import { encodeWithin, lowContrast, ratioText, shouldShare, JPEG_MAX_BYTES, JPEG_QUALITIES } from "../modules/blog-cards/download.mjs";
+import { encodeWithin, lowContrast, unmeasured, downloadWarning, ratioText, shouldShare, JPEG_MAX_BYTES, JPEG_QUALITIES } from "../modules/blog-cards/download.mjs";
 import { COPIED, SCRIPT, copyIn, asBrowserCode } from "./helpers/blogCardsBundle.mjs";
 
 const DIR = new URL("../modules/blog-cards/", import.meta.url);
@@ -52,6 +52,20 @@ test("contrast: the pale texts, the worst first; a colour that cannot be read is
   assert.equal(ratioText(2.849), 2.8);
 });
 
+test("the warning before a download: the palest text first, else a colour that cannot be measured, else none", () => {
+  const ok = { part: "text", fg: "#ffffff", bg: "#111111" };
+  const p3 = { part: "quote", fg: "color(display-p3 1 0 0)", bg: "#ffffff" };
+  const pale = { part: "number", fg: "#999999", bg: "#ffffff" };
+  assert.deepEqual(unmeasured([ok, p3, { part: "cta", fg: "#000", bg: "oklch(0.7 0.1 30)" }], contrastRatio), ["quote", "cta"]);
+  assert.equal(downloadWarning([ok], contrastRatio, MIN_CONTRAST), null);
+  assert.equal(downloadWarning([], contrastRatio, MIN_CONTRAST), null);
+  assert.deepEqual(downloadWarning([ok, p3], contrastRatio, MIN_CONTRAST), { kind: "unmeasured", part: "quote" });
+  const w = downloadWarning([ok, p3, pale], contrastRatio, MIN_CONTRAST);
+  assert.equal(w.kind, "low", "a measured pale text comes before an unmeasured colour");
+  assert.equal(w.part, "number");
+  assert.equal(ratioText(w.ratio), 2.8);
+});
+
 test("share sheet only on a touch screen whose browser can share these files", () => {
   const files = [{ name: "a.jpg" }];
   const nav = { share() {}, canShare: ({ files: f }) => f === files };
@@ -91,7 +105,8 @@ test("the browser scripts: small files of the module, no network, no storage, no
 const DATA = {
   lang: "fr", empty: false,
   files: fileNames("le-carnet", 5),
-  t: { exportWorking: "WORKING", exportDone: "DONE {name}", exportShared: "SHARED {count}", exportContrast: "LOW {ratio} {min}", exportHeavy: "HEAVY", exportFailed: "FAILED" },
+  t: { exportWorking: "WORKING", exportDone: "DONE {name}", exportShared: "SHARED {count}", exportContrast: "LOW {part} {ratio} {min}", exportHeavy: "HEAVY", exportFailed: "FAILED",
+    exportUnmeasured: "ODD {part}", exportAnywayJpeg: "ANYWAY JPEG", exportAnywayPng: "ANYWAY PNG", "part-number": "NUMBER", "part-text": "TEXT", "part-quote": "QUOTE" },
 };
 
 /** A stand-in of the page, just what export.js touches. `jpegSize(q)` and `pngSize` give the weight of each file. */
@@ -99,12 +114,13 @@ function page({ cards = 3, pairs = [{ part: "text", fg: "#ffffff", bg: "#111111"
   const attrs = { "data-bc": JSON.stringify(data), "data-bc-state": "ready", "data-bc-pairs": JSON.stringify(pairs) };
   const root = { getAttribute: (k) => attrs[k] ?? null, setAttribute: (k, v) => { attrs[k] = String(v); } };
   const button = (format) => {
-    const a = { "data-format": format }; const b = { disabled: true, listeners: [], getAttribute: (k) => a[k] ?? null, setAttribute: (k, v) => { a[k] = v; }, removeAttribute: (k) => { delete a[k]; }, addEventListener: (e, f) => b.listeners.push(f) };
+    const a = { "data-format": format }; const b = { textContent: format.toUpperCase(), disabled: true, listeners: [], getAttribute: (k) => a[k] ?? null, setAttribute: (k, v) => { a[k] = v; }, removeAttribute: (k) => { delete a[k]; }, addEventListener: (e, f) => b.listeners.push(f) };
     return b;
   };
   const jpeg = button("jpeg"), png = button("png");
   const box = { hidden: true, querySelectorAll: () => [jpeg, png] };
-  const status = { textContent: "", classList: { toggle() {} } };
+  const status = { textContent: "", bad: false, classList: { toggle(c, on) { if (c === "bc-bad") status.bad = on; } } };
+  const observers = [];
   const encoded = [], saved = [];
   const canvas = () => ({
     width: 1080, height: 1350,
@@ -124,11 +140,13 @@ function page({ cards = 3, pairs = [{ part: "text", fg: "#ffffff", bg: "#111111"
   const URL_ = { createObjectURL: (b) => { const u = `blob:${blobs.size}`; blobs.set(u, b); return u; }, revokeObjectURL() {} };
   const context = vm.createContext({
     document, navigator: nav, matchMedia: () => ({ matches: coarse }), URL: URL_, Blob, File, Intl, TextEncoder, DataView, Uint8Array, Uint32Array,
-    MutationObserver: class { observe() {} }, setTimeout: () => 0, console,
+    MutationObserver: class { constructor(f) { observers.push(f); } observe() {} }, setTimeout: () => 0, console,
   });
   vm.runInContext(EXPORT, context);
   const click = (b) => Promise.all(b.listeners.map((f) => f()));
-  return { root, attrs, jpeg, png, box, status, encoded, saved, blobs, click };
+  /** A new drawing of the cards (the closing card ticked or unticked): the state goes through "drawing" and back to "ready". */
+  const redraw = () => { for (const st of ["drawing", "ready"]) { attrs["data-bc-state"] = st; for (const f of observers) f(); } };
+  return { root, attrs, jpeg, png, box, status, encoded, saved, blobs, click, redraw };
 }
 
 test("the buttons show and work only when the cards are drawn", async () => {
@@ -141,14 +159,57 @@ test("the buttons show and work only when the cards are drawn", async () => {
   assert.deepEqual(drawing.encoded, [], "no file while the cards are drawn again");
 });
 
-test("contrast checked BEFORE any file: a pale text stops the download and says what to do, under the buttons", async () => {
+test("a pale text: the first click warns under the buttons (part, measured contrast, what to change) and makes no file; the second downloads anyway", async () => {
   const p = page({ pairs: [{ part: "text", fg: "#ffffff", bg: "#111111" }, { part: "number", fg: "#999999", bg: "#ffffff" }] });
   await p.click(p.jpeg);
-  assert.equal(p.status.textContent, "LOW 2,8 4,5");
-  assert.deepEqual(p.encoded, [], "no card encoded");
-  assert.deepEqual(p.saved, [], "nothing downloaded");
+  assert.equal(p.status.textContent, "LOW NUMBER 2,8 4,5");
+  assert.equal(p.status.bad, true);
+  assert.deepEqual(p.encoded, [], "no card encoded before the confirmation");
+  assert.deepEqual(p.saved, [], "nothing downloaded before the confirmation");
+  assert.equal(p.jpeg.textContent, "ANYWAY JPEG", "the same button asks for the confirmation");
+  assert.equal(p.png.textContent, "PNG", "only the button clicked changes: still one main button");
+  assert.equal(p.jpeg.disabled, false, "never blocked");
+  await p.click(p.jpeg);
+  assert.deepEqual(p.saved.map((s) => s.name), [zipName("le-carnet", "jpeg")], "the second click downloads the JPEG files");
+  assert.equal(p.status.textContent, "DONE le-carnet-instagram-jpeg.zip");
+  assert.equal(p.jpeg.textContent, "JPEG", "the label comes back after the download");
+  await p.click(p.jpeg);
+  assert.equal(p.saved.length, 1, "every new download asks again");
+  assert.equal(p.status.textContent, "LOW NUMBER 2,8 4,5");
+});
+
+test("PNG too: warned first, then downloaded; a click on the other button moves the confirmation; a new drawing forgets it", async () => {
+  const pairs = [{ part: "number", fg: "#999999", bg: "#ffffff" }];
+  const p = page({ cards: 1, pairs });
+  await p.click(p.jpeg);
   await p.click(p.png);
-  assert.deepEqual(p.saved, [], "PNG too");
+  assert.deepEqual([p.jpeg.textContent, p.png.textContent], ["JPEG", "ANYWAY PNG"], "the confirmation follows the button clicked last");
+  assert.deepEqual(p.saved, [], "the first click on PNG warns, it does not download");
+  await p.click(p.png);
+  assert.deepEqual(p.saved.map((s) => s.name), ["le-carnet-01.png"]);
+  const q = page({ pairs });
+  await q.click(q.png);
+  q.redraw();
+  assert.equal(q.png.textContent, "PNG", "new cards, new check");
+  assert.equal(q.status.textContent, "");
+  await q.click(q.png);
+  assert.deepEqual(q.saved, [], "after a new drawing the first click warns again");
+});
+
+test("a colour outside sRGB is never passed in silence: a message, then a download on confirmation", async () => {
+  const p = page({ cards: 1, pairs: [{ part: "text", fg: "#ffffff", bg: "#111111" }, { part: "quote", fg: "color(display-p3 0.2 0.2 0.2)", bg: "#111111" }] });
+  await p.click(p.jpeg);
+  assert.equal(p.status.textContent, "ODD QUOTE");
+  assert.deepEqual(p.encoded, []);
+  await p.click(p.jpeg);
+  assert.deepEqual(p.saved.map((s) => s.name), ["le-carnet-01.jpg"]);
+});
+
+test("readable texts: one click downloads, no warning", async () => {
+  const p = page({ cards: 1 });
+  await p.click(p.png);
+  assert.deepEqual(p.saved.map((s) => s.name), ["le-carnet-01.png"]);
+  assert.equal(p.png.textContent, "PNG");
 });
 
 test("JPEG: several cards = one zip named by names.mjs, each card at the first quality under 8 MB, on a computer", async () => {
@@ -220,7 +281,10 @@ test("the page: the JPEG button first and main, the PNG one secondary, a polite 
   const data = JSON.parse(unesc(/data-bc="([^"]*)"/.exec(html)[1]));
   const most = Math.max(...data.variants.map((v) => v.cards.length)) + 2;
   assert.deepEqual(data.files, { jpeg: cardFileNames("le-carnet", most, "jpeg"), png: cardFileNames("le-carnet", most, "png"), zip: { jpeg: "le-carnet-instagram-jpeg.zip", png: "le-carnet-instagram-png.zip" } });
-  for (const k of ["exportWorking", "exportDone", "exportShared", "exportContrast", "exportHeavy", "exportFailed"]) assert.ok(data.t[k] && !data.t[k].startsWith("export."), k);
+  for (const k of ["exportWorking", "exportDone", "exportShared", "exportContrast", "exportHeavy", "exportFailed", "exportUnmeasured", "exportAnywayJpeg", "exportAnywayPng"]) assert.ok(data.t[k] && !data.t[k].startsWith("export."), k);
+  for (const part of ["title", "text", "number", "cta", "quote"]) assert.ok(data.t[`part-${part}`] && !data.t[`part-${part}`].startsWith("part."), part);
+  assert.equal(data.t.exportAnywayJpeg, "Télécharger quand même en JPEG");
+  assert.match(data.t.exportContrast, /^« \{part\} » peu lisible : contraste \{ratio\}, \{min\} au moins\. Changez sa couleur/);
   const english = (await def.page(ctxFor([entry("le-carnet")], "en"), { segments: ["le-carnet"] })).blocks[0].html;
   assert.match(english, />Download as JPEG \(Instagram\)<\/button><button type="button" class="bc-btn" data-format="png" disabled>Download as PNG</);
 });

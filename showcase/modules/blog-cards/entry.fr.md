@@ -1,14 +1,17 @@
 ## Ce que ça fait
 
-Prépare, à partir d'un article du blog, des images prêtes pour un carrousel. Pas encore publié.
+Transforme un article publié de votre blog en une série d'images prêtes pour un carrousel.
 
-- Découpe le texte d'un article publié en cartes courtes.
-- Dessine les cartes avec les couleurs et les polices de votre site.
-- Les télécharge en JPEG pour Instagram ou en PNG ; sur un téléphone, les envoie au partage.
+- Découpe le texte de l'article en cartes courtes, faciles à lire.
+- Dessine chaque carte avec les couleurs et les polices de votre site.
+- Ajoute une carte d'ouverture avec le titre, et une carte finale avec l'adresse de votre site.
+- Télécharge les cartes pour Instagram ou en PNG ; sur un téléphone, les envoie directement au partage.
 
 ## Pourquoi vous allez l'aimer
 
-- Le texte de votre article est découpé pour vous en cartes courtes.
+- Un article devient un carrousel en quelques clics, sans logiciel de dessin.
+- Vos cartes gardent l'apparence de votre site.
+- La phrase de la carte finale se règle dans votre langue.
 
 ## Ça marche bien avec
 
@@ -16,8 +19,9 @@ Prépare, à partir d'un article du blog, des images prêtes pour un carrousel. 
 
 ## Bon à savoir
 
-- Pas encore publié.
 - Seul un article publié a des cartes.
+- Un texte trop pâle est signalé avant le téléchargement, avec la couleur à changer.
+- Une image venue d'un autre site n'est pas reprise sur les cartes.
 
 ## Depuis la version 0.1.0
 
