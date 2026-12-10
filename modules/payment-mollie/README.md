@@ -4,7 +4,7 @@
 
 ## What it is
 
-A small module that lets a shop take online payments with **your own Mollie account**. Each site owner opens their own account and pastes their own access code: the money goes straight to you, nothing passes through Curiosa, and the project takes no commission. The customer pays on Mollie's own page; no card or bank detail ever reaches your site.
+A small module that lets a shop take online payments with **your own Mollie account**. Each site owner opens their own account and pastes their own access code: the money goes straight to you, nothing passes through Curiosa. The customer pays on Mollie's own page; no card or bank detail ever reaches your site.
 
 ## What it does
 

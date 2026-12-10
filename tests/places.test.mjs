@@ -120,6 +120,7 @@ const NOT_PLACED = {
   streamerbot: "MVP: one page of its own (link, allowed actions, signals) until it is tried with a real Streamer.bot; it joins Live › Rewards after that",
   shop: "[task A0] not yet published (catalogue/unpublished.json), ported as it was in the exploration; it joins a shared page when the shop admin is redone",
   "payment-mollie": "[task A0] not yet published (catalogue/unpublished.json), ported as it was in the exploration; it joins a shared page when the shop admin is redone",
+  "payment-sumup": "not yet published (catalogue/unpublished.json): one status card of its own; it joins a shared page when the payment screens of the shop are shared",
 };
 
 const L = (t, lang) => t[lang];

@@ -1,0 +1,64 @@
+{
+  "apiVersion": 2,
+  "id": "payment-sumup",
+  "name": {
+    "en": "SumUp payments",
+    "fr": "Paiements SumUp"
+  },
+  "version": "0.1.0",
+  "menuGroup": "connections",
+  "minCore": "0.48.0",
+  "description": {
+    "en": "Beta. Lets a shop take online payments through your own SumUp account, in euros, for Belgium and France. Payments go straight to you.",
+    "fr": "Bêta. Accepte des paiements en ligne avec votre propre compte SumUp, en euros, pour la Belgique et la France. L'argent va directement chez vous."
+  },
+  "author": "Helldog136",
+  "license": "Curiosa License 1.0",
+  "icon": "💳",
+  "main": "index.mjs",
+  "type": "utility",
+  "instances": "single",
+  "page": false,
+  "privacy": {
+    "en": "The shop sends SumUp the amount, the currency and the order number. Your customer enters their payment details on SumUp's own page, never on this site. For Bancontact, the first name, last name and country of the customer are also sent. Nothing else about them is sent.",
+    "fr": "La boutique envoie à SumUp le montant, la devise et le numéro de commande. Votre client saisit ses données de paiement sur la page de SumUp, jamais sur ce site. Pour Bancontact, le prénom, le nom et le pays du client sont aussi envoyés. Rien d'autre à son sujet n'est envoyé."
+  },
+  "permissions": [
+    "routes",
+    "storage",
+    "admin",
+    "secrets"
+  ],
+  "rights": [
+    {
+      "id": "payment.edit",
+      "label": {
+        "en": "change the payment settings",
+        "fr": "modifier les réglages de paiement"
+      },
+      "help": {
+        "en": "SumUp access code, merchant code and the payment of 1.00 EUR.",
+        "fr": "Code d'accès SumUp, code marchand et paiement de 1,00 €."
+      },
+      "sensitive": true,
+      "default": {
+        "admin": true,
+        "editor": false
+      }
+    }
+  ],
+  "offers": [
+    {
+      "service": "payment.provider",
+      "version": 1,
+      "each": true
+    }
+  ],
+  "requires": [
+    {
+      "service": "payment.consumer",
+      "min": 1,
+      "optional": true
+    }
+  ]
+}
