@@ -20,7 +20,7 @@ Turns a published article of your blog into a set of images ready for a carousel
 ## Good to know
 
 - Only a published article has cards.
-- A text too pale is pointed out before the download. The message names the text concerned, the measured contrast and what to change.
+- A text too pale is pointed out before the download. The message names the text concerned and what to change.
 - A picture from another site is not taken onto the cards.
 
 ## Since version 0.1.0

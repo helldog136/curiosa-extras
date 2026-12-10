@@ -78,7 +78,6 @@ The module names no font family of its own, so it carries no font licence. The f
 ## Limits (written)
 
 - **Contrast not measured**: a text on a picture or on a gradient (there is no solid colour behind it), and the shadow or border of a text box. A colour outside sRGB (`display-p3`, `oklch`…) is not measured either: the page says so with a warning, and the download waits for a second click.
-- **Solid background needed on `blog-cards.page`**: when that part is semi-transparent (`rgba`, alpha below 1), the module reads its background colour wrongly, and the contrast warning can fire wrongly or be skewed.
 - **PNG weight** is not checked (see "Downloads": a 1080 × 1350 PNG stays near 5.8 MB at most).
 - The JPEG files come from an sRGB canvas; whether a browser writes a colour profile in them is not checked (a file without one is read as sRGB).
 - The share sheet of a phone needs the click to be recent: after a long preparation a browser can refuse it, and the cards are then downloaded.

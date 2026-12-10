@@ -328,10 +328,13 @@
   let used = new Set(); // the looks of the texts drawn by the last drawing
   const norm = (() => { const n = document.createElement("canvas").getContext("2d"); return (c) => { n.fillStyle = "#000"; n.fillStyle = c; const a = n.fillStyle; n.fillStyle = "#fff"; n.fillStyle = c; return a === n.fillStyle ? a : String(c); }; })();
   const solid = (st) => (st.images.length ? null : st.bg);
+  /* A translucent colour is laid on the solid colour under it (the card under the sheet, the surface under the button) before the check; with nothing solid under it, the check lays it on white. */
+  const chan = (c) => { const h = /^#([0-9a-f]{6})$/i.exec(c); if (h) return [0, 2, 4].map((i) => parseInt(h[1].substr(i, 2), 16)).concat(1); const m = /^rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?\)$/.exec(c); return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null; };
+  const over = (top, base) => { const t = top && chan(norm(top)), b = base && chan(norm(base)); return t && b && t[3] < 1 && b[3] === 1 ? "rgb(" + [0, 1, 2].map((i) => Math.round(t[i] * t[3] + b[i] * (1 - t[3]))).join(",") + ")" : top; };
   function pairsOf() {
     const sheet = hasLook(L.page) ? L.page : null;
-    const surface = sheet && (sheet.images.length || visible(sheet.bg)) ? solid(sheet) : solid(L.card);
-    const cta = L.cta.images.length ? null : visible(L.cta.bg) ? L.cta.bg : surface;
+    const surface = sheet && (sheet.images.length || visible(sheet.bg)) ? over(solid(sheet), solid(L.card)) : solid(L.card);
+    const cta = L.cta.images.length ? null : visible(L.cta.bg) ? over(L.cta.bg, surface) : surface;
     const out = [];
     for (const st of used) {
       const part = Object.keys(L).find((k) => L[k] === st), bg = st === L.cta ? cta : surface;
