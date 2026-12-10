@@ -59,9 +59,16 @@ const percentText = (ctx, bp) => new Intl.NumberFormat(ctx.locale, { style: "per
 /** "−20 %" or "−5.00 €". */
 const discountText = (ctx, promo, currency) => `−${promo.kind === "percent" ? percentText(ctx, promo.valueBp) : formatMoney(promo.cents, currency, ctx.locale)}`;
 const dayText = (ctx, ms, zone) => new Intl.DateTimeFormat(ctx.locale, { timeZone: zone, dateStyle: "medium" }).format(new Date(ms));
+const oneLineText = (t) => t.replace(/\s/g, NBSP);   // the spaces of a date cannot break: a line of the list is one line high whatever the room
+/** "1–24 Dec 2026", "From 1 Jan 2027", "Until 24 Dec 2026", or "" (no dates). The month is written in letters; the whole text stays on one line. */
 function datesText(ctx, promo, zone) {
-  const from = promo.startsAt ? dayText(ctx, promo.startsAt, zone) : "", to = promo.endsAt ? dayText(ctx, promo.endsAt - 1, zone) : "";
-  return from && to ? ctx.t("promoRange", { from, to }) : from ? ctx.t("promoFrom", { date: from }) : to ? ctx.t("promoUntil", { date: to }) : "";
+  const first = promo.startsAt, last = promo.endsAt ? promo.endsAt - 1 : null;
+  if (first && last) {
+    let range;
+    try { range = new Intl.DateTimeFormat(ctx.locale, { timeZone: zone, dateStyle: "medium" }).formatRange(new Date(first), new Date(last)); } catch { range = `${dayText(ctx, first, zone)} – ${dayText(ctx, last, zone)}`; }
+    return oneLineText(range);
+  }
+  return oneLineText(first ? ctx.t("promoFrom", { date: dayText(ctx, first, zone) }) : last ? ctx.t("promoUntil", { date: dayText(ctx, last, zone) }) : "");
 }
 /** active | paused | ended | upcoming | used_up | off_server: the one word a code that is not simply working carries. */
 export function statusOf(ctx, promo, used, now) {
@@ -87,9 +94,11 @@ export async function promoBlocks(ctx, query, now = Date.now()) {
   blocks.push({ type: "markdown", text: ctx.t("promoIntro"), tab: TAB });
   if (can(ctx, "setup") && !Promo.singleServer(ctx) && codes.some(Promo.isLimited)) blocks.push({ type: "banner", tone: "warning", text: ctx.t("promoOneServerBanner"), href: "?tab=settings", tab: TAB });
   blocks.push({ type: "links", items: [{ label: ctx.t("promoAdd"), href: `${HERE}&promo=new`, presentation: "dialog" }], tab: TAB, touch: true });
+  // The "Dates" column exists only while at least one code has dates (an empty column on every line is noise); a code without dates shows a dash among the others.
+  const all = codes.map((c) => promoRow(ctx, c, name, zone, currency, now)), dated = all.some((r) => r[2] !== "");
   blocks.push({
-    type: "table", tab: TAB, touch: true, columns: [ctx.t("promoColCode"), ctx.t("promoColDiscount"), ctx.t("promoColDates"), ctx.t("promoColUsed"), ctx.t("colStatus")], searchable: true, filters: [{ column: 4 }], truncate: [0], pageSize: 50,
-    empty: ctx.t("promoEmpty"), rowIds: codes.map((c) => c.id), rows: codes.map((c) => promoRow(ctx, c, name, zone, currency, now)),
+    type: "table", tab: TAB, touch: true, columns: [ctx.t("promoColCode"), ctx.t("promoColDiscount"), ...(dated ? [ctx.t("promoColDates")] : []), ctx.t("promoColUsed"), ctx.t("colStatus")], searchable: true, filters: [{ column: dated ? 4 : 3 }], truncate: [0], pageSize: 50,
+    empty: ctx.t("promoEmpty"), rowIds: codes.map((c) => c.id), rows: dated ? all.map((r) => [r[0], r[1], r[2] || "–", r[3], r[4]]) : all.map((r) => [r[0], r[1], r[3], r[4]]),
     rowActions: [{ label: ctx.t("edit"), href: `${HERE}&promo={id}`, presentation: "dialog" }, { label: ctx.t("promoDelete"), action: "deletePromoCode", danger: true, confirm: ctx.t("promoDeleteConfirm") }],
   });
   return blocks;
@@ -142,7 +151,7 @@ async function promoDialog(ctx, id, codes, products, zone, currency) {
       { name: "perPerson", label: ctx.t("promoFPerPerson"), kind: "switch", folded: true, value: promo?.perPerson ? "on" : "", help: `${off ? `${ctx.t("promoNeedsServerHelp")} ` : ""}${ctx.t("promoPerPersonHelp")}` },
       { name: "minOrder", label: ctx.t("promoFMinOrder"), folded: true, value: promo?.minOrderCents ? centsToText(promo.minOrderCents) : "", example: "20.00", help: ctx.t("promoEmptyNoMinimum") },
       { name: "product", label: ctx.t("promoFProduct"), kind: "select", folded: true, value: target, options: productOptions },
-      { name: "confirmFull", label: ctx.t("promoFConfirmFull"), kind: "checkbox", folded: true, value: promo && coversAll(promo, products) ? "on" : "", help: ctx.t("promoConfirmFullHelp") },
+      { name: "confirmFull", label: ctx.t("promoFConfirmFull"), kind: "switch", folded: true, value: promo && coversAll(promo, products) ? "on" : "", help: ctx.t("promoConfirmFullHelp") },
     ],
   }];
 }

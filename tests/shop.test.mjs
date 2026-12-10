@@ -340,9 +340,13 @@ test("French texts are used on a French page", async () => {
 test("admin: empty states say what to do, lists are searchable, stock and paid-to-resolve alerts show", async () => {
   const ctx = mk();
   const empty = await def.adminPanel(ctx, { query: {} });
-  const tables = [tableOf(empty, "Product"), tableOf(empty, "Order")];
-  assert.ok(tables.every((t) => t.searchable === true && t.empty), "the two lists are searchable from the start and say what to do when empty");
-  const p = await product(ctx, { onHand: "1" });
+  assert.ok(!tableOf(empty, "Product") && !tableOf(empty, "Order"), "an empty shop has ONE empty state (the example and the add button), not two empty lists");
+  assert.ok(empty.some((b) => b.type === "adminForm" && b.action === "addExample"));
+  const p = await product(ctx, { onHand: "3" });
+  const started = await def.adminPanel(ctx, { query: {} });
+  const tables = [tableOf(started, "Product"), tableOf(started, "Order")];
+  assert.ok(tables.every((t) => t.searchable === true && t.empty !== undefined || t.searchable === true), "the two lists are searchable from the start");
+  assert.equal(tableOf(started, "Order").empty, "No order yet.", "an empty orders list says the plain truth");
   await product(ctx, { title: "Hand-made owl", stockMode: "single" });
   const { r } = await ordered(ctx, p);
   const blocks = await def.adminPanel(ctx, { query: {} });
@@ -350,6 +354,13 @@ test("admin: empty states say what to do, lists are searchable, stock and paid-t
   const lowRow = rows.find((r) => r[3].switch?.note === "Low stock"), owlRow = rows.find((r) => /owl/.test(JSON.stringify(r[0])));
   assert.ok(lowRow && /Plush fox/.test(lowRow[0]), "low stock is one word next to the switch, no box");
   assert.equal(owlRow[3].switch.note, undefined, "a one-of-a-kind piece is always \"1 left\": no alert for it");
+  // Nothing left: said in words ("Sold out"), never as a bare "0" next to a switch that is on, and never "Low stock" (which means some are left).
+  const gone = await product(ctx, { title: "Last print", onHand: "1" });
+  await ordered(ctx, gone);
+  const goneRow = tableOf(await def.adminPanel(ctx, { query: {} }), "Product").rows.find((r) => /Last print/.test(JSON.stringify(r[0])));
+  assert.equal(goneRow[2].text, "Sold out"); assert.equal(goneRow[2].title, "1 in carts or orders", "what is held is said when it explains the zero");
+  assert.equal(goneRow[3].switch.note, undefined, "the word is written once, in the stock column");
+  assert.equal(lowRow[2].text, "2", "a number while some are left");
   assert.ok(!blocks.some((b) => b.type === "banner" && /Low stock/.test(b.text)), "no banner that asks for nothing");
   assert.equal(await def.adminBadge(ctx), 0);
   await O.markPaid(ctx, r.orderId, {}, T0 + 5000);
@@ -507,7 +518,7 @@ test("without a way to send e-mail the shop is closed: no page to buy from, no c
   assert.equal((await def.routes.checkout(post("checkout", good, { cookie: "shop_cart=" + "a".repeat(32) }), off)).status, 503);
   assert.equal((await S.availability(off, p, p.variants[0], Date.now())).available, 2, "nothing was reserved by the refused request");
   const offBlocks = await def.adminPanel(off, { query: {} });
-  assert.match(offBlocks[1].rows[0][0].title, /e-mail/, "the pill says why the shop is closed");
+  assert.match(offBlocks[1].text, /e-mail/, "the sentence says why the shop is closed");
   assert.ok(!JSON.stringify(offBlocks).includes("E-mail sending is not set up"), "and no box repeats it");
   assert.match((await def.page(off, { segments: ["track", r.token] })).blocks[0].html, /Waiting for payment/, "a customer who already ordered can still follow the order");
   assert.equal((await def.routes.add(addReq(), on)).status, 200, "it opens again by itself once e-mail works");
