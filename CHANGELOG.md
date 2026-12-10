@@ -16,7 +16,7 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 ### Known limits
 
-- The shop and the payment modules are beta modules. Try them with test payments first, and read the limits written in the description of each module before you install it.
+- The shop and the payment modules are beta modules. Try them first with the test account of the payment provider, and read the limits written in the description of each module before you install it.
 
 ### For developers
 
