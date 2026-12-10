@@ -6,9 +6,10 @@
 // The page reads articles only through `ctx.api.entries.list`, which returns published articles only, and checks the publication date once more. Every case
 // that does not show cards gives the same answer, `NOT_FOUND`: the page of the site that does not exist, with nothing that tells a draft from an unknown address.
 
-import { splitArticle, LIMITS } from "./split.mjs";
-import { PROBES_HTML } from "./probes.mjs";
-import { closingCard } from "./closing.mjs";
+const v = new URL(import.meta.url).search; // the version of this file: a hot update reloads the neighbours too
+const { splitArticle, LIMITS } = await import(`./split.mjs${v}`);
+const { PROBES_HTML } = await import(`./probes.mjs${v}`);
+const { closingCard } = await import(`./closing.mjs${v}`);
 
 /** The one answer for "no cards here": no address, an unknown address, a draft, an article taken down, a blog without a public page. */
 export const NOT_FOUND = Object.freeze({ notFound: true });
