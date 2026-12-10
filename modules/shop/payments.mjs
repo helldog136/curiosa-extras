@@ -2,7 +2,7 @@
 // The shop knows no provider by name. It never receives card data (the customer pays on the provider's own page) and never trusts a notification:
 // a notification only carries the provider's own reference; the real state is always asked back from the provider.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const { LIMITS, onlineHoldMs, isToken } = await import(`./lib.mjs${v}`);
+const { LIMITS, onlineHoldMs, isToken, clean } = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const O = await import(`./orders.mjs${v}`);
 const M = await import(`./mail.mjs${v}`);
@@ -62,17 +62,30 @@ export async function retryProvider(ctx, order) {
 }
 export const holdFor = (ctx, provider) => (provider ? onlineHoldMs(ctx) : undefined);
 
+/**
+ * What the payment module is told about the customer (contract `payment.provider` v1, optional field `customer`): the first name, the last name and the country, nothing else
+ * (no e-mail address, no street, no phone). Some payment methods require these three (a bank redirect, for example). The country is the one the shop already asked:
+ * the delivery country chosen in the cart; it is left out when the shop asked none (one price for everyone, pickup). An order placed before 0.3.0 has one name only: nothing is sent.
+ */
+export function customerFor(order) {
+  const c = order?.customer ?? {};
+  const firstName = clean(c.firstName, LIMITS.firstName), lastName = clean(c.lastName, LIMITS.lastName);
+  if (!firstName || !lastName) return null;
+  const country = String(order.shipping?.country ?? "");
+  return { firstName, lastName, ...(/^[A-Z]{2}$/.test(country) ? { country } : {}) };
+}
+
 const trackUrl = (ctx, token) => `${String(ctx.api.siteUrl ?? "").replace(/\/+$/, "")}${ctx.instance.basePath ? `/${ctx.instance.basePath}` : ""}/track/${token}`;
 const httpsUrl = (u) => { try { const x = new URL(String(u)); return x.protocol === "https:" && !x.username && !x.password ? x.toString() : ""; } catch { return ""; } };
 
 /** Ask the provider for a hosted payment page for this order. Records the attempt. Returns { ok, url } | { ok: false, reason }. */
 export async function startPayment(ctx, order, token, provider, now = Date.now()) {
-  if (!provider) return { ok: false, reason: "no_provider" };
+  if (!provider) return noProvider(ctx, order, now);
   const attempt = (order.payment?.attempts?.length ?? 0) + 1;
   if (attempt > LIMITS.paymentAttempts) return { ok: false, reason: "too_many_attempts" };
   const r = await ctx.api.services.call(PROVIDER, "createCheckout", {
     idempotencyKey: `${order.id}:${attempt}`, amount: order.total, currency: order.currency, description: `${order.number}`.slice(0, 120),
-    returnUrl: trackUrl(ctx, token), metadata: { orderId: order.id }, locale: ctx.locale,
+    returnUrl: trackUrl(ctx, token), metadata: { orderId: order.id }, locale: ctx.locale, ...(customerFor(order) ? { customer: customerFor(order) } : {}),
   }, { provider: provider.id });
   const v = r.ok ? r.value : null;
   const url = v?.ok ? httpsUrl(v.checkoutUrl) : "";
@@ -87,6 +100,20 @@ export async function startPayment(ctx, order, token, provider, now = Date.now()
   await ctx.api.store.add("payrefs", { orderId: order.id }, { key: v.providerRef });
   return { ok: true, url };
 }
+
+/**
+ * No module can make a payment page for this order (the module it started with is no longer ready, or none is chosen): the order's tracking page must say so to the customer,
+ * so the attempt is written once in its history (`payment_unavailable`; a second try in a row adds nothing).
+ */
+async function noProvider(ctx, order, now) {
+  if (order?.id && Array.isArray(order.history) && order.history.at(-1)?.s !== "payment_unavailable") {
+    order.history = [...order.history, event("payment_unavailable", now, "system")].slice(-30);
+    await D.saveOrder(ctx, order);
+  }
+  return { ok: false, reason: "no_provider" };
+}
+/** The last thing that happened to the payment of this order is that no module could take it (see noProvider). */
+export const paymentUnavailable = (order) => order?.history?.at(-1)?.s === "payment_unavailable";
 
 /** Apply a state read from the provider. Idempotent: replaying it changes nothing more. */
 export async function applyStatus(ctx, order, status, now = Date.now()) {

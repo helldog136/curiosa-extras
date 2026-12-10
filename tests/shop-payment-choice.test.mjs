@@ -54,7 +54,7 @@ const post = (route, fields, cookie) => {
   return new Request(`https://example.test/m/x/${route}`, { method: "POST", body: f, headers: { "x-forwarded-for": `198.51.100.${(++ip % 250) + 1}`, accept: "application/json", ...(cookie ? { cookie } : {}) } });
 };
 const cookieOf = (res) => `shop_cart=${/shop_cart=([a-z2-7]{32})/.exec(res.headers.get("set-cookie"))[1]}`;
-const customer = { name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID };
+const customer = { firstName: "Camille", lastName: "Lune", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID };
 /** The customer adds the product and presses the checkout button, through the public routes. Returns the route's status and answer. */
 async function buy(ctx, p, extra = {}) {
   const add = await def.routes.add(post("add", { productId: p.id, variantId: p.variants[0].id, qty: "1" }), ctx);
@@ -78,7 +78,7 @@ test("nothing chosen: two modules ready is not a choice; the shop stays closed, 
   assert.equal(await ctx.api.store.count("orders"), 0);
   assert.deepEqual([ctx.pages.north.length, ctx.pages.south.length], [0, 0]);
   const step = card(await panel(ctx), "step-payment");
-  assert.deepEqual([step.state, step.reason, step.primary], ["notConfigured", "No payment method is chosen.", { label: "Choose the payment method", href: "?payment=1" }]);
+  assert.deepEqual([step.state, step.reason, step.primary], ["degraded", "The shop is closed: choose a payment method.", { label: "Choose the payment method", href: "?payment=1" }], "the only step left: the reason in plain words and the way to the choice");
 });
 
 test("the choice: one field with the ready modules only, nothing pre-selected; the shop opens on the chosen module and every call names it", async () => {
@@ -158,7 +158,7 @@ test("update of a shop set up before the choice existed: one module ready, nothi
   assert.equal(await ctx.api.store.getByKey("config", "payment"), null);
   assert.equal(await St.openState(ctx), "notSetUp", "closed until the seller chooses");
   const steps = (await panel(ctx)).filter((b) => b.type === "connection" && b.id.startsWith("step-")).map((b) => [b.id, b.state]);
-  assert.deepEqual(steps, [["step-seller", "configured"], ["step-payment", "notConfigured"], ["step-legal", "configured"]], "only the choice is asked");
+  assert.deepEqual(steps, [["step-seller", "configured"], ["step-payment", "degraded"], ["step-legal", "configured"]], "only the choice is asked: the shop that worked before is Degraded, with the reason");
   assert.ok((await def.adminActions.savePayment.run(ctx, { provider: NORTH })).ok);
   assert.equal(await St.openState(ctx), "open");
   const again = mk({ ready: { north: true, south: false }, store: ctx.api.store });

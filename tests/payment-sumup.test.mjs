@@ -45,7 +45,7 @@ async function wired(opts) {
   Object.assign(methods, { describe: () => Svc.describe(sum), createCheckout: (a) => Svc.createCheckout(sum, a), getStatus: (a) => Svc.getStatus(sum, a), refund: (a) => Svc.refund(sum, a) });
   return { shop, sum };
 }
-const good = { name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID };
+const good = { firstName: "Camille", lastName: "Lune", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID };
 async function product(ctx, over = {}) {
   const r = D.normaliseProduct({ title: "Plush fox", price: "12.50", stockMode: "tracked", onHand: "3", published: "on", ...over });
   return D.getProduct(ctx, await D.saveProduct(ctx, null, r.value));
@@ -377,5 +377,23 @@ test("the 1.00 EUR payment is real: only in real mode, refused on the server wit
     assert.equal(await form(sum), undefined, "trial mode: no button");
     assert.equal((await run({ confirmReal: "on" })).error, en.testNotReady);
     assert.doesNotMatch(JSON.stringify([en, fr, readJson(SUM, "module.json")]), /test payment|paiements? de test|\bVAT\b/i, "no « test » left for a real payment");
+  });
+});
+
+test("end to end: the shop sends a Belgian customer's first name, last name and country, so Bancontact is tried; a customer of another country keeps the hosted page", async () => {
+  const fs_ = fakeSumup();
+  await withFakeFetch(fs_.routes, async () => {
+    const { shop } = await wired();
+    const Ship = await import("../modules/shop/shipping.mjs");
+    await Ship.saveConfig(shop, Ship.normaliseConfig("zones", { homeCountry: "BE", price_home: "5", price_europe: "8", price_world: "" }).value);
+    const p = await product(shop);
+    const be = await buy(shop, p, { ...good, country: "BE" });
+    assert.match(be.pay.url, /^https:\/\/bank\.example\.test\/bancontact\//, "Bancontact is tried for a customer in Belgium");
+    assert.deepEqual(fs_.calls.find((c) => c.method === "PUT").body.personal_details, { first_name: "Camille", last_name: "Lune", country: "BE" });
+    const puts = fs_.calls.filter((c) => c.method === "PUT").length;
+    const frBuy = await buy(shop, p, { ...good, country: "FR" });
+    assert.match(frBuy.pay.url, /^https:\/\/checkout\.sumup\.com\//, "France: the hosted page");
+    assert.equal(fs_.calls.filter((c) => c.method === "PUT").length, puts);
+    assert.doesNotMatch(JSON.stringify(fs_.calls.map((c) => c.body)), /camille@example|Example street/, "no e-mail address and no street leave the site");
   });
 });

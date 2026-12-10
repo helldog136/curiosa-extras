@@ -28,7 +28,7 @@ function mk({ settings = {}, mailResult = { ok: true }, mailConfigured = true, l
   return ctx;
 }
 let addr = 0;
-const form = () => ({ name: "Camille", email: `camille${++addr}@example.org`, address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID });
+const form = () => ({ firstName: "Camille", lastName: "Lune", email: `camille${++addr}@example.org`, address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID });
 async function product(ctx, over = {}) {
   const r = D.normaliseProduct({ title: "Plush fox", price: "12.50", stockMode: "tracked", onHand: "50", published: "on", ...over });
   return D.getProduct(ctx, await D.saveProduct(ctx, null, r.value));

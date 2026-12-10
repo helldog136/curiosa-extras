@@ -5,7 +5,7 @@
     "en": "Shop (beta)",
     "fr": "Boutique (bêta)"
   },
-  "version": "0.2.0",
+  "version": "0.3.0",
   "menuGroup": "tools",
   "minCore": "0.59.0",
   "description": {

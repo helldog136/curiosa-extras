@@ -27,7 +27,7 @@ export async function describe(ctx) {
 }
 
 /** { idempotencyKey, amount (cents), currency, description, returnUrl, metadata?, locale?, customer? } → { ok, providerRef, checkoutUrl, expiresAt } | { ok: false, reason }.
- *  `customer` ({ firstName, lastName, country }) is optional and additive: the shop of today does not send it, so Bancontact is not offered until it does. */
+ *  `customer` ({ firstName, lastName, country }) is optional and additive: the shop sends it from 0.3.0 on (country only when the customer chose a delivery country); an older shop does not. */
 export async function createCheckout(ctx, args) {
   if (!(await describe(ctx)).ready) return { ok: false, reason: "not_ready" };
   const a = args && typeof args === "object" ? args : {};

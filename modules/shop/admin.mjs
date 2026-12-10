@@ -134,7 +134,8 @@ async function setupBlocks(ctx, setup) {
  * The payment method, as ONE card (step 2 of the setup, then the same card once the shop is set up, so the choice can still be changed):
  * - chosen and ready: Configured, the module on one line, ONE "Change" button (the window below);
  * - chosen but no longer ready: Degraded, with the way to fix it (the module's own page); "Change" too when another module is ready;
- * - nothing chosen and a module ready: Not configured, "Choose the payment method" (nothing is chosen for the seller, even with one module);
+ * - nothing chosen and a module ready: Not configured, "Choose the payment method" (nothing is chosen for the seller, even with one module); Degraded, "The shop is closed:
+ *   choose a payment method", when the choice is the only step left (a shop updated from before 0.2.0 is closed until then);
  * - no module ready: Not configured, the way to the module (or to install one).
  */
 const providerLabel = (ctx, p) => (p.mode === "test" ? ctx.t("providerTest", { name: p.name }) : p.name);
@@ -149,7 +150,11 @@ async function paymentBlocks(ctx, setup, title, id = "step-payment") {
     const open = { label: ctx.t("openProvider", { name: lost.name }), href: `/admin/instances/${lost.id}` };
     return [{ ...card, state: "degraded", summary: lost.name, reason: ctx.t("stepReason_paymentChosenNotReady"), primary: open, edit: setup.providers.length ? change : open }];
   }
-  if (setup.providers.length) return [{ ...card, state: "notConfigured", summary: "", reason: ctx.t("stepReason_paymentChoose"), primary: { label: ctx.t("choosePayment"), href: change.href } }];
+  if (setup.providers.length) {
+    // Only the choice keeps the shop closed (the other steps are done: a shop updated from before 0.2.0, or a seller who has not chosen yet): Degraded, the reason in plain words and the way to the choice.
+    const onlyThis = setup.steps.every((x) => x.id === "payment" || x.done);
+    return [{ ...card, state: onlyThis ? "degraded" : "notConfigured", summary: "", reason: ctx.t(onlyThis ? "stepReason_paymentClosed" : "stepReason_paymentChoose"), primary: { label: ctx.t("choosePayment"), href: change.href } }];
+  }
   const one = installed.length === 1 ? installed[0] : null;
   return [{
     ...card, state: "notConfigured", summary: "", reason: ctx.t(installed.length ? "stepReason_paymentNotReady" : "stepReason_paymentNone"),
@@ -420,7 +425,9 @@ async function orderDialog(ctx, id) {
   if (contact) {
     fields.push({ name: "details", kind: "hidden", value: "1" });
     fields.push({ name: "address", label: ctx.t("fAddress"), kind: "textarea", value: o.customer?.address ?? "", example: ctx.t("exAddress"), ...(o.shipping?.pickup ? { folded: true } : {}) });
-    fields.push({ name: "name", label: ctx.t("fCustomerName"), value: o.customer?.name ?? "", example: "Camille", folded: true });
+    // From 0.3.0 the first name and the last name are apart; an order placed before keeps its one name, shown and edited as it was written (never split by a guess).
+    if (L.hasNameParts(o.customer)) fields.push({ name: "firstName", label: ctx.t("fCustomerFirstName"), value: o.customer.firstName, example: "Camille", folded: true }, { name: "lastName", label: ctx.t("fCustomerLastName"), value: o.customer.lastName, example: "Lune", folded: true });
+    else fields.push({ name: "name", label: ctx.t("fCustomerName"), value: o.customer?.name ?? "", example: "Camille", folded: true });
     fields.push({ name: "email", label: ctx.t("fCustomerEmail"), kind: "email", value: o.customer?.email ?? "", example: "camille@example.org", folded: true });
   }
   if (!o.erased) {
@@ -622,8 +629,9 @@ const actions = {
 actions.saveOrder = async (ctx, values) => {
   if (!can(ctx, "manage") || !idOk(values.id)) return fail(ctx, "noRight");
   const contact = can(ctx, "email.view") && values.details === "1";
-  const r = await O.updateOrder(ctx, values.id, { tracking: values.tracking, note: values.note, hold: values.hold === "on", details: contact, name: values.name, email: values.email, address: values.address });
-  if (!r.ok && r.errors) return { errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, ctx.t(code === "address" ? "errAddress" : code === "email" ? "errEmail" : "errName")])) };
+  const r = await O.updateOrder(ctx, values.id, { tracking: values.tracking, note: values.note, hold: values.hold === "on", details: contact, firstName: values.firstName, lastName: values.lastName, name: values.name, email: values.email, address: values.address });
+  const say = { address: "errAddress", email: "errEmail", firstName: "errFirstName", lastName: "errLastName" };
+  if (!r.ok && r.errors) return { errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, ctx.t(say[code] ?? "errName")])) };
   if (!r.ok) return fail(ctx, "notFound");
   const before = values.state ? await D.getOrder(ctx, values.id) : null;
   if (values.state && values.state !== before?.state) {   // the choice starts on the present state: choosing it again changes nothing

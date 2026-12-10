@@ -35,7 +35,7 @@ const html = async (ctx, segments = []) => (await def.page(ctx, { segments })).b
 const rule = (selector) => new RegExp(`${selector.replace(/[.[\]()*+?^$|\\]/g, "\\$&")}\\{([^}]*)\\}`);
 const place = async (ctx, p) => {
   const c = await C.addToCart(ctx, null, { productId: p.id, variantId: p.variants[0].id, qty: 1 }, Date.now());
-  const r = await O.checkout(ctx, c.token, { name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: (await import("./helpers/shopOpen.mjs")).TERMS_ID }, Date.now(), { holdMs: 600_000 });
+  const r = await O.checkout(ctx, c.token, { firstName: "Camille", lastName: "Lune", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: (await import("./helpers/shopOpen.mjs")).TERMS_ID }, Date.now(), { holdMs: 600_000 });
   assert.equal(r.ok, true, JSON.stringify(r));
   return r;
 };
