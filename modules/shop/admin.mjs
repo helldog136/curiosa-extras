@@ -164,7 +164,7 @@ async function paymentBlocks(ctx, setup, title, id = "step-payment") {
   }];
 }
 /**
- * The window where the seller chooses the payment method: one list with the modules ready to take a payment, under an empty first entry « Choose a payment method ».
+ * The window where the seller chooses the payment method: one list with the modules ready to take a payment, under an empty first entry « Choose… ».
  * Nothing is pre-selected, not even a single module ready (no implicit choice): the empty entry is selected until the seller picks one, or the current choice once there is one.
  */
 async function paymentDialog(ctx) {

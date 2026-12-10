@@ -493,7 +493,7 @@
   "choosePayment": "Choose the payment method",
   "savePayment": "Save the payment method",
   "fPaymentMethod": "Payment method",
-  "paymentPick": "Choose a payment method",
+  "paymentPick": "Choose…",
   "errPaymentChoose": "Choose a method in the list, for example {example}.",
   "stepReason_paymentChoose": "No payment method is chosen. The shop is closed.",
   "stepReason_paymentChosenNotReady": "The chosen module is not ready. The shop is closed.",
