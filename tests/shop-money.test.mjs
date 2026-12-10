@@ -81,7 +81,7 @@ test("through the real checkout: the stored order has the same total, tax and li
       assert.ok(c.token, JSON.stringify(c)); token = c.token;
       wanted.push({ unit: p.variants[0].price, qty, taxRate: p.taxRate ?? 0 });
     }
-    const res = await O.checkout(ctx, token, { name: "Camille", email: `camille${i}@example.org`, address: "1 Example street, 1000 Brussels, Belgium", country, terms: TERMS_ID }, Date.now());
+    const res = await O.checkout(ctx, token, { firstName: "Camille", lastName: "Lune", email: `camille${i}@example.org`, address: "1 Example street, 1000 Brussels, Belgium", country, terms: TERMS_ID }, Date.now());
     assert.ok(res.ok, JSON.stringify(res));
     const q = Ship.quote(cfg, country);
     const was = oldTotals(wanted, q);
@@ -120,7 +120,7 @@ test("pricing never reads a price from the browser: a product's stored price is 
   const pr = D.normaliseProduct({ title: "Plush fox", price: "12.50", stockMode: "unlimited", published: "on" });
   const p = await D.getProduct(ctx, await D.saveProduct(ctx, null, pr.value));
   const c = await C.addToCart(ctx, null, { productId: p.id, variantId: "v1", qty: 2, price: 1, unit: 1, total: 1 }, Date.now());
-  const res = await O.checkout(ctx, c.token, { name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID }, Date.now());
+  const res = await O.checkout(ctx, c.token, { firstName: "Camille", lastName: "Lune", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID }, Date.now());
   assert.equal((await D.getOrder(ctx, res.orderId)).total, 2500);
 });
 

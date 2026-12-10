@@ -5,7 +5,7 @@
     "en": "Shop (beta)",
     "fr": "Boutique (bêta)"
   },
-  "version": "0.2.1",
+  "version": "0.3.0",
   "menuGroup": "tools",
   "minCore": "0.59.0",
   "description": {
@@ -21,8 +21,8 @@
   "page": true,
   "basePath": "shop",
   "privacy": {
-    "en": "Name, e-mail, address, accepted terms version and time are saved. Only the site team reads them. They are erased after the delay the site team has set, from the order's end. A dispute, a payment waiting for a refund or an unconfirmed refund holds them. Number, items, amounts and payment reference stay for the accounts. A one-use-per-person code also keeps your e-mail in coded form, erased with the rest. A private link shows your order. A cookie keeps your cart an hour; it holds no personal data.",
-    "fr": "Gardés : nom, e-mail, adresse, version des conditions acceptée et heure. Seule l'équipe les lit. Ils sont effacés après le délai fixé, dès la fin de commande. Un litige, un paiement qui attend un remboursement ou un remboursement non confirmé les garde. Numéro, articles, montants et référence du paiement restent (comptabilité). Un code « une fois par personne » garde l'e-mail codé, effacé de même. Un lien privé ouvre la commande. Le témoin du panier (1 h) ne contient aucune donnée personnelle."
+    "en": "Saved: name, e-mail, address, terms version and time. Only the site team reads them. They are erased after the delay the site team has set. A dispute, a payment waiting for a refund or an unconfirmed refund holds them. Number, items, amounts and payment reference stay for the accounts. A one-use-per-person code also keeps your e-mail in coded form, erased with the rest. Some payment methods get name and country. A private link shows your order. The cart cookie (1 h) holds no personal data.",
+    "fr": "Gardés : nom, e-mail, adresse, version des conditions acceptée et heure. Seule l'équipe les lit. Ils sont effacés après le délai fixé. Un litige, un paiement qui attend un remboursement ou un remboursement non confirmé les garde. Numéro, articles, montants et référence du paiement restent (comptabilité). Un code « une fois par personne » garde l'e-mail codé, effacé de même. Certains paiements reçoivent nom et pays. Un lien privé ouvre la commande. Témoin du panier (1 h) sans donnée personnelle."
   },
   "tabs": [
     {

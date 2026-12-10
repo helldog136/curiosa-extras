@@ -57,7 +57,7 @@ const post = (route, fields, cookie) => {
   return new Request(`https://example.test/m/x/${route}`, { method: "POST", body: f, headers: { "x-forwarded-for": `198.51.100.${(++ip % 250) + 1}`, accept: "application/json", ...(cookie ? { cookie } : {}) } });
 };
 const cookieOf = (res) => `shop_cart=${/shop_cart=([a-z2-7]{32})/.exec(res.headers.get("set-cookie"))[1]}`;
-const customer = { name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID };
+const customer = { firstName: "Camille", lastName: "Lune", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID };
 /** The customer adds the product and presses the checkout button, through the public routes. Returns the route's status and answer. */
 async function buy(ctx, p, extra = {}) {
   const add = await def.routes.add(post("add", { productId: p.id, variantId: p.variants[0].id, qty: "1" }), ctx);

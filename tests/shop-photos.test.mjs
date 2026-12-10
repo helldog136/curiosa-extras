@@ -123,6 +123,6 @@ test("the photos of a product are not part of an order (the order keeps title, o
   await save(ctx, { photos: gallery(a) });
   const p = await only(ctx);
   const c = await C.addToCart(ctx, null, { productId: p.id, variantId: "v1", qty: 1 }, Date.now());
-  const r = await O.checkout(ctx, c.token, { name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels", terms: TERMS_ID }, Date.now());
+  const r = await O.checkout(ctx, c.token, { firstName: "Camille", lastName: "Lune", email: "camille@example.org", address: "1 Example street, 1000 Brussels", terms: TERMS_ID }, Date.now());
   assert.doesNotMatch(JSON.stringify(await D.getOrder(ctx, r.orderId)), /\/uploads\//);
 });

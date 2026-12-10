@@ -41,7 +41,7 @@ function mk({ rights = ["manage", "email.view", "setup"], locale = "en", mailCon
   ctx.paymentPages = calls;
   return ctx;
 }
-const good = { name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID };
+const good = { firstName: "Camille", lastName: "Lune", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID };
 async function product(ctx, over = {}) {
   const r = D.normaliseProduct({ title: "Plush fox", price: "12.50", stockMode: "tracked", onHand: "5", published: "on", ...over });
   assert.ok(r.value, JSON.stringify(r.errors));

@@ -149,7 +149,9 @@ async function paymentBlocks(ctx, setup, title, id = "step-payment") {
   if (lost) {
     // The fix is on the module's own page; « Edit » opens the choice when another module is ready, else it leads to that same page (the window would have nothing to offer).
     const open = { label: ctx.t("openProvider", { name: lost.name }), href: `/admin/instances/${lost.id}` };
-    return [{ ...card, state: "degraded", summary: lost.name, reason: ctx.t("stepReason_paymentChosenNotReady"), primary: open, edit: setup.providers.length ? change : { href: open.href } }];
+    // WHY it is not ready, when the module says it in a word the shop knows (`describe().problems`, contract v1): trial mode, access code missing or refused, site not public.
+    const why = await P.notReadyReason(ctx, lost.id);
+    return [{ ...card, state: "degraded", summary: lost.name, reason: ctx.t(why ? `stepReason_paymentNotReady_${why}` : "stepReason_paymentChosenNotReady"), primary: open, edit: setup.providers.length ? change : { href: open.href } }];
   }
   if (setup.providers.length) return [{ ...card, state: "notConfigured", summary: "", reason: ctx.t("stepReason_paymentChoose"), primary: { label: ctx.t("choosePayment"), href: change.href } }];
   // Several modules installed, none ready: the first one is the card's button, the others one line each (like the legal pages): every card has its way forward.
@@ -280,6 +282,8 @@ async function shippingSection(ctx, manage, currency) {
   else summary = ctx.t("shipSummaryNone");
   const blocks = [{ type: "heading", text: ctx.t("shippingTitle") }];
   blocks.push({ type: "markdown", text: `**${summary}**` });
+  // No country is asked in these modes, so a payment method that needs the customer's country cannot be offered: one line says what that means for the seller.
+  if (cfg.mode !== "zones") blocks.push({ type: "markdown", text: ctx.t("shipNoCountryPayment") });
   if (manage) blocks.push({ type: "links", touch: true, items: Ship.MODES.map((m) => ({ label: ctx.t(`shipMode_${m}`), href: `?shipping=${m}`, presentation: "dialog" })) });
   return blocks;
 }
@@ -426,7 +430,9 @@ async function orderDialog(ctx, id) {
   if (contact) {
     fields.push({ name: "details", kind: "hidden", value: "1" });
     fields.push({ name: "address", label: ctx.t("fAddress"), kind: "textarea", value: o.customer?.address ?? "", example: ctx.t("exAddress"), ...(o.shipping?.pickup ? { folded: true } : {}) });
-    fields.push({ name: "name", label: ctx.t("fCustomerName"), value: o.customer?.name ?? "", example: "Camille", folded: true });
+    // From 0.3.0 the first name and the last name are apart; an order placed before keeps its one name, shown and edited as it was written (never split by a guess).
+    if (L.hasNameParts(o.customer)) fields.push({ name: "firstName", label: ctx.t("fCustomerFirstName"), value: o.customer.firstName, example: "Camille", folded: true }, { name: "lastName", label: ctx.t("fCustomerLastName"), value: o.customer.lastName, example: "Lune", folded: true });
+    else fields.push({ name: "name", label: ctx.t("fCustomerName"), value: o.customer?.name ?? "", example: "Camille", folded: true });
     fields.push({ name: "email", label: ctx.t("fCustomerEmail"), kind: "email", value: o.customer?.email ?? "", example: "camille@example.org", folded: true });
   }
   if (!o.erased) {
@@ -630,8 +636,9 @@ const actions = {
 actions.saveOrder = async (ctx, values) => {
   if (!can(ctx, "manage") || !idOk(values.id)) return fail(ctx, "noRight");
   const contact = can(ctx, "email.view") && values.details === "1";
-  const r = await O.updateOrder(ctx, values.id, { tracking: values.tracking, note: values.note, hold: values.hold === "on", details: contact, name: values.name, email: values.email, address: values.address });
-  if (!r.ok && r.errors) return { errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, ctx.t(code === "address" ? "errAddress" : code === "email" ? "errEmail" : "errName")])) };
+  const r = await O.updateOrder(ctx, values.id, { tracking: values.tracking, note: values.note, hold: values.hold === "on", details: contact, firstName: values.firstName, lastName: values.lastName, name: values.name, email: values.email, address: values.address });
+  const say = { address: "errAddress", email: "errEmail", firstName: "errFirstName", lastName: "errLastName" };
+  if (!r.ok && r.errors) return { errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, ctx.t(say[code] ?? "errName")])) };
   if (!r.ok) return fail(ctx, "notFound");
   const before = values.state ? await D.getOrder(ctx, values.id) : null;
   if (values.state && values.state !== before?.state) {   // the choice starts on the present state: choosing it again changes nothing

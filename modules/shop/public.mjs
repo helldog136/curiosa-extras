@@ -69,7 +69,7 @@ export async function page(ctx, { segments = [] } = {}) {
   const cfg = await Ship.readConfig(ctx);
   const shipData = JSON.stringify({ mode: cfg.mode, info: cfg.pickupInfo, countries: cfg.mode === "zones" ? Ship.countryOptions(ctx.locale).filter(([c]) => Ship.quote(cfg, c).ok) : [] });
   const t = JSON.stringify({ shipLabel: ctx.t("shipLabel"), shipFree: ctx.t("shipFree"), shipPickup: ctx.t("shipPickup"), shipNone: ctx.t("shipNone"), country: ctx.t("fCountry"), countryPick: ctx.t("countryPick"), errCountry: ctx.t("errCountry"), cart: ctx.t("cartTitle"), empty: ctx.t("cartEmpty"), remove: ctx.t("remove"), total: ctx.t("total"), left: ctx.t("timeLeft"), expired: ctx.t("cartExpired"),
-    name: ctx.t("fName"), email: ctx.t("fEmail"), address: ctx.t("fAddress"), order: ctx.t("placeOrder"), sold: ctx.t("soldOutNow"), errName: ctx.t("errName"), errEmail: ctx.t("errEmail"), errAddress: ctx.t("errAddress"),
+    firstName: ctx.t("fFirstName"), lastName: ctx.t("fLastName"), email: ctx.t("fEmail"), address: ctx.t("fAddress"), order: ctx.t("placeOrder"), sold: ctx.t("soldOutNow"), errFirstName: ctx.t("errFirstName"), errLastName: ctx.t("errLastName"), errEmail: ctx.t("errEmail"), errAddress: ctx.t("errAddress"),
     rate: ctx.t("errRate"), generic: ctx.t("errGeneric"), qty: ctx.t("qtyLimit"), closed: ctx.t("shopClosed"),
     accept: ctx.t("acceptTerms"), readTerms: ctx.t("readTerms"), errTerms: ctx.t("errTerms"), errTermsChanged: ctx.t("errTermsChanged"),
     promoOpen: ctx.t("promoOpen"), promoLabel: ctx.t("promoLabel"), promoApply: ctx.t("promoApply"), promoRemove: ctx.t("promoRemove"), promoLine: ctx.t("promoLine", { code: "{code}" }), promoInvalid: ctx.t("promoInvalid") });
@@ -113,11 +113,13 @@ async function trackPage(ctx, token) {
   const open = await St.isOpen(ctx);
   const again = (key) => (open ? `<form method="post" action="/m/${esc(ctx.instance.key)}/pay"><input type="hidden" name="t" value="${esc(token)}"><button class="sh-btn" type="submit">${esc(ctx.t(key))}</button></form>` : `<p role="status">${esc(ctx.t("shopClosed"))}</p>`);
   const contact = await contactLine(ctx);   // a payment that did not go through leaves a way to reach the shop besides trying again
+  // No module can take the payment of this order any more (the one it started with is not ready): the customer reads that, and what they can do (try later, reach the shop).
+  const unavailable = P.paymentUnavailable(order);
   const payBlock = !pay || !waiting ? "" : ["failed", "canceled", "expired"].includes(pay.state)
-    ? `<p role="status">${esc(ctx.t("payFailed"))}</p>${again("tryAgain")}${contact}`
+    ? `<p role="status">${esc(ctx.t(unavailable ? "payUnavailable" : "payFailed"))}</p>${again("tryAgain")}${contact}`
     : `<p><a class="sh-btn" style="display:inline-block;text-decoration:none;line-height:1.6" href="${esc(pay.checkoutUrl)}" rel="noopener">${esc(ctx.t("payNow"))}</a></p><p class="sh-muted">${esc(ctx.t("payPending"))}</p>`;
   const startFailed = order.state === "awaiting_payment" && !pay && order.history.some((h) => h.s === "payment_start_failed")
-    ? `<p role="status">${esc(ctx.t("payStartFailed"))}</p>${again("tryAgain")}${contact}` : "";
+    ? `<p role="status">${esc(ctx.t(unavailable ? "payUnavailable" : "payStartFailed"))}</p>${again("tryAgain")}${contact}` : "";
   // The present state is the title (with its date): the list holds only the steps before it, so no state is written twice.
   const steps = order.history.filter((h) => ORDER_STATES.includes(h.s)), last = steps[steps.length - 1];
   const nowAt = last && last.s === order.state ? last : null;

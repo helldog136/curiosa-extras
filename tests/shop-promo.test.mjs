@@ -44,7 +44,7 @@ function mk({ settings = { singleServer: true }, store, locale = "en" } = {}) {
   ctx.status = status;
   return ctx;
 }
-const form = (email = "camille@example.org") => ({ name: "Camille", email, address: "1 Example street, 1000 Brussels, Belgium", country: "", terms: TERMS_ID });
+const form = (email = "camille@example.org") => ({ firstName: "Camille", lastName: "Lune", email, address: "1 Example street, 1000 Brussels, Belgium", country: "", terms: TERMS_ID });
 async function product(ctx, price = "12.50", over = {}) {
   const r = D.normaliseProduct({ title: "Plush fox", price, stockMode: "unlimited", published: "on", ...over });
   return D.getProduct(ctx, await D.saveProduct(ctx, null, r.value));

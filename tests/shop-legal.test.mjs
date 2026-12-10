@@ -351,7 +351,7 @@ test("rights: the legal pages table and its windows are shown to the people with
 
 // ── 6. The acceptance at the checkout ───────────────────────────────────────────────────────────────────────────
 const cookieOf = (res) => /shop_cart=([a-z2-7]{32})/.exec(res.headers.get("set-cookie"))[1];
-const fields = (over = {}) => ({ name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID, ...over });
+const fields = (over = {}) => ({ firstName: "Camille", lastName: "Lune", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID, ...over });
 async function cartCookie(ctx, p) {
   const add = await def.routes.add(post("add", { productId: p.id, variantId: p.variants[0].id, qty: "1" }), ctx);
   assert.equal(add.status, 200);
@@ -372,8 +372,8 @@ test("checkout: the terms must be accepted; the server refuses a missing or an o
   assert.equal(old.status, 400); assert.deepEqual((await old.json()).errors, { terms: "changed" });
   assert.equal(await ctx.api.store.count("orders"), 0, "no order on a refusal");
   assert.equal((await C.viewCart(ctx, cookie.split("=")[1])).lines.length, 1, "the cart is kept");
-  const both = await (await def.routes.checkout(post("checkout", { name: "", email: "x", address: "a", terms: "" }, cookie), ctx)).json();
-  assert.deepEqual(Object.keys(both.errors).sort(), ["address", "email", "name", "terms"], "every error at once");
+  const both = await (await def.routes.checkout(post("checkout", { firstName: "", lastName: "", email: "x", address: "a", terms: "" }, cookie), ctx)).json();
+  assert.deepEqual(Object.keys(both.errors).sort(), ["address", "email", "firstName", "lastName", "terms"], "every error at once");
   const ok = await def.routes.checkout(post("checkout", fields(), cookie), ctx);
   assert.equal(ok.status, 200);
   const order = (await D.listOrders(ctx))[0];
@@ -597,7 +597,7 @@ test("privacy text: who is responsible, why, who receives the data, how long (th
 });
 test("public privacy text (module.json): the same facts in both languages, the cart cookie holds no personal data, a payment waiting for a refund holds the data", () => {
   const { en: pe, fr: pf } = manifest.privacy;
-  assert.match(pe, /holds no personal data/); assert.match(pf, /ne contient aucune donnée personnelle/, "the French text keeps the sentence the English one has");
+  assert.match(pe, /holds no personal data/); assert.match(pf, /sans donnée personnelle/, "the French text keeps the sentence the English one has");
   assert.match(pe, /a payment waiting for a refund/); assert.match(pf, /un paiement qui attend un remboursement/);
   assert.match(pe, /dispute/); assert.match(pf, /litige/);
   assert.doesNotMatch(JSON.stringify([en, fr, manifest.privacy]), /pour de vrai|for real\b/i, "a neutral phrase, not a familiar one");

@@ -44,7 +44,7 @@ function wired(opts) {
   Object.assign(methods, { describe: () => Svc.describe(mol), createCheckout: (a) => Svc.createCheckout(mol, a), getStatus: (a) => Svc.getStatus(mol, a), refund: (a) => Svc.refund(mol, a) });
   return { shop, mol };
 }
-const good = { name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID };
+const good = { firstName: "Camille", lastName: "Lune", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID };
 async function product(ctx, over = {}) {
   const r = D.normaliseProduct({ title: "Plush fox", price: "12.50", stockMode: "tracked", onHand: "3", published: "on", ...over });
   return D.getProduct(ctx, await D.saveProduct(ctx, null, r.value));
