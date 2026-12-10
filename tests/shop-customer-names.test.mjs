@@ -25,10 +25,10 @@ const Ret = await import("../modules/shop/retention.mjs");
 const NORTH = "id-north", SOUTH = "id-south";
 let n = 0;
 /** A set-up shop with two payment modules; `ctx.pages` keeps every createCheckout argument each module received. */
-function mk({ ready = { north: true, south: true }, choose = NORTH, seller = true, locale = "en" } = {}) {
+function mk({ ready = { north: true, south: true }, choose = NORTH, seller = true, locale = "en", problems = {} } = {}) {
   const pages = { north: [], south: [] };
   const methods = (name, label) => ({
-    describe: () => ({ ready: ready[name] === true, name: label, mode: "test" }),
+    describe: () => ({ ready: ready[name] === true, name: label, mode: "test", problems: ready[name] === true ? [] : (problems[name] ?? []) }),
     createCheckout: (a) => { pages[name].push(a); return { ok: true, providerRef: `${name}_${pages[name].length}`, checkoutUrl: `https://pay.example.org/${name}/${pages[name].length}`, expiresAt: null }; },
     getStatus: () => ({ ok: true, state: "failed", amount: 0, currency: "EUR" }),
   });
@@ -58,6 +58,7 @@ const cookieOf = (res) => `shop_cart=${/shop_cart=([a-z2-7]{32})/.exec(res.heade
 /** Through the public routes, as the page script does. */
 async function buyRoute(ctx, p, form) {
   const add = await def.routes.add(post("add", { productId: p.id, variantId: p.variants[0].id, qty: "1" }), ctx);
+  if (add.status !== 200) return add;   // closed: nothing is reserved
   return def.routes.checkout(post("checkout", form, cookieOf(add)), ctx);
 }
 /** Through the functions, to keep the tracking token. */
@@ -176,19 +177,72 @@ test("the module an order started with is no longer ready: the customer reads th
   for (const l of [en, fr]) assert.doesNotMatch(l.payUnavailable, /module|provider|prestataire|no_provider|!/i, "no jargon");
 });
 
-test("the payment card: when only the choice is left, Degraded with « The shop is closed: choose a payment method. » and the way to the choice; Not configured during the first setup", async () => {
-  const ctx = mk({ choose: null });
+test("the chosen module is not ready: the Degraded card says WHY when the module gives a word the shop knows, else the general reason", async () => {
+  for (const [problems, key] of [[["not_live"], "stepReason_paymentNotReady_trial"], [["no_key"], "stepReason_paymentNotReady_code"], [["bad_merchant"], "stepReason_paymentNotReady_codeRefused"], [["site_private"], "stepReason_paymentNotReady_private"], [["something_new"], "stepReason_paymentChosenNotReady"], [[], "stepReason_paymentChosenNotReady"]]) {
+    const ctx = mk({ problems: { north: problems } });
+    ctx.ready.north = false; St.forget(ctx);
+    const c = card(await def.adminPanel(ctx, { query: {} }), "step-payment");
+    assert.deepEqual([c.state, c.reason], ["degraded", en[key]], problems.join());
+    assert.deepEqual(adminPageErgonomicsProblems(await def.adminPanel(ctx, { query: {} })), []);
+  }
+  for (const l of [en, fr]) for (const k of Object.keys(en).filter((x) => x.startsWith("stepReason_paymentNotReady_"))) { assert.match(l[k], /(The shop is closed|La boutique est fermée)\.$/, k); assert.doesNotMatch(l[k], /mollie|sumup|clé|key\b|jeton|token/i, k); }
+});
+
+test("a chosen module that is uninstalled is no choice any more: Not configured, « no payment method is chosen »", async () => {
+  const ctx = mk({ choose: "id-gone" });
   const c = card(await def.adminPanel(ctx, { query: {} }), "step-payment");
-  assert.deepEqual([c.state, c.reason, c.primary], ["degraded", en.stepReason_paymentClosed, { label: en.choosePayment, href: "?payment=1" }]);
-  assert.equal(fr.stepReason_paymentClosed, "La boutique est fermée : choisissez un moyen de paiement.");
-  const first = mk({ choose: null, seller: false });
-  const f = card(await def.adminPanel(first, { query: {} }), "step-payment");
-  assert.deepEqual([f.state, f.reason], ["notConfigured", en.stepReason_paymentChoose]);
+  assert.deepEqual([c.state, c.reason, c.primary.href], ["notConfigured", en.stepReason_paymentChoose, "?payment=1"]);
+  assert.equal(await St.openState(ctx), "notSetUp");
+});
+
+test("without a delivery country (one price, pickup only) the shipping section says payment is by card only, in one line; with zones it says nothing", async () => {
+  const line = (blocks) => blocks.filter((b) => b.type === "markdown" && b.text === en.shipNoCountryPayment).length;
+  const ctx = mk();
+  assert.equal(line(await def.adminPanel(ctx, { query: {} })), 1, "pickup only (the default)");
+  await flat(ctx);
+  assert.equal(line(await def.adminPanel(ctx, { query: {} })), 1, "one price for everyone");
+  await zones(ctx);
+  assert.equal(line(await def.adminPanel(ctx, { query: {} })), 0, "the cart asks a country: nothing to say");
+  for (const l of [en, fr]) { assert.ok(l.shipNoCountryPayment.length <= 60); assert.doesNotMatch(l.shipNoCountryPayment, /mollie|sumup|bancontact/i, "no provider named"); }
+});
+
+test("the privacy section says what the shop sends to the payment provider: the names, and the country only where the cart asks for it", async () => {
+  const Legal = await import("../modules/shop/legal.mjs");
+  const ctx = mk();
+  const id = await St.readIdentity(ctx) ?? { name: "Atelier Lune Douce", address: "1 Example street, 1000 Brussels", email: "contact@example.org", vatStatus: "franchise", sellerKind: "person" };
+  const text = async (l) => Legal.LANGS.includes(l) && ["notice", "terms"].map((d) => Legal.generate(d, l, facts)).join("\n");
+  let facts = await Legal.factsOf(ctx, id);
+  assert.ok((await text("en")).includes(en.lg_data_payment)); assert.ok((await text("fr")).includes(fr.lg_data_payment));
+  await zones(ctx); facts = await Legal.factsOf(ctx, id);
+  assert.ok((await text("en")).includes(en.lg_data_payment_country)); assert.ok(!(await text("en")).includes(en.lg_data_payment));
+  for (const l of [en, fr]) for (const k of ["lg_data_payment", "lg_data_payment_country"]) assert.doesNotMatch(l[k], /mollie|sumup|lawyer|juriste|avocat|guarantee|garanti/i, k);
+});
+
+test("update 0.1.0 → 0.2.1 → 0.3.0: the shop is closed only until the choice (never again at 0.3.0), and the orders with one name are kept as they were", async () => {
+  // 0.1.0: no « config/payment », an order with one name.
+  const ctx = mk({ choose: null, ready: { north: true, south: false } });
+  await flat(ctx);
+  assert.equal((await buyRoute(ctx, await product(ctx), { ...who, country: "" })).status, 503, "0.2.x and later: no order while nothing is chosen");
+  const store = ctx.api.store;
+  await store.add("orders", { number: "N-261101-1000", state: "paid", provider: "manual", currency: "EUR", lines: [], total: 1250, includedTax: 0, customer: { name: "Camille Lune", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium" }, history: [], paidEventIds: [], payment: null, flag: "", tracking: "", privateNote: "" }, { key: "old-order" });
+  const before = JSON.stringify(store.dump("orders"));
+  assert.equal(await St.openState(ctx), "notSetUp", "after the update: closed until the choice");
+  assert.ok((await def.adminActions.savePayment.run(ctx, { provider: NORTH })).ok);
+  assert.equal(await St.openState(ctx), "open");
+  // 0.3.0 reads the same store: the choice is kept, the shop stays open, the old order is untouched and shown with its one name.
+  const next = mk({ choose: null, ready: { north: true, south: false } }); next.api.store = store; next.instance = ctx.instance;
+  assert.equal(await St.openState(next), "open", "0.3.0 does not close the shop again");
+  assert.equal(JSON.stringify(store.dump("orders")), before, "nothing rewritten");
+  const list = (await def.adminPanel(next, { query: {} })).find((x) => x.type === "table" && x.columns[0] === "Order");
+  assert.ok(list.rows.some((row) => /Camille Lune/.test(row[0].title)));
+  const res = await buyRoute(next, await product(next), { ...who, country: "" });
+  assert.equal(res.status, 200, "a new order with first name and last name");
+  assert.deepEqual(next.pages.north.at(-1).customer, { firstName: "Camille", lastName: "Lune" });
 });
 
 test("texts: EN and FR at parity, labels short without colon, polite and neutral, invented names only", () => {
   assert.deepEqual(Object.keys(en).sort(), Object.keys(fr).sort());
   for (const k of ["fFirstName", "fLastName", "fCustomerFirstName", "fCustomerLastName"]) for (const l of [en, fr]) { assert.ok(l[k].length <= 60, k); assert.ok(!/:\s*$/.test(l[k]), k); }
   assert.equal(en.fName, undefined, "the single name field is gone from the checkout");
-  for (const l of [en, fr]) for (const k of ["errFirstName", "errLastName", "payUnavailable", "stepReason_paymentClosed"]) assert.ok(l[k].split(/[.:]\s/).every((s) => s.split(/\s+/).length <= 20), k);
+  for (const l of [en, fr]) for (const k of ["errFirstName", "errLastName", "payUnavailable", "shipNoCountryPayment"]) assert.ok(l[k].split(/[.:]\s/).every((s) => s.split(/\s+/).length <= 20), k);
 });

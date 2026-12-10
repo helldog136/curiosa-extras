@@ -213,12 +213,12 @@ test("setup assistant: three steps, each done or to do, the shop stays closed un
   blocks = await blocksOf(ready);
   assert.deepEqual(steps(blocks).map((s) => s[1]), ["configured", "notConfigured", "notConfigured"]);
   const payStep = blocks.find((b) => b.id === "step-payment");
-  assert.deepEqual([payStep.reason, payStep.primary], ["No payment method is chosen.", { label: "Choose the payment method", href: "?payment=1" }]);
+  assert.deepEqual([payStep.reason, payStep.primary], ["No payment method is chosen. The shop is closed.", { label: "Choose the payment method", href: "?payment=1" }]);
   assert.equal((await St.setup(ready, { fresh: true })).steps[1].done, false);
   const choose = (await blocksOf(ready, { payment: "1" })).find((b) => b.type === "adminForm");
   assert.deepEqual([choose.presentation, choose.cancelHref, choose.action, choose.submitLabel], ["dialog", "?", "savePayment", "Save the payment method"]);
-  assert.deepEqual(choose.fields.map((f) => [f.name, f.kind, f.value, f.required]), [["provider", "segmented", "", true]], "one field, nothing chosen in advance");
-  assert.deepEqual(choose.fields[0].options, [{ value: FAKE_PROVIDER, label: "Fake, test mode" }], "only the modules that are ready");
+  assert.deepEqual(choose.fields.map((f) => [f.name, f.kind, f.value, f.required]), [["provider", "select", "", true]], "one field, nothing chosen in advance");
+  assert.deepEqual(choose.fields[0].options, [{ value: "", label: "Choose a payment method" }, { value: FAKE_PROVIDER, label: "Fake, test mode" }], "an empty first entry, then only the modules that are ready");
   assert.deepEqual(problems([choose]), []);
   const wrong = await def.adminActions.savePayment.run(ready, { provider: "id-elsewhere" });
   assert.deepEqual(Object.keys(wrong.errors), ["provider"], "a module that is not ready cannot be chosen; the error is under the field");
@@ -227,7 +227,7 @@ test("setup assistant: three steps, each done or to do, the shop stays closed un
   assert.equal(await P.readChoice(ready), FAKE_PROVIDER);
   blocks = await blocksOf(ready);
   assert.deepEqual(steps(blocks).map((s) => s[1]), ["configured", "configured", "notConfigured"]);
-  assert.deepEqual(blocks.find((b) => b.id === "step-payment").edit, { href: "?payment=1", label: "Change" }, "the choice is shown with ONE « Change » button");
+  assert.deepEqual(blocks.find((b) => b.id === "step-payment").edit, { href: "?payment=1" }, "the choice is shown with ONE button, the core's standard « Edit »");
   const legalStep = blocks.find((b) => b.id === "step-legal");
   assert.deepEqual([legalStep.primary, ...legalStep.rows.map((r) => r.primary)].map((x) => [x.label, x.href]), [["Publish the legal notice", "?legal=notice"], ["Publish the terms of sale", "?legal=terms"]], "one button per page still to publish");
   assert.match(blocks.find((b) => b.id === "step-payment").summary, /Fake, test mode/);
@@ -247,7 +247,7 @@ test("setup assistant: three steps, each done or to do, the shop stays closed un
   blocks = await blocksOf(ready);
   assert.deepEqual(steps(blocks), []); assert.ok(!headings(blocks).includes("Set up the shop"), "the card is gone when all three are done");
   const kept = blocks.find((b) => b.type === "connection" && b.id === "payment");
-  assert.deepEqual([kept.state, kept.summary, kept.edit], ["configured", "Fake, test mode", { href: "?payment=1", label: "Change" }], "once set up, the payment method stays one line with « Change »");
+  assert.deepEqual([kept.state, kept.summary, kept.edit], ["configured", "Fake, test mode", { href: "?payment=1" }], "once set up, the payment method stays one line with the core's « Edit »");
   assert.match(await html(ready), /Plush fox/, "the shop is open");
   assert.equal((await def.routes.add(post("add", { productId: p.id, variantId: "v1", qty: "1" }), ready)).status, 200);
   assert.deepEqual(problems(blocks), []);

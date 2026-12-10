@@ -61,6 +61,7 @@ export function generate(doc, lang, facts) {
     tr("lg_data_controller", { name: id.name, address: oneLine(id.address), email: id.email }),
     tr("lg_data_purposes"),
     tr(facts.ship.mode === "none" ? "lg_data_recipients_pickup" : "lg_data_recipients"),
+    tr(facts.ship.mode === "zones" ? "lg_data_payment_country" : "lg_data_payment"),   // what the shop itself sends to the payment module: the names, and the delivery country only where the cart asks for one
     tr("lg_data_summary", { days: facts.retentionDays }),
     tr("lg_data_rights", { email: id.email }),
     tr("lg_data_authority"),

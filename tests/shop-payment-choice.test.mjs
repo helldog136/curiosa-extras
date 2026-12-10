@@ -8,6 +8,9 @@ import { fakeCtx } from "./helpers/fakeCtx.mjs";
 import { memStore } from "./helpers/contactsStore.mjs";
 import { openShop, TERMS_ID } from "./helpers/shopOpen.mjs";
 import { adminPageErgonomicsProblems } from "./helpers/ergonomics.mjs";
+import { FAKE_KEY as SUMUP_KEY, FAKE_MERCHANT as SUMUP_MERCHANT } from "./helpers/fakeSumup.mjs";
+import { TEST_KEY as MOLLIE_KEY } from "./helpers/fakeMollie.mjs";
+import * as CoreKit from "./helpers/connectionKit.mjs";
 
 const DIR = new URL("../modules/shop", import.meta.url).pathname;
 const readJson = (p) => JSON.parse(fs.readFileSync(`${DIR}/${p}`, "utf8"));
@@ -78,7 +81,7 @@ test("nothing chosen: two modules ready is not a choice; the shop stays closed, 
   assert.equal(await ctx.api.store.count("orders"), 0);
   assert.deepEqual([ctx.pages.north.length, ctx.pages.south.length], [0, 0]);
   const step = card(await panel(ctx), "step-payment");
-  assert.deepEqual([step.state, step.reason, step.primary], ["degraded", "The shop is closed: choose a payment method.", { label: "Choose the payment method", href: "?payment=1" }], "the only step left: the reason in plain words and the way to the choice");
+  assert.deepEqual([step.state, step.reason, step.primary], ["notConfigured", "No payment method is chosen. The shop is closed.", { label: "Choose the payment method", href: "?payment=1" }]);
 });
 
 test("the choice: one field with the ready modules only, nothing pre-selected; the shop opens on the chosen module and every call names it", async () => {
@@ -86,11 +89,12 @@ test("the choice: one field with the ready modules only, nothing pre-selected; t
   await Ship.saveConfig(ctx, Ship.normaliseConfig("flat", { flat: "0" }).value);
   const p = await product(ctx);
   let dlg = (await panel(ctx, { payment: "1" })).find((b) => b.type === "adminForm");
-  assert.deepEqual(dlg.fields.map((f) => [f.name, f.kind, f.value, f.required]), [["provider", "segmented", "", true]], "one field, and even a single module ready is not chosen for the seller");
-  assert.deepEqual(dlg.fields[0].options, [{ value: NORTH, label: "North pay, test mode" }], "a module that is not ready is not offered");
+  assert.deepEqual(dlg.fields.map((f) => [f.name, f.kind, f.value, f.required]), [["provider", "select", "", true]], "one field, and even a single module ready is not chosen for the seller");
+  assert.deepEqual(dlg.fields[0].options, [{ value: "", label: "Choose a payment method" }, { value: NORTH, label: "North pay, test mode" }], "the empty entry is selected; a module that is not ready is not offered");
   assert.deepEqual(adminPageErgonomicsProblems([dlg]), []);
   assert.deepEqual(Object.keys((await def.adminActions.savePayment.run(ctx, { provider: SOUTH })).errors), ["provider"], "a module that is not ready cannot be chosen");
-  assert.deepEqual(Object.keys((await def.adminActions.savePayment.run(ctx, {})).errors), ["provider"], "an empty choice is an error under the field");
+  assert.deepEqual((await def.adminActions.savePayment.run(ctx, { provider: "" })).errors, { provider: "Choose a method in the list, for example North pay." }, "« Save » refuses the empty entry, under the field, with what to do and an example");
+  assert.deepEqual(Object.keys((await def.adminActions.savePayment.run(ctx, {})).errors), ["provider"], "no value at all: the same error");
   assert.equal(await P.readChoice(ctx), "");
   assert.ok((await def.adminActions.savePayment.run(ctx, { provider: NORTH })).ok);
   assert.equal(await St.openState(ctx), "open");
@@ -123,7 +127,7 @@ test("changing the choice: new orders use the new module; an order already start
   let o = (await D.listOrders(ctx))[0];
   assert.ok((await def.adminActions.savePayment.run(ctx, { provider: SOUTH })).ok);
   const blocks = await panel(ctx);
-  assert.deepEqual([card(blocks, "payment").state, card(blocks, "payment").summary, card(blocks, "payment").edit], ["configured", "South pay, test mode", { href: "?payment=1", label: "Change" }], "the choice: one line and « Change »");
+  assert.deepEqual([card(blocks, "payment").state, card(blocks, "payment").summary, card(blocks, "payment").edit], ["configured", "South pay, test mode", { href: "?payment=1" }], "the choice: one line and ONE button, the core's standard « Edit » (no label of its own)");
   assert.equal(card(blocks, "step-payment"), undefined, "the setup is done: no step card");
   assert.match((await buy(ctx, p)).body.url, /\/south\//, "a new order uses the new choice");
   // The first order's page failed: another page is asked through the public « Try again ». It is asked of the module the order started with.
@@ -138,35 +142,130 @@ test("changing the choice: new orders use the new module; an order already start
   assert.equal((await D.getOrder(ctx, o.id)).payment.providerId, NORTH);
 });
 
-test("the chosen module stops being ready: the shop closes, the card says Degraded with the way to fix it, and « Change » when another module is ready", async () => {
+test("the chosen module stops being ready: the shop closes, the card says Degraded with the reason and the way to fix it, and « Edit » when another module is ready", async () => {
   const ctx = mk({ choose: NORTH });
   assert.equal(await St.openState(ctx), "open");
+  const configured = await panel(ctx);
+  assert.equal(card(configured, "payment").state, "configured");
   ctx.ready.north = false;
   St.forget(ctx);
-  let c = card(await panel(ctx), "step-payment");
+  const degraded = await panel(ctx);
+  let c = card(degraded, "step-payment");
   assert.equal(await St.openState(ctx), "notSetUp", "closed: the choice is not replaced by another module");
-  assert.deepEqual([c.state, c.summary, c.reason, c.primary.href, c.edit], ["degraded", "North pay", "The chosen payment method is not ready.", `/admin/instances/${NORTH}`, { href: "?payment=1", label: "Change" }]);
+  assert.equal(card(degraded, "payment"), undefined, "one card for the payment, not two");
+  assert.deepEqual([c.state, c.summary, c.reason], ["degraded", "North pay", "The chosen module is not ready. The shop is closed."], "Degraded, not Not configured: something was chosen");
+  assert.deepEqual(c.primary, { label: "Open North pay", href: `/admin/instances/${NORTH}` }, "the way to fix it: the chosen module's own page");
+  assert.deepEqual(c.edit, { href: "?payment=1" }, "and the core's « Edit » to choose another ready module");
   ctx.ready.south = false;
   c = card(await panel(ctx), "step-payment");
-  assert.equal(c.edit.href, `/admin/instances/${NORTH}`, "no other module ready: no empty choice window");
-  assert.deepEqual(adminPageErgonomicsProblems(await panel(ctx)), []);
+  assert.deepEqual([c.state, c.primary.href, c.edit], ["degraded", `/admin/instances/${NORTH}`, { href: `/admin/instances/${NORTH}` }], "no other module ready: no empty choice window; « Edit » leads to the module where the fix is");
+  // FR: the same states, in the person's words.
+  const fctx = mk({ choose: NORTH, locale: "fr" });
+  fctx.ready.north = false;
+  const fc = card(await panel(fctx), "step-payment");
+  assert.deepEqual([fc.state, fc.reason, fc.primary.label], ["degraded", "Le module choisi n'est pas prêt. La boutique est fermée.", "Ouvrir North pay"]);
+  // Nothing chosen at all is NOT Degraded: Not configured, with the reason.
+  const none = mk({ ready: { north: false, south: false } });
+  const nc = card(await panel(none), "step-payment");
+  assert.deepEqual([nc.state, nc.reason, nc.edit, nc.primary.label, nc.rows.map((r) => r.primary.label)], ["notConfigured", "No payment module is ready. The shop is closed.", undefined, "Open North pay", ["Open South pay"]], "every module installed has its way forward");
+  for (const [state, blocks] of [["configured", configured], ["degraded", degraded], ["notConfigured", await panel(none)]]) assert.deepEqual(CoreKit.adminPageErgonomicsProblems(blocks, { state }), [], state);
 });
 
-test("update of a shop set up before the choice existed: one module ready, nothing chosen; the shop asks once, then stays open", async () => {
-  // The state an older version left: details and legal pages done, a module ready, no « payment » row.
-  const ctx = mk({ ready: { north: true, south: false } });
+test("update 0.1.0 to 0.2.x: a shop set up with the old settings (no « config/payment ») and ONE module ready is closed, says why, reopens on the choice, and loses nothing", async () => {
+  // The state 0.1.0 left: details and legal pages done, one module ready, products and orders, and no « payment » row (0.1.0 took the first ready module by itself).
+  const old = mk({ choose: NORTH, ready: { north: true, south: false } });
+  await Ship.saveConfig(old, Ship.normaliseConfig("flat", { flat: "0" }).value);
+  const p = await product(old);
+  assert.equal((await buy(old, p)).status, 200, "an order placed before the update");
+  const store = old.api.store;
+  const row = await store.getByKey("config", "payment");
+  await store.remove(row.id);   // the 0.1.0 store has no such row
+  const before = { products: store.dump("products"), orders: store.dump("orders"), config: store.dump("config").filter((r) => r.key !== "payment") };
+  assert.equal(before.orders.length, 1);
+  // The update: the 0.2.x code reads the same store.
+  const ctx = mk({ ready: { north: true, south: false }, store });
   assert.equal(await ctx.api.store.getByKey("config", "payment"), null);
-  assert.equal(await St.openState(ctx), "notSetUp", "closed until the seller chooses");
-  const steps = (await panel(ctx)).filter((b) => b.type === "connection" && b.id.startsWith("step-")).map((b) => [b.id, b.state]);
-  assert.deepEqual(steps, [["step-seller", "configured"], ["step-payment", "degraded"], ["step-legal", "configured"]], "only the choice is asked: the shop that worked before is Degraded, with the reason");
+  assert.equal(await St.openState(ctx), "notSetUp", "closed until the seller chooses, even with a single module ready");
+  assert.equal((await buy(ctx, p)).status, 503, "no new order while closed");
+  const blocks = await panel(ctx);
+  const steps = blocks.filter((b) => b.type === "connection" && b.id.startsWith("step-")).map((b) => [b.id, b.state]);
+  assert.deepEqual(steps, [["step-seller", "configured"], ["step-payment", "notConfigured"], ["step-legal", "configured"]], "only the choice is asked");
+  assert.deepEqual([card(blocks, "step-payment").reason, card(blocks, "step-payment").primary.href], ["No payment method is chosen. The shop is closed.", "?payment=1"]);
+  assert.equal((await panel(ctx, { payment: "1" })).find((b) => b.type === "adminForm").fields[0].value, "", "the window does not choose the single module for the seller");
+  assert.deepEqual({ products: store.dump("products"), orders: store.dump("orders"), config: store.dump("config") }, before, "the update itself writes nothing: products, orders and settings as they were");
   assert.ok((await def.adminActions.savePayment.run(ctx, { provider: NORTH })).ok);
-  assert.equal(await St.openState(ctx), "open");
-  const again = mk({ ready: { north: true, south: false }, store: ctx.api.store });
+  assert.equal(await St.openState(ctx), "open", "the choice reopens the shop");
+  assert.equal((await D.listOrders(ctx)).length, 1, "the order placed before the update is still there");
+  assert.deepEqual(store.dump("products"), before.products, "the products too");
+  assert.equal((await buy(ctx, p)).status, 200, "and a new order can be placed");
+  const again = mk({ ready: { north: true, south: false }, store });
   assert.equal(await St.openState(again), "open", "the choice is kept: it is asked once");
 });
 
+/**
+ * The real payment modules of this repository behind the same window: SumUp (both codes, real payments on) and Mollie (a test code), each answering « describe » from its
+ * own code, with invented codes only (tests/helpers/fakeSumup.mjs, fakeMollie.mjs). Nothing reaches a network: « describe » reads the codes and settings only.
+ */
+async function realProviders({ sumupReady = true, mollieReady = true, locale = "en" } = {}) {
+  const sumSvc = await import("../modules/payment-sumup/service.mjs"), molSvc = await import("../modules/payment-mollie/service.mjs");
+  const perms = (id) => readJsonAt(`../modules/${id}/module.json`).permissions;
+  const site = "https://shop.example.org";
+  const sum = fakeCtx({ key: `ps-sum${++n}`, moduleId: "payment-sumup", permissions: perms("payment-sumup"), secrets: sumupReady ? { sumupAccess: SUMUP_KEY, sumupMerchant: SUMUP_MERCHANT } : {}, siteUrl: site, locale: "en", messages: {} });
+  const mol = fakeCtx({ key: `ps-mol${n}`, moduleId: "payment-mollie", permissions: perms("payment-mollie"), secrets: mollieReady ? { mollieCode: MOLLIE_KEY } : {}, siteUrl: site, locale: "en", messages: {} });
+  for (const c of [sum, mol]) c.api.store = memStore();
+  if (sumupReady) await sumSvc.setLive(sum, true);
+  const ctx = fakeCtx({ mailConfigured: true, key: `ps-shop${n}`, basePath: "shop", moduleId: "shop", locale, defaultLocale: "en", locales: ["en", "fr"], messages: locale === "fr" ? fr : en, settings: {}, siteUrl: site, site: { name: "Atelier", tagline: "", logo: null },
+    serviceInstances: { "payment.provider": [
+      { instance: "sumup", name: "SumUp", methods: { describe: () => sumSvc.describe(sum) } },
+      { instance: "mollie", name: "Mollie", methods: { describe: () => molSvc.describe(mol) } },
+    ] } });
+  ctx.api.store = memStore({ start: Date.now() - 3_600_000 });
+  openShop(ctx, { payment: false, choose: null });
+  ctx.instance.id = `psid${n}`;
+  ctx.can = () => true;
+  return ctx;
+}
+const readJsonAt = (rel) => JSON.parse(fs.readFileSync(new URL(rel, import.meta.url), "utf8"));
+const choiceField = async (ctx) => (await panel(ctx, { payment: "1" })).find((b) => b.type === "adminForm").fields[0];
+
+test("the window with the real payment modules: one ready or two ready, the empty entry is selected, nothing is chosen, « Save » refuses the empty entry", async () => {
+  // One module ready (SumUp): the case of the capture, where the single module was already selected.
+  const one = await realProviders({ mollieReady: false });
+  let f = await choiceField(one);
+  assert.deepEqual([f.kind, f.value, f.required], ["select", "", true], "nothing pre-selected, even with a single module ready");
+  assert.deepEqual(f.options, [{ value: "", label: "Choose a payment method" }, { value: "id-sumup", label: "SumUp" }]);
+  assert.deepEqual((await def.adminActions.savePayment.run(one, { provider: "" })).errors, { provider: "Choose a method in the list, for example SumUp." });
+  assert.equal(await P.readChoice(one), "", "nothing stored");
+  assert.equal(await St.openState(one), "notSetUp");
+  assert.deepEqual(Object.keys((await def.adminActions.savePayment.run(one, { provider: "id-mollie" })).errors), ["provider"], "the module that is not ready cannot be saved");
+  assert.ok((await def.adminActions.savePayment.run(one, { provider: "id-sumup" })).ok);
+  assert.equal(await St.openState(one), "open");
+  assert.equal((await choiceField(one)).value, "id-sumup", "the window then shows the current choice");
+  // Two modules ready (SumUp, Mollie): the same window, both offered, still nothing selected.
+  const two = await realProviders();
+  f = await choiceField(two);
+  assert.deepEqual([f.kind, f.value], ["select", ""]);
+  assert.deepEqual(f.options, [{ value: "", label: "Choose a payment method" }, { value: "id-sumup", label: "SumUp" }, { value: "id-mollie", label: "Mollie, test mode" }]);
+  assert.deepEqual(adminPageErgonomicsProblems([(await panel(two, { payment: "1" })).find((b) => b.type === "adminForm")]), []);
+  assert.deepEqual((await def.adminActions.savePayment.run(two, {})).errors, { provider: "Choose a method in the list, for example SumUp." });
+  // The error stays within 60 signs, also with a module in test mode first in the list, in both languages.
+  const molFirst = await realProviders({ sumupReady: false });
+  const errEn = (await def.adminActions.savePayment.run(molFirst, {})).errors.provider;
+  assert.equal(errEn, "Choose a method in the list, for example Mollie.");
+  const frCtx = await realProviders({ sumupReady: false, locale: "fr" });
+  const errFr = (await def.adminActions.savePayment.run(frCtx, {})).errors.provider;
+  assert.equal(errFr, "Choisissez un moyen dans la liste, par exemple Mollie.");
+  for (const m of [errEn, errFr, en.errPaymentNoneReady, fr.errPaymentNoneReady]) assert.ok(m.length <= 60, m);
+  assert.equal(await St.openState(two), "notSetUp", "two ready modules are not a choice");
+  assert.ok((await def.adminActions.savePayment.run(two, { provider: "id-mollie" })).ok);
+  assert.equal((await St.setup(two, { fresh: true })).chosen?.id, "id-mollie");
+  // None ready any more: the error says where to go first.
+  const none = await realProviders({ sumupReady: false, mollieReady: false });
+  assert.deepEqual((await def.adminActions.savePayment.run(none, { provider: "" })).errors, { provider: "No payment module is ready. Configure one first." });
+});
+
 test("texts of the choice: EN and FR, short, no colon, no provider name; the shop code names no provider", () => {
-  for (const k of ["step_payment", "choosePayment", "changePayment", "savePayment", "fPaymentMethod", "paymentPick", "errPaymentChoose", "stepReason_paymentChoose", "stepReason_paymentChosenNotReady"]) {
+  for (const k of ["step_payment", "choosePayment", "savePayment", "fPaymentMethod", "paymentPick", "errPaymentChoose", "stepReason_paymentChoose", "stepReason_paymentChosenNotReady", "stepReason_paymentNotReady", "stepReason_paymentNone", "errPaymentNoneReady"]) {
     for (const l of [en, fr]) { assert.ok(l[k] && l[k].length <= 60, k); assert.ok(!/:/.test(l[k]), k); assert.doesNotMatch(l[k], /mollie|sumup/i, k); }
   }
   for (const f of fs.readdirSync(DIR).filter((x) => x.endsWith(".mjs"))) assert.doesNotMatch(fs.readFileSync(`${DIR}/${f}`, "utf8").replace(/^\s*\/\/.*$/gm, ""), /mollie|sumup/i, f);

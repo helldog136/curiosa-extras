@@ -28,6 +28,18 @@ export async function readyProviders(ctx) {
 export async function installedProviders(ctx) {
   try { return (await ctx.api.services.providers(PROVIDER)).slice(0, 10).map((p) => ({ id: String(p.id), name: String(p.name ?? "").slice(0, 60) })); } catch { return []; }
 }
+/**
+ * Why a provider is not ready, as one of the words the shop can say (null when it gives none the shop knows). Read from `describe().problems` (contract v1), first problem only:
+ * "trial" (real payments not turned on), "code" (the access code is missing), "codeRefused" (it is refused or of the wrong kind), "private" (the site is not public).
+ */
+const PROBLEMS = { not_live: "trial", no_key: "code", no_merchant: "code", bad_key: "codeRefused", bad_merchant: "codeRefused", live_key: "codeRefused", site_private: "private" };
+export async function notReadyReason(ctx, id) {
+  try {
+    const r = await ctx.api.services.call(PROVIDER, "describe", {}, { provider: id });
+    const first = Array.isArray(r?.value?.problems) ? r.value.problems[0] : null;
+    return (r?.ok && Object.hasOwn(PROBLEMS, first) && PROBLEMS[first]) || null;
+  } catch { return null; }
+}
 /** The ready provider with this id, or null. Never another one: there is no implicit choice. */
 export async function pickProvider(ctx, wantedId) {
   if (typeof wantedId !== "string" || !wantedId) return null;
