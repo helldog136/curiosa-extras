@@ -82,7 +82,7 @@ async function overview(ctx) {
   });
   }
   blocks.push(...(await shippingSection(ctx, manage, currency)));
-  if (setupRight && setup.complete) blocks.push(...(await paymentBlocks(ctx, setup, ctx.t("step_payment"), "payment")));   // once set up, the choice stays one card with "Change" (during the setup it is step 2)
+  if (setupRight && setup.complete) blocks.push(...(await paymentBlocks(ctx, setup, ctx.t("step_payment"), "payment")));   // once set up, the choice stays one card with the core's « Edit » (during the setup it is step 2)
   if (setupRight) blocks.push(...(await legalSection(ctx)));
   return blocks;
 }
@@ -132,33 +132,39 @@ async function setupBlocks(ctx, setup) {
 
 /**
  * The payment method, as ONE card (step 2 of the setup, then the same card once the shop is set up, so the choice can still be changed):
- * - chosen and ready: Configured, the module on one line, ONE "Change" button (the window below);
- * - chosen but no longer ready: Degraded, with the way to fix it (the module's own page); "Change" too when another module is ready;
+ * - chosen and ready: Configured, the module on one line, ONE button: the core's standard « Edit » (the window below);
+ * - chosen, still installed, no longer ready: Degraded, the reason (that module is not ready, so the shop is closed), the way to fix it (the module's own page),
+ *   and « Edit » to choose another method when another module is ready;
  * - nothing chosen and a module ready: Not configured, "Choose the payment method" (nothing is chosen for the seller, even with one module);
  * - no module ready: Not configured, the way to the module (or to install one).
+ * Every reason that is not "Configured" says the shop is closed: that is what the seller loses until the step is done.
  */
 const providerLabel = (ctx, p) => (p.mode === "test" ? ctx.t("providerTest", { name: p.name }) : p.name);
 async function paymentBlocks(ctx, setup, title, id = "step-payment") {
   const card = { type: "connection", id, title };
-  const change = { href: "?payment=1", label: ctx.t("changePayment") };
+  const change = { href: "?payment=1" };   // no label: the core's own « Edit », the same button as on every other card
   if (setup.chosen) return [{ ...card, state: "configured", summary: providerLabel(ctx, setup.chosen), edit: change }];
   const installed = await P.installedProviders(ctx);
   const lost = setup.choice ? installed.find((x) => x.id === setup.choice) : null;   // chosen, still installed, not ready
   if (lost) {
-    // The fix is on the module's own page; "Change" opens the choice only when another module is ready (else the window would have nothing to offer).
+    // The fix is on the module's own page; « Edit » opens the choice when another module is ready, else it leads to that same page (the window would have nothing to offer).
     const open = { label: ctx.t("openProvider", { name: lost.name }), href: `/admin/instances/${lost.id}` };
-    return [{ ...card, state: "degraded", summary: lost.name, reason: ctx.t("stepReason_paymentChosenNotReady"), primary: open, edit: setup.providers.length ? change : open }];
+    return [{ ...card, state: "degraded", summary: lost.name, reason: ctx.t("stepReason_paymentChosenNotReady"), primary: open, edit: setup.providers.length ? change : { href: open.href } }];
   }
   if (setup.providers.length) return [{ ...card, state: "notConfigured", summary: "", reason: ctx.t("stepReason_paymentChoose"), primary: { label: ctx.t("choosePayment"), href: change.href } }];
-  const one = installed.length === 1 ? installed[0] : null;
+  // Several modules installed, none ready: the first one is the card's button, the others one line each (like the legal pages): every card has its way forward.
+  const openOf = (x) => ({ label: ctx.t("openProvider", { name: x.name }), href: `/admin/instances/${x.id}` });
   return [{
     ...card, state: "notConfigured", summary: "", reason: ctx.t(installed.length ? "stepReason_paymentNotReady" : "stepReason_paymentNone"),
-    ...(one ? { primary: { label: ctx.t("openProvider", { name: one.name }), href: `/admin/instances/${one.id}` } } : {}),
-    ...(installed.length > 1 ? { rows: installed.map((x) => ({ text: x.name, state: "notConfigured", primary: { label: ctx.t("openProvider", { name: x.name }), href: `/admin/instances/${x.id}` } })) } : {}),
+    ...(installed.length ? { primary: openOf(installed[0]) } : {}),
+    ...(installed.length > 1 ? { rows: installed.slice(1).map((x) => ({ text: x.name, state: "notConfigured", primary: openOf(x) })) } : {}),
     ...(installed.length ? {} : { setup: [{ type: "suggestInstall", service: "payment.provider", reason: ctx.t("suggestProviderReason") }] }),
   }];
 }
-/** The window where the seller chooses the payment method: the modules ready to take a payment, and nothing pre-selected unless it is the current choice. One field. */
+/**
+ * The window where the seller chooses the payment method: one list with the modules ready to take a payment, under an empty first entry « Choose a payment method ».
+ * Nothing is pre-selected, not even a single module ready (no implicit choice): the empty entry is selected until the seller picks one, or the current choice once there is one.
+ */
 async function paymentDialog(ctx) {
   if (!can(ctx, "setup")) return [];
   const ready = await P.readyProviders(ctx), choice = await P.readChoice(ctx);
@@ -166,8 +172,8 @@ async function paymentDialog(ctx) {
   return [{
     type: "adminForm", touch: true, presentation: "dialog", action: "savePayment", cancelHref: "?", title: ctx.t("step_payment"), submitLabel: ctx.t("savePayment"),
     fields: [{
-      name: "provider", label: ctx.t("fPaymentMethod"), kind: ready.length <= 4 ? "segmented" : "select", required: true, value: ready.some((p) => p.id === choice) ? choice : "",
-      options: [...(ready.length > 4 ? [{ value: "", label: ctx.t("paymentPick") }] : []), ...ready.map((p) => ({ value: p.id, label: providerLabel(ctx, p) }))],
+      name: "provider", label: ctx.t("fPaymentMethod"), kind: "select", required: true, value: ready.some((p) => p.id === choice) ? choice : "",
+      options: [{ value: "", label: ctx.t("paymentPick") }, ...ready.map((p) => ({ value: p.id, label: providerLabel(ctx, p) }))],
     }],
   }];
 }
@@ -491,8 +497,10 @@ const actions = {
   /** Step 2 of the setup: the payment method. Only a module ready right now can be chosen; orders already started keep their own module. */
   async savePayment(ctx, values) {
     if (!can(ctx, "setup")) return fail(ctx, "noRightSetup");
-    const r = await P.saveChoice(ctx, String(values?.provider ?? ""), await P.readyProviders(ctx));
-    if (!r.ok) return r.reason === "choose" ? { errors: { provider: ctx.t("errPaymentChoose") } } : fail(ctx, "saveFailed");
+    const ready = await P.readyProviders(ctx);
+    const r = await P.saveChoice(ctx, String(values?.provider ?? ""), ready);
+    // The error sits under the field and says what to do, with a real entry of the list as the example (or, when none is ready any more, where to go first).
+    if (!r.ok) return r.reason === "choose" ? { errors: { provider: ready.length ? ctx.t("errPaymentChoose", { example: ready[0].name }) : ctx.t("errPaymentNoneReady") } } : fail(ctx, "saveFailed");
     St.forget(ctx);
     return { ok: ctx.t("saved") };
   },

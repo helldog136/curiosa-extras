@@ -472,8 +472,8 @@
   "shopIsClosed": "The shop is closed",
   "stepReason_seller": "Your name, address and contact e-mail are missing.",
   "completeSeller": "Complete your details",
-  "stepReason_paymentNotReady": "A payment module is installed but not ready.",
-  "stepReason_paymentNone": "No payment module is installed.",
+  "stepReason_paymentNotReady": "No payment module is ready. The shop is closed.",
+  "stepReason_paymentNone": "No payment module is installed. The shop is closed.",
   "providerTest": "{name}, test mode",
   "stepReason_legal": "Both pages must be published.",
   "legalSummary": "Legal notice and terms of sale published",
@@ -483,11 +483,11 @@
   "legalEditNotice": "Edit the legal notice",
   "stepReason_legalIdentity": "The pages are written from your details.",
   "choosePayment": "Choose the payment method",
-  "changePayment": "Change",
   "savePayment": "Save the payment method",
   "fPaymentMethod": "Payment method",
   "paymentPick": "Choose a payment method",
-  "errPaymentChoose": "Choose one of the payment methods in the list.",
-  "stepReason_paymentChoose": "No payment method is chosen.",
-  "stepReason_paymentChosenNotReady": "The chosen payment method is not ready."
+  "errPaymentChoose": "Choose a method in the list, for example {example}.",
+  "stepReason_paymentChoose": "No payment method is chosen. The shop is closed.",
+  "stepReason_paymentChosenNotReady": "The chosen module is not ready. The shop is closed.",
+  "errPaymentNoneReady": "No payment module is ready. Configure one first."
 }
