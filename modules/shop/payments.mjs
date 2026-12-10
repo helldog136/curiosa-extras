@@ -28,9 +28,37 @@ export async function readyProviders(ctx) {
 export async function installedProviders(ctx) {
   try { return (await ctx.api.services.providers(PROVIDER)).slice(0, 10).map((p) => ({ id: String(p.id), name: String(p.name ?? "").slice(0, 60) })); } catch { return []; }
 }
+/** The ready provider with this id, or null. Never another one: there is no implicit choice. */
 export async function pickProvider(ctx, wantedId) {
-  const ready = await readyProviders(ctx);
-  return ready.find((p) => p.id === wantedId) ?? ready[0] ?? null;
+  if (typeof wantedId !== "string" || !wantedId) return null;
+  return (await readyProviders(ctx)).find((p) => p.id === wantedId) ?? null;
+}
+
+// ── The seller's choice ────────────────────────────────────────────────────────────────────────────────────────
+// The seller chooses ONE payment module in the setup. Nothing is chosen for them: until a choice is saved, the shop stays closed (state.mjs), even with a single module ready.
+// The id is the one the core gives for the provider; an order keeps the id it started with (`order.payment.providerId`), so a later change never moves an order in progress.
+const CHOICE_KEY = "payment";
+const choiceIdOk = (x) => typeof x === "string" && /^[A-Za-z0-9_.:-]{1,80}$/.test(x);
+/** The id the seller chose, or "" (nothing chosen yet, or a damaged document). */
+export async function readChoice(ctx) {
+  const id = (await ctx.api.store.getByKey("config", CHOICE_KEY))?.data?.providerId;
+  return choiceIdOk(id) ? id : "";
+}
+/** Save the seller's choice. Only an id among `ready` is accepted: { ok: true } | { ok: false, reason: "choose" | "save" }. */
+export async function saveChoice(ctx, id, ready, now = Date.now()) {
+  if (!choiceIdOk(id) || !ready.some((p) => p.id === id)) return { ok: false, reason: "choose" };
+  const row = await ctx.api.store.getByKey("config", CHOICE_KEY), data = { providerId: id, at: now };
+  const ok = row ? await ctx.api.store.update(row.id, data) : Boolean(await ctx.api.store.add("config", data, { key: CHOICE_KEY }));
+  return ok ? { ok: true } : { ok: false, reason: "save" };
+}
+/** The provider a new order uses: the seller's choice when it is ready, else null (no payment page; the shop is closed anyway). */
+export async function chosenProvider(ctx) {
+  return pickProvider(ctx, await readChoice(ctx));
+}
+/** The provider for another payment page of an order: the one the order started with (its earlier pages are read from it), else the seller's choice. */
+export async function retryProvider(ctx, order) {
+  const started = order?.payment?.providerId;
+  return started ? pickProvider(ctx, String(started)) : chosenProvider(ctx);
 }
 export const holdFor = (ctx, provider) => (provider ? onlineHoldMs(ctx) : undefined);
 

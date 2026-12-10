@@ -73,7 +73,7 @@ test("#30 a failed payment leaves a way to reach the shop besides trying again; 
     const p = await product(ctx);
     const r = await place(ctx, p);
     const o = await D.getOrder(ctx, r.orderId);
-    o.payment = { providerId: "p-fake", providerRef: "tr_fake1x1", state: "failed", checkedAt: Date.now() }; await D.saveOrder(ctx, o);
+    o.payment = { providerId: "id-fake", providerRef: "tr_fake1x1", state: "failed", checkedAt: Date.now() }; await D.saveOrder(ctx, o);
     const track = (await html(ctx, ["track", r.token])).replaceAll("&#39;", "'");
     assert.ok(track.includes(messages.payFailed), locale);
     assert.ok(track.includes(`${word}<a class="sh-link" href="mailto:${SELLER.email}">${SELLER.email}</a>`), `${locale}: ${track.slice(track.indexOf("sh-contact") - 20, track.indexOf("sh-contact") + 200)}`);

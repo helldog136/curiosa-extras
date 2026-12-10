@@ -207,7 +207,7 @@
   "shopClosed": "La boutique est fermée.",
   "setupTitle": "Mettre la boutique en place",
   "step_seller": "Vos coordonnées",
-  "step_payment": "Paiement",
+  "step_payment": "Moyen de paiement",
   "step_legal": "Pages légales",
   "stepPartialTip": "Un détail obligatoire manque : la façon de vendre, le régime de TVA ou le numéro d'entreprise.",
   "addSeller": "Ajouter vos coordonnées",
@@ -481,5 +481,13 @@
   "legalNoneTip": "La page n'est pas encore en ligne. Publiez-la.",
   "soldOutHeldTip": "{n} dans des paniers ou des commandes",
   "legalEditNotice": "Modifier les mentions légales",
-  "stepReason_legalIdentity": "Les pages se rédigent à partir de vos coordonnées."
+  "stepReason_legalIdentity": "Les pages se rédigent à partir de vos coordonnées.",
+  "choosePayment": "Choisir le moyen de paiement",
+  "changePayment": "Changer",
+  "savePayment": "Enregistrer le moyen de paiement",
+  "fPaymentMethod": "Moyen de paiement",
+  "paymentPick": "Choisissez un moyen de paiement",
+  "errPaymentChoose": "Choisissez l'un des moyens de paiement de la liste.",
+  "stepReason_paymentChoose": "Aucun moyen de paiement n'est choisi.",
+  "stepReason_paymentChosenNotReady": "Le moyen de paiement choisi n'est pas prêt."
 }

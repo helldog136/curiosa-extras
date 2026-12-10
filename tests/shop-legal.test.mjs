@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
 import { memStore } from "./helpers/contactsStore.mjs";
-import { openShop, SELLER, TERMS_ID } from "./helpers/shopOpen.mjs";
+import { openShop, SELLER, TERMS_ID, FAKE_PROVIDER } from "./helpers/shopOpen.mjs";
 import { adminPageErgonomicsProblems, labelProblems, forbiddenWords, toneProblems } from "./helpers/ergonomics.mjs";
 import { cellText } from "@/core/adminkit/table";
 
@@ -25,9 +25,9 @@ let n = 0;
 /** A shop context. `legal: false`: no page published; `seller: false`: no details; `provider`: a payment module that answers "ready" (the one the administration reads live). */
 function mk({ rights = ["manage", "email.view", "setup"], locale = "en", mailConfigured = true, seller = true, legal = true, provider = true, store, settings = {} } = {}) {
   const methods = { describe: () => ({ ready: true, name: "Fake", mode: "test" }) };
-  const ctx = fakeCtx({ mailConfigured, key: `lg${++n}`, basePath: "shop", moduleId: "shop", locale, defaultLocale: "en", locales: ["en", "fr"], messages: locale === "en" ? en : fr, settings, site: { name: "Atelier", tagline: "", logo: null }, ...(provider ? { serviceInstances: { "payment.provider": [{ instance: `fake${n}`, name: "Fake", methods }] } } : {}) });
+  const ctx = fakeCtx({ mailConfigured, key: `lg${++n}`, basePath: "shop", moduleId: "shop", locale, defaultLocale: "en", locales: ["en", "fr"], messages: locale === "en" ? en : fr, settings, site: { name: "Atelier", tagline: "", logo: null }, ...(provider ? { serviceInstances: { "payment.provider": [{ instance: "fake", name: "Fake", methods }] } } : {}) });
   ctx.api.store = store ?? memStore({ start: Date.now() - 3_600_000 });
-  openShop(ctx, { seller: seller && !store, payment: false, legal: legal && !store });
+  openShop(ctx, { seller: seller && !store, payment: false, legal: legal && !store, choose: provider ? FAKE_PROVIDER : null });   // the seller chose the fake payment module
   ctx.instance.id = `lid${n}`;
   const set = new Set(rights);
   ctx.can = (r) => set.has(r);
@@ -508,7 +508,7 @@ test("N3: the administration shows the exact state the public gets: it reads the
   const methods = { describe: () => ({ ready, name: "Fake", mode: "test" }) };
   const ctx = fakeCtx({ mailConfigured: true, key: "lgN3", basePath: "shop", moduleId: "shop", locale: "en", defaultLocale: "en", locales: ["en", "fr"], messages: en, settings: {}, site: { name: "Atelier", tagline: "", logo: null }, serviceInstances: { "payment.provider": [{ instance: "fakeN3", name: "Fake", methods }] } });
   ctx.api.store = memStore({ start: Date.now() - 3_600_000 }); ctx.instance.id = "lidN3"; ctx.can = () => true;
-  openShop(ctx, { payment: false });
+  openShop(ctx, { payment: false, choose: "id-fakeN3" });
   const p = await product(ctx);
   const add = async () => (await def.routes.add(post("add", { productId: p.id, variantId: "v1", qty: "1" }), ctx)).status;
   const pill = async () => { const b = (await blocksOf(ctx))[1]; return /closed/.test(b.title ?? b.text) ? "Closed" : "Open"; };

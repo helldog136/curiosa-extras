@@ -28,7 +28,7 @@ export async function adminPanel(ctx, { query } = {}) {
   if (idOk(one(q.export))) return exportPage(ctx, one(q.export));
   if (idOk(one(q.variants))) return variantsPage(ctx, one(q.variants), one(q.variant));
   // A product or its stock is edited in a window above the list (the list keeps its search and place); the address stays the source of truth.
-  const dialog = idOk(one(q.order)) ? await orderDialog(ctx, one(q.order)) : idOk(one(q.refund)) ? await refundDialog(ctx, one(q.refund), one(q.payment)) : one(q.seller) === "1" ? await sellerDialog(ctx) : Legal.DOCS.includes(one(q.legal)) ? await legalDialog(ctx, one(q.legal), one(q.fresh) === "1") : one(q.edit) === "new" || idOk(one(q.edit)) ? await productDialog(ctx, one(q.edit)) : idOk(one(q.stock)) ? await stockDialog(ctx, one(q.stock)) : Ship.MODES.includes(one(q.shipping)) ? await shippingDialog(ctx, one(q.shipping)) : [];
+  const dialog = idOk(one(q.order)) ? await orderDialog(ctx, one(q.order)) : idOk(one(q.refund)) ? await refundDialog(ctx, one(q.refund), one(q.payment)) : one(q.seller) === "1" ? await sellerDialog(ctx) : one(q.payment) === "1" ? await paymentDialog(ctx) : Legal.DOCS.includes(one(q.legal)) ? await legalDialog(ctx, one(q.legal), one(q.fresh) === "1") : one(q.edit) === "new" || idOk(one(q.edit)) ? await productDialog(ctx, one(q.edit)) : idOk(one(q.stock)) ? await stockDialog(ctx, one(q.stock)) : Ship.MODES.includes(one(q.shipping)) ? await shippingDialog(ctx, one(q.shipping)) : [];
   return [...dialog, ...(await overview(ctx)), ...(await PA.promoBlocks(ctx, q))];   // the "Promo codes" tab: its blocks carry `tab`, and its window opens from its own address (`?tab=promos&promo=…`)
 }
 
@@ -82,6 +82,7 @@ async function overview(ctx) {
   });
   }
   blocks.push(...(await shippingSection(ctx, manage, currency)));
+  if (setupRight && setup.complete) blocks.push(...(await paymentBlocks(ctx, setup, ctx.t("step_payment"), "payment")));   // once set up, the choice stays one card with "Change" (during the setup it is step 2)
   if (setupRight) blocks.push(...(await legalSection(ctx)));
   return blocks;
 }
@@ -93,7 +94,7 @@ async function overview(ctx) {
  */
 function stateBlock(ctx, status, manage, setup) {
   const paused = status === "paused", open = status === "open";
-  const test = open && setup.providers.some((p) => p.mode === "test");
+  const test = open && setup.chosen?.mode === "test";
   const title = ctx.t(open ? (test ? "shopIsOpenTest" : "shopIsOpen") : paused ? "shopIsPaused" : "shopIsClosed");
   if (manage && (open || paused)) return { type: "adminForm", touch: true, action: paused ? "reopenShop" : "pauseShop", title, submitLabel: ctx.t(paused ? "reopenShop" : "pauseShop"), submitStyle: "secondary", fields: [{ name: "id", kind: "hidden", value: "" }] };
   const why = status === "notSetUp" ? ctx.t("closedTip_notSetUp") : status === "noMail" ? ctx.t("closedTip_noMail") : "";
@@ -117,18 +118,8 @@ async function setupBlocks(ctx, setup) {
     : partial
       ? { type: "connection", id: "step-seller", title: `1. ${ctx.t("step_seller")}`, state: "degraded", summary: (await St.readSeller(ctx))?.name ?? "", reason: ctx.t("stepPartialTip"), primary: { label: ctx.t("completeSeller"), href: sellerHref } }
       : { type: "connection", id: "step-seller", title: `1. ${ctx.t("step_seller")}`, state: "notConfigured", summary: "", reason: ctx.t("stepReason_seller"), primary: { label: ctx.t("addSeller"), href: sellerHref } });
-  // 2. Payment.
-  if (done.payment) {
-    blocks.push({ type: "connection", id: "step-payment", title: `2. ${ctx.t("step_payment")}`, state: "configured", summary: setup.providers.map((p) => (p.mode === "test" ? ctx.t("providerTest", { name: p.name }) : p.name)).join(" · "), edit: { href: `/admin/instances/${setup.providers[0].id}` } });
-  } else {
-    const installed = await P.installedProviders(ctx), one = installed.length === 1 ? installed[0] : null;
-    blocks.push({
-      type: "connection", id: "step-payment", title: `2. ${ctx.t("step_payment")}`, state: "notConfigured", summary: "", reason: ctx.t(installed.length ? "stepReason_paymentNotReady" : "stepReason_paymentNone"),
-      ...(one ? { primary: { label: ctx.t("openProvider", { name: one.name }), href: `/admin/instances/${one.id}` } } : {}),
-      ...(installed.length > 1 ? { rows: installed.map((x) => ({ text: x.name, state: "notConfigured", primary: { label: ctx.t("openProvider", { name: x.name }), href: `/admin/instances/${x.id}` } })) } : {}),
-      ...(installed.length ? {} : { setup: [{ type: "suggestInstall", service: "payment.provider", reason: ctx.t("suggestProviderReason") }] }),
-    });
-  }
+  // 2. The payment method: a module must be ready AND chosen by the seller.
+  blocks.push(...(await paymentBlocks(ctx, setup, `2. ${ctx.t("step_payment")}`)));
   // 3. Legal pages: each page still to publish has its own button (only once the details are complete: the texts are written from them).
   if (done.legal) blocks.push({ type: "connection", id: "step-legal", title: `3. ${ctx.t("step_legal")}`, state: "configured", summary: ctx.t("legalSummary"), edit: { href: "?legal=notice", label: ctx.t("legalEditNotice") } });
   else {
@@ -137,6 +128,48 @@ async function setupBlocks(ctx, setup) {
     blocks.push({ type: "connection", id: "step-legal", title: `3. ${ctx.t("step_legal")}`, state: "notConfigured", summary: "", reason: ctx.t(identity ? "stepReason_legal" : "stepReason_legalIdentity"), ...(identity ? { primary: todo[0].primary, ...(todo.length > 1 ? { rows: todo.slice(1) } : {}) } : { setup: [{ type: "markdown", text: ctx.t("legalTipIdentity") }] }) });   // before the details are complete there is nothing to press here: step 1 has the button
   }
   return blocks;
+}
+
+/**
+ * The payment method, as ONE card (step 2 of the setup, then the same card once the shop is set up, so the choice can still be changed):
+ * - chosen and ready: Configured, the module on one line, ONE "Change" button (the window below);
+ * - chosen but no longer ready: Degraded, with the way to fix it (the module's own page); "Change" too when another module is ready;
+ * - nothing chosen and a module ready: Not configured, "Choose the payment method" (nothing is chosen for the seller, even with one module);
+ * - no module ready: Not configured, the way to the module (or to install one).
+ */
+const providerLabel = (ctx, p) => (p.mode === "test" ? ctx.t("providerTest", { name: p.name }) : p.name);
+async function paymentBlocks(ctx, setup, title, id = "step-payment") {
+  const card = { type: "connection", id, title };
+  const change = { href: "?payment=1", label: ctx.t("changePayment") };
+  if (setup.chosen) return [{ ...card, state: "configured", summary: providerLabel(ctx, setup.chosen), edit: change }];
+  const installed = await P.installedProviders(ctx);
+  const lost = setup.choice ? installed.find((x) => x.id === setup.choice) : null;   // chosen, still installed, not ready
+  if (lost) {
+    // The fix is on the module's own page; "Change" opens the choice only when another module is ready (else the window would have nothing to offer).
+    const open = { label: ctx.t("openProvider", { name: lost.name }), href: `/admin/instances/${lost.id}` };
+    return [{ ...card, state: "degraded", summary: lost.name, reason: ctx.t("stepReason_paymentChosenNotReady"), primary: open, edit: setup.providers.length ? change : open }];
+  }
+  if (setup.providers.length) return [{ ...card, state: "notConfigured", summary: "", reason: ctx.t("stepReason_paymentChoose"), primary: { label: ctx.t("choosePayment"), href: change.href } }];
+  const one = installed.length === 1 ? installed[0] : null;
+  return [{
+    ...card, state: "notConfigured", summary: "", reason: ctx.t(installed.length ? "stepReason_paymentNotReady" : "stepReason_paymentNone"),
+    ...(one ? { primary: { label: ctx.t("openProvider", { name: one.name }), href: `/admin/instances/${one.id}` } } : {}),
+    ...(installed.length > 1 ? { rows: installed.map((x) => ({ text: x.name, state: "notConfigured", primary: { label: ctx.t("openProvider", { name: x.name }), href: `/admin/instances/${x.id}` } })) } : {}),
+    ...(installed.length ? {} : { setup: [{ type: "suggestInstall", service: "payment.provider", reason: ctx.t("suggestProviderReason") }] }),
+  }];
+}
+/** The window where the seller chooses the payment method: the modules ready to take a payment, and nothing pre-selected unless it is the current choice. One field. */
+async function paymentDialog(ctx) {
+  if (!can(ctx, "setup")) return [];
+  const ready = await P.readyProviders(ctx), choice = await P.readChoice(ctx);
+  if (!ready.length) return [];   // nothing to choose from: the card says what to do
+  return [{
+    type: "adminForm", touch: true, presentation: "dialog", action: "savePayment", cancelHref: "?", title: ctx.t("step_payment"), submitLabel: ctx.t("savePayment"),
+    fields: [{
+      name: "provider", label: ctx.t("fPaymentMethod"), kind: ready.length <= 4 ? "segmented" : "select", required: true, value: ready.some((p) => p.id === choice) ? choice : "",
+      options: [...(ready.length > 4 ? [{ value: "", label: ctx.t("paymentPick") }] : []), ...ready.map((p) => ({ value: p.id, label: providerLabel(ctx, p) }))],
+    }],
+  }];
 }
 
 /** The window where the seller writes who sells (step 1). Only for the people with the "set up the shop" right. */
@@ -433,7 +466,7 @@ async function exportPage(ctx, id) {
 
 const fail = (ctx, key) => ({ error: ctx.t(key) });
 /** The right each action asks for, checked by the core before the action runs (`{ right, run }`: a person of a custom role with the right can act; a bare function would be for the Administration role only). */
-const RIGHT = { saveSeller: "setup", saveLegal: "setup", refund: "setup", eraseNow: "setup" };   // money out and erasing customer data: the sensitive right of the Administration, never the editing right
+const RIGHT = { saveSeller: "setup", savePayment: "setup", saveLegal: "setup", refund: "setup", eraseNow: "setup" };   // money out and erasing customer data: the sensitive right of the Administration, never the editing right
 const actions = {
   /** The emergency control: says the state wanted, never flips. Whoever manages the shop can use it; nothing else changes (orders, payment notifications and the team's own work go on). */
   async pauseShop(ctx) {
@@ -452,6 +485,14 @@ const actions = {
     const r = St.normaliseSeller(values);
     if (r.errors) return { errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, ctx.t(`errSeller_${code}`)])) };
     if (!(await St.saveSeller(ctx, r.value))) return fail(ctx, "saveFailed");
+    St.forget(ctx);
+    return { ok: ctx.t("saved") };
+  },
+  /** Step 2 of the setup: the payment method. Only a module ready right now can be chosen; orders already started keep their own module. */
+  async savePayment(ctx, values) {
+    if (!can(ctx, "setup")) return fail(ctx, "noRightSetup");
+    const r = await P.saveChoice(ctx, String(values?.provider ?? ""), await P.readyProviders(ctx));
+    if (!r.ok) return r.reason === "choose" ? { errors: { provider: ctx.t("errPaymentChoose") } } : fail(ctx, "saveFailed");
     St.forget(ctx);
     return { ok: ctx.t("saved") };
   },

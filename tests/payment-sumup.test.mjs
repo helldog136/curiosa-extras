@@ -40,7 +40,7 @@ async function wired(opts) {
   const sum = fakeCtx({ key: `sumup${id}`, basePath: null, moduleId: "payment-sumup", locale: "en", defaultLocale: "en", locales: ["en"], messages: sumEn, permissions: SUM_PERMISSIONS, secrets, siteUrl,
     services: { "payment.consumer": { notify: (args) => shopDef.services["payment.consumer"].notify(shop, args) } } });
   for (const c of [shop, sum]) { c.api.store = memStore({ start: Date.now() - 3_600_000 }); c.can = () => true; }
-  openShop(shop, { payment: noProvider });
+  openShop(shop, { payment: noProvider, ...(noProvider ? {} : { choose: `id-sumup${id}` }) });   // the seller chose this module (nothing is chosen for them)
   if (live) await Svc.setLive(sum, true);
   Object.assign(methods, { describe: () => Svc.describe(sum), createCheckout: (a) => Svc.createCheckout(sum, a), getStatus: (a) => Svc.getStatus(sum, a), refund: (a) => Svc.refund(sum, a) });
   return { shop, sum };
@@ -53,7 +53,7 @@ async function product(ctx, over = {}) {
 const hook = (sum) => (request) => sumDef.routes.webhook(request, sum);
 async function buy(shop, p, form = good) {
   const c = await C.addToCart(shop, null, { productId: p.id, variantId: p.variants[0].id, qty: 1 }, Date.now());
-  const provider = await P.pickProvider(shop);
+  const provider = await P.chosenProvider(shop);
   const r = await O.checkout(shop, c.token, form, Date.now(), { holdMs: P.holdFor(shop, provider) });
   assert.equal(r.ok, true, JSON.stringify(r));
   const pay = provider ? await P.startPayment(shop, r.order, r.token, provider) : null;
@@ -104,7 +104,7 @@ test("trial mode creates no payment: nothing reaches SumUp and the shop never pi
     const { shop, sum } = await wired({ live: false });
     assert.deepEqual(await Svc.createCheckout(sum, args), { ok: false, reason: "not_ready" });
     assert.equal(fs_.calls.length, 0, "no call at all");
-    assert.equal(await P.pickProvider(shop), null, "the shop sees no payment module ready");
+    assert.equal(await P.chosenProvider(shop), null, "the shop sees no payment module ready");
     await Svc.setLive(sum, true);
     assert.equal((await Svc.createCheckout(sum, args)).ok, true);
   });
