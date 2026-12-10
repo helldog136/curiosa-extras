@@ -503,5 +503,5 @@
   "stepReason_paymentNotReady_codeRefused": "The module's access code is refused. The shop is closed.",
   "stepReason_paymentNotReady_private": "The site is not public. The shop is closed.",
   "errPaymentNoneReady": "No payment module is ready. Configure one first.",
-  "shipNoCountryPayment": "Without a delivery country, some payments are not offered."
+  "shipNoCountryPayment": "Without a country, some payments may not be offered."
 }
