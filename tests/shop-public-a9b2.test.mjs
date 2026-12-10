@@ -18,10 +18,10 @@ const O = await import("../modules/shop/orders.mjs");
 const css = fs.readFileSync(`${DIR}/public.mjs`, "utf8"), script = fs.readFileSync(`${DIR}/scripts/shop.js`, "utf8");
 
 let n = 0;
-function mk({ locale = "en", seller = true } = {}) {
+function mk({ locale = "en", seller = true, legal = true } = {}) {
   const ctx = fakeCtx({ mailConfigured: true, key: `pb${++n}`, basePath: "shop", moduleId: "shop", locale, defaultLocale: "en", locales: ["en", "fr"], messages: locale === "en" ? en : fr, settings: {}, logEvents: manifest.logEvents, site: { name: "Atelier", tagline: "", logo: null } });
   ctx.api.store = memStore({ start: Date.now() - 3_600_000 });
-  openShop(ctx, { seller });
+  openShop(ctx, { seller, legal });
   ctx.instance.id = `pbid${n}`;
   ctx.can = () => true;
   return ctx;
@@ -83,6 +83,10 @@ test("#30 a failed payment leaves a way to reach the shop besides trying again; 
   const ctx = mk(); const p = await product(ctx); const r = await place(ctx, p);
   const o = await D.getOrder(ctx, r.orderId); o.history.push({ s: "payment_start_failed", at: new Date().toISOString(), by: "system" }); await D.saveOrder(ctx, o);
   assert.match(await html(ctx, ["track", r.token]), /mailto:contact@example\.org/);
+  // The seller typed an address but the legal notice is not published: the address is not made public by the setup.
+  const unpub = await D.getOrder(ctx, r.orderId); assert.ok(unpub);
+  const row = await ctx.api.store.getByKey("config", "legal"); await ctx.api.store.update(row.id, { ...row.data, notice: null });
+  assert.doesNotMatch(await html(ctx, ["track", r.token]), /class="sh-contact"|mailto:/, "notice not published: no address after a failed payment");
   // No address known: no line, no invented one.
   const bare = mk({ seller: false }); const q = await product(bare);
   const placed = await C.addToCart(bare, null, { productId: q.id, variantId: q.variants[0].id, qty: 1 }, Date.now());
@@ -101,6 +105,9 @@ test("#31 a closed shop gives the address to write to and no invented reopening 
     assert.ok(page.includes(`href="mailto:${SELLER.email}"`));
     assert.doesNotMatch(page, /reopen|rouvr|\d{4}|Plush fox|sh-add/i, "no date, no product, no form");
   }
+  const unpublished = mk({ legal: false });   // set-up not finished: address typed, legal pages not published
+  assert.doesNotMatch(await html(unpublished), /class="sh-contact"|mailto:/, "closed before the legal notice is published: no address");
+  assert.match(await html(unpublished), /The shop is closed\./);
   const none = mk({ seller: false });
   assert.doesNotMatch(await html(none), /mailto:/, "no address known: the sentence alone");
 });
@@ -127,4 +134,12 @@ test("N6 removing a line takes the clicks the visitor saw, not one made since (a
   const f = new FormData(); f.set("rid", seen.rid); f.set("rids", seen.rids.join(","));
   assert.match(fs.readFileSync(`${DIR}/routes.mjs`, "utf8"), /get\("rids"\)/);
   assert.match(script, /rids: \(l\.rids \|\| \[l\.rid\]\)\.join\(","\)/);
+});
+
+test("an address with $& in it is written as typed in the contact line", async () => {
+  const ctx = mk(); await product(ctx);
+  const row = await ctx.api.store.getByKey("config", "seller"); await ctx.api.store.update(row.id, { ...row.data, email: "a$&b@example.org" });
+  assert.ok((await def.adminActions.pauseShop.run(ctx)).ok);
+  const page = await html(ctx);
+  assert.ok(page.includes(`href="mailto:a$&amp;b@example.org">a$&amp;b@example.org</a>`), page.slice(page.indexOf("class=\"sh-contact\"")));
 });

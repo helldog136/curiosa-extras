@@ -31,12 +31,13 @@ const CSS = `.sh{max-width:56rem;display:grid;gap:1rem}.sh *{box-sizing:border-b
 .sh-doc{line-height:1.6}.sh-doc h2{font-size:1.1rem;margin:1.25rem 0 .4rem}.sh-doc p,.sh-doc ul{margin:.4rem 0;overflow-wrap:anywhere}.sh-doc ul{padding-left:1.25rem}.sh-nav{display:flex;flex-wrap:wrap;gap:.5rem 1rem;margin:0;padding:0;list-style:none}.sh-nav a{display:inline-block;min-height:44px;line-height:44px}`;
 const style = () => `<style>${CSS}</style>`;
 
-/** How to reach the person who sells, written from the contact address already printed on the legal pages; empty while no address is known (nothing is made up). */
+/** How to reach the person who sells: the address of the legal notice, and only once that page is published (typing it in the setup publishes nothing). Empty otherwise: nothing is made up. */
 async function contactLine(ctx) {
+  if (!(await Legal.current(ctx, "notice"))) return "";
   const seller = await St.readSeller(ctx);
   if (!seller) return "";
   const link = `<a class="sh-link" href="mailto:${esc(seller.email)}">${esc(seller.email)}</a>`;
-  return `<p class="sh-contact">${esc(ctx.t("contactLine", { email: seller.email })).replace(esc(seller.email), link)}</p>`;
+  return `<p class="sh-contact">${esc(ctx.t("contactLine", { email: "\u0001" })).replace("\u0001", () => link)}</p>`;
 }
 
 const stockNote = (ctx, a) => (a.available === Infinity ? "" : a.available <= 0 ? ctx.t("soldOut") : a.available <= num(ctx.setting("lowStock"), 2, 0, 100) ? ctx.t("fewLeft", { n: a.available }) : "");
