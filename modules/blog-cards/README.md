@@ -1,6 +1,6 @@
-# Carousel cards (not published yet)
+# Carousel cards
 
-Prepares, from a published blog article, images ready for a carousel. **The module is not offered in the catalogue yet** (`catalogue/unpublished.json`).
+Prepares, from a published blog article, images ready for a carousel (JPEG for Instagram, or PNG), to download or to share from a phone.
 
 ## Use
 
@@ -75,9 +75,11 @@ The module embeds no font file and loads nothing from another site. The cards us
 
 The module names no font family of its own, so it carries no font licence. The families behind `--v-font` and `--sk-font-heading` are chosen by the site (core and skin); their licences belong to the core or to the skin that serves them and are **not checked here**. When the fonts are not loaded after 3 seconds, the page says so and the cards are drawn with what the browser has.
 
-## Limits (written)
+## Limits
 
 - **Contrast not measured**: a text on a picture or on a gradient (there is no solid colour behind it), and the shadow or border of a text box. A colour outside sRGB (`display-p3`, `oklch`…) is not measured either: the page says so with a warning, and the download waits for a second click.
+- **A translucent sheet** (`blog-cards.page`) is laid on the colour of the card under it only when both are sRGB colours and the card has no picture or gradient; otherwise the check lays it on white, which can differ from what the card shows.
+- **Fonts**: the module embeds none; the licences of the fonts of the site and of the skin are not checked here (see "Fonts").
 - **PNG weight** is not checked (see "Downloads": a 1080 × 1350 PNG stays near 5.8 MB at most).
 - The JPEG files come from an sRGB canvas; whether a browser writes a colour profile in them is not checked (a file without one is read as sRGB).
 - The share sheet of a phone needs the click to be recent: after a long preparation a browser can refuse it, and the cards are then downloaded.
