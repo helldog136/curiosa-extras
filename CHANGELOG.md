@@ -4,6 +4,35 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.129.0 — 2026-12-11
+
+*In short: the shop (beta) now asks you to choose its payment method and stays closed until you do. After the update, an existing shop is closed until you choose it. Nothing changes on a site that does not use the shop.*
+
+### What you need to do
+
+- **After the update, an existing shop closes until you choose its payment method.** This only concerns the shop, which is in beta. Open the shop and choose the method once, even if only one payment module is ready: the shop opens again.
+
+### Improvements
+
+- **The shop asks you to choose its payment method.** It stays closed until a method is chosen. You can change the choice later.
+- **The payment card of the shop says what is missing.** It shows "Degraded" or "Not configured" with the reason, and the usual "Edit" button.
+- **At the checkout, the customer writes a first name and a last name in two fields.** Orders placed before keep their one name.
+- **With delivery zones, a line under the greyed order button says "Choose a country to continue".** It goes away once a country is chosen.
+- **You can choose SumUp payments (beta) as the payment method of the shop.**
+- **The legal pages of the shop say what the payment provider receives.** Use "Start again from my details" to write this sentence into your published pages.
+
+### Fixed
+
+- **The links to the legal notice and the terms of sale of the shop now open the pages.** They pointed at an address that did not exist.
+
+### Known limits
+
+- The shop and the payment modules are still beta modules. Try them first with the test account of the payment provider.
+
+### For developers
+
+- `shop` 0.1.0 to 0.3.2; `payment-sumup` and `payment-mollie` stay 0.1.0, `minCore` stays 0.59.0. No module of the stable catalogue changes. `catalogue/index.json` and `catalogue/beta-index.json` are pinned on `v1.129.0`; `blog-cards` stays in `catalogue/unpublished.json`. See `docs/changelog-parts/shop-payment-choice.md`, `shop-choice-label.md`, `shop-country-hint.md` and `payment-sumup.md`.
+
 ## 1.128.0 — 2026-12-10
 
 *In short: a shop and two payment modules (Mollie and SumUp) arrive in beta. They are hidden by default in the catalogue, ask you to confirm before installing, and need Curiosa 0.59.0 or later. Nothing changes on a site that does not install them.*
