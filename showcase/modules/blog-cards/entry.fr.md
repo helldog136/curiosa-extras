@@ -4,6 +4,7 @@ Transforme un article publié de votre blog en une série d'images prêtes pour 
 
 - Découpe le texte de l'article en cartes courtes, faciles à lire.
 - Dessine chaque carte avec les couleurs et les polices de votre site.
+- Numérote chaque carte en bas à droite, par exemple 2/6.
 - Ajoute une carte d'ouverture avec le titre, et une carte finale avec l'adresse de votre site.
 - Télécharge les cartes en JPEG pour Instagram, ou en PNG.
 - Sur un téléphone qui le permet, envoie les cartes directement au menu de partage.

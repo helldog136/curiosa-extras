@@ -51,7 +51,7 @@
       family: s.fontFamily || "sans-serif", weight: s.fontWeight || "400", style: s.fontStyle || "normal",
       transform: s.textTransform, spacing: s.letterSpacing === "normal" ? "0px" : s.letterSpacing,
       bw: num(s.borderTopWidth), bs: s.borderTopStyle, bc: s.borderTopColor, radius: num(s.borderTopLeftRadius), shadow: shadowOf(s.boxShadow),
-      w: num(s.width), h: num(s.height),
+      w: num(s.width), h: num(s.height), pad: num(s.paddingLeft),
     };
   }
   const hasLook = (st) => !!st && (visible(st.bg) || st.images.length > 0 || (st.bw > 0 && st.bs !== "none") || !!st.shadow);
@@ -190,8 +190,26 @@
   const ruleH = () => (hasLook(L.rule) ? Math.max(2, Math.min(40, (L.rule.h || 0) + 2 * (L.rule.bs === "none" ? 0 : L.rule.bw))) : 0);
   const frame = () => (hasLook(L.page) ? { x: 48, y: 48, w: W - 96, h: H - 96, inner: 96 } : { x: 0, y: 0, w: W, h: H, inner: SAFE });
   const ornamentH = () => (L.ornament.images.length && L.ornament.h > 0 ? Math.min(240, L.ornament.h) : 0);
-  /** The text area of a content card. */
-  const area = () => { const f = frame(), o = ornamentH(); return { x: f.inner, y: f.inner + 48 + 56, w: W - 2 * f.inner, h: H - 2 * f.inner - 48 - 56 - (o ? o + 32 : 0) }; };
+  /* The page number "n/x" (x: every card, the last one included) in a plate drawn with the box of blog-cards.card-number, anchored bottom right (right edge
+     W − inner, bottom H − inner): 160 × 72 unless the skin sets its size, 240 × 160 at most; padding 14 px at most; text 40 px, down to 32 px, centred.
+     The plate grows up to 240 px when the number needs it. Drawn last: nothing covers it. Its zone is cut out of the corners; the text and the ornament stay above its band. */
+  const FOLIO = { w: 160, h: 72, maxW: 240, maxH: 160, pad: 14, size: 40, min: 32 };
+  const folioH = () => Math.min(FOLIO.maxH, Math.max(FOLIO.size + 8, L.number.h || FOLIO.h));
+  const foot = () => folioH() + 32;
+  function folio(g, n, total) {
+    const f = frame(), text = caseOf(L.number, `${n}/${total}`), pad = Math.min(FOLIO.pad, Math.max(0, L.number.pad));
+    let size = FOLIO.size, tw;
+    for (; ; size -= 2) { setFont(g, L.number, size); tw = g.measureText(text).width; if (tw + 2 * pad <= FOLIO.maxW || size <= FOLIO.min) break; }
+    const w = Math.min(FOLIO.maxW, Math.max(Math.min(FOLIO.maxW, L.number.w || FOLIO.w), tw + 2 * pad)), h = folioH();
+    return { x: W - f.inner - w, y: H - f.inner - h, w, h, size, text };
+  }
+  async function drawFolio(g, z) {
+    await drawBox(g, L.number, z.x, z.y, z.w, z.h);
+    onPlate = true; setFont(g, L.number, z.size); g.fillStyle = L.number.color; g.textAlign = "center"; g.textBaseline = "alphabetic";
+    g.fillText(z.text, z.x + z.w / 2, z.y + z.h / 2 + z.size * 0.35);
+  }
+  /** The text area of a content card: under the site name, above the ornament and the band of the page number. */
+  const area = () => { const f = frame(), o = ornamentH(); return { x: f.inner, y: f.inner + 48 + 56, w: W - 2 * f.inner, h: H - 2 * f.inner - 48 - 56 - foot() - (o ? o + 32 : 0) }; };
   /** The largest body size from 52 down to 46 that fits the card, or null. */
   function fit(g, card) {
     const a = area();
@@ -199,24 +217,26 @@
     return null;
   }
 
-  async function background(g) {
+  async function background(g, z) {
     await drawBox(g, { ...L.card, radius: 0, shadow: null }, 0, 0, W, H);
     const f = frame();
     if (f.inner !== SAFE) await drawBox(g, L.page, f.x, f.y, f.w, f.h);
     if (L.corner.images.length) {
       const s = Math.min(200, L.corner.w || 96), c = { ...L.corner, bg: "transparent", bw: 0, shadow: null, radius: 0, sizes: ["100% 100%"], positions: ["0% 0%"], repeats: ["no-repeat"] };
+      g.save(); g.beginPath(); g.rect(0, 0, W, H); g.rect(z.x, z.y, z.w, z.h); g.clip("evenodd"); // the zone of the page number stays free
       for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { g.save(); g.translate(sx > 0 ? f.x : f.x + f.w, sy > 0 ? f.y : f.y + f.h); g.scale(sx, sy); await drawLayers(g, c, 0, 0, s, s); g.restore(); }
+      g.restore();
     }
     const o = ornamentH();
-    if (o) { const w = Math.min(W - 2 * f.inner, L.ornament.w || W - 2 * f.inner); await drawBox(g, { ...L.ornament, shadow: null }, (W - w) / 2, H - f.inner - o, w, o); }
+    if (o) { const w = Math.min(W - 2 * f.inner, L.ornament.w || W - 2 * f.inner); await drawBox(g, { ...L.ornament, shadow: null }, (W - w) / 2, H - f.inner - foot() - o, w, o); }
   }
   function drawLine(g, st, size, text, x, y, align, weight) { used.add(st); setFont(g, st, size, weight); g.fillStyle = st.color; g.textAlign = align || "left"; g.textBaseline = "alphabetic"; g.fillText(text, x, y); }
-  function header(g, n, total) {
+  function header(g) {
     const f = frame();
-    drawLine(g, L.number, 40, caseOf(L.number, `${n} / ${total}${D.site.name ? ` · ${D.site.name}` : ""}`), f.inner, f.inner + 40);
+    if (D.site.name) drawLine(g, L.number, 40, caseOf(L.number, D.site.name), f.inner, f.inner + 40);
   }
 
-  async function coverCard(g, total, warnings) {
+  async function coverCard(g, warnings) {
     const f = frame(), x = f.inner, w = W - 2 * f.inner;
     let y = f.inner;
     const logo = D.site.logo ? await picture(D.site.logo) : null;
@@ -224,7 +244,7 @@
     else if (D.site.name) { drawLine(g, L.number, 40, caseOf(L.number, D.site.name), x, y + 40); y += 40 + 48; }
     // The picture gives room to a long title: 560 px high, down to 400 px, before the title gets smaller (104 px down to 72 px) and then cut.
     const title = caseOf(L.title, D.title || "");
-    const room = (h) => H - f.inner - 40 - 40 - (y + h + 56); // keep the line "Swipe →" at the bottom
+    const room = (h) => H - f.inner - foot() - (y + h + 56); // keep the band of the page number at the bottom
     let imgH = 560, size = 104, lines = [];
     search: for (const h of [560, 480, 400]) {
       imgH = h;
@@ -252,11 +272,10 @@
     }
     y += imgH + 56;
     lines.forEach((ln, i) => drawLine(g, L.title, size, ln, x, y + size + i * size * 1.15));
-    if (total > 1) drawLine(g, L.number, 40, caseOf(L.number, say("swipe")), W - f.inner, H - f.inner, "right");
   }
 
-  async function contentCard(g, card, n, total, laid) {
-    header(g, n, total);
+  async function contentCard(g, card, laid) {
+    header(g);
     const a = area();
     const { blocks } = laid;
     let y = a.y + Math.max(0, (a.h - heightOf(blocks)) / 2);
@@ -274,8 +293,8 @@
     g.restore();
   }
 
-  async function closingCard(g, n, total) {
-    header(g, n, total);
+  async function closingCard(g) {
+    header(g);
     const f = frame(), w = W - 2 * f.inner, c = D.closing;
     const parts = [];
     const textPart = (text) => { if (!text) return; setFont(g, L.text, 64); parts.push({ kind: "text", lines: wrap(g, caseOf(L.text, text), w), size: 64 }); };
@@ -325,7 +344,7 @@
   }
 
   /* ───────── the colours of the texts, for the contrast check of the downloads ───────── */
-  let used = new Set(); // the looks of the texts drawn by the last drawing
+  let used = new Set(), onPlate = false; // the looks of the texts drawn by the last drawing; the page number drawn on its plate
   const norm = (() => { const n = document.createElement("canvas").getContext("2d"); return (c) => { n.fillStyle = "#000"; n.fillStyle = c; const a = n.fillStyle; n.fillStyle = "#fff"; n.fillStyle = c; return a === n.fillStyle ? a : String(c); }; })();
   const solid = (st) => (st.images.length ? null : st.bg);
   /* A translucent colour is laid on the solid colour under it (the card under the sheet, the surface under the button) before the check; with nothing solid under it, the check lays it on white. */
@@ -335,11 +354,13 @@
     const sheet = hasLook(L.page) ? L.page : null;
     const surface = sheet && (sheet.images.length || visible(sheet.bg)) ? over(solid(sheet), solid(L.card)) : solid(L.card);
     const cta = L.cta.images.length ? null : visible(L.cta.bg) ? over(L.cta.bg, surface) : surface;
+    const plate = L.number.images.length ? null : visible(L.number.bg) ? over(L.number.bg, surface) : surface; // the plate of the page number
     const out = [];
     for (const st of used) {
       const part = Object.keys(L).find((k) => L[k] === st), bg = st === L.cta ? cta : surface;
       if (part && bg) out.push({ part, fg: norm(st.color), bg: norm(bg) });
     }
+    if (onPlate && plate && !out.some((p) => p.part === "number" && p.bg === norm(plate))) out.push({ part: "number", fg: norm(L.number.color), bg: norm(plate) });
     return out;
   }
 
@@ -351,18 +372,20 @@
     if (!chosen) chosen = choose(scratch);
     if (chosen.overflow) warnings.add("overflow");
     if (!L.fontsOk) warnings.add("fonts");
-    used = new Set();
+    used = new Set(); onPlate = false;
     const list = [{ kind: "cover" }, ...chosen.cards, ...(box && box.checked ? [{ kind: "cta" }] : [])];
     const items = [];
     for (let i = 0; i < list.length; i++) {
       const canvas = document.createElement("canvas");
       canvas.width = W; canvas.height = H;
       const g = canvas.getContext("2d", { colorSpace: "srgb" });
-      await background(g);
+      const z = folio(g, i + 1, list.length);
+      await background(g, z);
       const card = list[i];
-      if (card.kind === "cover") await coverCard(g, list.length, warnings);
-      else if (card.kind === "cta") await closingCard(g, i + 1, list.length);
-      else await contentCard(g, card, i + 1, list.length, chosen.laid[i - 1]);
+      if (card.kind === "cover") await coverCard(g, warnings);
+      else if (card.kind === "cta") await closingCard(g);
+      else await contentCard(g, card, chosen.laid[i - 1]);
+      await drawFolio(g, z);
       canvas.setAttribute("role", "img");
       canvas.setAttribute("aria-label", say("alt", { n: i + 1, total: list.length, text: textOf(card) }));
       const li = document.createElement("li"); li.appendChild(canvas); items.push(li);

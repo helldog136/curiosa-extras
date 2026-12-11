@@ -45,7 +45,7 @@ test("the page of a published article: no index, one script, the probes, the car
   assert.equal(data.cover, "/uploads/carnet.webp");
   assert.equal(data.lang, "fr");
   assert.equal(data.empty, false);
-  assert.equal(data.t.swipe, "Glisser →");
+  assert.equal(data.t.alt, "Carte {n} sur {total}. {text}");
 });
 
 test("every case without cards is the same 'not found'", async () => {
@@ -147,6 +147,6 @@ test("the script of the page: a small file of the module, no network, no storage
   for (const bad of [/\beval\s*\(/, /new Function/, /\bfetch\s*\(/, /XMLHttpRequest/, /localStorage|sessionStorage|indexedDB/, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/, /https?:\/\//, /\bimport\s*\(/]) {
     assert.ok(!bad.test(SCRIPT.replace(/^\s*\/\/.*$/gm, "")), `${bad}`);
   }
-  for (const key of ["card.swipe", "card.alt", "page.failed", "warn.title", "warn.long", "warn.cut", "warn.imageOther", "warn.imageSmall", "warn.fonts", "warn.overflow"]) assert.ok(fr[key] && en[key], key);
+  for (const key of ["card.alt", "page.failed", "warn.title", "warn.long", "warn.cut", "warn.imageOther", "warn.imageSmall", "warn.fonts", "warn.overflow"]) assert.ok(fr[key] && en[key], key);
   for (const id of PART_IDS) assert.ok(SCRIPT.includes(`"${id}"`), `${id} is read by the script`);
 });

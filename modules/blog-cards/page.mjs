@@ -58,7 +58,7 @@ export function variants(article) {
 }
 
 const T_KEYS = {
-  swipe: "card.swipe", alt: "card.alt", failed: "page.failed",
+  alt: "card.alt", failed: "page.failed",
   "title-truncated": "warn.title", "title-cut": "warn.title", "content-truncated": "warn.long", "heading-truncated": "warn.cut", "item-truncated": "warn.cut",
   "image-other": "warn.imageOther", "image-small": "warn.imageSmall", fonts: "warn.fonts", overflow: "warn.overflow",
   exportWorking: "export.working", exportDone: "export.done", exportShared: "export.shared", exportContrast: "export.contrast", exportHeavy: "export.heavy", exportFailed: "export.failed",
@@ -114,7 +114,7 @@ const STYLE = `<style>
 :where(.bc-probes) [data-skin-part]{display:block}
 :where(.bc-probes) [data-skin-part="blog-cards.card"]{width:1080px;height:1350px;background-color:var(--v-bg,#121214);color:var(--v-fg,#f4f4f5);font-family:var(--v-font,sans-serif)}
 :where(.bc-probes) [data-skin-part="blog-cards.card-title"]{font-family:var(--sk-font-heading,var(--v-font,sans-serif));font-weight:700}
-:where(.bc-probes) [data-skin-part="blog-cards.card-number"]{color:var(--v-muted,#a1a1a3)}
+:where(.bc-probes) [data-skin-part="blog-cards.card-number"]{box-sizing:border-box;width:160px;height:72px;padding:0 14px;background-color:var(--v-surface,#1c1c1f);border:1px solid var(--v-line,#3a3a3d);border-radius:36px;color:var(--v-fg,#f4f4f5)}
 :where(.bc-probes) [data-skin-part="blog-cards.card-rule"]{width:120px;height:6px;background-color:var(--v-accent,#e8a23b)}
 :where(.bc-probes) [data-skin-part="blog-cards.card-cover"]{border-radius:var(--sk-radius-media,0)}
 :where(.bc-probes) [data-skin-part="blog-cards.card-cta"]{background-color:var(--v-accent,#e8a23b);color:var(--v-accent-fg,#111);border-radius:var(--sk-radius-button,1rem);font-family:var(--sk-font-heading,var(--v-font,sans-serif));font-weight:700}
