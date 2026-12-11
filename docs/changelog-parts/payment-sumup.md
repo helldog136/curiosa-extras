@@ -9,4 +9,4 @@
 
 ### For developers
 
-- `payment-sumup` stays 0.1.0: no code change. Its README and the comment of `createCheckout` now say that the shop sends `customer` from 0.3.0 on (country only when the customer chose a delivery country).
+- `payment-sumup` stays 0.1.0: no behaviour change. Its README and the comment of `createCheckout` now say that the shop sends `customer` from 0.3.0 on (country only when the customer chose a delivery country).

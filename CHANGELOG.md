@@ -31,7 +31,7 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 ### For developers
 
-- `shop` 0.1.0 to 0.3.2; `payment-sumup` and `payment-mollie` stay 0.1.0, `minCore` stays 0.59.0. No module of the stable catalogue changes. `catalogue/index.json` and `catalogue/beta-index.json` are pinned on `v1.129.0`; `blog-cards` stays in `catalogue/unpublished.json`. See `docs/changelog-parts/shop-payment-choice.md`, `shop-choice-label.md`, `shop-country-hint.md` and `payment-sumup.md`.
+- `shop` 0.1.0 to 0.3.2; `payment-sumup` and `payment-mollie` stay 0.1.0, `minCore` stays 0.59.0. No module of the stable catalogue changes. `catalogue/index.json` and `catalogue/beta-index.json` are pinned on `v1.129.0`; `blog-cards` is listed in `catalogue/unpublished.json` (not offered in the catalogue). See `docs/changelog-parts/shop-payment-choice.md`, `shop-choice-label.md`, `shop-country-hint.md` and `payment-sumup.md`.
 
 ## 1.128.0 — 2026-12-10
 
