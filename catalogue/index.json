@@ -183,6 +183,31 @@
       }
     },
     {
+      "id": "blog-cards",
+      "name": "Carousel cards",
+      "description": "Prepares, from a blog article, images ready for a carousel.",
+      "i18n": {
+        "en": {
+          "name": "Carousel cards",
+          "description": "Prepares, from a blog article, images ready for a carousel."
+        },
+        "fr": {
+          "name": "Cartes de carrousel",
+          "description": "Prépare, à partir d'un article du blog, des images prêtes pour un carrousel."
+        }
+      },
+      "repo": "https://github.com/helldog136/curiosa-extras",
+      "subdir": "modules/blog-cards",
+      "ref": "v1.129.0",
+      "version": "1.0.0",
+      "apiVersion": 2,
+      "author": "Helldog136",
+      "icon": "🖼️",
+      "requires": {
+        "core": "0.59.0"
+      }
+    },
+    {
       "id": "bluesky",
       "name": "Bluesky",
       "description": "Shows your Bluesky button in the site header and shares your follower and post counts.",

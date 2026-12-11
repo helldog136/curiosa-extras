@@ -88,6 +88,24 @@
       "shots": 3
     },
     {
+      "id": "blog-cards",
+      "category": "content",
+      "order": 6,
+      "title": {
+        "en": "Carousel cards",
+        "fr": "Cartes de carrousel"
+      },
+      "pitch": {
+        "en": "Prepares, from a blog article, images ready for a carousel.",
+        "fr": "Prépare, à partir d'un article du blog, des images prêtes pour un carrousel."
+      },
+      "tags": [
+        "blog",
+        "images"
+      ],
+      "shots": 0
+    },
+    {
       "id": "faq",
       "category": "content",
       "order": 10,

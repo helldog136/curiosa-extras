@@ -18,13 +18,13 @@
     "en": "Prepares, from a blog article, images ready for a carousel.",
     "fr": "Prépare, à partir d'un article du blog, des images prêtes pour un carrousel."
   },
-  "since": "0.1.0",
-  "moduleVersion": "0.1.0",
+  "since": "1.0.0",
+  "moduleVersion": "1.0.0",
   "requires": [],
   "worksWith": [
     "blog"
   ],
-  "status": "beta",
+  "status": "stable",
   "screenshots": [],
   "sources": [
     "modules/blog-cards/module.json",
