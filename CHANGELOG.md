@@ -4,6 +4,27 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.130.0 — 2026-12-11
+
+*In short: a new module, Carousel cards, turns a published blog article into images ready for Instagram. Nothing changes on a site that does not install it.*
+
+### Improvements
+
+- **New module: Carousel cards.** From a published article of your blog, it prepares images ready for Instagram, in JPEG or PNG, to download.
+- **Every card carries its page number at the bottom right, such as 2/6.** The last card is numbered too.
+- **On a phone that allows it, the cards go straight to the share menu.** Otherwise they are downloaded.
+- **A text too pale on a plain background is pointed out before the download.**
+
+### Known limits
+
+- The contrast of a text on a picture or on a gradient is not checked.
+- The cards use the fonts of your site. The module brings no font of its own.
+- Only the 200 most recent published articles of a blog have a page of cards.
+
+### For developers
+
+- `blog-cards` 1.0.0 enters the stable catalogue, `minCore` 0.59.0. `catalogue/index.json` and `catalogue/beta-index.json` are pinned on `v1.130.0`. `shop` 0.3.2, `payment-sumup` and `payment-mollie` are unchanged and stay in beta. See `docs/changelog-parts/blog-cards.md`.
+
 ## 1.129.0 — 2026-12-11
 
 *In short: the shop (beta) now asks you to choose its payment method and stays closed until you do. After the update, an existing shop is closed until you choose it. Nothing changes on a site that does not use the shop.*
