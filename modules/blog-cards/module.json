@@ -5,7 +5,7 @@
     "en": "Carousel cards",
     "fr": "Cartes de carrousel"
   },
-  "version": "0.1.0",
+  "version": "1.0.0",
   "minCore": "0.59.0",
   "description": {
     "en": "Prepares, from a blog article, images ready for a carousel.",

@@ -1,12 +1,12 @@
-# Carousel cards (not published yet)
+# Carousel cards
 
-Prepares, from a published blog article, images ready for a carousel. **The module is not offered in the catalogue yet** (`catalogue/unpublished.json`).
+Prepares, from a published blog article, images ready for a carousel (JPEG for Instagram, or PNG), to download or to share from a phone.
 
 ## Use
 
 1. Publish an article of the blog.
 2. In the editor of the article, the section "Carousel cards" has one button, "Prepare the cards". It opens the page of the cards of this article.
-3. The page draws the cards in a strip: an opening card (picture or site name, then the title), the cards of the text, and a closing card with the address of the site. The box "Add the closing card" (ticked) adds or removes the last one.
+3. The page draws the cards in a strip: an opening card (picture or site name, then the title), the cards of the text, and a closing card with the address of the site. The box "Add the closing card" (ticked) adds or removes the last one. Every card carries its page number "n/x" at the bottom right, where x counts every card, the closing card included ("6/6" on the last of six).
 4. "Download as JPEG (Instagram)" (the main button) or "Download as PNG". On a phone that can share files, the cards go to the share sheet; elsewhere one zip, or one file for a single card.
 
 What the page says:
@@ -41,7 +41,7 @@ The core serves page scripts as plain files (no import in the browser). `scripts
 
 ## Skin parts (contract)
 
-The module declares 12 parts. **Their ids are final**: skins refer to them, and a rename breaks every skin that styles them. A skin that styles none of them gives sober cards in the colours and fonts of the site.
+The module declares 12 parts, the most the core accepts. **Their ids are final**: skins refer to them, and a rename breaks every skin that styles them. A skin that styles none of them gives sober cards in the colours and fonts of the site.
 
 | Part | Where | What the cards read on it |
 |---|---|---|
@@ -49,7 +49,7 @@ The module declares 12 parts. **Their ids are final**: skins refer to them, and 
 | `blog-cards.page` | a sheet laid on the background, 48 px from the edges | the box (background, border, rounded corners, one shadow); with no look, there is no sheet |
 | `blog-cards.card-title` | the title of the opening card and the headings | colour, font, weight, letter spacing, capitals |
 | `blog-cards.card-text` | the text of the cards and of the closing card | colour, font, weight, letter spacing, capitals |
-| `blog-cards.card-number` | "2 / 6 · name of the site", the author of a quote, "Swipe →" | colour, font, weight, letter spacing, capitals |
+| `blog-cards.card-number` | the plate of the page number "2/6" (bottom right), the site name (top left), the author of a quote | the box of the plate (background, pictures, border, rounded corners, one shadow, width, height, left padding); colour, font, weight, letter spacing, capitals of the three texts |
 | `blog-cards.card-rule` | the line under a heading, the dots of a list | the box; width, and height from 2 to 40 px |
 | `blog-cards.card-ornament` | a picture at the bottom of the cards of text | background pictures; height up to 240 px, taken from the room of the text |
 | `blog-cards.card-corner` | the four corners, mirrored | background pictures, up to 200 px |
@@ -57,6 +57,16 @@ The module declares 12 parts. **Their ids are final**: skins refer to them, and 
 | `blog-cards.card-cta` | the address on the closing card; the box with the site name when the article has no picture | the box and the text (colour, font, capitals) |
 | `blog-cards.card-logo` | the logo of the site on the opening card | height (96 px at most) |
 | `blog-cards.card-quote` | the text of a quote | colour, font, italic, letter spacing, capitals |
+
+### The page number (bottom right)
+
+- **Zone**: a plate anchored at the bottom right of the card: right edge at 1080 − 90 px (− 96 px with a sheet), bottom at 1350 − 90 px (− 96 px). 160 × 72 px unless the skin sets `width` and `height` on `blog-cards.card-number`; 240 × 160 px at most, 48 px high at least.
+- **Text**: "n/x", centred, 40 px; when it does not fit 240 px, down to 32 px. The plate grows up to 240 px when the number needs it. The left padding of the part counts, 14 px at most (a larger one is read as 14 px). Measured in Chromium (sans-serif, 40 px): "12/12" and "99/99" are 101 px wide, 129 px with the padding, so they fit 160 px; "999/999" (145 px) widens the plate to 173 px. A carousel has 8 cards at most (the opening card, six cards of text, the closing card).
+- **Order of drawing**: the card background, the sheet, the corners (with the zone of the plate cut out), the ornament (lifted above the band of the number: 32 px above the plate), the texts (kept above the same band), then the plate and its number, last. Nothing covers the number.
+- **With an ornament for this corner**: give it as the background picture of `blog-cards.card-number`; the number is written inside it.
+- **Without a skin**: a discreet pill, `var(--v-surface)` background, 1 px `var(--v-line)` border, `var(--v-fg)` text. Its contrast is measured like every text on a solid colour (4.5 at least, "Card number"); on a picture or a gradient it is not measured (see "Limits").
+- **Limit**: `blog-cards.card-number` also styles the site name and the author of a quote. A skin that styles it styles the plate AND these texts (the box is drawn for the plate only).
+- **Why no part of its own**: the core accepts 12 skin parts per module at most (`src/core/modules/skinDecl.ts:21`, `MODULE_SKIN_MAX_PARTS = 12`, used at line 60). A 13th part makes the whole declaration invalid: every part of the module is then ignored, and the rules of the skins for these cards are taken out.
 
 ### Rules for skins
 
@@ -75,9 +85,11 @@ The module embeds no font file and loads nothing from another site. The cards us
 
 The module names no font family of its own, so it carries no font licence. The families behind `--v-font` and `--sk-font-heading` are chosen by the site (core and skin); their licences belong to the core or to the skin that serves them and are **not checked here**. When the fonts are not loaded after 3 seconds, the page says so and the cards are drawn with what the browser has.
 
-## Limits (written)
+## Limits
 
 - **Contrast not measured**: a text on a picture or on a gradient (there is no solid colour behind it), and the shadow or border of a text box. A colour outside sRGB (`display-p3`, `oklch`…) is not measured either: the page says so with a warning, and the download waits for a second click.
+- **A translucent sheet** (`blog-cards.page`) is laid on the colour of the card under it only when both are sRGB colours and the card has no picture or gradient; otherwise the check lays it on white, which can differ from what the card shows.
+- **Fonts**: the module embeds none; the licences of the fonts of the site and of the skin are not checked here (see "Fonts").
 - **PNG weight** is not checked (see "Downloads": a 1080 × 1350 PNG stays near 5.8 MB at most).
 - The JPEG files come from an sRGB canvas; whether a browser writes a colour profile in them is not checked (a file without one is read as sRGB).
 - The share sheet of a phone needs the click to be recent: after a long preparation a browser can refuse it, and the cards are then downloaded.
