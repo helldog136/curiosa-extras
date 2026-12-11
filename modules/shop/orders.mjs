@@ -1,7 +1,7 @@
 // Shop (EXPERIMENTAL prototype): checkout with the manual payment provider, and the order life cycle.
 // Real payment providers are NOT in this prototype: "paid" is set by the seller (bank transfer, cash on pickup).
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const { LIMITS, withLock, NEXT_STATES, manualHoldMs, currencyOf, clean, validEmail, newToken, isToken, labelOf } = await import(`./lib.mjs${v}`);
+const { LIMITS, withLock, NEXT_STATES, manualHoldMs, currencyOf, clean, validEmail, newToken, isToken, labelOf, personName, hasNameParts } = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const { priceOrder } = await import(`./money.mjs${v}`);
 const S = await import(`./stock.mjs${v}`);
@@ -29,8 +29,8 @@ export async function checkout(ctx, cartToken, form, now = Date.now(), { holdMs 
   const errors = {};
   const accepted = clean(form.terms, 60);
   if (!accepted) errors.terms = "terms"; else if (accepted !== terms.id) errors.terms = "changed";
-  const name = clean(form.name, LIMITS.name), email = clean(form.email, LIMITS.email).toLowerCase(), address = clean(form.address, LIMITS.address, true);
-  if (!name) errors.name = "name";
+  const who = personName(form.firstName, form.lastName), email = clean(form.email, LIMITS.email).toLowerCase(), address = clean(form.address, LIMITS.address, true);   // first name and last name apart, one path for everyone
+  Object.assign(errors, who.errors ?? {});
   if (!validEmail(email)) errors.email = "email";
   const cfg = await Ship.readConfig(ctx);
   const ship = Ship.quote(cfg, String(form.country ?? ""));
@@ -60,7 +60,7 @@ export async function checkout(ctx, cartToken, form, now = Date.now(), { holdMs 
   const token = newToken();
   const orderId = await D.addOrder(ctx, {
     number: newNumber(now), state: "awaiting_payment", provider: "manual", currency: currencyOf(ctx), lines, shipping, total, includedTax: tax,
-    customer: { name, email, address }, discountCents: priced.discountCents, promoCode: promo.none ? "" : promo.code, ...(promo.none ? {} : { promoUseId: promo.useId }), terms: { id: terms.id, at: new Date(now).toISOString() }, holdUntil, payment: null, flag: "", paidEventIds: [], tracking: "", privateNote: "", history: [event("awaiting_payment", now, "customer")], lang: ctx.locale,
+    customer: { ...who.value, email, address }, discountCents: priced.discountCents, promoCode: promo.none ? "" : promo.code, ...(promo.none ? {} : { promoUseId: promo.useId }), terms: { id: terms.id, at: new Date(now).toISOString() }, holdUntil, payment: null, flag: "", paidEventIds: [], tracking: "", privateNote: "", history: [event("awaiting_payment", now, "customer")], lang: ctx.locale,
   }, token);
   for (const l of lines) await S.extend(ctx, l.rid, holdUntil, now, { orderId });
   if (!promo.none) await Promo.attach(ctx, promo.useId, orderId, holdUntil, priced.discountCents);
@@ -119,7 +119,8 @@ export async function setState(ctx, orderId, next, { tracking = "", note = "", b
 }
 
 /**
- * The team edits an order without changing its state: tracking number, private note, the customer's details (name, e-mail address, delivery address: a typo to fix) and the hold
+ * The team edits an order without changing its state: tracking number, private note, the customer's details (first name and last name, or the one name of an order placed
+ * before 0.3.0; e-mail address, delivery address: a typo to fix) and the hold
  * for a dispute (`hold`: true puts it on hold, false lifts it; erasure waits while it is on). Nothing is saved when a detail is wrong: { ok: false, errors: { field: code } }.
  * An order whose details were erased takes no detail and no note any more.
  */
@@ -132,11 +133,15 @@ async function updateNow(ctx, orderId, v, now) {
     if (v.tracking !== undefined) order.tracking = clean(v.tracking, LIMITS.tracking);
     if (v.note !== undefined) order.privateNote = clean(v.note, LIMITS.note, true);
     if (v.details) {
-      const name = clean(v.name, LIMITS.name), email = clean(v.email, LIMITS.email).toLowerCase(), address = clean(v.address, LIMITS.address, true);
-      if (!name) errors.name = "name";
+      // An order placed from 0.3.0 on keeps the first name and the last name apart; an older order keeps its one name as it was written (never split by a guess).
+      const parts = hasNameParts(order.customer);
+      const who = parts ? personName(v.firstName, v.lastName) : { value: { name: clean(v.name, LIMITS.name) } };
+      if (!parts && !who.value.name) errors.name = "name";
+      Object.assign(errors, who.errors ?? {});
+      const email = clean(v.email, LIMITS.email).toLowerCase(), address = clean(v.address, LIMITS.address, true);
       if (!validEmail(email)) errors.email = "email";
       if (!order.shipping?.pickup && address.length < 5) errors.address = "address";
-      if (!Object.keys(errors).length) order.customer = { name, email, address };
+      if (!Object.keys(errors).length) order.customer = { ...who.value, email, address };
     }
     if (v.hold === true && !order.hold) order.hold = { reason: "dispute", at: new Date(now).toISOString() };
     if (v.hold === false) delete order.hold;

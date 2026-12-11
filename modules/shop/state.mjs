@@ -115,12 +115,18 @@ export async function sellerStep(ctx) {
   return { done, partial: !done && Boolean(await readSeller(ctx)) };
 }
 
-/** { steps: [{ id, done, partial? }], opens: the three steps are done (the shop opens to the public), complete: the same (the assistant goes), providers: the payment modules ready to take a payment }. */
+/**
+ * { steps: [{ id, done, partial? }], opens: the three steps are done (the shop opens to the public), complete: the same (the assistant goes),
+ *   providers: the payment modules ready to take a payment, choice: the id the seller chose ("" when none), chosen: that module when it is ready, else null }.
+ * The payment step is done only when the seller CHOSE a module and that module is ready: a module being ready is not a choice (no "first ready one").
+ */
 export async function setup(ctx, { fresh = false } = {}) {
   const providers = await readyPayment(ctx, { fresh });
+  const choice = await P.readChoice(ctx);   // read at every request, like the pause: a choice saved now counts now
+  const chosen = choice ? providers.find((p) => p.id === choice) ?? null : null;
   const seller = await sellerStep(ctx);
-  const done = { seller: seller.done, payment: providers.length > 0, legal: await legalDone(ctx) };
-  return { steps: STEPS.map((id) => ({ id, done: done[id], ...(id === "seller" && seller.partial ? { partial: true } : {}) })), opens: STEPS.every((id) => done[id]), complete: STEPS.every((id) => done[id]), providers };
+  const done = { seller: seller.done, payment: Boolean(chosen), legal: await legalDone(ctx) };
+  return { steps: STEPS.map((id) => ({ id, done: done[id], ...(id === "seller" && seller.partial ? { partial: true } : {}) })), opens: STEPS.every((id) => done[id]), complete: STEPS.every((id) => done[id]), providers, choice, chosen };
 }
 
 /**

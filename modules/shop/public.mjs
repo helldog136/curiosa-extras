@@ -1,6 +1,6 @@
 // Shop (EXPERIMENTAL prototype): the public page (catalogue) and the private order page. Everything a person typed goes through esc().
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const { esc, formatMoney, currencyOf, isToken, num, labelOf, dateTimeText } = await import(`./lib.mjs${v}`);
+const { esc, formatMoney, currencyOf, isToken, num, labelOf, dateTimeText, pageHref } = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const S = await import(`./stock.mjs${v}`);
 const P = await import(`./payments.mjs${v}`);
@@ -68,22 +68,22 @@ export async function page(ctx, { segments = [] } = {}) {
   }
   const cfg = await Ship.readConfig(ctx);
   const shipData = JSON.stringify({ mode: cfg.mode, info: cfg.pickupInfo, countries: cfg.mode === "zones" ? Ship.countryOptions(ctx.locale).filter(([c]) => Ship.quote(cfg, c).ok) : [] });
-  const t = JSON.stringify({ shipLabel: ctx.t("shipLabel"), shipFree: ctx.t("shipFree"), shipPickup: ctx.t("shipPickup"), shipNone: ctx.t("shipNone"), country: ctx.t("fCountry"), countryPick: ctx.t("countryPick"), errCountry: ctx.t("errCountry"), cart: ctx.t("cartTitle"), empty: ctx.t("cartEmpty"), remove: ctx.t("remove"), total: ctx.t("total"), left: ctx.t("timeLeft"), expired: ctx.t("cartExpired"),
-    name: ctx.t("fName"), email: ctx.t("fEmail"), address: ctx.t("fAddress"), order: ctx.t("placeOrder"), sold: ctx.t("soldOutNow"), errName: ctx.t("errName"), errEmail: ctx.t("errEmail"), errAddress: ctx.t("errAddress"),
+  const t = JSON.stringify({ shipLabel: ctx.t("shipLabel"), shipFree: ctx.t("shipFree"), shipPickup: ctx.t("shipPickup"), shipNone: ctx.t("shipNone"), country: ctx.t("fCountry"), countryPick: ctx.t("countryPick"), countryToContinue: ctx.t("countryToContinue"), errCountry: ctx.t("errCountry"), cart: ctx.t("cartTitle"), empty: ctx.t("cartEmpty"), remove: ctx.t("remove"), total: ctx.t("total"), left: ctx.t("timeLeft"), expired: ctx.t("cartExpired"),
+    firstName: ctx.t("fFirstName"), lastName: ctx.t("fLastName"), email: ctx.t("fEmail"), address: ctx.t("fAddress"), order: ctx.t("placeOrder"), sold: ctx.t("soldOutNow"), errFirstName: ctx.t("errFirstName"), errLastName: ctx.t("errLastName"), errEmail: ctx.t("errEmail"), errAddress: ctx.t("errAddress"),
     rate: ctx.t("errRate"), generic: ctx.t("errGeneric"), qty: ctx.t("qtyLimit"), closed: ctx.t("shopClosed"),
     accept: ctx.t("acceptTerms"), readTerms: ctx.t("readTerms"), errTerms: ctx.t("errTerms"), errTermsChanged: ctx.t("errTermsChanged"),
     promoOpen: ctx.t("promoOpen"), promoLabel: ctx.t("promoLabel"), promoApply: ctx.t("promoApply"), promoRemove: ctx.t("promoRemove"), promoLine: ctx.t("promoLine", { code: "{code}" }), promoInvalid: ctx.t("promoInvalid") });
   const promoOn = await Promo.anyEnabled(ctx);   // the field to type a code appears only when the shop has a code turned on
   const html = `${style()}<div class="sh">${announcement ? `<p class="sh-card" role="status">${esc(announcement)}</p>` : ""}`
     + (cards.length ? `<div class="sh-grid">${cards.join("")}</div>` : `<p class="sh-card">${esc(ctx.t("noProducts"))}</p>`)
-    + `<section id="shop-cart" class="sh-card" aria-live="polite" data-base="${esc(base)}" data-t="${esc(t)}"${promoOn ? ' data-promo="1"' : ""} data-ship="${esc(shipData)}"></section>${legalNav}</div>`;
+    + `<section id="shop-cart" class="sh-card" aria-live="polite" data-base="${esc(base)}" data-page="${esc(pageHref(ctx))}" data-t="${esc(t)}"${promoOn ? ' data-promo="1"' : ""} data-ship="${esc(shipData)}"></section>${legalNav}</div>`;
   return { title: ctx.t("pageTitle"), description: ctx.t("pageDescription"), blocks: [{ type: "html", html }], scripts: ["shop.js"] };
 }
 
 /** The two legal pages as links, under the shop (only the ones that are published). */
 async function legalLinks(ctx) {
-  const base = `/m/${ctx.instance.key}`, links = [];
-  for (const d of Legal.DOCS) if (await Legal.current(ctx, d)) links.push(`<li><a href="${esc(`${base}/${Legal.SLUG[d]}`)}">${esc(ctx.t(`legal_${d}`))}</a></li>`);
+  const links = [];   // the pages of the shop live under its own address (/shop/legal), never under /m/<key>/ (routes only)
+  for (const d of Legal.DOCS) if (await Legal.current(ctx, d)) links.push(`<li><a href="${esc(pageHref(ctx, Legal.SLUG[d]))}">${esc(ctx.t(`legal_${d}`))}</a></li>`);
   return links.length ? `<nav aria-label="${esc(ctx.t("legalNav"))}"><ul class="sh-nav">${links.join("")}</ul></nav>` : "";
 }
 
@@ -91,8 +91,8 @@ async function legalLinks(ctx) {
 async function legalPage(ctx, doc) {
   const version = await Legal.current(ctx, doc);
   if (!version) return { notFound: true };
-  const base = `/m/${ctx.instance.key}`, other = Legal.DOCS.find((d) => d !== doc);
-  const otherLink = (await Legal.current(ctx, other)) ? `<nav aria-label="${esc(ctx.t("legalNav"))}"><ul class="sh-nav"><li><a href="${esc(`${base}/${Legal.SLUG[other]}`)}">${esc(ctx.t(`legal_${other}`))}</a></li><li><a href="${esc(base)}">${esc(ctx.t("backToShop"))}</a></li></ul></nav>` : `<nav><ul class="sh-nav"><li><a href="${esc(base)}">${esc(ctx.t("backToShop"))}</a></li></ul></nav>`;
+  const base = pageHref(ctx), other = Legal.DOCS.find((d) => d !== doc);
+  const otherLink = (await Legal.current(ctx, other)) ? `<nav aria-label="${esc(ctx.t("legalNav"))}"><ul class="sh-nav"><li><a href="${esc(pageHref(ctx, Legal.SLUG[other]))}">${esc(ctx.t(`legal_${other}`))}</a></li><li><a href="${esc(base)}">${esc(ctx.t("backToShop"))}</a></li></ul></nav>` : `<nav><ul class="sh-nav"><li><a href="${esc(base)}">${esc(ctx.t("backToShop"))}</a></li></ul></nav>`;
   const html = `${style()}<div class="sh"><article class="sh-card sh-doc">${Legal.renderText(Legal.pickText(version, ctx.locale))}<p class="sh-muted">${esc(ctx.t("legalVersion", { id: version.id, date: version.at.slice(0, 10) }))}</p></article>${otherLink}</div>`;
   return { title: ctx.t(`legal_${doc}`), description: ctx.t(`legalDescription_${doc}`), blocks: [{ type: "html", html }] };
 }
@@ -113,11 +113,13 @@ async function trackPage(ctx, token) {
   const open = await St.isOpen(ctx);
   const again = (key) => (open ? `<form method="post" action="/m/${esc(ctx.instance.key)}/pay"><input type="hidden" name="t" value="${esc(token)}"><button class="sh-btn" type="submit">${esc(ctx.t(key))}</button></form>` : `<p role="status">${esc(ctx.t("shopClosed"))}</p>`);
   const contact = await contactLine(ctx);   // a payment that did not go through leaves a way to reach the shop besides trying again
+  // No module can take the payment of this order any more (the one it started with is not ready): the customer reads that, and what they can do (try later, reach the shop).
+  const unavailable = P.paymentUnavailable(order);
   const payBlock = !pay || !waiting ? "" : ["failed", "canceled", "expired"].includes(pay.state)
-    ? `<p role="status">${esc(ctx.t("payFailed"))}</p>${again("tryAgain")}${contact}`
+    ? `<p role="status">${esc(ctx.t(unavailable ? "payUnavailable" : "payFailed"))}</p>${again("tryAgain")}${contact}`
     : `<p><a class="sh-btn" style="display:inline-block;text-decoration:none;line-height:1.6" href="${esc(pay.checkoutUrl)}" rel="noopener">${esc(ctx.t("payNow"))}</a></p><p class="sh-muted">${esc(ctx.t("payPending"))}</p>`;
   const startFailed = order.state === "awaiting_payment" && !pay && order.history.some((h) => h.s === "payment_start_failed")
-    ? `<p role="status">${esc(ctx.t("payStartFailed"))}</p>${again("tryAgain")}${contact}` : "";
+    ? `<p role="status">${esc(ctx.t(unavailable ? "payUnavailable" : "payStartFailed"))}</p>${again("tryAgain")}${contact}` : "";
   // The present state is the title (with its date): the list holds only the steps before it, so no state is written twice.
   const steps = order.history.filter((h) => ORDER_STATES.includes(h.s)), last = steps[steps.length - 1];
   const nowAt = last && last.s === order.state ? last : null;

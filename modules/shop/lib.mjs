@@ -7,7 +7,7 @@ export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
 
 export const LIMITS = {
-  products: 500, variantsPerProduct: 20, title: 120, description: 2000, label: 60, address: 400, name: 80, email: 200, note: 1000, tracking: 80,
+  products: 500, variantsPerProduct: 20, title: 120, description: 2000, label: 60, address: 400, name: 80, firstName: 60, lastName: 60, email: 200, note: 1000, tracking: 80,
   photos: 8, photoAlt: 120,   // photos per product, characters of the description of a photo
   legalForm: 80, companyNumber: 40, vatNumber: 40, mediation: 600, privacyUrl: 300,   // the seller's legal identity (the legal pages are written from it)
   legalText: 20_000,          // characters of one legal page in one language
@@ -63,6 +63,19 @@ export function clean(v, max, multiline = false) {
   t = multiline ? t.replace(/\n{3,}/g, "\n\n") : t.replace(/\s+/g, " ");
   return t.trim().slice(0, max);
 }
+/**
+ * The customer's name, asked as two fields since shop 0.3.0: first name and last name (a payment module may need them apart, and never guesses where one ends).
+ * `name` is the two joined, stored with them so every place that shows a name (list, e-mails, export) reads one field. An order placed before 0.3.0 has `name` only:
+ * it is kept as it was written, never split by a guess.
+ */
+export function personName(firstName, lastName) {
+  const first = clean(firstName, LIMITS.firstName), last = clean(lastName, LIMITS.lastName), errors = {};
+  if (!first) errors.firstName = "firstName";
+  if (!last) errors.lastName = "lastName";
+  return Object.keys(errors).length ? { errors } : { value: { firstName: first, lastName: last, name: `${first} ${last}` } };
+}
+/** True when the order kept the two parts of the name (placed from 0.3.0 on); false for an order placed before, which has one `name`. */
+export const hasNameParts = (customer) => typeof customer?.firstName === "string" && typeof customer?.lastName === "string" && Boolean(customer.firstName || customer.lastName);
 export const num = (v, def, min, max) => { const n = Number(v); return v === undefined || v === null || v === "" || !Number.isFinite(n) ? def : Math.min(max, Math.max(min, Math.trunc(n))); };
 export const idOk = (v) => typeof v === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(v);
 export const validEmail = (v) => typeof v === "string" && v.length <= LIMITS.email && /^[^@\s,;<>"']+@[^@\s,;<>"']+\.[^@\s,;<>"']+$/.test(v);
@@ -130,6 +143,16 @@ export const cartMs = (ctx) => num(ctx.setting("cartMinutes"), 5, 1, 60) * MIN;
 export const onlineHoldMs = (ctx) => num(ctx.setting("onlineHoldMinutes"), 30, 5, 120) * MIN;
 export const manualHoldMs = (ctx) => num(ctx.setting("manualHoldHours"), 24, 1, 168) * HOUR;
 export const currencyOf = (ctx) => (CURRENCIES.includes(ctx.setting("currency")) ? ctx.setting("currency") : "EUR");
+/**
+ * The address of a page of the shop (`sub`: "" for the shop itself, "legal", "terms"), or null when the shop has no public page. The pages live under the
+ * shop's own address (`basePath`, with the visitor's language when it is not the site's): `/m/<key>/…` only serves the routes (cart, checkout…), never a page.
+ */
+export function pageHref(ctx, sub = "", localized = true) {
+  const b = ctx.instance?.basePath;
+  if (b === null || b === undefined) return null;
+  const lang = localized && ctx.locale && ctx.locale !== ctx.defaultLocale ? `/${ctx.locale}` : "";
+  return `${lang}${b ? `/${String(b).replace(/^\/+|\/+$/g, "")}` : ""}${sub ? `/${sub}` : ""}` || "/";
+}
 
 /**
  * One-at-a-time per key, inside this process. The real store stamps a document with its creation time BEFORE the write is

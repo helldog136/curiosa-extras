@@ -48,7 +48,7 @@ function mk({ rights = ["manage", "email.view", "setup"], settings = {}, store, 
   };
   const ctx = fakeCtx({ mailConfigured, key: `od${++n}`, basePath: "shop", moduleId: "shop", locale: "en", defaultLocale: "en", locales: ["en", "fr"], messages: en, settings, logEvents: manifest.logEvents, site: { name: "Atelier", tagline: "", logo: null }, serviceInstances: { "payment.provider": [{ instance: `fake${n}`, name: "Fake", methods }] } });
   ctx.api.store = store ?? memStore({ start: Date.now() - 3_600_000 });
-  openShop(ctx, { payment: false, seller: !store, legal: !store });
+  openShop(ctx, { payment: false, seller: !store, legal: !store, choose: `id-fake${n}` });   // the seller chose the fake payment module
   ctx.instance.id = `oid${n}`;
   const set = new Set(rights);
   ctx.can = (r) => set.has(r);
@@ -56,7 +56,7 @@ function mk({ rights = ["manage", "email.view", "setup"], settings = {}, store, 
   return ctx;
 }
 const shipFlat = (ctx) => Ship.saveConfig(ctx, Ship.normaliseConfig("flat", { flat: "5.00" }).value);
-const good = { name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID };
+const good = { firstName: "Camille", lastName: "Lune", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID };
 async function product(ctx, over = {}) {
   const r = D.normaliseProduct({ title: "Plush fox", price: "12.50", stockMode: "tracked", onHand: "9", published: "on", ...over });
   return D.getProduct(ctx, await D.saveProduct(ctx, null, r.value));
@@ -64,7 +64,7 @@ async function product(ctx, over = {}) {
 /** An order placed the way the checkout does it. `online`: with a payment page of the fake module. */
 async function place(ctx, p, { online = true, who = good, country = "" } = {}) {
   const c = await C.addToCart(ctx, null, { productId: p.id, variantId: p.variants[0].id, qty: 1 }, Date.now());
-  const provider = online ? await P.pickProvider(ctx) : null;
+  const provider = online ? await P.chosenProvider(ctx) : null;
   const r = await O.checkout(ctx, c.token, { ...who, country }, Date.now(), { holdMs: P.holdFor(ctx, provider) });
   assert.equal(r.ok, true, JSON.stringify(r));
   if (provider) await P.startPayment(ctx, r.order, r.token, provider);
@@ -110,13 +110,13 @@ test("an order opens in a window above the list: the status and the tracking num
   assert.equal(f.extraActions, undefined, "one main button: the secondary actions are in the row menu");
   const visible = f.fields.filter((x) => x.kind !== "hidden" && !x.folded).map((x) => x.name);
   assert.deepEqual(visible, ["state", "tracking", "address"]);
-  assert.deepEqual(f.fields.filter((x) => x.folded).map((x) => x.name), ["name", "email", "note", "hold"]);
+  assert.deepEqual(f.fields.filter((x) => x.folded).map((x) => x.name), ["firstName", "lastName", "email", "note", "hold"]);
   assert.equal(f.secondaryAction, undefined, "an order still going on cannot be erased");
   assert.deepEqual(problems(blocks), []);
   // A person who may not see contact details gets no personal field at all.
   const noContact = mk({ rights: ["manage"], store: ctx.api.store });
   const f2 = dialog(await def.adminPanel(noContact, { query: { order: r.orderId } }));
-  assert.ok(!JSON.stringify(f2).includes("camille@example.org") && !f2.fields.some((x) => ["address", "name", "email"].includes(x.name)));
+  assert.ok(!JSON.stringify(f2).includes("camille@example.org") && !f2.fields.some((x) => ["address", "name", "firstName", "lastName", "email"].includes(x.name)));
   assert.deepEqual(await def.adminPanel(mk({ rights: [], store: ctx.api.store }), { query: { order: r.orderId } }).then((b) => b.filter((x) => x.type === "adminForm")), [], "no right to manage: no window");
 });
 
@@ -124,17 +124,18 @@ test("saving the window moves the state, keeps the tracking number, corrects the
   const ctx = mk(); await shipFlat(ctx);
   const r = await place(ctx, await product(ctx));
   await pay(ctx, r.orderId, await refOf(ctx, r.orderId));
-  const bad = await def.adminActions.saveOrder.run(ctx, { id: r.orderId, details: "1", name: "", email: "nope", address: "x" });
-  assert.deepEqual(Object.keys(bad.errors).sort(), ["address", "email", "name"]);
-  assert.equal((await D.getOrder(ctx, r.orderId)).customer.name, "Camille", "nothing was saved");
-  assert.ok((await def.adminActions.saveOrder.run(ctx, { id: r.orderId, state: "shipped", tracking: "TRK-7", details: "1", name: "Camille", email: "lune_douce@example.org", address: "2 Example street, 1000 Brussels, Belgium", note: "Fragile", hold: "on" })).ok);
+  const bad = await def.adminActions.saveOrder.run(ctx, { id: r.orderId, details: "1", firstName: "", lastName: " ", email: "nope", address: "x" });
+  assert.deepEqual(Object.keys(bad.errors).sort(), ["address", "email", "firstName", "lastName"]);
+  assert.deepEqual([bad.errors.firstName, bad.errors.lastName], [en.errFirstName, en.errLastName], "each error under its field, with an example");
+  assert.equal((await D.getOrder(ctx, r.orderId)).customer.name, "Camille Lune", "nothing was saved");
+  assert.ok((await def.adminActions.saveOrder.run(ctx, { id: r.orderId, state: "shipped", tracking: "TRK-7", details: "1", firstName: "Camille", lastName: "Lune", email: "lune_douce@example.org", address: "2 Example street, 1000 Brussels, Belgium", note: "Fragile", hold: "on" })).ok);
   let o = await D.getOrder(ctx, r.orderId);
   assert.deepEqual([o.state, o.tracking, o.customer.email, o.privateNote, o.hold?.reason], ["shipped", "TRK-7", "lune_douce@example.org", "Fragile", "dispute"]);
   assert.equal((await def.adminActions.saveOrder.run(ctx, { id: r.orderId, state: "paid" })).errors.state, en.errTransition);
-  assert.ok((await def.adminActions.saveOrder.run(ctx, { id: r.orderId, details: "1", name: "Camille", email: "lune_douce@example.org", address: "2 Example street, 1000 Brussels, Belgium" })).ok);
+  assert.ok((await def.adminActions.saveOrder.run(ctx, { id: r.orderId, details: "1", firstName: "Camille", lastName: "Lune", email: "lune_douce@example.org", address: "2 Example street, 1000 Brussels, Belgium" })).ok);
   assert.equal((await D.getOrder(ctx, r.orderId)).hold, undefined, "the switch off lifts the hold");
   const viewer = mk({ rights: ["manage"], store: ctx.api.store });
-  assert.ok((await def.adminActions.saveOrder.run(viewer, { id: r.orderId, details: "1", name: "Z", email: "z@example.org", address: "far away street" })).ok);
+  assert.ok((await def.adminActions.saveOrder.run(viewer, { id: r.orderId, details: "1", firstName: "Z", lastName: "Z", email: "z@example.org", address: "far away street" })).ok);
   assert.equal((await D.getOrder(ctx, r.orderId)).customer.email, "lune_douce@example.org", "without the right to see contact details, the details are never written");
 });
 
@@ -286,7 +287,7 @@ async function twoPages(ctx) {
   const r = await place(ctx, await product(ctx));
   const o1 = await D.getOrder(ctx, r.orderId);
   const ref1 = o1.payment.providerRef;
-  await P.startPayment(ctx, o1, r.token, await P.pickProvider(ctx));          // « Try again »: a second page for the same order
+  await P.startPayment(ctx, o1, r.token, await P.chosenProvider(ctx));          // « Try again »: a second page for the same order
   const ref2 = await refOf(ctx, r.orderId);
   assert.notEqual(ref1, ref2);
   return { r, ref1, ref2 };
@@ -375,7 +376,7 @@ test("customer data is erased N days after the order ends, not before; what acco
   const end = Ret.endedAt(before);
   assert.ok(Math.abs(end - Date.now()) < 5000, "the clock starts when the order is delivered");
   assert.deepEqual(await Ret.runRetention(ctx, end + 29 * DAY), { erased: 0, scanned: 1 });
-  assert.equal((await D.getOrder(ctx, r.orderId)).customer.name, "Camille", "day 29: nothing yet");
+  assert.equal((await D.getOrder(ctx, r.orderId)).customer.name, "Camille Lune", "day 29: nothing yet");
   settings.retentionDays = 60;
   assert.equal((await Ret.runRetention(ctx, end + 31 * DAY)).erased, 0, "the setting is read each time");
   settings.retentionDays = 5;                                                     // under the floor: 14
@@ -420,7 +421,7 @@ test("the clock starts at delivery, cancellation or expiry, never earlier; an or
   assert.equal((await D.getOrder(ctx, expired.orderId)).state, "expired");
   const far = Date.now() + 1000 * DAY;
   assert.equal((await Ret.runRetention(ctx, far)).erased, 2, "only the cancelled and the expired orders");
-  for (const id of [waiting.orderId, paid.orderId, shipped.orderId]) assert.equal((await D.getOrder(ctx, id)).customer.name, "Camille", "still going on");
+  for (const id of [waiting.orderId, paid.orderId, shipped.orderId]) assert.equal((await D.getOrder(ctx, id)).customer.name, "Camille Lune", "still going on");
   for (const id of [cancelled.orderId, expired.orderId]) assert.equal((await D.getOrder(ctx, id)).customer.name, "");
   assert.equal(Ret.endedAt(await D.getOrder(ctx, waiting.orderId)), null);
   assert.deepEqual(await Ret.erase(ctx, paid.orderId, { manual: true }), { ok: false, reason: "open" });
@@ -484,7 +485,7 @@ test("erasing by hand: for an order that is over, with the loss said first; refu
   const manager = mk({ rights: ["manage", "email.view"], store: ctx.api.store });
   assert.ok((await def.adminActions.eraseNow.run(manager, { id: r.orderId })).error);
   assert.ok(!dialog(await def.adminPanel(manager, { query: { order: r.orderId } })).secondaryAction, "no button for who may not use it");
-  assert.equal((await D.getOrder(ctx, r.orderId)).customer.name, "Camille");
+  assert.equal((await D.getOrder(ctx, r.orderId)).customer.name, "Camille Lune");
   assert.match((await def.adminActions.eraseNow.run(ctx, { id: r.orderId })).ok, /Customer data erased\. The order number, items, amounts and payment reference stay/);
   assert.equal((await D.getOrder(ctx, r.orderId)).customer.email, "");
   const after = dialog(await def.adminPanel(ctx, { query: { order: r.orderId } }));
@@ -492,7 +493,7 @@ test("erasing by hand: for an order that is over, with the loss said first; refu
   assert.equal((await def.adminPanel(ctx, {})).find((b) => b.type === "table" && b.columns[0] === "Order").rows[0][4].text, "Data erased");
   const open = await place(ctx, p, { online: false });
   assert.match((await def.adminActions.eraseNow.run(ctx, { id: open.orderId })).error, /not over/);
-  assert.equal((await def.adminActions.saveOrder.run(ctx, { id: r.orderId, note: "Camille called", details: "1", name: "Camille" })).ok !== undefined, true);
+  assert.equal((await def.adminActions.saveOrder.run(ctx, { id: r.orderId, note: "Camille called", details: "1", firstName: "Camille", lastName: "Lune" })).ok !== undefined, true);
   assert.equal((await D.getOrder(ctx, r.orderId)).privateNote, "", "no note is written on an erased order");
   assert.equal((await D.getOrder(ctx, r.orderId)).customer.name, "");
 });
@@ -548,7 +549,7 @@ test("the export holds one customer's own orders only, is for who may see contac
   const ctx = mk();
   const p = await product(ctx, { onHand: "30" });
   const a1 = await place(ctx, p), a2 = await place(ctx, p, { who: { ...good, email: "CAMILLE@example.org" } });
-  const other = await place(ctx, p, { who: { ...good, name: "Lune", email: "lune_douce@example.org" } });
+  const other = await place(ctx, p, { who: { ...good, firstName: "Lune", lastName: "Douce", email: "lune_douce@example.org" } });
   const data = await X.customerData(ctx, a1.orderId);
   assert.deepEqual(data.orders.map((o) => o.number).sort(), [(await D.getOrder(ctx, a1.orderId)).number, (await D.getOrder(ctx, a2.orderId)).number].sort(), "the same e-mail address, whatever the case");
   const text = JSON.stringify(data);
@@ -673,7 +674,7 @@ test("A9 tracking page: the state is said once with its date, the country is nam
 });
 test("A9 checkout script: what was typed survives every redraw of the cart, a missing country is not an error, nothing is shown that cannot work", () => {
   const src = fs.readFileSync(`${DIR}/scripts/shop.js`, "utf8");
-  assert.match(src, /var draft = \{ name: "", email: "", address: "", code: "", promoOpen: false, terms: "" \}/);
+  assert.match(src, /var draft = \{ firstName: "", lastName: "", email: "", address: "", code: "", promoOpen: false, terms: "" \}/);
   assert.match(src, /root\.addEventListener\("input"/); assert.match(src, /restore\(f, cart, focused\)/);
   assert.ok(src.indexOf("root.textContent = \"\"") < src.indexOf("function restore"), "the cart is drawn again, then what was typed is put back");
   assert.match(src, /draft\.terms === cart\.terms\.id/, "the box stays ticked only for the version it was ticked for");
@@ -684,7 +685,7 @@ test("A9 checkout script: what was typed survives every redraw of the cart, a mi
 test("A9c order list: the date never breaks, a long name or item list is cut with « … » and complete in the tooltip, the same item is written once", async () => {
   const ctx = mk();
   const p = await product(ctx, { title: "Illustrated postcard set" });
-  const who = { ...good, name: "Camille Durand-Lemoine" };
+  const who = { ...good, firstName: "Camille", lastName: "Durand-Lemoine" };
   // Three clicks on the same item: three lines in the store, one in the list.
   let token = null;
   for (let i = 0; i < 3; i++) token = (await C.addToCart(ctx, token, { productId: p.id, variantId: p.variants[0].id, qty: 1 }, Date.now())).token;
@@ -701,7 +702,7 @@ test("A9c order list: the date never breaks, a long name or item list is cut wit
   assert.ok(!/ /.test(date) && / /.test(date), "no space that can break the date");
   // Short texts stay whole and carry no empty tooltip difference.
   const q = await product(ctx, { title: "Mug" });
-  await place(ctx, q, { who: { ...good, name: "Lune" } });
+  await place(ctx, q, { who: { ...good, firstName: "Lune", lastName: "Douce" } });
   const rows = (await def.adminPanel(ctx, {})).find((x) => x.type === "table" && x.columns[0] === "Order").rows;
   const short = rows.find((row) => /Mug/.test(row[0].title));
   assert.match(short[0].text.split("\n")[1], /^1 × Mug$/); assert.equal(short[0].text.split("\n")[1], short[0].title.split("\n")[1]);

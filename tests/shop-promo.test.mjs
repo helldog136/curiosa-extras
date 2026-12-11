@@ -37,14 +37,14 @@ function mk({ settings = { singleServer: true }, store, locale = "en" } = {}) {
   };
   const ctx = fakeCtx({ mailConfigured: true, key: `pr${++n}`, basePath: "shop", moduleId: "shop", locale, defaultLocale: "en", locales: ["en", "fr"], messages: locale === "en" ? en : fr, settings, logEvents: manifest.logEvents, site: { name: "Atelier", tagline: "", logo: null }, serviceInstances: { "payment.provider": [{ instance: `fake${n}`, name: "Fake", methods }] } });
   ctx.api.store = store ?? memStore({ start: Date.now() - 3_600_000 });
-  openShop(ctx, { payment: false, seller: !store, legal: !store });
+  openShop(ctx, { payment: false, seller: !store, legal: !store, choose: `id-fake${n}` });   // the seller chose the fake payment module
   ctx.instance.id = `pid${n}`;
   const rights = new Set(["manage", "email.view", "setup"]);
   ctx.can = (r) => rights.has(r);
   ctx.status = status;
   return ctx;
 }
-const form = (email = "camille@example.org") => ({ name: "Camille", email, address: "1 Example street, 1000 Brussels, Belgium", country: "", terms: TERMS_ID });
+const form = (email = "camille@example.org") => ({ firstName: "Camille", lastName: "Lune", email, address: "1 Example street, 1000 Brussels, Belgium", country: "", terms: TERMS_ID });
 async function product(ctx, price = "12.50", over = {}) {
   const r = D.normaliseProduct({ title: "Plush fox", price, stockMode: "unlimited", published: "on", ...over });
   return D.getProduct(ctx, await D.saveProduct(ctx, null, r.value));
@@ -384,7 +384,7 @@ test("the whole payment refunded gives the use back; a partial refund does not",
   const buy = async () => {
     const token = await cartWith(ctx, [{ product: p, qty: 1 }]);
     await C.applyPromo(ctx, token, "summer20", { ip: "i" });
-    const provider = await P.pickProvider(ctx);
+    const provider = await P.chosenProvider(ctx);
     const r = await O.checkout(ctx, token, form(), Date.now(), { holdMs: P.holdFor(ctx, provider) });
     await P.startPayment(ctx, r.order, r.token, provider);
     const o = await D.getOrder(ctx, r.orderId);

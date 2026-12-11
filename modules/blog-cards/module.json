@@ -1,0 +1,202 @@
+{
+  "apiVersion": 2,
+  "id": "blog-cards",
+  "name": {
+    "en": "Carousel cards",
+    "fr": "Cartes de carrousel"
+  },
+  "version": "0.1.0",
+  "minCore": "0.59.0",
+  "description": {
+    "en": "Prepares, from a blog article, images ready for a carousel.",
+    "fr": "Prépare, à partir d'un article du blog, des images prêtes pour un carrousel."
+  },
+  "author": "Helldog136",
+  "license": "Curiosa License 1.0",
+  "icon": "🖼️",
+  "main": "index.mjs",
+  "type": "utility",
+  "instances": "single",
+  "page": true,
+  "basePath": "cartes",
+  "menuGroup": "content",
+  "permissions": [
+    "admin",
+    "pages"
+  ],
+  "settings": [
+    {
+      "key": "closingText",
+      "type": "text",
+      "translatable": true,
+      "optional": true,
+      "label": {
+        "en": "Sentence of the closing card",
+        "fr": "Phrase de la carte finale"
+      },
+      "help": {
+        "en": "Empty: the default sentence. [address] becomes the address.",
+        "fr": "Vide : la phrase par défaut. [adresse] devient l'adresse."
+      },
+      "example": {
+        "en": "Read the whole article at [address]",
+        "fr": "L'article complet sur [adresse]"
+      }
+    }
+  ],
+  "entryPanels": [
+    {
+      "id": "cards",
+      "for": {
+        "module": "blog"
+      },
+      "title": {
+        "en": "Carousel cards",
+        "fr": "Cartes de carrousel"
+      },
+      "help": {
+        "en": "Carousel images made from this article.",
+        "fr": "Des images de carrousel, faites à partir de cet article."
+      }
+    }
+  ],
+  "skin": {
+    "since": 1,
+    "parts": [
+      {
+        "id": "blog-cards.card",
+        "kind": "card",
+        "name": {
+          "en": "Card background",
+          "fr": "Fond de carte"
+        },
+        "description": {
+          "en": "The background of every card.",
+          "fr": "Le fond de chaque carte."
+        }
+      },
+      {
+        "id": "blog-cards.page",
+        "kind": "card",
+        "name": {
+          "en": "Card sheet",
+          "fr": "Feuille de carte"
+        },
+        "description": {
+          "en": "A sheet laid on the card background.",
+          "fr": "Une feuille posée sur le fond de la carte."
+        }
+      },
+      {
+        "id": "blog-cards.card-title",
+        "name": {
+          "en": "Card title",
+          "fr": "Titre de carte"
+        },
+        "description": {
+          "en": "The title of a card.",
+          "fr": "Le titre d'une carte."
+        }
+      },
+      {
+        "id": "blog-cards.card-text",
+        "name": {
+          "en": "Card text",
+          "fr": "Texte de carte"
+        },
+        "description": {
+          "en": "The body text of a card.",
+          "fr": "Le texte d'une carte."
+        }
+      },
+      {
+        "id": "blog-cards.card-number",
+        "name": {
+          "en": "Card number",
+          "fr": "Numéro de carte"
+        },
+        "description": {
+          "en": "The position of the card, such as 2 / 4.",
+          "fr": "La position de la carte, par exemple 2 / 4."
+        }
+      },
+      {
+        "id": "blog-cards.card-rule",
+        "name": {
+          "en": "Card rule",
+          "fr": "Filet de carte"
+        },
+        "description": {
+          "en": "The line under the title.",
+          "fr": "Le filet sous le titre."
+        }
+      },
+      {
+        "id": "blog-cards.card-ornament",
+        "name": {
+          "en": "Card ornament",
+          "fr": "Ornement de carte"
+        },
+        "description": {
+          "en": "The decoration that belongs to the look of the site.",
+          "fr": "Le décor propre à l'apparence du site."
+        }
+      },
+      {
+        "id": "blog-cards.card-corner",
+        "name": {
+          "en": "Card corner",
+          "fr": "Coin de carte"
+        },
+        "description": {
+          "en": "The decoration of the corners.",
+          "fr": "Le décor des coins."
+        }
+      },
+      {
+        "id": "blog-cards.card-cover",
+        "name": {
+          "en": "Article image",
+          "fr": "Image de l'article"
+        },
+        "description": {
+          "en": "The image of the article on the first card.",
+          "fr": "L'image de l'article sur la première carte."
+        }
+      },
+      {
+        "id": "blog-cards.card-cta",
+        "name": {
+          "en": "Closing address",
+          "fr": "Adresse de fin"
+        },
+        "description": {
+          "en": "The address of the site on the last card.",
+          "fr": "L'adresse du site sur la dernière carte."
+        }
+      },
+      {
+        "id": "blog-cards.card-logo",
+        "name": {
+          "en": "Site logo",
+          "fr": "Logo du site"
+        },
+        "description": {
+          "en": "The logo of the site.",
+          "fr": "Le logo du site."
+        }
+      },
+      {
+        "id": "blog-cards.card-quote",
+        "name": {
+          "en": "Quote",
+          "fr": "Citation"
+        },
+        "description": {
+          "en": "A quotation taken from the article.",
+          "fr": "Une citation tirée de l'article."
+        }
+      }
+    ]
+  }
+}

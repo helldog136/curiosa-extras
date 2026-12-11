@@ -33,7 +33,7 @@ async function product(ctx, over = {}) {
   const r = D.normaliseProduct({ title: "Plush fox", price: "12.50", stockMode: "tracked", onHand: "50", published: "on", ...over });
   return D.getProduct(ctx, await D.saveProduct(ctx, null, r.value));
 }
-const form = (over = {}) => ({ name: "Camille", email: `camille${++n}@example.org`, address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID, ...over });
+const form = (over = {}) => ({ firstName: "Camille", lastName: "Lune", email: `camille${++n}@example.org`, address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID, ...over });
 async function buy(ctx, p, f = form()) {
   const c = await C.addToCart(ctx, null, { productId: p.id, variantId: "v1", qty: 1 }, Date.now());
   return { c, r: await O.checkout(ctx, c.token, f, Date.now()) , f };
@@ -125,10 +125,10 @@ test("the cart answer carries the shipping line and the total to pay, by country
   assert.equal((await view("FR")).grand, 2150);
   const us = await view("US"); assert.equal(us.shipping.ok, false); assert.equal(us.shipping.reason, "undelivered"); assert.equal(us.grand, null, "no total to pay for a country nobody delivers to");
   assert.equal((await view("")).shipping.reason, "country");
-  const res = await def.routes.checkout(post("checkout", { name: "Camille", email: "etoile_nord@example.org", address: "1 Example street, 1000 Brussels", country: "US", terms: TERMS_ID }, cookie), ctx);
+  const res = await def.routes.checkout(post("checkout", { firstName: "Camille", lastName: "Lune", email: "etoile_nord@example.org", address: "1 Example street, 1000 Brussels", country: "US", terms: TERMS_ID }, cookie), ctx);
   assert.equal(res.status, 400); assert.equal((await res.json()).errors.country, "undelivered");
   assert.equal((await D.listOrders(ctx)).length, 0, "no order was made");
-  const ok = await def.routes.checkout(post("checkout", { name: "Camille", email: "etoile_nord@example.org", address: "1 Example street, 1000 Brussels", country: "BE", terms: TERMS_ID }, cookie), ctx);
+  const ok = await def.routes.checkout(post("checkout", { firstName: "Camille", lastName: "Lune", email: "etoile_nord@example.org", address: "1 Example street, 1000 Brussels", country: "BE", terms: TERMS_ID }, cookie), ctx);
   assert.equal(ok.status, 200);
 });
 test("the shop page offers only the countries that are delivered, named in the page's language; the other modes ask for no country", async () => {
@@ -168,7 +168,7 @@ test("the payment asks for the whole amount, shipping included", async () => {
   const ctx = mk({ serviceInstances: { "payment.provider": [{ instance: "p1", name: "Fake", methods }] } });
   await setup(ctx, "flat", { flat: "4.50" });
   const { r, c } = await buy(ctx, await product(ctx));
-  const provider = await P.pickProvider(ctx);
+  const provider = await P.pickProvider(ctx, "id-p1");
   const pay = await P.startPayment(ctx, r.order, r.token, provider);
   assert.equal(pay.ok, true); assert.equal(asked.amount, 1700); assert.ok(c.ok);
 });

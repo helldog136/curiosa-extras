@@ -68,6 +68,10 @@ export const FORBIDDEN = [
 /* ───────────────────────── Liste blanche, avec la raison de chaque entrée ───────────────────────── */
 // file : début du chemin (ou chemin exact) ; term : nom court de FORBIDDEN ; text (facultatif) : le mot exact autorisé, en minuscules.
 export const ALLOWED = [
+  { file: "modules/blog-cards/split.mjs", term: "salutation genrée", text: "mme",
+    why: "liste des abréviations qui ne terminent pas une phrase (« Mme. Lune » ne doit pas couper la carte) : jamais affichée, c'est la lecture du texte de l'article." },
+  { file: "modules/blog-cards/split.mjs", term: "salutation genrée", text: "mlle",
+    why: "même liste des abréviations du découpeur de phrases (« Mlle. Douce ») : jamais affichée." },
   { file: "modules/audience/lib.mjs", term: "streameur·se", text: "streameuse",
     why: "liste de pseudos RÉSERVÉS (« streamer », « streameuse »…) : pour empêcher de se faire passer pour l'équipe, il faut bloquer les deux formes. Ce n'est pas un texte lu." },
   { file: "modules/audience/module.json", term: "streameur·se", text: "streameuse",

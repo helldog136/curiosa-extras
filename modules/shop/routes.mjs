@@ -80,8 +80,8 @@ async function checkout(request, ctx) {
   if (limited(`co|${ctx.instance.key}|${visitorOf(request)}`, LIMITS.ordersPerVisitorPerHour, HOUR)) return json({ ok: false, reason: "rate" }, 429);
   const token = cookieOf(request);
   if (!token) return json({ ok: false, reason: "expired" }, 409);
-  const provider = await P.pickProvider(ctx, String(f.get("provider") ?? ""));
-  const r = await O.checkout(ctx, token, { name: f.get("name"), email: f.get("email"), address: f.get("address"), country: f.get("country"), terms: f.get("terms") }, Date.now(), { holdMs: P.holdFor(ctx, provider) });
+  const provider = await P.chosenProvider(ctx);   // the seller's choice only: the browser cannot name another payment module
+  const r = await O.checkout(ctx, token, { firstName: f.get("firstName"), lastName: f.get("lastName"), email: f.get("email"), address: f.get("address"), country: f.get("country"), terms: f.get("terms") }, Date.now(), { holdMs: P.holdFor(ctx, provider) });
   if (!r.ok) return json({ ok: false, reason: r.reason, errors: r.errors }, r.errors ? 400 : 409);
   const base = ctx.instance.basePath ? `/${ctx.instance.basePath}` : "";
   const tracking = `${base}/track/${r.token}`;
@@ -101,7 +101,7 @@ async function pay(request, ctx) {
   const order = await D.findOrderByToken(ctx, token);
   if (!order) return new Response("Not found", { status: 404 });
   if (order.state === "awaiting_payment" && order.holdUntil > Date.now() && ["failed", "canceled", "expired"].includes(order.payment?.state ?? "failed") && (await St.isOpen(ctx))) {   // a new payment page is a new checkout: not while closed
-    await P.startPayment(ctx, order, token, await P.pickProvider(ctx, order.payment?.providerId));
+    await P.startPayment(ctx, order, token, await P.retryProvider(ctx, order));
   }
   return back(token);
 }

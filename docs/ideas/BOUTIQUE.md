@@ -271,7 +271,8 @@ Tests assert both declarations, that the shop's code never contains a provider n
 All amounts are integers in the smallest unit; every answer is plain data and never contains a secret.
 
 - `describe()` → `{ id, name, mode: "test" | "live", ready, problems: ["no_key" | "bad_key" | "site_private"], publicSite }`. Real mode is not ready on a non-public address (D16); test mode is.
-- `createCheckout({ idempotencyKey, amount, currency, description, returnUrl, metadata: { orderId }, locale })` → `{ ok: true, providerRef, checkoutUrl, expiresAt }` or `{ ok: false, reason: "not_ready" | "invalid" | "amount" | "currency" | "rejected" | "rejected_key" | "unavailable" }`. The provider keeps the idempotency key itself (Mollie's pages say nothing about an idempotency header) and a lock makes two simultaneous identical requests create one payment.
+- `createCheckout({ idempotencyKey, amount, currency, description, returnUrl, metadata: { orderId }, locale, customer? })` → `{ ok: true, providerRef, checkoutUrl, expiresAt }` or `{ ok: false, reason: "not_ready" | "invalid" | "amount" | "currency" | "rejected" | "rejected_key" | "unavailable" }`. The provider keeps the idempotency key itself (Mollie's pages say nothing about an idempotency header) and a lock makes two simultaneous identical requests create one payment.
+  - `customer` (optional, added in shop 0.3.0 without changing the version of the contract): `{ firstName, lastName, country? }`, nothing else (no e-mail address, no street, no phone). `country` is an ISO 3166-1 two-letter code, sent only when the shop asked the customer for one (the delivery country chosen in the cart); the shop never guesses it. An order placed before shop 0.3.0 has one name only: `customer` is left out. A provider that needs none of it ignores it; a provider must never require it (an older shop does not send it).
 - `getStatus({ providerRef })` → `{ ok: true, state: "open" | "pending" | "paid" | "canceled" | "expired" | "failed", amount, currency, paidAt, refunded }` or `{ ok: false, reason: "unknown" | "unavailable" | "invalid" }`. A status or amount it does not recognise is an error, never a guess.
 - `refund({ providerRef, amount, currency, reason, idempotencyKey })` → `{ ok, refundRef, state }`. Only a person ever asks (no screen yet); never automatic.
 
@@ -299,7 +300,7 @@ Not stated in the pages read, so assumed in the fake: the exact text of the 401 
 
 ### NOT checked
 
-Against Mollie itself (needs the owner's own free test account, D16). In a running core: the setup page and the shop's administration were tested as data, not looked at. No screen for refunds. The customer cannot choose between several providers (the first ready one is used). No e-mail. No cancellation at Mollie. The text of the setup page has not been reviewed against the ergonomics rules by a person.
+Against Mollie itself (needs the owner's own free test account, D16). In a running core: the setup page and the shop's administration were tested as data, not looked at. No screen for refunds. The customer cannot choose between several providers (until shop 0.1.0 the first ready one was used; since shop 0.2.0 the seller chooses one in the setup, the shop stays closed until then, and every call names that module with `{ provider: id }`). No e-mail. No cancellation at Mollie. The text of the setup page has not been reviewed against the ergonomics rules by a person.
 
 ## 15. Run in a real core (2026-11-15)
 

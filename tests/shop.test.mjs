@@ -23,7 +23,7 @@ const P = await import("../modules/shop/public.mjs");
 
 let n = 0;
 function mk({ rights = ["manage", "email.view"], settings = {}, locale = "en", mailConfigured = true, provider = false } = {}) {
-  const serviceInstances = provider ? { "payment.provider": [{ instance: `fake${n + 1}`, name: "Fake", methods: { describe: () => ({ ready: true, name: "Fake", mode: "test" }) } }] } : undefined;
+  const serviceInstances = provider ? { "payment.provider": [{ instance: "fake", name: "Fake", methods: { describe: () => ({ ready: true, name: "Fake", mode: "test" }) } }] } : undefined;
   const ctx = fakeCtx({ mailConfigured, key: `sh${++n}`, basePath: "shop", moduleId: "shop", locale, defaultLocale: "en", locales: ["en", "fr"], messages: locale === "en" ? en : fr, settings, site: { name: "Atelier", tagline: "", logo: null }, ...(serviceInstances ? { serviceInstances } : {}) });
   ctx.api.store = memStore();
   openShop(ctx);
@@ -40,7 +40,7 @@ async function product(ctx, over = {}) {
   return D.getProduct(ctx, id);
 }
 const lineOf = (p, i = 0) => ({ productId: p.id, variantId: p.variants[i].id, qty: 1 });
-const good = { name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID };
+const good = { firstName: "Camille", lastName: "Lune", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID };
 
 // ── Manifest and texts ──────────────────────────────────────────────────────────────────────────────────────────
 test("manifest is valid, texts exist in English and French with the same keys", () => {
@@ -203,8 +203,10 @@ test("checkout validates the form, snapshots prices and tax, holds the pieces 24
   await Ship.saveConfig(ctx, Ship.normaliseConfig("flat", { flat: "0" }).value);      // delivery asks for an address (the default, pickup, does not)
   const p = await product(ctx, { taxRate: "21", price: "12.10" });
   const c = await C.addToCart(ctx, null, lineOf(p), T0);
-  const bad = await O.checkout(ctx, c.token, { name: "", email: "x", address: "a" }, T0 + 1000);
-  assert.deepEqual(Object.keys(bad.errors).sort(), ["address", "email", "name", "terms"], "the terms of sale are asked like the rest");
+  const bad = await O.checkout(ctx, c.token, { firstName: "", lastName: "", email: "x", address: "a" }, T0 + 1000);
+  assert.deepEqual(Object.keys(bad.errors).sort(), ["address", "email", "firstName", "lastName", "terms"], "the terms of sale are asked like the rest");
+  const oneName = await O.checkout(ctx, c.token, { name: "Camille Lune", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID }, T0 + 1000);
+  assert.deepEqual(Object.keys(oneName.errors).sort(), ["firstName", "lastName"], "one path for everyone: a single name field is not accepted any more");
   assert.equal((await C.viewCart(ctx, c.token, T0 + 2000)).lines.length, 1, "the cart is kept after a refused form");
   const r = await O.checkout(ctx, c.token, good, T0 + 1000);
   assert.equal(r.ok, true);
@@ -290,7 +292,7 @@ test("routes: add sets a safe cookie, cart reads it, checkout returns the privat
   const body = await co.json();
   assert.equal(body.ok, true); assert.match(body.url, /^\/shop\/track\/[a-z2-7]{32}$/);
   assert.equal((await def.routes.checkout(post("checkout", good), ctx)).status, 409, "no cookie, no order");
-  const err = await def.routes.checkout(post("checkout", { name: "", email: "", address: "" }, { cookie: `shop_cart=${token}` }), ctx);
+  const err = await def.routes.checkout(post("checkout", { firstName: "", lastName: "", email: "", address: "" }, { cookie: `shop_cart=${token}` }), ctx);
   assert.ok([400, 409].includes(err.status));
 });
 test("routes: methods, honeypot, bad ids, rate limits, same answer for strangers", async () => {

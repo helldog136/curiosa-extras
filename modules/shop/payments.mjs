@@ -2,7 +2,7 @@
 // The shop knows no provider by name. It never receives card data (the customer pays on the provider's own page) and never trusts a notification:
 // a notification only carries the provider's own reference; the real state is always asked back from the provider.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const { LIMITS, onlineHoldMs, isToken } = await import(`./lib.mjs${v}`);
+const { LIMITS, onlineHoldMs, isToken, clean } = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const O = await import(`./orders.mjs${v}`);
 const M = await import(`./mail.mjs${v}`);
@@ -28,23 +28,76 @@ export async function readyProviders(ctx) {
 export async function installedProviders(ctx) {
   try { return (await ctx.api.services.providers(PROVIDER)).slice(0, 10).map((p) => ({ id: String(p.id), name: String(p.name ?? "").slice(0, 60) })); } catch { return []; }
 }
+/**
+ * Why a provider is not ready, as one of the words the shop can say (null when it gives none the shop knows). Read from `describe().problems` (contract v1), first problem only:
+ * "trial" (real payments not turned on), "code" (the access code is missing), "codeRefused" (it is refused or of the wrong kind), "private" (the site is not public).
+ */
+const PROBLEMS = { not_live: "trial", no_key: "code", no_merchant: "code", bad_key: "codeRefused", bad_merchant: "codeRefused", live_key: "codeRefused", site_private: "private" };
+export async function notReadyReason(ctx, id) {
+  try {
+    const r = await ctx.api.services.call(PROVIDER, "describe", {}, { provider: id });
+    const first = Array.isArray(r?.value?.problems) ? r.value.problems[0] : null;
+    return (r?.ok && Object.hasOwn(PROBLEMS, first) && PROBLEMS[first]) || null;
+  } catch { return null; }
+}
+/** The ready provider with this id, or null. Never another one: there is no implicit choice. */
 export async function pickProvider(ctx, wantedId) {
-  const ready = await readyProviders(ctx);
-  return ready.find((p) => p.id === wantedId) ?? ready[0] ?? null;
+  if (typeof wantedId !== "string" || !wantedId) return null;
+  return (await readyProviders(ctx)).find((p) => p.id === wantedId) ?? null;
+}
+
+// ── The seller's choice ────────────────────────────────────────────────────────────────────────────────────────
+// The seller chooses ONE payment module in the setup. Nothing is chosen for them: until a choice is saved, the shop stays closed (state.mjs), even with a single module ready.
+// The id is the one the core gives for the provider; an order keeps the id it started with (`order.payment.providerId`), so a later change never moves an order in progress.
+const CHOICE_KEY = "payment";
+const choiceIdOk = (x) => typeof x === "string" && /^[A-Za-z0-9_.:-]{1,80}$/.test(x);
+/** The id the seller chose, or "" (nothing chosen yet, or a damaged document). */
+export async function readChoice(ctx) {
+  const id = (await ctx.api.store.getByKey("config", CHOICE_KEY))?.data?.providerId;
+  return choiceIdOk(id) ? id : "";
+}
+/** Save the seller's choice. Only an id among `ready` is accepted: { ok: true } | { ok: false, reason: "choose" | "save" }. */
+export async function saveChoice(ctx, id, ready, now = Date.now()) {
+  if (!choiceIdOk(id) || !ready.some((p) => p.id === id)) return { ok: false, reason: "choose" };
+  const row = await ctx.api.store.getByKey("config", CHOICE_KEY), data = { providerId: id, at: now };
+  const ok = row ? await ctx.api.store.update(row.id, data) : Boolean(await ctx.api.store.add("config", data, { key: CHOICE_KEY }));
+  return ok ? { ok: true } : { ok: false, reason: "save" };
+}
+/** The provider a new order uses: the seller's choice when it is ready, else null (no payment page; the shop is closed anyway). */
+export async function chosenProvider(ctx) {
+  return pickProvider(ctx, await readChoice(ctx));
+}
+/** The provider for another payment page of an order: the one the order started with (its earlier pages are read from it), else the seller's choice. */
+export async function retryProvider(ctx, order) {
+  const started = order?.payment?.providerId;
+  return started ? pickProvider(ctx, String(started)) : chosenProvider(ctx);
 }
 export const holdFor = (ctx, provider) => (provider ? onlineHoldMs(ctx) : undefined);
+
+/**
+ * What the payment module is told about the customer (contract `payment.provider` v1, optional field `customer`): the first name, the last name and the country, nothing else
+ * (no e-mail address, no street, no phone). Some payment methods require these three (a bank redirect, for example). The country is the one the shop already asked:
+ * the delivery country chosen in the cart; it is left out when the shop asked none (one price for everyone, pickup). An order placed before 0.3.0 has one name only: nothing is sent.
+ */
+export function customerFor(order) {
+  const c = order?.customer ?? {};
+  const firstName = clean(c.firstName, LIMITS.firstName), lastName = clean(c.lastName, LIMITS.lastName);
+  if (!firstName || !lastName) return null;
+  const country = String(order.shipping?.country ?? "");
+  return { firstName, lastName, ...(/^[A-Z]{2}$/.test(country) ? { country } : {}) };
+}
 
 const trackUrl = (ctx, token) => `${String(ctx.api.siteUrl ?? "").replace(/\/+$/, "")}${ctx.instance.basePath ? `/${ctx.instance.basePath}` : ""}/track/${token}`;
 const httpsUrl = (u) => { try { const x = new URL(String(u)); return x.protocol === "https:" && !x.username && !x.password ? x.toString() : ""; } catch { return ""; } };
 
 /** Ask the provider for a hosted payment page for this order. Records the attempt. Returns { ok, url } | { ok: false, reason }. */
 export async function startPayment(ctx, order, token, provider, now = Date.now()) {
-  if (!provider) return { ok: false, reason: "no_provider" };
+  if (!provider) return noProvider(ctx, order, now);
   const attempt = (order.payment?.attempts?.length ?? 0) + 1;
   if (attempt > LIMITS.paymentAttempts) return { ok: false, reason: "too_many_attempts" };
   const r = await ctx.api.services.call(PROVIDER, "createCheckout", {
     idempotencyKey: `${order.id}:${attempt}`, amount: order.total, currency: order.currency, description: `${order.number}`.slice(0, 120),
-    returnUrl: trackUrl(ctx, token), metadata: { orderId: order.id }, locale: ctx.locale,
+    returnUrl: trackUrl(ctx, token), metadata: { orderId: order.id }, locale: ctx.locale, ...(customerFor(order) ? { customer: customerFor(order) } : {}),
   }, { provider: provider.id });
   const v = r.ok ? r.value : null;
   const url = v?.ok ? httpsUrl(v.checkoutUrl) : "";
@@ -59,6 +112,20 @@ export async function startPayment(ctx, order, token, provider, now = Date.now()
   await ctx.api.store.add("payrefs", { orderId: order.id }, { key: v.providerRef });
   return { ok: true, url };
 }
+
+/**
+ * No module can make a payment page for this order (the module it started with is no longer ready, or none is chosen): the order's tracking page must say so to the customer,
+ * so the attempt is written once in its history (`payment_unavailable`; a second try in a row adds nothing).
+ */
+async function noProvider(ctx, order, now) {
+  if (order?.id && Array.isArray(order.history) && order.history.at(-1)?.s !== "payment_unavailable") {
+    order.history = [...order.history, event("payment_unavailable", now, "system")].slice(-30);
+    await D.saveOrder(ctx, order);
+  }
+  return { ok: false, reason: "no_provider" };
+}
+/** The last thing that happened to the payment of this order is that no module could take it (see noProvider). */
+export const paymentUnavailable = (order) => order?.history?.at(-1)?.s === "payment_unavailable";
 
 /** Apply a state read from the provider. Idempotent: replaying it changes nothing more. */
 export async function applyStatus(ctx, order, status, now = Date.now()) {

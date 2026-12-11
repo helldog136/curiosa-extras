@@ -35,7 +35,7 @@ const html = async (ctx, segments = []) => (await def.page(ctx, { segments })).b
 const rule = (selector) => new RegExp(`${selector.replace(/[.[\]()*+?^$|\\]/g, "\\$&")}\\{([^}]*)\\}`);
 const place = async (ctx, p) => {
   const c = await C.addToCart(ctx, null, { productId: p.id, variantId: p.variants[0].id, qty: 1 }, Date.now());
-  const r = await O.checkout(ctx, c.token, { name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: (await import("./helpers/shopOpen.mjs")).TERMS_ID }, Date.now(), { holdMs: 600_000 });
+  const r = await O.checkout(ctx, c.token, { firstName: "Camille", lastName: "Lune", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: (await import("./helpers/shopOpen.mjs")).TERMS_ID }, Date.now(), { holdMs: 600_000 });
   assert.equal(r.ok, true, JSON.stringify(r));
   return r;
 };
@@ -73,7 +73,7 @@ test("#30 a failed payment leaves a way to reach the shop besides trying again; 
     const p = await product(ctx);
     const r = await place(ctx, p);
     const o = await D.getOrder(ctx, r.orderId);
-    o.payment = { providerId: "p-fake", providerRef: "tr_fake1x1", state: "failed", checkedAt: Date.now() }; await D.saveOrder(ctx, o);
+    o.payment = { providerId: "id-fake", providerRef: "tr_fake1x1", state: "failed", checkedAt: Date.now() }; await D.saveOrder(ctx, o);
     const track = (await html(ctx, ["track", r.token])).replaceAll("&#39;", "'");
     assert.ok(track.includes(messages.payFailed), locale);
     assert.ok(track.includes(`${word}<a class="sh-link" href="mailto:${SELLER.email}">${SELLER.email}</a>`), `${locale}: ${track.slice(track.indexOf("sh-contact") - 20, track.indexOf("sh-contact") + 200)}`);

@@ -7,7 +7,7 @@
   function start() {
   var root = document.getElementById("shop-cart");
   if (!root) return;
-  var base = root.dataset.base, T = {};
+  var base = root.dataset.base, page = root.dataset.page || "", T = {};   // base: the routes (/m/<key>); page: the shop's own address, where its pages live (/shop)
   try { T = JSON.parse(root.dataset.t || "{}"); } catch (e) { T = {}; }
   var left = 0, timer = null, currency = "EUR", PROMO = root.dataset.promo === "1";
   function el(tag, props, kids) { var n = document.createElement(tag); Object.keys(props || {}).forEach(function (k) { if (k === "text") n.textContent = props[k]; else if (k === "class") n.className = props[k]; else n.setAttribute(k, props[k]); }); (kids || []).forEach(function (c) { n.appendChild(c); }); return n; }
@@ -17,11 +17,12 @@
   var SHIP = { mode: "none", countries: [], info: "" };
   try { SHIP = JSON.parse(root.dataset.ship || "{}"); } catch (e) { /* the default: pickup */ }
   var country = "";
+  var why = el("p", { "class": "sh-muted", id: "sh-why", role: "status", "aria-live": "polite" }), whyText = "";   // the one line under the greyed button (see render)
   // What the visitor typed is kept here as it is typed: the cart is drawn again after every change (country, code, removal, end of the hold), and nothing typed may be lost with it.
-  var draft = { name: "", email: "", address: "", code: "", promoOpen: false, terms: "" };
+  var draft = { firstName: "", lastName: "", email: "", address: "", code: "", promoOpen: false, terms: "" };
   root.addEventListener("input", function (e) {
     var n = e.target && e.target.name;
-    if (n === "name" || n === "email" || n === "address" || n === "code") draft[n] = e.target.value;
+    if (n === "firstName" || n === "lastName" || n === "email" || n === "address" || n === "code") draft[n] = e.target.value;
   });
   root.addEventListener("change", function (e) { if (e.target && e.target.name === "terms") draft.terms = e.target.checked ? e.target.value : ""; });
   root.addEventListener("toggle", function (e) { if (e.target && e.target.className === "sh-promo") draft.promoOpen = e.target.open; }, true);
@@ -56,15 +57,16 @@
       sel.addEventListener("change", function () { country = sel.value; load(); });
       root.appendChild(el("p", {}, [el("label", { "for": "sh-country", text: T.country }), sel]));
     }
-    // No country chosen yet is not an error: the menu says "Choose a country" by itself. Only a country we do not serve is said here.
+    // No country chosen yet is not an error: the menu says "Choose a country" by itself. Only a country we do not serve is said here (the greyed button says why under it).
     var shipText = ship.ok ? (ship.pickup ? T.shipPickup + (ship.info ? ": " + ship.info : "") : (ship.price === 0 ? T.shipFree : T.shipLabel + " " + money(ship.price))) : (ship.reason === "undelivered" ? T.shipNone : "");
     if (shipText) root.appendChild(el("p", { "class": ship.ok ? "sh-muted" : "sh-err", role: "status", text: shipText }));
     root.appendChild(el("p", {}, [el("strong", { text: T.total + " " + money(cart.grand != null ? cart.grand : cart.total) })]));
     root.appendChild(el("p", { "class": "sh-muted", id: "sh-left", text: T.left + " " + clock(left) }));
     var f = el("form", { novalidate: "novalidate" });
-    [["name", "text", T.name], ["email", "email", T.email]].forEach(function (d) { f.appendChild(field(d[0], d[1], d[2])); });
+    // The first name and the last name are two fields for everyone (a payment method may need them apart); the browser fills them from what it knows.
+    [["firstName", "text", T.firstName, "given-name"], ["lastName", "text", T.lastName, "family-name"], ["email", "email", T.email, "email"]].forEach(function (d) { f.appendChild(field(d[0], d[1], d[2], d[3])); });
     if (SHIP.mode !== "none") {
-      var ta = el("textarea", { "class": "sh-in", id: "sh-address", name: "address", rows: "3", required: "required" });
+      var ta = el("textarea", { "class": "sh-in", id: "sh-address", name: "address", rows: "3", required: "required", autocomplete: "street-address" });
       f.appendChild(el("p", {}, [el("label", { "for": "sh-address", text: T.address }), ta, el("span", { "class": "sh-err", id: "sh-err-address", role: "alert" })]));
     }
     f.appendChild(el("span", { "class": "sh-err", id: "sh-err-country", role: "alert" }));
@@ -72,13 +74,22 @@
     if (cart.terms && cart.terms.id) {
       var cb = el("input", { type: "checkbox", id: "sh-terms", name: "terms", value: cart.terms.id, required: "required" });
       var lab = el("label", { "for": "sh-terms", "class": "sh-check" }, [cb, el("span", { text: T.accept })]);
-      var read = el("a", { href: base + "/terms", target: "_blank", rel: "noopener", "class": "sh-link", text: T.readTerms });
+      var read = el("a", { href: (page === "/" ? "" : page) + "/terms", target: "_blank", rel: "noopener", "class": "sh-link", text: T.readTerms });
       f.appendChild(el("div", {}, [lab, read, el("span", { "class": "sh-err sh-block", id: "sh-err-terms", role: "alert" })]));
     }
     f.appendChild(el("input", { "class": "sh-hp", type: "text", name: "website", tabindex: "-1", autocomplete: "off", "aria-hidden": "true" }));
     var go = el("button", { "class": "sh-btn", type: "submit", text: T.order });
     if (!ship.ok) go.disabled = true;
     f.appendChild(go);
+    // The button is greyed because no country is chosen yet: the line under it says so (only then), tied to the button and read out politely.
+    // A live region is announced only when its text changes AFTER it is in the page: ONE region, kept from one drawing to the next, put back empty
+    // or with the text it already had, and its text changed a moment later (never inserted together with a new text).
+    if (SHIP.mode === "zones") {
+      whyText = !ship.ok && ship.reason === "country" ? T.countryToContinue || "" : "";
+      if (whyText) go.setAttribute("aria-describedby", "sh-why");
+      f.appendChild(why);
+      if (why.textContent !== whyText) setTimeout(function () { if (why.textContent !== whyText) why.textContent = whyText; }, 100);   // the latest drawing wins
+    }
     f.addEventListener("submit", function (e) { e.preventDefault(); checkout(f); });
     root.appendChild(f);
     root.appendChild(el("p", { "class": "sh-msg", role: "status" }));
@@ -86,7 +97,7 @@
   }
   // Put back what was typed before the cart was drawn again (the terms only if the version they were ticked for is still the one shown).
   function restore(f, cart, focused) {
-    ["name", "email", "address"].forEach(function (k) { var i = f.elements[k]; if (i && draft[k]) i.value = draft[k]; });
+    ["firstName", "lastName", "email", "address"].forEach(function (k) { var i = f.elements[k]; if (i && draft[k]) i.value = draft[k]; });
     var box = f.elements.terms; if (box && draft.terms && cart.terms && draft.terms === cart.terms.id) box.checked = true;
     var code = document.getElementById("sh-promo"); if (code && draft.code) code.value = draft.code;
     var pd = root.querySelector(".sh-promo"); if (pd && draft.promoOpen) pd.open = true;
@@ -111,7 +122,7 @@
       if (i) i.focus();
     });
   }
-  function field(name, type, label) { var id = "sh-" + name; return el("p", {}, [el("label", { "for": id, text: label }), el("input", { "class": "sh-in", id: id, name: name, type: type, required: "required", autocomplete: name }), el("span", { "class": "sh-err", id: "sh-err-" + name, role: "alert" })]); }
+  function field(name, type, label, auto) { var id = "sh-" + name; return el("p", {}, [el("label", { "for": id, text: label }), el("input", { "class": "sh-in", id: id, name: name, type: type, required: "required", autocomplete: auto }), el("span", { "class": "sh-err", id: "sh-err-" + name, role: "alert" })]); }
   function post(route, data, done) {
     var fd = new FormData(); Object.keys(data).forEach(function (k) { fd.append(k, data[k]); });
     return fetch(base + "/" + route, { method: "POST", body: fd, credentials: "same-origin", headers: { accept: "application/json" } })
@@ -120,7 +131,7 @@
       .catch(function () { say(T.generic, true); });
   }
   function checkout(f) {
-    ["name", "email", "address", "country", "terms", "promo"].forEach(function (k) { var s = document.getElementById("sh-err-" + k); if (s) s.textContent = ""; });
+    ["firstName", "lastName", "email", "address", "country", "terms", "promo"].forEach(function (k) { var s = document.getElementById("sh-err-" + k); if (s) s.textContent = ""; });
     var data = {}; new FormData(f).forEach(function (v, k) { data[k] = v; }); data.country = country;
     post("checkout", data, function (r) {
       if (r.body.ok && r.body.url) { window.location.href = r.body.url; return; }

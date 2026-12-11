@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
 import { memStore } from "./helpers/contactsStore.mjs";
-import { openShop, SELLER, TERMS_ID } from "./helpers/shopOpen.mjs";
+import { openShop, SELLER, TERMS_ID, FAKE_PROVIDER } from "./helpers/shopOpen.mjs";
 import { adminPageErgonomicsProblems, labelProblems, forbiddenWords, toneProblems } from "./helpers/ergonomics.mjs";
 import { cellText } from "@/core/adminkit/table";
 
@@ -25,9 +25,9 @@ let n = 0;
 /** A shop context. `legal: false`: no page published; `seller: false`: no details; `provider`: a payment module that answers "ready" (the one the administration reads live). */
 function mk({ rights = ["manage", "email.view", "setup"], locale = "en", mailConfigured = true, seller = true, legal = true, provider = true, store, settings = {} } = {}) {
   const methods = { describe: () => ({ ready: true, name: "Fake", mode: "test" }) };
-  const ctx = fakeCtx({ mailConfigured, key: `lg${++n}`, basePath: "shop", moduleId: "shop", locale, defaultLocale: "en", locales: ["en", "fr"], messages: locale === "en" ? en : fr, settings, site: { name: "Atelier", tagline: "", logo: null }, ...(provider ? { serviceInstances: { "payment.provider": [{ instance: `fake${n}`, name: "Fake", methods }] } } : {}) });
+  const ctx = fakeCtx({ mailConfigured, key: `lg${++n}`, basePath: "shop", moduleId: "shop", locale, defaultLocale: "en", locales: ["en", "fr"], messages: locale === "en" ? en : fr, settings, site: { name: "Atelier", tagline: "", logo: null }, ...(provider ? { serviceInstances: { "payment.provider": [{ instance: "fake", name: "Fake", methods }] } } : {}) });
   ctx.api.store = store ?? memStore({ start: Date.now() - 3_600_000 });
-  openShop(ctx, { seller: seller && !store, payment: false, legal: legal && !store });
+  openShop(ctx, { seller: seller && !store, payment: false, legal: legal && !store, choose: provider ? FAKE_PROVIDER : null });   // the seller chose the fake payment module
   ctx.instance.id = `lid${n}`;
   const set = new Set(rights);
   ctx.can = (r) => set.has(r);
@@ -242,7 +242,8 @@ test("public pages: /legal and /terms under the shop, in the language of the vis
   const page = await def.page(ctx, { segments: ["terms"] });
   assert.equal(page.title, "Terms of sale"); assert.ok(page.description.length > 10);
   assert.match(page.blocks[0].html, /Right of withdrawal/); assert.match(page.blocks[0].html, new RegExp(terms.id));
-  assert.match(page.blocks[0].html, /href="\/m\/lg\d+\/legal">Legal notice/, "a link to the other page and one back to the shop");
+  assert.match(page.blocks[0].html, /href="\/shop\/legal">Legal notice/, "a link to the other page, under the shop's own address (/m/<key>/ serves only the routes)");
+  assert.match(page.blocks[0].html, /href="\/shop">Back to the shop/, "and one back to the shop");
   const fren = mk({ locale: "fr", store: ctx.api.store }); fren.instance.key = ctx.instance.key;
   assert.match(await html(fren, ["terms"]), /Droit de rétractation/, "the French visit reads the French text");
   const other = mk({ locale: "en", store: ctx.api.store }); other.locale = "de"; other.instance.key = ctx.instance.key;
@@ -290,7 +291,7 @@ test("administration: the legal pages table is for the people who can set the sh
   assert.deepEqual(saved, { ok: "Page published." });
   blocks = await blocksOf(ctx);
   const row = legalRows(blocks).rows[1];
-  assert.deepEqual([cellText(row[0]), row[0].href, cellText(row[1]), row[1].badge], ["Terms of sale", `/m/${ctx.instance.key}/terms`, "Published", "ok"], "the name links the public page once it exists");
+  assert.deepEqual([cellText(row[0]), row[0].href, cellText(row[1]), row[1].badge], ["Terms of sale", "/shop/terms", "Published", "ok"], "the name links the public page once it exists");
   assert.match(row[2].text, /^[A-Z][a-z]{2}\u00a0\d{1,2},\u00a0\d{4}$/, "the month in letters, on one line"); assert.match(row[2].title, /^terms-1-/);
   assert.equal(legalRows(blocks).rows[0][0].href, undefined, "no link to a page that does not exist");
   // an edited text opens as saved; «start again» writes it again from the details
@@ -351,7 +352,7 @@ test("rights: the legal pages table and its windows are shown to the people with
 
 // ── 6. The acceptance at the checkout ───────────────────────────────────────────────────────────────────────────
 const cookieOf = (res) => /shop_cart=([a-z2-7]{32})/.exec(res.headers.get("set-cookie"))[1];
-const fields = (over = {}) => ({ name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID, ...over });
+const fields = (over = {}) => ({ firstName: "Camille", lastName: "Lune", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID, ...over });
 async function cartCookie(ctx, p) {
   const add = await def.routes.add(post("add", { productId: p.id, variantId: p.variants[0].id, qty: "1" }), ctx);
   assert.equal(add.status, 200);
@@ -372,8 +373,8 @@ test("checkout: the terms must be accepted; the server refuses a missing or an o
   assert.equal(old.status, 400); assert.deepEqual((await old.json()).errors, { terms: "changed" });
   assert.equal(await ctx.api.store.count("orders"), 0, "no order on a refusal");
   assert.equal((await C.viewCart(ctx, cookie.split("=")[1])).lines.length, 1, "the cart is kept");
-  const both = await (await def.routes.checkout(post("checkout", { name: "", email: "x", address: "a", terms: "" }, cookie), ctx)).json();
-  assert.deepEqual(Object.keys(both.errors).sort(), ["address", "email", "name", "terms"], "every error at once");
+  const both = await (await def.routes.checkout(post("checkout", { firstName: "", lastName: "", email: "x", address: "a", terms: "" }, cookie), ctx)).json();
+  assert.deepEqual(Object.keys(both.errors).sort(), ["address", "email", "firstName", "lastName", "terms"], "every error at once");
   const ok = await def.routes.checkout(post("checkout", fields(), cookie), ctx);
   assert.equal(ok.status, 200);
   const order = (await D.listOrders(ctx))[0];
@@ -508,7 +509,7 @@ test("N3: the administration shows the exact state the public gets: it reads the
   const methods = { describe: () => ({ ready, name: "Fake", mode: "test" }) };
   const ctx = fakeCtx({ mailConfigured: true, key: "lgN3", basePath: "shop", moduleId: "shop", locale: "en", defaultLocale: "en", locales: ["en", "fr"], messages: en, settings: {}, site: { name: "Atelier", tagline: "", logo: null }, serviceInstances: { "payment.provider": [{ instance: "fakeN3", name: "Fake", methods }] } });
   ctx.api.store = memStore({ start: Date.now() - 3_600_000 }); ctx.instance.id = "lidN3"; ctx.can = () => true;
-  openShop(ctx, { payment: false });
+  openShop(ctx, { payment: false, choose: "id-fakeN3" });
   const p = await product(ctx);
   const add = async () => (await def.routes.add(post("add", { productId: p.id, variantId: "v1", qty: "1" }), ctx)).status;
   const pill = async () => { const b = (await blocksOf(ctx))[1]; return /closed/.test(b.title ?? b.text) ? "Closed" : "Open"; };
@@ -597,7 +598,7 @@ test("privacy text: who is responsible, why, who receives the data, how long (th
 });
 test("public privacy text (module.json): the same facts in both languages, the cart cookie holds no personal data, a payment waiting for a refund holds the data", () => {
   const { en: pe, fr: pf } = manifest.privacy;
-  assert.match(pe, /holds no personal data/); assert.match(pf, /ne contient aucune donnée personnelle/, "the French text keeps the sentence the English one has");
+  assert.match(pe, /holds no personal data/); assert.match(pf, /sans donnée personnelle/, "the French text keeps the sentence the English one has");
   assert.match(pe, /a payment waiting for a refund/); assert.match(pf, /un paiement qui attend un remboursement/);
   assert.match(pe, /dispute/); assert.match(pf, /litige/);
   assert.doesNotMatch(JSON.stringify([en, fr, manifest.privacy]), /pour de vrai|for real\b/i, "a neutral phrase, not a familiar one");

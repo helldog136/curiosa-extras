@@ -40,11 +40,11 @@ function wired(opts) {
   const mol = fakeCtx({ key: `mollie${id}`, basePath: null, moduleId: "payment-mollie", locale: "en", defaultLocale: "en", locales: ["en"], messages: molEn, permissions: MOL_PERMISSIONS, secrets: key === null ? {} : { mollieCode: key }, siteUrl,
     services: { "payment.consumer": { notify: (args) => shopDef.services["payment.consumer"].notify(shop, args) } } });
   for (const c of [shop, mol]) { c.api.store = memStore({ start: Date.now() - 3_600_000 }); c.can = () => true; }
-  openShop(shop, { payment: noProvider });   // with a payment module the shop reads its real answer; without one it is treated as set up all the same, to keep the manual flow
+  openShop(shop, { payment: noProvider, ...(noProvider ? {} : { choose: `id-mollie${id}` }) });   // the seller chose this module; with a payment module the shop reads its real answer; without one it is treated as set up all the same, to keep the manual flow
   Object.assign(methods, { describe: () => Svc.describe(mol), createCheckout: (a) => Svc.createCheckout(mol, a), getStatus: (a) => Svc.getStatus(mol, a), refund: (a) => Svc.refund(mol, a) });
   return { shop, mol };
 }
-const good = { name: "Camille", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID };
+const good = { firstName: "Camille", lastName: "Lune", email: "camille@example.org", address: "1 Example street, 1000 Brussels, Belgium", terms: TERMS_ID };
 async function product(ctx, over = {}) {
   const r = D.normaliseProduct({ title: "Plush fox", price: "12.50", stockMode: "tracked", onHand: "3", published: "on", ...over });
   return D.getProduct(ctx, await D.saveProduct(ctx, null, r.value));
@@ -54,7 +54,7 @@ const hook = (mol) => (request) => molDef.routes.webhook(request, mol);
 /** The customer fills the cart and presses the button: what the checkout route does. */
 async function buy(shop, p, form = good) {
   const c = await C.addToCart(shop, null, line(p), Date.now());
-  const provider = await P.pickProvider(shop);
+  const provider = await P.chosenProvider(shop);
   const r = await O.checkout(shop, c.token, form, Date.now(), { holdMs: P.holdFor(shop, provider) });
   assert.equal(r.ok, true, JSON.stringify(r));
   const pay = provider ? await P.startPayment(shop, r.order, r.token, provider) : null;
