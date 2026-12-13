@@ -18,7 +18,12 @@ const COUNT_QUIET_MS = DAY;        // the count of a scope restarts after a day 
 const TIER_QUIET_MS = 7 * DAY;     // the steps fall back to the first after a week without failure
 
 const keyOf = (scope, value) => `${scope}:${createHash("sha256").update(`shop:promofail:${scope}:${value}`).digest("hex")}`;
-const scopesOf = ({ code, ip }) => [["code", String(code ?? "").slice(0, 80)], ["ip", String(ip ?? "unknown").slice(0, 80)], ["global", "all"]];
+// `ns` (optional): another use of the same limiter (for example the pairing codes of the shop network) counts in its OWN counters, never in those of the discount codes.
+// Without `ns` the keys are exactly the ones this file always used.
+const scopesOf = ({ code, ip, ns }) => {
+  const p = ns ? `${String(ns).slice(0, 20)}:` : "";
+  return [["code", `${p}${String(code ?? "").slice(0, 80)}`], ["ip", `${p}${String(ip ?? "unknown").slice(0, 80)}`], ["global", `${p}all`]];
+};
 
 /** { blocked: false } | { blocked: true, until }: `until` is the end of the longest pause that applies (the earliest moment the entry of codes opens again). */
 export async function check(ctx, who, now = Date.now()) {
