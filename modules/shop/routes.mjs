@@ -10,6 +10,7 @@ const P = await import(`./payments.mjs${v}`);
 const Ship = await import(`./shipping.mjs${v}`);
 const St = await import(`./state.mjs${v}`);
 const Legal = await import(`./legal.mjs${v}`);
+const NetRoutes = (await import(`./netroutes.mjs${v}`)).default;   // the shop network: net/terms, net/pair, net/suspend, net/revoke
 
 const json = (body, status = 200, extra = {}) => Response.json(body, { status, headers: { "cache-control": "no-store", ...extra } });
 const COOKIE = "shop_cart";
@@ -105,4 +106,4 @@ async function pay(request, ctx) {
   }
   return back(token);
 }
-export default { cart, add, remove, promo, checkout, pay };
+export default { cart, add, remove, promo, checkout, pay, ...NetRoutes };

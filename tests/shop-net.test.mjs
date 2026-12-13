@@ -289,19 +289,36 @@ test("kill switch level 1 is the real pause of the shop (state.mjs)", async () =
   assert.equal(Net.gate({ shopPaused: await State.isPaused(ctx), pairing: { suspended: false } }).open, true);
 });
 
-test("control number: six digits, the same on both sides, different for other pairs", () => {
+test("control number: six digits, keyed with the invite secret over the whole transcript", () => {
   const a = Net.generateKeyPair().publicKey, b = Net.generateKeyPair().publicKey, c = Net.generateKeyPair().publicKey;
-  const ab = Net.controlNumber(a, b);
+  const secret = Net.hashCode("FNR-7Q4K");
+  const t = (o = {}) => ({ supplier: { id: "etoilenordaaaaaa", key: a, nonce: "n".repeat(43), ...o.supplier }, client: { id: "lunedouceaaaaaaa", key: b, nonce: "m".repeat(43), ...o.client }, termsVersion: 1, ...o.top });
+  const ab = Net.controlNumber(secret, t());
   assert.match(ab, /^\d{6}$/);
-  assert.equal(Net.controlNumber(b, a), ab);
-  assert.notEqual(Net.controlNumber(a, c), ab);
-  assert.notEqual(Net.controlNumber(c, b), ab);
-  assert.equal(Net.controlNumber(a, b), ab, "stable");
-  // leading zeros are kept
+  assert.equal(Net.controlNumber(secret, t()), ab, "stable");
+  assert.notEqual(Net.controlNumber(secret, t({ client: { key: c } })), ab, "another key");
+  assert.notEqual(Net.controlNumber(secret, t({ client: { nonce: "o".repeat(43) } })), ab, "another nonce");
+  assert.notEqual(Net.controlNumber(Net.hashCode("FNR-7Q4M"), t()), ab, "another invite secret");
+  assert.notEqual(Net.controlNumber(secret, t({ top: { termsVersion: 2 } })), ab, "another terms version");
+  assert.notEqual(Net.controlNumber(secret, t({ supplier: { key: b }, client: { key: a } })), ab, "the roles are not interchangeable");
+  for (const bad of [t({ client: { key: "" } }), t({ supplier: { nonce: "" } }), t({ top: { termsVersion: 1.5 } }), null]) assert.throws(() => Net.controlNumber(secret, bad), /incomplete/);
+  assert.throws(() => Net.controlNumber("short", t()), /incomplete/);
+  // leading zeros are kept and the values spread
   const seen = new Set();
-  for (let i = 0; i < 300; i++) seen.add(Net.controlNumber(`k${i}`, "z"));
+  for (let i = 0; i < 300; i++) seen.add(Net.controlNumber(secret, t({ client: { nonce: `k${i}`.padEnd(43, "x") } })));
   assert.ok([...seen].every((x) => /^\d{6}$/.test(x)));
   assert.ok(seen.size > 290);
+});
+
+test("commitment: a hash of the key and a fresh nonce, different for any change", () => {
+  const k = Net.generateKeyPair().publicKey, n = Net.pairNonce();
+  assert.match(n, /^[A-Za-z0-9_-]{43}$/);
+  assert.notEqual(Net.pairNonce(), n);
+  const c = Net.commitTo(k, n);
+  assert.match(c, /^[0-9a-f]{64}$/);
+  assert.equal(Net.commitTo(k, n), c);
+  assert.notEqual(Net.commitTo(Net.generateKeyPair().publicKey, n), c);
+  assert.notEqual(Net.commitTo(k, Net.pairNonce()), c);
 });
 
 test("pairing codes: alphabet, shape, normalization, hash, constant-time comparison", () => {
@@ -374,8 +391,6 @@ test("two shops in memory talk for a while: a quote, a refusal after pausing, a 
   assert.equal(open(false), true);
   // a copy kept by someone listening, sent 11 minutes later
   assert.equal((await receive(Net, lune, ask, t + 11 * MIN)).reason, "clock");
-  // control number is the same on both sides
-  assert.equal(Net.controlNumber(camille.pairing.peerPublicKey, lune.pairing.peerPublicKey), Net.controlNumber(lune.pairing.peerPublicKey, camille.pairing.peerPublicKey));
 });
 
 test("no private key is written anywhere by this library", () => {

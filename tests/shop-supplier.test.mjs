@@ -100,9 +100,9 @@ test("the terms: the delay is a whole number from 1 to 60, every answer is one o
   for (const vat of ["charged", "notCharged"]) assert.equal(ok({ vatStatus: vat }).value.vatStatus, vat);
   assert.deepEqual(S.VAT_STATUSES, ["charged", "notCharged"]); assert.deepEqual(S.RETURNS, ["accepted", "defects"]); assert.deepEqual(S.REPRINT_POLICIES, ["defects", "request"]);
   for (const [name, gone] of [["reprintPolicy", "never"], ["returns", "refused"]]) assert.equal(ok({ [name]: gone }).errors?.[name], name, `${gone} is no longer offered`);
-  assert.equal(ok({ vatStatus: "exempt" }).value.vatStatus, "notCharged", "the earlier word is read as the answer it meant"); assert.equal(ok({ vatStatus: "registered" }).value.vatStatus, "charged");
+  for (const old of ["exempt", "registered"]) assert.equal(ok({ vatStatus: old }).errors?.vatStatus, "vatStatus", `${old} is not a choice`);
   const stored = ok({}).value;
-  for (const [name, gone] of [["reprintPolicy", "never"], ["returns", "refused"]]) assert.equal(S.termsOf({ ...stored, [name]: gone })[name], "defects", `a stored ${gone} reads as the default`);
+  for (const [name, gone] of [["reprintPolicy", "never"], ["returns", "refused"], ["vatStatus", "exempt"], ["vatStatus", "registered"]]) assert.equal(S.termsOf({ ...stored, [name]: gone }), null, `a stored ${gone} makes the terms unreadable, never a guessed answer`);
   assert.deepEqual(Object.keys(ok({}).value).sort(), ["artworkResponsibility", "delayDays", "reprintPolicy", "returnCostBy", "returns", "schema", "settlementModes", "vatStatus", "version"], "the document holds these answers and nothing else: no free text, no tax sentence");
 });
 
@@ -157,7 +157,7 @@ test("the manifest: a tab for the workshop, one new right for the Administration
   assert.ok(right.label.en && right.label.fr && right.help.en.length <= 60 && right.help.fr.length <= 60);
   assert.equal(manifest.settings.some((s) => /supplier|workshop/i.test(s.key)), false, "nothing in the settings: the switch is in the tab (R5)");
   assert.equal(manifest.mcp, undefined); assert.equal(def.mcp, undefined);
-  assert.equal(manifest.version, "0.4.0");
+  assert.equal(manifest.version, "0.5.0");
 });
 
 test("the tab: one sentence and one card; off it says so with one button, on it shows the terms in one line with the one Edit button; no field on the page", async () => {
@@ -364,8 +364,8 @@ test("texts: neutral and polite in French (vous, no « Veuillez »), and every m
 });
 
 // ── 6. Nothing leaves the shop ───────────────────────────────────────────────────────────
-test("nothing of the workshop is exposed: the routes are the ones of before, no tool for an assistant, and no public page, cart, tracking page or export carries a supplier field", async () => {
-  assert.deepEqual(Object.keys(def.routes).sort(), ["add", "cart", "checkout", "pay", "promo", "remove"], "no new route");
+test("nothing of the workshop is exposed: only the terms document leaves through the shop network, no tool for an assistant, and no public page, cart, tracking page or export carries a supplier field", async () => {
+  assert.deepEqual(Object.keys(def.routes).sort(), ["add", "cart", "checkout", "net/pair", "net/revoke", "net/suspend", "net/terms", "pay", "promo", "remove"], "the routes of the shop and the four of the shop network, no other");
   assert.equal(def.mcp, undefined); assert.equal(manifest.mcp, undefined); assert.ok(!(manifest.permissions ?? []).includes("mcp"));
   assert.equal(Object.keys(manifest.i18n?.fr ?? {}).some((k) => k.startsWith("mcp.")), false);
   assert.deepEqual(Object.keys(def).sort(), ["adminActions", "adminBadge", "adminDownloads", "adminPanel", "hooks", "page", "routes", "services", "tasks"], "the module hands the core no new entry point");
@@ -400,6 +400,17 @@ test("nothing of the workshop is exposed: the routes are the ones of before, no 
   leaks("the customer data file", JSON.stringify(await X.customerData(ctx, order.id)));
   const download = []; for await (const chunk of X.adminDownloads.customerData.generate(ctx, { id: order.id })) download.push(chunk);
   leaks("the download", download.join(""));
+  // the shop network: `net/terms` reads the terms document (`supplierTerms`) and nothing else of the workshop; the product sheets stay out of it
+  const setting = ctx.setting; ctx.setting = (k) => (k === "singleServer" ? true : setting(k));   // the person who owns the site says it runs on one server
+  await (await import("../modules/shop/pairing.mjs")).createInvite(ctx);   // makes the shop's key, as the first invite does
+  const net = await def.routes["net/terms"](new Request("https://example.test/m/x/net/terms", { method: "GET", headers: { "x-forwarded-for": "203.0.113.7" } }), ctx);
+  const netText = await net.text();
+  if (net.status === 200) {
+    const doc = JSON.parse(netText);
+    assert.deepEqual(Object.keys(doc).sort(), ["keyHash", "name", "terms", "termsVersion", "v"], "the answer has the fields of the terms and nothing else");
+    assert.deepEqual(Object.keys(doc.terms).sort(), ["artworkResponsibility", "delayDays", "reprintPolicy", "returnCostBy", "returns", "settlementModes", "vatStatus"], "the terms are the terms document, no product field");
+  }
+  for (const s of [t, "SENTINEL-MATERIAL", "SENTINEL-CARE", "SENTINEL-MAKER", "templateUrl", "gpsr", "supplier"]) assert.ok(!netText.includes(s), `net/terms carries « ${s} »`);
   // the only place the data is read again is the administration page of the people with the right
   assert.ok(JSON.stringify(await panel(ctx, { supplier: p.id })).includes("SENTINEL-MATERIAL"));
   assert.ok(!JSON.stringify(await panel(mk({ rights: ["manage", "email.view", "setup"], store: ctx.api.store }), { supplier: p.id })).includes("SENTINEL-MATERIAL"), "and not the page of the others");

@@ -5,7 +5,7 @@
     "en": "Shop (beta)",
     "fr": "Boutique (bêta)"
   },
-  "version": "0.4.0",
+  "version": "0.5.0",
   "menuGroup": "tools",
   "minCore": "0.59.0",
   "description": {
@@ -48,6 +48,7 @@
     "mail",
     "pages",
     "routes",
+    "secrets",
     "storage"
   ],
   "settings": [
@@ -289,6 +290,22 @@
         "admin": true,
         "editor": false
       }
+    },
+    {
+      "id": "network.pair",
+      "label": {
+        "en": "pair the shop with other shops",
+        "fr": "jumeler la boutique avec d'autres boutiques"
+      },
+      "help": {
+        "en": "Invite, approve, suspend or end a pairing.",
+        "fr": "Inviter, approuver, suspendre ou terminer un jumelage."
+      },
+      "sensitive": true,
+      "default": {
+        "admin": true,
+        "editor": false
+      }
     }
   ],
   "offers": [
@@ -443,6 +460,128 @@
       "label": {
         "en": "Code {code} used for {amount}",
         "fr": "Code {code} utilisé pour {amount}"
+      }
+    },
+    {
+      "key": "shop.net.invited",
+      "label": {
+        "en": "Pairing invite created",
+        "fr": "Invitation de jumelage créée"
+      }
+    },
+    {
+      "key": "shop.net.requested",
+      "fields": [
+        {
+          "key": "pairing",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Pairing {pairing} requested",
+        "fr": "Jumelage {pairing} demandé"
+      }
+    },
+    {
+      "key": "shop.net.paired",
+      "fields": [
+        {
+          "key": "pairing",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Pairing {pairing} approved",
+        "fr": "Jumelage {pairing} approuvé"
+      }
+    },
+    {
+      "key": "shop.net.ended",
+      "fields": [
+        {
+          "key": "pairing",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Pairing {pairing} ended",
+        "fr": "Jumelage {pairing} terminé"
+      }
+    },
+    {
+      "key": "shop.net.suspended",
+      "fields": [
+        {
+          "key": "pairing",
+          "type": "text"
+        },
+        {
+          "key": "by",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Pairing {pairing} suspended ({by})",
+        "fr": "Jumelage {pairing} suspendu ({by})"
+      }
+    },
+    {
+      "key": "shop.net.resumed",
+      "fields": [
+        {
+          "key": "pairing",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Pairing {pairing} resumed",
+        "fr": "Jumelage {pairing} repris"
+      }
+    },
+    {
+      "key": "shop.net.revoked",
+      "fields": [
+        {
+          "key": "count",
+          "type": "number"
+        }
+      ],
+      "label": {
+        "en": "Pairings stopped after a leak: {count}",
+        "fr": "Jumelages arrêtés après une fuite : {count}"
+      }
+    },
+    {
+      "key": "shop.net.keylost",
+      "label": {
+        "en": "Pairings suspended after a restore on another server",
+        "fr": "Jumelages suspendus après une restauration sur un autre serveur"
+      }
+    },
+    {
+      "key": "shop.net.restored",
+      "fields": [
+        {
+          "key": "count",
+          "type": "number"
+        }
+      ],
+      "label": {
+        "en": "Pairings to confirm again after a restore: {count}",
+        "fr": "Jumelages à confirmer de nouveau après une restauration : {count}"
+      }
+    },
+    {
+      "key": "shop.net.limited",
+      "fields": [
+        {
+          "key": "scope",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Pairing requests paused after repeated refusals ({scope})",
+        "fr": "Demandes de jumelage en pause après des refus répétés ({scope})"
       }
     }
   ]
