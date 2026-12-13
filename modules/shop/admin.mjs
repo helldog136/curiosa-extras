@@ -39,6 +39,9 @@ export async function adminPanel(ctx, { query } = {}) {
   if (idOk(one(q.preview))) return NM.previewPage(ctx, one(q.preview));
   if (idOk(one(q.art))) return NOA.artworkPage(ctx, one(q.art));
   if (idOk(one(q.ticket))) return Desk.ticketPage(ctx, one(q.ticket), { closing: one(q.close) === "1" });
+  // A network order whose next step is a page: the proof to approve, or (workshop) the order whose proof waits for the other shop.
+  const netPage = idOk(one(q.no)) ? await NOA.pageOf(ctx, one(q.no)) : null;
+  if (netPage) return netPage;
   // A network order of this shop (the one that sells) opens the window of its customer order: that is where it is followed.
   const netOrder = idOk(one(q.no)) ? await NOA.clientOrderOf(ctx, one(q.no)) : null;
   if (netOrder) q.order = netOrder;
@@ -56,12 +59,15 @@ async function overview(ctx, q = {}) {
   for (const p of products) for (const v of p.variants) stockOf.set(`${p.id}:${v.id}`, await S.availability(ctx, p, v));
   // What needs a decision comes first, each with the way to act (an item without a way to act is a pill or a tooltip, never a box).
   const blocks = [{ type: "markdown", text: ctx.t("pageIntro") }, stateBlock(ctx, status, manage, setup)];
+  // « To do by you »: what this shop must do now about orders between shops and their messages, one button a line (nothing when there is nothing to do)
+  blocks.push(...(await NOA.todoBlocks(ctx)));
   if (setupRight && !setup.complete) blocks.push(...(await setupBlocks(ctx, setup)));
   // The site cannot write to a customer: the pill says why (its tooltip); the one who can fix it gets the way to do it, the others get nothing more to read.
   if (setupRight && !(await mailReady(ctx))) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("mailSetLink"), href: "/admin/settings" }] });
   const mailStats = await Mail.stats(ctx);
   if (mailStats.failed) blocks.push({ type: "banner", tone: "warning", text: ctx.t("mailFailedBanner", { n: mailStats.failed }), ...(setupRight ? { href: "/admin/settings" } : {}) });
-  const flagged = orders.filter((o) => o.flag), toResolve = orders.filter((o) => o.state === "paid_to_resolve"), twice = orders.filter((o) => R.secondDue(o));
+  const inTodo = await NOA.refundOrderIds(ctx);   // already one line of « To do by you »: never said twice
+  const flagged = orders.filter((o) => o.flag && !inTodo.has(o.id)), toResolve = orders.filter((o) => o.state === "paid_to_resolve"), twice = orders.filter((o) => R.secondDue(o));
   // A payment that arrived twice is ONE thing to do, with the way to do it (the refund window of the second payment); the person with no right to refund gets a pill in the list, not a box.
   if (twice.length && can(ctx, "setup")) blocks.push({ type: "banner", tone: "warning", text: ctx.t("doublePaidBanner", { n: twice.length }), href: `?refund=${twice[0].id}&payment=second` });
   if (flagged.length) blocks.push({ type: "banner", tone: "warning", text: ctx.t("flaggedBanner", { n: flagged.length }), href: `?order=${flagged[0].id}` });

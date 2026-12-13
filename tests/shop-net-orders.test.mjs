@@ -39,6 +39,8 @@ const HOSTS = { "etoile.example.test": PUBLIC_V4, "lune.example.test": PUBLIC_V6
 Addr.hooks.resolve = fakeResolver(HOSTS);
 const FEES = "1.00 + 10 %";
 const TPL = "/uploads/00000000-0000-4000-8000-000000000001.png";
+/** The workshop's own preview of a proof (N8): an image sent to the workshop's site by a person of the workshop. */
+const PREVIEW = "/uploads/00000000-0000-4000-8000-0000000000a1.png";
 const SHIPPING = { mode: "zones", homeCountry: "BE", prices: { home: 500, europe: 1000, world: null }, taxRate: 0, flat: 0, pickupInfo: "" };
 /** The customer: invented, and looked for everywhere it must not be. */
 const CUSTOMER = { firstName: "Camille", lastName: "Sentinelle", email: "camille.sentinelle@example.org", address: "7 Rue Imaginaire, 1000 Bruxelles", country: "BE" };
@@ -109,7 +111,7 @@ async function at(ms, fn) {
 async function world({ locale = "en" } = {}) {
   const visual = art();
   const net = { sent: [], down: new Set(), lose: new Set(), forge: new Map(), files: new Map([["lune.example.test", new Map([[visual, { type: "image/png", text: PNG_TEXT }]])], ["autre.example.test", new Map()]]) };
-  const S = shop("etoile_nord", "etoile.example.test", { supplier: true }), C = shop("lune_douce", "lune.example.test", { settings: { paymentFeesWorstCase: FEES }, uploads: [visual, art()], locale });
+  const S = shop("etoile_nord", "etoile.example.test", { supplier: true, uploads: [PREVIEW] }), C = shop("lune_douce", "lune.example.test", { settings: { paymentFeesWorstCase: FEES }, uploads: [visual, art()], locale });
   link([S, C], net);
   const ids = await pairUp(S, C);
   const r = D.normaliseProduct({ title: "Tote", price: "40.00", stockMode: "unlimited", published: "on" });
@@ -139,9 +141,18 @@ async function buy(w, qty = 1) {
 const netOrders = async (s, role) => (await NO.listNetOrders(s.ctx)).filter((x) => !role || x.role === role);
 const outbox = (s) => s.ctx.api.store.dump("netOutbox");
 async function flushBoth(w, now = Date.now()) { await NO.settle(); await NO.flush(w.C.ctx, now); await NO.flush(w.S.ctx, now); await NO.settle(); }
+/** The first order of a visual (N8): the workshop sends a proof, the shop that sells approves it; the order is then accepted on both sides. */
+async function proofApproved(w) {
+  const sx = (await netOrders(w.S, "workshop")).find((x) => x.state === "requested");
+  assert.equal((await NO.sendProof(w.S.ctx, sx, { preview: PREVIEW })).ok, true);
+  await flushBoth(w);
+  const cx = (await netOrders(w.C, "client")).find((x) => x.id === sx.id);
+  assert.equal((await NO.approveProof(w.C.ctx, cx)).ok, true);
+  await flushBoth(w);
+}
 
 // ── 1. The whole path ─────────────────────────────────────────────────────────────────────────────────────────
-test("happy path: paid → sent through the outbox → accepted in one click → shipped → delivered → erased after the delay → receipt; nothing personal where it must not be", async () => {
+test("happy path: paid → sent through the outbox → proof sent and approved (N8) → shipped → delivered → erased after the delay → receipt; nothing personal where it must not be", async () => {
   const w = await world();
   const { S, C } = w;
   const orderId = await buy(w, 2);
@@ -157,23 +168,28 @@ test("happy path: paid → sent through the outbox → accepted in one click →
   assert.ok(!JSON.stringify(sx).includes(CUSTOMER.email));
   assert.equal(sx.artwork.url, `https://lune.example.test${w.visual}`, "read from the shop that sold, under its pinned address");
   assert.equal(sx.rights, true);
-  assert.equal(await NO.toAcceptCount(S.ctx), 1, "the dashboard task « Orders to accept »");
+  assert.equal(await NO.toProofCount(S.ctx), 1, "a proof to send (a visual never approved: N8)");
+  assert.equal(await NO.toAcceptCount(S.ctx), 0, "not an order to accept as well: one fact, one count");
+  assert.equal(await def.dashboard.tasks["net-accept"](S.ctx), 1, "the dashboard task « Orders to make »");
   // the e-mail to the workshop: « New order to accept » and a link, nothing about the customer
   await M.flush(S.ctx); await M.settle();
   const mails = S.ctx.calls.mail;
   assert.equal(mails.length, 1); assert.equal(mails[0].subject, EN.netMailSubject);
   assert.match(mails[0].text, /\/admin\/instances\//);
-  // the workshop's section and the window: accept in one click
+  // the workshop's section and the window: the proof first (N8), then the shop that sells approves it in one click
   const page = await panel(S);
   const table = page.find((b) => b.type === "table" && !b.tab && b.columns.includes(EN.netColShop));
   assert.equal(table.searchable, true); assert.equal(table.pageSize, 50);
-  assert.equal(table.rows[0][2].text, EN.netState_toAccept);
+  assert.equal(table.rows[0][2].text, EN.netState_toProof);
   assert.deepEqual(problems(page), []);
-  const dlg = (await panel(S, { no: sx._row })).find((b) => b.action === "netOrderAccept");
-  assert.equal(dlg.presentation, "dialog"); assert.equal(dlg.submitLabel, EN.netAccept);
-  assert.deepEqual(dlg.fields.filter((f) => f.kind !== "hidden"), [], "one click, no field");
-  assert.deepEqual(await run(S, "netOrderAccept", { id: sx._row }), { ok: EN.netOrderAccepted });
+  const dlg = (await panel(S, { no: sx._row })).find((b) => b.action === "netProofSend");
+  assert.equal(dlg.presentation, "dialog"); assert.equal(dlg.submitLabel, EN.netProofSend);
+  assert.deepEqual(await run(S, "netOrderAccept", { id: sx._row }), { error: EN.netNotWaiting }, "no accept without a proof the first time");
+  assert.deepEqual(await run(S, "netProofSend", { id: sx._row, preview: JSON.stringify([{ src: PREVIEW }]), note: "4 thread colours" }), { ok: EN.netProofSent });
   await flushBoth(w);
+  assert.deepEqual(await run(C, "netProofApprove", { id: (await netOrders(C, "client"))[0]._row }), { ok: EN.netProofApproved, redirect: "?" });
+  await flushBoth(w);
+  assert.equal((await netOrders(S, "workshop"))[0].state, "accepted");
   assert.equal((await netOrders(C, "client"))[0].state, "accepted");
   // shipped with a tracking text, then delivered
   const ship = (await panel(S, { no: sx._row })).find((b) => b.action === "netOrderShip");
@@ -209,7 +225,7 @@ test("dispute: an order kept for a dispute is not erased while its hold lasts; t
   const w = await world();
   await buy(w); await flushBoth(w);
   const [sx] = await netOrders(w.S, "workshop");
-  await run(w.S, "netOrderAccept", { id: sx._row }); await run(w.S, "netOrderDeliver", { id: sx._row });
+  await proofApproved(w); assert.deepEqual(await run(w.S, "netOrderDeliver", { id: sx._row }), { ok: EN.netOrderDelivered });
   assert.deepEqual(await run(w.S, "netOrderHold", { id: sx._row, hold: "on" }), { ok: EN.saved });
   await at(Date.now() + NO.DISPUTE_HOLD_MS - L.DAY, () => NO.runRetention(w.S.ctx));
   assert.equal((await netOrders(w.S, "workshop"))[0].delivery.name, "Camille Sentinelle");

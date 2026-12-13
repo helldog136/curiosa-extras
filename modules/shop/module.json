@@ -38,8 +38,17 @@
       {
         "id": "net-accept",
         "label": {
-          "en": "Orders to accept ({n})",
-          "fr": "Commandes à accepter ({n})"
+          "en": "Orders to make ({n})",
+          "fr": "Commandes à fabriquer ({n})"
+        },
+        "href": "?",
+        "right": "network.orders"
+      },
+      {
+        "id": "net-proof-approve",
+        "label": {
+          "en": "Proofs to approve ({n})",
+          "fr": "Épreuves à approuver ({n})"
         },
         "href": "?",
         "right": "network.orders"

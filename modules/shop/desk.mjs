@@ -526,13 +526,14 @@ export async function runRetention(ctx, now = Date.now()) {
   return out;
 }
 
-/** Tickets that wait for THIS shop: open (the other shop wrote last), on a pairing that is not ended. */
-export async function waitingCount(ctx) {
+/** Tickets that wait for THIS shop: open (the other shop wrote last), on a pairing that is not ended. → [{ row, number, subject }], most recent first */
+export async function waitingTickets(ctx) {
   try {
     const live = new Set((await Net.peers(ctx)).filter((p) => p.state !== "ended").map((p) => p.id));
-    return (await listTickets(ctx)).filter((t) => live.has(t.pairingId) && shownOf(t) === "open" && t.lastFrom === "peer").length;
-  } catch { return 0; }
+    return (await listTickets(ctx)).filter((t) => live.has(t.pairingId) && shownOf(t) === "open" && t.lastFrom === "peer").sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0)).map((t) => ({ row: t._row, number: t.number, subject: t.subject }));
+  } catch { return []; }
 }
+export async function waitingCount(ctx) { return (await waitingTickets(ctx)).length; }
 
 // ── Screens (right network.orders; problem tickets included: T10) ─────────────────────────────────────────────
 const can = (ctx) => typeof ctx.can === "function" && ctx.can(RIGHT) === true;
@@ -603,6 +604,13 @@ export async function ticketPage(ctx, rowId, { closing = false } = {}) {
   const s = shownOf(t);
   const msgs = await messagesOf(ctx, t);
   const blocks = [{ type: "heading", text: `${ctx.t("deskNumber", { n: t.number })} · ${t.subject}` }, back];
+  // an order ticket: where the order is (the frieze), then the ONE next step of this shop, before the messages
+  if (t.type === "order") {
+    const o = await Net.order(ctx, t.orderId);
+    const frieze = o ? Net.friezeBlock(ctx, o.frieze) : null;
+    if (frieze) blocks.push(frieze);
+    if (o?.todo) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t(o.todo.label), href: o.todo.href, ...(o.todo.dialog ? { presentation: "dialog" } : {}) }] });
+  }
   blocks.push({
     type: "table", touch: true, columns: [ctx.t("deskColFrom"), ctx.t("deskColMessage"), ctx.t("colDate")], rowIds: msgs.map((m) => m._row), pageSize: 50, truncate: [1],
     empty: ctx.t(t.textErasedAt ? "deskTextErased" : "deskThreadEmpty"),

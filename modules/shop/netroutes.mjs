@@ -1,4 +1,4 @@
-// Shop (beta): the nine routes of the shop network, served on /m/<key>/net/<name>. Every answer is one of a few FIXED answers: nothing the other shop sent,
+// Shop (beta): the ten routes of the shop network, served on /m/<key>/net/<name>. Every answer is one of a few FIXED answers: nothing the other shop sent,
 // and no detail of why a message was refused, is ever written back (the real cause stays in this shop's limiter and journal).
 // Order of the checks, the cheap ones first: method, size of the raw body (before any parsing), JSON, version, one server, the restore check, then the work of
 // pairing.mjs. The source and whole-shop pause is checked here only for the two pairing steps made before any key is pinned (`pair.commit`, `pair.reveal`);
@@ -118,4 +118,4 @@ async function desk(request, ctx) {
   const f = await front(request, ctx);
   return f instanceof Response ? f : answer(await Pair.onSigned(ctx, f.msg, f.fp, "desk", Date.now(), { handle: DeskNet.receive }));
 }
-export default { "net/desk": desk, "net/terms": terms, "net/pair": pair, "net/suspend": suspend, "net/revoke": revoke, "net/catalog": catalog, "net/quote": quote, "net/order": order, "net/artwork": NO.artworkRoute };
+export default { "net/desk": desk, "net/terms": terms, "net/pair": pair, "net/suspend": suspend, "net/revoke": revoke, "net/catalog": catalog, "net/quote": quote, "net/order": order, "net/artwork": NO.artworkRoute, "net/proof": NO.proofRoute };
