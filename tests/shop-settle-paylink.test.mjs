@@ -417,6 +417,29 @@ test("P-1 the « Pay » address: https on a public name only (no http, no user o
   for (const b of ["http://pay.example.test/c", "https://u:p@pay.example.test/c", "https://93.184.215.99/c", "https://pay.example.test:444/c"]) assert.equal(PLL.httpsUrl(b, []), "", b);
   assert.deepEqual(PLL.checkoutHostsOf({ checkoutHosts: ["Pay.Example.Test", "10.0.0.1", "localhost", 7] }), ["pay.example.test"]);
 });
+test("P-1b: out of test mode, a payment module that declares no host list is refused (never ready, no address kept); Mollie and SumUp declare none yet", async () => {
+  for (const mode of ["live", undefined]) {
+    assert.equal(PLL.providerView("p", { mode, ready: true }).ready, false, `mode ${mode}, no hosts`);
+    assert.equal(PLL.providerView("p", { mode, ready: true, checkoutHosts: [] }).ready, false);
+  }
+  assert.equal(PLL.providerView("p", { mode: "test", ready: true }).ready, true, "test mode: a module that declares no host is still usable (the host is written in clear)");
+  // the address check itself: required hosts and none declared → refused, whatever the address
+  assert.equal(PLL.httpsUrl("https://pay.example.test/c/1", [], { requireHosts: true }), "");
+  assert.equal(PLL.httpsUrl("https://pay.example.test/c/1", ["pay.example.test"], { requireHosts: true }), "https://pay.example.test/c/1");
+  // the real path: a module in real-payment mode that declares no hosts opens nothing
+  const prov = fakeProvider();
+  const { ctx } = paylinkCtx({ providers: prov });
+  prov.mode = "live"; prov.hosts = [];
+  assert.equal((await PL.pick(ctx)).provider, null);
+  assert.equal((await openOne(ctx)).ok, false);
+  assert.equal(ctx.api.store.dump("paylinks").filter((r) => r.data.checkoutUrl).length, 0);
+  // dormant today: neither payment module declares its hosts, so real money would need them to declare checkoutHosts first (README, « Beta limits »)
+  for (const dir of ["payment-mollie", "payment-sumup"]) {
+    const src = fs.readdirSync(new URL(`../modules/${dir}/`, import.meta.url)).filter((f) => f.endsWith(".mjs")).map((f) => fs.readFileSync(new URL(`../modules/${dir}/${f}`, import.meta.url), "utf8")).join("\n");
+    assert.ok(!src.includes("checkoutHosts"), dir);
+  }
+  assert.match(fs.readFileSync(new URL("../modules/shop-settle-paylink/README.md", import.meta.url), "utf8"), /declare the hosts of their payment pages/);
+});
 test("P-1: a payment module that makes its page on ANOTHER host than the ones it declares: no link is opened, nothing reaches the shop that sells", async () => {
   const prov = fakeProvider({ pageHost: "phish.example.test" });
   const { ctx } = paylinkCtx({ providers: prov });

@@ -52,6 +52,17 @@ const FINAL_HOLDS = ["revoke", "keylost"];
 const CLOSING = new Set(["suspend", "revoke", "pair.end", "desk.erase", "erase.request", "erase.receipt"]);   // erase.*: they only erase a customer's details (netorder.mjs ERASE_OPS)
 /** Messages that change a state carry `seq` in their signed body: it only grows, per pairing and per direction (see nextSeq). */
 const SEQUENCED = new Set(["suspend", "revoke", "pair.end", "pair.approve"]);
+/**
+ * After a pairing ENDS, the messages that only erase a customer's details (netorder.mjs ERASE_OPS) still pass, both ways, for ERASE_AFTER_END_MS after the end:
+ * an erasure asked or confirmed after the end still reaches the other shop. No other message passes an ended pairing.
+ */
+export const ERASE_AFTER_END_MS = 90 * L.DAY;
+const ERASE_AFTER_END = new Set(["erase.request", "erase.receipt"]);
+/** Is this message one of those that still pass this ended pairing (an erasure, within ERASE_AFTER_END_MS of the end, the other shop's key still pinned)? */
+export function erasableAfterEnd(p, op, now = Date.now()) {
+  const endedAt = Number(p?.endedAt);
+  return p?.state === "ended" && ERASE_AFTER_END.has(op) && Boolean(p.peerKey) && Number.isFinite(endedAt) && now - endedAt <= ERASE_AFTER_END_MS;
+}
 /** Final effects (a revocation, an end) cannot be undone by order: a late one still applies. The others need a `seq` greater than the last one applied. */
 const FINAL_OPS = new Set(["revoke", "pair.end"]);
 /** The network orders (netorder.mjs, route `order`): an order, the workshop's answer, a later state, the receipt of an erasure. Each one carries its own order of `seq` per order. */
@@ -725,7 +736,7 @@ export async function onSigned(ctx, env, fp, route, now = Date.now(), { handle =
   if (route === "pair" && env.op === "pair.reveal") return onReveal(ctx, env, fp, now);
   const ops = { pair: ["pair.approve", "pair.end", "pair.ping"], suspend: ["suspend"], revoke: ["revoke"], catalog: handle ? ["catalog.list"] : [], quote: handle ? ["quote.ask"] : [], order: handle ? ORDER_OPS : [], desk: handle ? DESK_OPS : [] }[route] ?? [];
   const p = typeof env.to === "string" ? await getPairing(ctx, env.to) : null;
-  if (!p || p.peerId !== env.from || !p.peerKey || p.state === "ended") return unverified(ctx, fp, now);
+  if (!p || p.peerId !== env.from || !p.peerKey || (p.state === "ended" && !(route === "order" && erasableAfterEnd(p, env.op, now)))) return unverified(ctx, fp, now);
   const over = overLimit(p, now);
   const vr = await Net.verify(env, { ctx, pairing: pinOf(p), nonceStore: over ? readOnly(nonceStore(ctx)) : nonceStore(ctx), now });
   if (!vr.ok) {

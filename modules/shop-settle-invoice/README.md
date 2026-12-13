@@ -2,6 +2,17 @@
 
 **This module is in beta.** It has only been tried with two simulated shops in the tests, never between two real sites.
 
+## Beta limits
+
+Read this before you install the module. Each line says what the limit means for you.
+
+- **No real money in this beta.** No money moves through any site: the two shops settle outside it, and "Mark as paid" is what a person says. What it means: use it to follow test orders between shops.
+- **The statement of orders is not an invoice.** It lists orders and amounts, nothing more. What it means: keep your own records with your usual tools.
+- **The shop network works only on a single server.** What it means: the Shop's setting "This site runs on one server" must be on.
+- **A protection against address tricks is not complete (DNS rebinding)**, as in the Shop. What it means: pair only with shops you know.
+- **The shop's signing key cannot be replaced in place**, as in the Shop. What it means: after "My key leaked", every pairing must be made again.
+- **Only tried in tests**, with two simulated shops. What it means: expect rough edges and report them.
+
 ## What it is
 
 The first way of settling for the shop network: a **statement of orders**. When your workshop accepts an order from a paired shop, this module keeps one line for it; at the start of each month it issues one statement per paired shop. The two shops settle outside the site, as they agreed; when the money has arrived, a person of the workshop clicks "Mark as paid". **No money moves through any site**, and nothing here takes, holds or sends a payment.

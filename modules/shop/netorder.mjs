@@ -6,7 +6,8 @@
 //    the customer order, a COPY of the frozen quote, the lines, state "requested". The message `order` waits in a durable outbox (collection `netOutbox`, key
 //    `<kind>:<id>`, like the e-mail outbox): retries with growing delays, the SAME message id with a fresh time and nonce (net.mjs retry), removed on the answer.
 //    A suspended pairing sends nothing: the entry is put aside (`held`) and leaves again only when a person clicks « Send again » (T12, never by itself on the
-//    lifting); after OUTBOX_MAX_AGE_MS the entry is dropped, never sent again, and the order says "not sent". Erasure messages always go (ERASE_OPS).
+//    lifting); after OUTBOX_MAX_AGE_MS the entry is dropped, never sent again, and the order says "not sent". Erasure messages (ERASE_OPS) pass a
+//    suspension, and an ended pairing for 90 days after its end (pairing.mjs ERASE_AFTER_END_MS); nothing else leaves on an ended pairing.
 //  - A quote is one order: a quote already used by an earlier network order of this shop is replaced by a fresh one before sending (one signed question); a fresh
 //    quote above the price the customer paid on is never sent (the order says "not sent").
 //  - The body: { netOrderId, quote (the copy), lines [{ workshopProductId, optionId, qty }], artwork { path, token, expiresAt }, delivery { name, address, country },
@@ -196,7 +197,8 @@ async function flushNow(ctx, now) {
     if (Number(e.nextAt) > now) { out.waiting++; continue; }
     const p = await Pair.getPairing(ctx, e.pairing);
     const erasing = ERASE_OPS.includes(e.op);
-    if (!p || p.state === "ended" || !p.peerKey) { await drop("pairing"); continue; }
+    // an ended pairing sends nothing, except an erasure within Pair.ERASE_AFTER_END_MS of the end (the other shop accepts it for as long)
+    if (!p || !p.peerKey || (p.state === "ended" && !(erasing && Pair.erasableAfterEnd(p, e.op, now)))) { await drop("pairing"); continue; }
     let entry = {};
     const later = (ms) => ctx.api.store.update(row.id, { ...e, ...entry, nextAt: now + ms });
     // T12: an entry met while the pairing is suspended is PUT ASIDE (`held`): nothing leaves, nothing is counted, and it leaves again only when a person clicks
@@ -226,7 +228,10 @@ async function flushNow(ctx, now) {
   if (out.dropped) await log(ctx, "shop.net.order.dropped", { count: out.dropped });
   return out;
 }
-/** The messages that only ERASE a customer's details (and their receipt): they pass a suspension and an ended pairing, like the other messages that only stop things. */
+/**
+ * The messages that only ERASE a customer's details (and their receipt): they pass a suspension, like the other messages that only stop things, and an ENDED
+ * pairing for Pair.ERASE_AFTER_END_MS after its end (90 days). Like every outbox entry they follow BACKOFF_MS and OUTBOX_MAX_AGE_MS, then are dropped.
+ */
 export const ERASE_OPS = ["erase.request", "erase.receipt"];
 /** The entries put aside during a suspension, per pairing: Map pairingId → count. */
 export async function heldByPairing(ctx) {

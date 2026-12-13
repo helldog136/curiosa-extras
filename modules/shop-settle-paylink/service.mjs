@@ -89,7 +89,7 @@ const answerOf = (l) => ({ ok: true, ref: l.ref, state: l.state, ...(l.state ===
 /** The address the payment module sends the person back to: a page of this module that says the payment is being checked. It never changes a state. */
 const returnUrlOf = (ctx) => `${String(ctx.api.siteUrl ?? "").replace(/\/+$/, "")}/m/${ctx.instance.key}/back`;
 /** Ask the payment module for one payment page. → { ok: true, providerRef, url } | { ok: false } */
-async function checkout(ctx, providerId, { orderId, number, attempt, totalCents, currency }, hosts = []) {
+async function checkout(ctx, providerId, { orderId, number, attempt, totalCents, currency }, hosts = [], live = true) {
   let r;
   try {
     r = await ctx.api.services.call(L.PROVIDER, "createCheckout", {
@@ -97,7 +97,8 @@ async function checkout(ctx, providerId, { orderId, number, attempt, totalCents,
     }, { provider: providerId });
   } catch { return { ok: false }; }
   const c = r?.ok ? r.value : null;
-  const url = c?.ok ? L.httpsUrl(c.checkoutUrl, hosts) : "";   // P-1: only on the hosts the payment module declares (when it declares some)
+  // P-1: only on the hosts the payment module declares (when it declares some); P-1b: out of test mode, a module that declares none is refused
+  const url = c?.ok ? L.httpsUrl(c.checkoutUrl, hosts, { requireHosts: live !== false }) : "";
   return url && L.PROVIDER_REF.test(String(c.providerRef ?? "")) ? { ok: true, providerRef: c.providerRef, url } : { ok: false };
 }
 
@@ -118,7 +119,7 @@ export async function open(ctx, args, now = Date.now()) {
     const known = await ctx.api.store.getByKey("paylinks", lineKey(order.id));
     if (known?.data) return answerOf(known.data);
     if (!s.provider) return { ok: false, reason: "notReady" };
-    const c = await checkout(ctx, s.provider.id, { orderId: order.id, number: order.number, attempt: 1, ...a }, s.provider.hosts);
+    const c = await checkout(ctx, s.provider.id, { orderId: order.id, number: order.number, attempt: 1, ...a }, s.provider.hosts, s.provider.live);
     if (!c.ok) return { ok: false, reason: "unavailable" };
     const ref = newRef();
     const line = {
@@ -263,7 +264,7 @@ export async function redo(ctx, l, now = Date.now()) {
     const cur = await lineOfRow(ctx, l._row);
     if (!canRedo(cur)) return { ok: false, reason: "state" };
     const attempt = (Number(cur.attempt) || 1) + 1;
-    const c = await checkout(ctx, s.provider.id, { orderId: cur.netOrderId, number: cur.number, attempt, totalCents: cur.totalCents, currency: cur.currency }, s.provider.hosts);
+    const c = await checkout(ctx, s.provider.id, { orderId: cur.netOrderId, number: cur.number, attempt, totalCents: cur.totalCents, currency: cur.currency }, s.provider.hosts, s.provider.live);
     if (!c.ok) return { ok: false, reason: "unavailable" };
     await changeLine(ctx, cur, (z) => (canRedo(z) ? { ...z, state: "pending", providerId: s.provider.id, providerRef: c.providerRef, checkoutUrl: c.url, attempt, openedAt: now, cause: null, endedAt: null, late: false } : null));
     await log(ctx, "settle.paylink.redo", { order: cur.number });

@@ -29,8 +29,12 @@ const cents = (n) => Number.isSafeInteger(n) && n >= 0 && n <= MAX_CENTS;
 export function clean(x, max) {
   return typeof x === "string" ? x.replace(/[\u0000-\u001f\u007f​-‏‪-‮⁦-⁩]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "";
 }
-/** An https address without a user name or password, or "". */
-export function httpsUrl(u, hosts = null) {
+/**
+ * An https address without a user name or password, or "". `requireHosts` (P-1b): out of test mode a payment module must declare the hosts of its payment
+ * pages (`checkoutHosts`); with it, an address from a module that declares none is refused. In this beta no module is used out of test mode at all.
+ */
+export function httpsUrl(u, hosts = null, { requireHosts = false } = {}) {
+  if (requireHosts && !(Array.isArray(hosts) && hosts.length)) return "";
   let x;
   try { x = new URL(String(u)); } catch { return ""; }
   if (x.protocol !== "https:" || x.username || x.password || x.port !== "" || String(u).length > 500) return "";
@@ -78,7 +82,9 @@ export function amountOf(quote, order) {
 export function providerView(id, d) {
   const problems = Array.isArray(d?.problems) ? d.problems : [];
   const live = d?.mode !== "test" || problems.includes("live_key");
-  return { id: String(id), name: clean(d?.name, 60), live, ready: !live && d?.ready === true, hosts: checkoutHostsOf(d) };
+  const hosts = checkoutHostsOf(d);
+  // P-1b: a module out of test mode is never ready here; and even if real money were allowed one day, a module that declares no host list would still be refused
+  return { id: String(id), name: clean(d?.name, 60), live, ready: !live && d?.ready === true && !(live && !hosts.length), hosts };
 }
 
 /** Money in the person's language (the currency of the quote, never converted). */

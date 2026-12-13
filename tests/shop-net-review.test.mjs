@@ -1,6 +1,6 @@
 // Shop network: the REVIEW MATRIX (N11, C3 part B). One test per finding of the security reviews of the shop network marked closed (F1–F3, K2–K4, G1, G6,
 // D1/D2, R1–R3, N8-1, N9-2, the refusal of real-payment mode three ways), each with ONE decisive assertion on the shops of tests/helpers/netWorld.mjs (paired
-// through the screens); then the findings of N11 itself (P-1, T12, erasure through a suspension, N10 visuals) with their mutations; then the RIGHTS MATRIX of every
+// through the screens); then the findings of N11 itself (P-1, P-1b, T12, erasure through a suspension, E-1 erasure after the end, N10 visuals) with their mutations; then the RIGHTS MATRIX of every
 // page and action the network touches (owner, Administration, Editorial, a custom role with ONE right). Every name, key and amount is invented.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -115,6 +115,30 @@ test("R2: the erasure at the shop that sold reaches the workshop (signed erase.r
   const orderId = await buy(w); await sync(w);
   await NO.requestErase(w.C.ctx, orderId); await sync(w);
   assert.deepEqual([(await latest(w.S, "workshop")).delivery.name, Boolean((await latest(w.C, "client")).workshopErasedAt)], ["", true]);
+});
+test("E-1: after a pairing ENDS, an erasure still goes both ways (erase.request, then erase.receipt) for ERASE_AFTER_END_MS; nothing else passes, and not after", async () => {
+  const w = await world();
+  const orderId = await buy(w); await sync(w);
+  assert.equal((await Pair.endPairing(w.C.ctx, w.c)).ok, true);
+  await sync(w);
+  assert.deepEqual([(await Pair.getPairing(w.C.ctx, w.c)).state, (await Pair.getPairing(w.S.ctx, w.s)).state], ["ended", "ended"]);
+  await NO.requestErase(w.C.ctx, orderId); await sync(w);
+  assert.deepEqual([(await latest(w.S, "workshop")).delivery.name, Boolean((await latest(w.C, "client")).workshopErasedAt)], ["", true], "delivered and confirmed after the end");
+  // the bound: on both sides, only erase.*, only within ERASE_AFTER_END_MS of the end
+  const p = await Pair.getPairing(w.S.ctx, w.s);
+  assert.equal(Pair.ERASE_AFTER_END_MS, 90 * L.DAY);
+  assert.equal(Pair.erasableAfterEnd(p, "erase.request", p.endedAt + Pair.ERASE_AFTER_END_MS), true);
+  assert.equal(Pair.erasableAfterEnd(p, "erase.request", p.endedAt + Pair.ERASE_AFTER_END_MS + 1), false);
+  assert.equal(Pair.erasableAfterEnd(p, "order.state", p.endedAt), false, "no other message passes an ended pairing");
+  assert.equal(Pair.erasableAfterEnd({ ...p, state: "paired" }, "erase.request", p.endedAt), false);
+  // past the bound, the outbox drops an erasure of an ended pairing instead of sending it
+  const w2 = await world();
+  const o2 = await buy(w2); await sync(w2);
+  await Pair.endPairing(w2.C.ctx, w2.c); await sync(w2);
+  const late = (await Pair.getPairing(w2.C.ctx, w2.c)).endedAt + Pair.ERASE_AFTER_END_MS + L.DAY;
+  await at(late, async () => { await NO.requestErase(w2.C.ctx, o2); await NO.settle(); return NO.flush(w2.C.ctx); });
+  assert.equal(Boolean((await latest(w2.C, "client")).workshopErasedAt), false, "not sent after the bound");
+  assert.equal((await latest(w2.S, "workshop")).eraseRequested, undefined, "the workshop got nothing");
 });
 test("R3: the privacy text says the workshop receives name, address and country, in both languages", () => {
   assert.ok(/workshop receives name, address and country/.test(MANIFEST.privacy.en) && /l'atelier reçoit nom, adresse et pays/.test(MANIFEST.privacy.fr));
