@@ -307,7 +307,7 @@ test("T6: « Resolved » from an open ticket; « Closed » only by the other sho
 });
 
 // ── 5. T1: plain text ─────────────────────────────────────────────────────────────────────────────────────────
-test("T1: plain text only; control, bidi and hidden characters removed from messages; 1000 characters; a picture is never shown by its file name", async () => {
+test("T1: plain text only; control, bidi and hidden characters removed from messages; 1000 characters", async () => {
   assert.equal(Desk.plainText(`ab${RLO}c${ZWSP}d${BEL}e`), "abcde");
   const w = await world();
   const html = `<img src=x onerror=alert(1)> [link](https://autre.example.test) **bold** ${RLO}gnp.exe`;
@@ -322,35 +322,49 @@ test("T1: plain text only; control, bidi and hidden characters removed from mess
   assert.deepEqual(await run(w.C, "deskReply", { id: (await one(w.C, id))._row, text: "x".repeat(1100) }), { errors: { text: EN.deskErrTextLong.replace("{max}", "1000") } });
   const long = await Desk.onMessage(w.S.ctx, await peerOf(w.S, w.s), { op: "desk.msg", body: { ticketId: id, seq: 2, text: "x".repeat(1200), files: [], at: Date.now(), epoch: 0, reopen: false } });
   assert.deepEqual(long, { ok: false, code: "refused", abuse: true });
-  for (const k of ["deskErrText", "deskErrTextLong", "deskErrFiles", "deskErrFilesCount", "deskErrFileSize", "deskErrType", "deskErrShop", "deskErrOrder"]) for (const l of [EN, FR]) assert.deepEqual(errorMessageProblems(l[k]), [], k);
+  for (const k of ["deskErrText", "deskErrTextLong", "deskErrType", "deskErrShop", "deskErrOrder"]) for (const l of [EN, FR]) assert.deepEqual(errorMessageProblems(l[k]), [], k);
 });
 
-test("pictures: PNG, JPEG or WebP sent to this site; the other shop checks the type by the content under the pinned address only; 4 at most; labels never show a file name", async () => {
-  const pic = art(), fake = art(), five = [art(), art(), art(), art(), art()];
-  const w = await world({ uploads: [pic, fake, ...five] });
-  w.net.files.get("lune.example.test").set(pic, { type: "image/png", text: PNG_TEXT });
-  w.net.files.get("lune.example.test").set(fake, { type: "image/png", text: "GIF89a" + "x".repeat(100) });
-  const id = await opened(w, "With the photo of the print", { files: JSON.stringify([{ src: pic }]) });
-  const [m] = await thread(w.S, id);
-  assert.deepEqual(m.files.map((f) => [f.url, f.type]), [[`https://lune.example.test${pic}`, "png"]]);
-  const page = await panel(w.S, { ticket: (await one(w.S, id))._row });
-  const links = page.find((b) => b.type === "links" && b.items.some((i) => i.href.includes(pic)));
-  assert.equal(links.items[0].label, "Picture 1 · lune_douce");
-  assert.ok(!JSON.stringify(page.map((b) => (b.type === "links" ? b.items.map((i) => i.label) : b.text ?? b.title ?? ""))).includes(pic.slice(9, 20)), "never the file name");
-  // a file that is not a PNG by its content: the message is refused at the other shop, and says « not delivered » here
-  const t = await one(w.C, id);
-  await run(w.C, "deskReply", { id: t._row, text: "And another one", files: JSON.stringify([{ src: fake }]) });
-  await sync(w);
-  assert.equal((await thread(w.S, id)).length, 1);
-  assert.equal((await thread(w.C, id)).find((x) => x.text === "And another one").sent, "dropped");
-  // another site, a path of another shape, a GIF, five pictures
+test("text only: a message whose files are not empty is refused and never stored; no file field; no file API is called; the warning exists in both languages", async () => {
+  const w = await world();
+  const id = await opened(w, "First words");
   const peer = await peerOf(w.S, w.s);
-  for (const p of [`https://autre.example.test${pic}`, "/uploads/../x.png", art("gif")]) {
-    const r = await Desk.onMessage(w.S.ctx, peer, { op: "desk.msg", body: { ticketId: id, seq: 2, text: "x", files: [p], at: Date.now(), epoch: 0, reopen: false } });
-    assert.equal(r.ok, false, p);
+  const calls = [];
+  for (const s of [w.S, w.C]) for (const k of Object.keys(s.ctx.api.files ?? {})) { const f = s.ctx.api.files[k]; s.ctx.api.files[k] = async (...a) => { calls.push(k); return f(...a); }; }
+  const before = w.net.sent.length;
+  for (const files of [["/uploads/00000000-0000-0000-0000-000000000000.png"], ["https://autre.example.test/x.png", "x"], 42, "x"]) {
+    const r = await Desk.onMessage(w.S.ctx, peer, { op: "desk.msg", body: { ticketId: id, seq: 2, text: "With files", files, at: Date.now(), epoch: 0, reopen: false } });
+    assert.deepEqual(r, { ok: false, code: "refused", abuse: true }, JSON.stringify(files));
   }
-  assert.deepEqual(await run(w.C, "deskReply", { id: t._row, text: "five", files: JSON.stringify(five.map((src) => ({ src }))) }), { errors: { files: EN.deskErrFilesCount.replace("{n}", "4") } });
-  assert.deepEqual(await run(w.C, "deskReply", { id: t._row, text: "other site", files: JSON.stringify([{ src: `https://autre.example.test${pic}` }]) }), { errors: { files: EN.deskErrFiles } });
+  const open = await Desk.onMessage(w.S.ctx, peer, { op: "desk.open", body: { ticketId: "zzzzzzzzzzzz", type: "problem", subject: "x", orderId: "", linkedTo: "", createdAt: Date.now(), first: { ticketId: "zzzzzzzzzzzz", seq: 1, text: "x", files: ["/uploads/a.png"], at: Date.now(), epoch: 0, reopen: false } } });
+  assert.equal(open.ok, false);
+  assert.ok(!(await tickets(w.S)).some((t) => t.id === "zzzzzzzzzzzz"), "no ticket made");
+  assert.ok(!(await thread(w.S, id)).some((x) => x.text === "With files"), "nothing stored");
+  assert.equal(w.net.sent.length, before, "nothing was read from the other site");
+  const s = await one(w.S, id);
+  assert.ok(!JSON.stringify(await panel(w.S, { ticket: s._row })).includes("uploads"), "never shown");
+  // what is sent holds no file field; a value `files` in a form is not read
+  await run(w.C, "deskReply", { id: (await one(w.C, id))._row, text: "Plain reply", files: JSON.stringify([{ src: "/uploads/00000000-0000-0000-0000-000000000000.png" }]) });
+  await sync(w);
+  const sent = (await thread(w.S, id)).find((x) => x.text === "Plain reply");
+  assert.ok(sent && !("files" in sent));
+  const ok = await Desk.onMessage(w.S.ctx, peer, { op: "desk.msg", body: { ticketId: id, seq: 3, text: "Empty list", files: [], at: Date.now(), epoch: 0, reopen: false } });
+  assert.equal(ok.ok, true, "an empty list is the same as none");
+  assert.ok(!w.net.sent.some((x) => JSON.stringify(x.body ?? "").includes("files")), "no file field on the wire");
+  assert.deepEqual(calls, [], "no file API is called by the messaging");
+  // the screens: no file field, ONE warning under the message and the reply fields, short, in both languages
+  const dlg = (await panel(w.C, { newmsg: "1" })).find((b) => b.action === "deskNew");
+  const form = (await panel(w.C, { ticket: (await one(w.C, id))._row })).find((b) => b.action === "deskReply");
+  for (const f of [dlg, form]) {
+    assert.ok(!f.fields.some((x) => x.kind === "gallery" || x.kind === "file" || x.name === "files"));
+    assert.equal(f.fields.find((x) => x.name === "text").help, EN.deskNoContact);
+  }
+  assert.ok(EN.deskNoContact && FR.deskNoContact && EN.deskNoContact !== FR.deskNoContact);
+  assert.match(EN.deskNoContact, /name.*address.*phone.*e-mail.*parcel photo/); assert.match(FR.deskNoContact, /nom.*adresse.*téléphone.*courriel.*photo de colis/);
+  for (const l of [EN, FR]) assert.ok(l.deskNoContact.length <= 60);
+  for (const k of Object.keys(EN)) assert.ok(!/^desk(Picture|FPictures|ErrFile)/.test(k), `${k}: no picture text is left`);
+  const src = fs.readFileSync(new URL("desk.mjs", SHOP_DIR), "utf8") + fs.readFileSync(new URL("desknet.mjs", SHOP_DIR), "utf8");
+  assert.doesNotMatch(src, /api\.files|checkImage|FILE_MAX|FILES_PER|gallery/, "no file handling is left");
 });
 
 // ── 6. T2: no assistant tool ──────────────────────────────────────────────────────────────────────────────────
@@ -461,13 +475,10 @@ test("T10/R35: the messages (problem tickets included) need « handle orders bet
 });
 
 // ── 10. T11: erasure at the end of a pairing ──────────────────────────────────────────────────────────────────
-test("T11: ending a pairing asks the other shop (signed desk.erase) to erase the messages after the delay; both erase them, pictures included; the orders stay", async () => {
-  const pic = art();
-  const w = await world({ order: true, uploads: [pic] });
-  w.net.files.get("lune.example.test").set(pic, { type: "image/png", text: PNG_TEXT });
+test("T11: ending a pairing asks the other shop (signed desk.erase) to erase the messages after the delay; both erase them; the orders stay", async () => {
+  const w = await world({ order: true });
   await buy(w);
-  const id = await opened(w, "With a photo", { files: JSON.stringify([{ src: pic }]) });
-  assert.ok(w.C.ctx.dumpFiles().some((f) => f.url === pic && f.owner === "me"));
+  const id = await opened(w, "With words only");
   assert.equal((await Pair.endPairing(w.C.ctx, w.c)).ok, true);
   const asked = await Desk.eraseInfo(w.S.ctx, w.s);
   assert.equal(asked.asked, true, "the other shop noted the request");
@@ -480,7 +491,6 @@ test("T11: ending a pairing asks the other shop (signed desk.erase) to erase the
   await at(Date.now() + Desk.ERASE_AFTER_END_MS + L.DAY, async () => { await Desk.runRetention(w.C.ctx); await Desk.runRetention(w.S.ctx); });
   assert.deepEqual([(await tickets(w.C)).length, (await tickets(w.S)).length], [0, 0]);
   assert.deepEqual([w.C.ctx.api.store.dump("deskMsgs").length, w.S.ctx.api.store.dump("deskMsgs").length], [0, 0]);
-  assert.ok(!w.C.ctx.dumpFiles().some((f) => f.url === pic && f.owner === "me"), "the picture sent is removed");
   assert.equal((await NO.listNetOrders(w.C.ctx)).length, 1, "the network orders are not erased"); assert.equal((await NO.listNetOrders(w.S.ctx)).length, 1);
 });
 
@@ -600,7 +610,7 @@ test("screens: the section (one table, pills coloured AND written, filters), « 
 });
 
 const DESK_KEYS = Object.keys(EN).filter((k) => k.startsWith("desk") || k === "netHoldHelp");
-const DESK_LABELS = ["deskTitle", "deskNew", "deskColTicket", "deskColShop", "deskColType", "deskColState", "deskColFrom", "deskColMessage", "deskFShop", "deskFType", "deskFText", "deskFSubject", "deskFOrder", "deskFPictures", "deskFReply", "deskSend", "deskResolve", "deskClose", "deskResend", "deskReplyNew"];
+const DESK_LABELS = ["deskTitle", "deskNew", "deskColTicket", "deskColShop", "deskColType", "deskColState", "deskColFrom", "deskColMessage", "deskFShop", "deskFType", "deskFText", "deskFSubject", "deskFOrder", "deskFReply", "deskSend", "deskResolve", "deskClose", "deskResend", "deskReplyNew"];
 test("texts: both languages with the same {variables}; labels short; sentences short, polite, no code word, no hedge, no business or legal word", () => {
   assert.ok(DESK_KEYS.length >= 60, String(DESK_KEYS.length));
   assert.deepEqual(Object.keys(EN).sort(), Object.keys(FR).sort());
@@ -608,7 +618,7 @@ test("texts: both languages with the same {variables}; labels short; sentences s
   for (const k of DESK_KEYS) { assert.ok(EN[k] && FR[k], k); assert.equal(vars(FR[k]), vars(EN[k]), k); }
   for (const [lang, l] of [["en", EN], ["fr", FR]]) {
     for (const k of DESK_LABELS) { assert.ok(l[k].length <= 60, `${lang} ${k}`); assert.deepEqual(labelProblems(l[k]), [], `${lang} ${k}`); }
-    for (const k of ["deskNoCustomer", "deskPicturesHelp", "netHoldHelp"]) assert.ok(l[k].length <= 60, `${lang} ${k}: a help is one short line`);
+    for (const k of ["deskNoContact", "netHoldHelp"]) assert.ok(l[k].length <= 60, `${lang} ${k}: a help is one short line`);
     for (const k of DESK_KEYS.filter((x) => !DESK_LABELS.includes(x) && x !== "deskMailBody")) assert.deepEqual(toneProblems(l[k], lang), [], `${lang} ${k}`);
     for (const k of DESK_KEYS) {
       assert.deepEqual(forbiddenWords(l[k], "shop"), [], `${lang} ${k}`);
@@ -660,6 +670,71 @@ test("N6 R2: the shop that sold erases its customer's details; it relays a signe
   assert.deepEqual([s.delivery.name, s.delivery.address], ["", ""]);
   assert.ok((await NO.listNetOrders(w.C.ctx))[0].workshopErasedAt, "the receipt came back");
   assert.ok(w.net.sent.some((m) => m.body?.op === "erase.request"));
+});
+
+// ── 14b. Privacy: closed tickets, order tickets ───────────────────────────────────────────────────────────────
+test("privacy: a closed ticket is erased CLOSED_KEEP_MS (180 days) after it was closed; an open one stays", async () => {
+  assert.equal(Desk.CLOSED_KEEP_MS, 180 * L.DAY);
+  const w = await world();
+  const id = await opened(w), keep = await opened(w, "Another one");
+  await run(w.C, "deskResolve", { id: (await one(w.C, id))._row }); await sync(w);
+  const s = await one(w.S, id);
+  assert.ok((await Desk.setState(w.S.ctx, s, "closed")).ok); await sync(w);
+  assert.equal((await one(w.C, id)).state, "closed");
+  const t0 = Date.now();
+  await at(t0 + 179 * L.DAY, async () => { await Desk.runRetention(w.C.ctx); await Desk.runRetention(w.S.ctx); });
+  assert.ok((await one(w.C, id)) && (await one(w.S, id)), "day 179: still there");
+  await at(t0 + 181 * L.DAY, async () => { await Desk.runRetention(w.C.ctx); await Desk.runRetention(w.S.ctx); });
+  for (const x of [w.C, w.S]) {
+    assert.equal(await one(x, id), undefined, "ticket erased");
+    assert.ok(!x.ctx.api.store.dump("deskMsgs").some((m) => m.data?.ticketId === id || m.ticketId === id), "its messages too");
+  }
+  assert.ok(await one(w.C, keep) && await one(w.S, keep), "an open ticket is not erased");
+});
+
+test("privacy: the messages of an ORDER ticket go with the order's customer details: at the shop that sold (signed relay to the workshop) and at the workshop (signed relay back)", async () => {
+  for (const origin of ["client", "workshop"]) {
+    const w = await world({ order: true });
+    const orderId = await buy(w);
+    const [ct] = (await tickets(w.C)).filter((t) => t.type === "order"), [st] = (await tickets(w.S)).filter((t) => t.type === "order");
+    assert.ok(ct && st && ct.id === st.id);
+    await run(w.C, "deskReply", { id: ct._row, text: "Please ship it soon" }); await sync(w);
+    await run(w.S, "deskReply", { id: st._row, text: "On it" }); await sync(w);
+    assert.equal((await thread(w.C, ct.id)).length, 2); assert.equal((await thread(w.S, ct.id)).length, 2);
+    const sentBefore = w.net.sent.length;
+    if (origin === "client") {
+      const [sx] = await NO.listNetOrders(w.S.ctx);
+      await NO.accept(w.S.ctx, sx); await NO.deliver(w.S.ctx, (await NO.listNetOrders(w.S.ctx))[0]);
+      await NO.flush(w.S.ctx); await NO.settle();
+      await O.setState(w.C.ctx, orderId, "preparing"); await O.setState(w.C.ctx, orderId, "shipped"); await O.setState(w.C.ctx, orderId, "delivered");
+      assert.equal((await Ret.erase(w.C.ctx, orderId, { manual: true })).erased, true);
+      assert.equal((await thread(w.C, ct.id)).length, 0, "erased at once where the details went");
+      await NO.settle(); await sync(w); await NO.flush(w.C.ctx); await NO.settle(); await NO.flush(w.S.ctx); await NO.settle();
+    } else {
+      const t0 = Date.now();
+      await at(t0 + 91 * L.DAY, () => NO.runRetention(w.S.ctx));
+      assert.equal((await thread(w.S, ct.id)).length, 0, "erased at once where the details went");
+      await at(t0 + 91 * L.DAY, () => sync(w));
+    }
+    assert.ok(w.net.sent.slice(sentBefore).some((m) => m.body?.op === "desk.erase" || JSON.stringify(m.body ?? "").includes("desk.erase") || m.url.includes("desk")), `${origin}: a signed message reached the other shop`);
+    for (const x of [w.C, w.S]) {
+      assert.equal((await thread(x, ct.id)).length, 0, `${origin}: erased on both shops`);
+      const t = await one(x, ct.id);
+      assert.ok(t && t.textErasedAt, "the ticket stays, its words do not");
+      assert.equal((await panel(x, { ticket: t._row })).find((b) => b.type === "table").empty, EN.deskTextErased);
+    }
+  }
+});
+
+test("privacy: the signed erase for one ticket only erases an ORDER ticket of that pairing; the pairing-end erase keeps working", async () => {
+  const w = await world();
+  const id = await opened(w);
+  const peer = await peerOf(w.S, w.s);
+  assert.deepEqual(await Desk.onMessage(w.S.ctx, peer, { op: "desk.erase", body: { ticketId: id } }), { ok: false, code: "refused", abuse: true });
+  assert.deepEqual(await Desk.onMessage(w.S.ctx, peer, { op: "desk.erase", body: { ticketId: "../x" } }), { ok: false, code: "refused", abuse: true });
+  assert.equal((await thread(w.S, id)).length, 1, "a design ticket is untouched");
+  assert.equal((await Desk.onMessage(w.S.ctx, peer, { op: "desk.erase", body: { ticketId: "onothing12345" } })).ok, true, "an unknown order ticket: nothing to do");
+  assert.equal((await Desk.onMessage(w.S.ctx, peer, { op: "desk.erase", body: { after: Date.now() } })).ok, true);
 });
 
 // ── 15. Mutations ─────────────────────────────────────────────────────────────────────────────────────────────

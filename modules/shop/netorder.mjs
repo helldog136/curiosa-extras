@@ -437,6 +437,7 @@ async function eraseDelivery(ctx, x, now) {
   const y = await change(ctx, x, (z) => (z.erasedAt || holdActive(z, now) ? null : { ...z, delivery: { name: "", address: "", country: z.delivery?.country ?? "" }, erasedAt: now }));
   if (y?.erasedAt !== now) return null;
   await enqueue(ctx, "receipt", y, { op: "erase.receipt", body: { netOrderId: y.id, erasedAt: now } }, now);
+  await (await deskOf()).eraseOrderText(ctx, y.id, { now });   // the messages of the order go with its name and address, here and (signed) at the shop that sold
   return y;
 }
 /** `erase.request` on the workshop: the customer's details were erased at the shop that sold; erase them here now (or when the dispute hold ends). */
@@ -459,6 +460,7 @@ export async function requestErase(ctx, orderId, now = Date.now()) {
   try {
     let n = 0;
     for (const x of await listNetOrders(ctx)) {
+      if (x.role === "client" && x.orderId === orderId) await (await deskOf()).eraseOrderText(ctx, x.id, { now });   // the messages of the order go with its name and address
       if (x.role !== "client" || x.orderId !== orderId || x.workshopErasedAt || x.eraseRequestedAt || !x.sentAt) continue;
       await change(ctx, x, (z) => ({ ...z, eraseRequestedAt: now }));
       await enqueue(ctx, "erasereq", x, { op: "erase.request", body: { netOrderId: x.id } }, now);

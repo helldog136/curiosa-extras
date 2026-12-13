@@ -8,19 +8,15 @@
 //    → { ok: true, body } (the other shop's signed answer) | { ok: false, code } (a fixed code: "closed", "refused", "limit", "network", ...).
 //  - `registerReceiver({ onMessage, beforeEnd })`: the messaging says what to call when a signed `desk.*` message arrives (after every check of pairing.mjs
 //    onSigned) and just before this shop ends a pairing. `receive` and `beforeEnd` are what the route and pairing.mjs call.
-//  - `checkImage(ctx, pairingId, path, now)`: read ONCE a picture announced by the other shop, only under its PINNED address, and check its type by its content.
 //  - `notify(ctx, key, vars, now)`: one e-mail to the owner through the shop's e-mail outbox (one per key: the caller groups by ticket and period).
 //  - `order(ctx, netOrderId)`: what the messaging may know of a network order: { open, held, title } or null. Nothing personal.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const Pair = await import(`./pairing.mjs${v}`);
-const Addr = await import(`./netaddr.mjs${v}`);
 const M = await import(`./mail.mjs${v}`);
 const netOrders = () => import(`./netorder.mjs${v}`);   // read when needed: netorder.mjs makes the order tickets through desk.mjs
 
 /** The signed messages of the messaging (route `desk`). `desk.erase` only closes things: it passes the kill switches (pairing.mjs CLOSING). */
 export const OPS = ["desk.open", "desk.msg", "desk.state", "desk.erase"];
-const PICTURE_PATH = /^\/uploads\/[0-9a-f-]{36}\.(png|jpg|webp)$/;
-const PICTURE_TYPES = { png: "image/png", jpg: "image/jpeg", webp: "image/webp" };
 
 const view = (p) => {
   const state = p.state === "paired" ? "paired" : p.state === "suspended" ? "suspended" : p.state === "ended" ? "ended" : null;
@@ -53,27 +49,6 @@ export async function receive(ctx, p, env, now = Date.now()) {
 /** Called by pairing.mjs just before this shop ends a pairing (the pairing can still carry a signed message). Never throws. */
 export async function beforeEnd(ctx, p, now = Date.now()) {
   try { const v2 = view(p); if (RECEIVER.beforeEnd && v2) await RECEIVER.beforeEnd(ctx, v2, now); } catch { /* ending must always be possible */ }
-}
-
-/**
- * A picture the other shop announced: a path of this shape only, read once under the pinned address of the pairing (text and DNS checked), its type by its first
- * bytes and by the type the other site sends, its size bounded. → { ok: true, url, type, size } | { ok: false, code: "refused" | "unavailable" }
- */
-export async function checkImage(ctx, pairingId, path, maxBytes) {
-  const m = PICTURE_PATH.exec(String(path ?? ""));
-  if (!m) return { ok: false, code: "refused" };
-  const p = await Pair.getPairing(ctx, pairingId);
-  if (!p?.peerUrl) return { ok: false, code: "refused" };
-  const addr = await Addr.checkPeer(p.peerUrl);
-  if (!addr.ok) return { ok: false, code: "refused" };
-  const url = new URL(path, new URL(addr.base).origin).href;
-  const r = await ctx.api.net.request({ url, method: "GET", timeoutMs: 15000, maxBytes, retry: 0 });
-  if (!r?.ok) return { ok: false, code: r?.error === "too_large" ? "refused" : "unavailable" };
-  const type = String(r.headers?.["content-type"] ?? "").split(";")[0].trim().toLowerCase();
-  const text = typeof r.text === "string" ? r.text : "";
-  const NO = await netOrders();
-  if (r.status !== 200 || type !== PICTURE_TYPES[m[1]] || NO.sniff(text) !== m[1] || text.length < 16 || text.length > maxBytes) return { ok: false, code: "refused" };
-  return { ok: true, url, type: m[1], size: text.length };
 }
 
 /** One e-mail to the owner, once per `key` (the shop's e-mail outbox): a fixed subject and a link, never the subject of a ticket nor a customer detail. */
