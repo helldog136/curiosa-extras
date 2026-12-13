@@ -19,6 +19,7 @@ const Sup = await import(`./supplier.mjs${v}`);
 const NA = await import(`./netadmin.mjs${v}`);   // the shop network: pairing actions
 const PRA = await import(`./pairadmin.mjs${v}`);   // the shop network: the tab "Paired shops"
 const NP = await import(`./netprice.mjs${v}`);   // never at a loss: the floor of a product made by a workshop
+const NM = await import(`./netproduct.mjs${v}`);   // create a product with a workshop (its list, its window, its preview)
 
 const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
 const one = (x) => (typeof x === "string" ? x : Array.isArray(x) ? String(x[0] ?? "") : "");
@@ -32,6 +33,8 @@ export async function adminPanel(ctx, { query } = {}) {
   const q = query && typeof query === "object" ? query : {};
   if (idOk(one(q.export))) return exportPage(ctx, one(q.export));
   if (idOk(one(q.variants))) return variantsPage(ctx, one(q.variants), one(q.variant));
+  if (one(q.make) === "1") return NM.makePage(ctx, q);
+  if (idOk(one(q.preview))) return NM.previewPage(ctx, one(q.preview));
   // A product or its stock is edited in a window above the list (the list keeps its search and place); the address stays the source of truth.
   const dialog = idOk(one(q.order)) ? await orderDialog(ctx, one(q.order)) : idOk(one(q.refund)) ? await refundDialog(ctx, one(q.refund), one(q.payment)) : one(q.seller) === "1" ? await sellerDialog(ctx) : one(q.payment) === "1" ? await paymentDialog(ctx) : Legal.DOCS.includes(one(q.legal)) ? await legalDialog(ctx, one(q.legal), one(q.fresh) === "1") : one(q.edit) === "new" || idOk(one(q.edit)) ? await productDialog(ctx, one(q.edit)) : idOk(one(q.stock)) ? await stockDialog(ctx, one(q.stock)) : Ship.MODES.includes(one(q.shipping)) ? await shippingDialog(ctx, one(q.shipping)) : idOk(one(q.supplier)) ? await SA.productDialog(ctx, one(q.supplier)) : [];
   return [...dialog, ...(await overview(ctx)), ...(await PA.promoBlocks(ctx, q)), ...(await SA.workshopBlocks(ctx, q)), ...(await PRA.pairingBlocks(ctx, q))];   // the "Promo codes" tab: its blocks carry `tab`, and its window opens from its own address (`?tab=promos&promo=…`)
@@ -59,7 +62,10 @@ async function overview(ctx) {
   if (toResolve.length) blocks.push({ type: "links", touch: true, items: [{ label: toResolve.length === 1 ? ctx.t("toResolveOne") : ctx.t("toResolveMany", { n: toResolve.length }), href: `?order=${toResolve[0].id}`, presentation: "dialog" }] });
 
   blocks.push({ type: "heading", text: ctx.t("productsTitle") });
-  if (manage) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("addProduct"), href: "?edit=new", presentation: "dialog" }] });
+  // « Create a product with a workshop » sits next to « Add a product » while a workshop is ready; otherwise one sentence says how (for the people who can pair).
+  const make = await NM.entry(ctx);
+  if (manage) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("addProduct"), href: "?edit=new", presentation: "dialog" }, ...(make.link ? [make.link] : [])] });
+  blocks.push(...make.blocks);
   if (!products.length) {
     // The first time: ONE empty state (no second card, no second "Add a product"): the main action is the button above, the example is one click and puts a paused sample product in the list.
     blocks.push(manage ? { type: "adminForm", touch: true, action: "addExample", title: ctx.t("productsEmpty"), submitLabel: ctx.t("addExample"), submitStyle: "secondary", fields: [{ name: "id", kind: "hidden", value: "" }] } : { type: "markdown", text: ctx.t("productsEmpty") });
@@ -635,6 +641,8 @@ const actions = {
     for (const ph of p.photos ?? []) await ctx.api.files.remove(ph.src);   // the photos go with the product (nothing else uses them)
     const template = Sup.supplierOf(p)?.templateUrl;
     if (template) await ctx.api.files.remove(template);   // the template of the workshop goes with the product
+    const visual = D.netOf(p)?.visual;
+    if (visual) await ctx.api.files.remove(visual);   // the visual of a product made by a workshop goes with it
     return { ok: ctx.t("deleted") };
   },
   async markPaid(ctx, values) {
@@ -702,7 +710,7 @@ actions.refund = async (ctx, values) => {
   if (r.reason === "amount") { const o = await D.getOrder(ctx, values.id); return { errors: { amount: ctx.t("errRefundMax", { max: formatMoney(r.max ?? 0, o?.currency ?? currencyOf(ctx), ctx.locale) }) } }; }
   return fail(ctx, r.reason === "unknown" ? "notFound" : `errRefund_${r.reason}`);
 };
-Object.assign(actions, PA.actions, SA.actions);   // the discount-code screen: create / change, preview, switch, delete (all asked of the right to manage the shop)
+Object.assign(actions, PA.actions, SA.actions, NM.actions);   // the discount-code screen (PA), the workshop (SA), create a product with a workshop (NM, right "manage")
 for (const name of Object.keys(NA.actions)) RIGHT[name] = "network.pair";   // the shop network: the sensitive right of the Administration (netadmin.mjs, screens in pairadmin.mjs)
 Object.assign(actions, NA.actions);
 export const adminActions = Object.fromEntries(Object.entries(actions).map(([name, run]) => [name, { right: RIGHT[name] ?? "manage", run }]));

@@ -15,6 +15,11 @@ const SAY = {
   peer: "errNetPeer", terms_changed: "errNetTermsChanged", mode: "errNetMode", control: "errNetControl", final: "errNetFinal", closed: "errNetClosed", no_name: "errNetNoName", unknown: "errNetUnknown",
 };
 const why = (ctx, r) => fail(ctx, SAY[r.reason] ?? "errNetPeer");
+/**
+ * A wrong control number, said ONCE. The form has this one field with its button right below it: the sentence is the answer next to the button. A field error would be
+ * written twice (under the field, and the core's "A field needs fixing" next to the button).
+ */
+const wrongNumber = (ctx) => fail(ctx, "errNetControl");
 /** The six digits as typed: spaces and dashes are ignored ("042 517" is 042517). */
 const digits = (x) => String(x ?? "").replace(/[\s-]/g, "");
 const id = (values) => String(values.id ?? "");
@@ -60,14 +65,14 @@ export const actions = {
   },
   /**
    * Approve THIS request: the workshop never shows the control number; the person types the number the OTHER shop reads to them (compared with the one computed
-   * here); a different number is an error under the field, said once (no general error beside it).
+   * here); a different number is said once, next to the button right under the field.
    */
   async netApprove(ctx, values) {
     if (!can(ctx)) return fail(ctx, "noRightNetwork");
     const typed = digits(values.control);
-    if (!/^\d{6}$/.test(typed)) return { errors: { control: ctx.t("errNetControl") } };
+    if (!/^\d{6}$/.test(typed)) return wrongNumber(ctx);
     const r = await Pair.approvePairing(ctx, id(values), { control: typed });
-    if (!r.ok) return r.reason === "control" ? { errors: { control: ctx.t("errNetControl") } } : why(ctx, r);
+    if (!r.ok) return r.reason === "control" ? wrongNumber(ctx) : why(ctx, r);
     return { ok: ctx.t(r.told ? "netApproved" : "netApprovedLater") };
   },
   /** End a pairing, or refuse a request (the same step: ended here). The answer says what is TRUE: told, or ended on this side only. */
@@ -93,10 +98,10 @@ export const actions = {
     if (!can(ctx)) return fail(ctx, "noRightNetwork");
     const p = await Pair.getPairing(ctx, id(values));
     const typed = p && p.role !== "supplier" ? String(p.control ?? "") : digits(values.control);
-    if (!/^\d{6}$/.test(typed)) return p ? { errors: { control: ctx.t("errNetControl") } } : fail(ctx, "errNetUnknown");
+    if (!/^\d{6}$/.test(typed)) return p ? wrongNumber(ctx) : fail(ctx, "errNetUnknown");
     const r = await Pair.reconfirmPairing(ctx, id(values), { control: typed });
     if (r.ok) return { ok: ctx.t(r.state === "paired" ? "netResumed" : "netResumedOwn") };
-    return r.reason === "control" ? { errors: { control: ctx.t("errNetControl") } } : why(ctx, r);
+    return r.reason === "control" ? wrongNumber(ctx) : why(ctx, r);
   },
   /** New terms of a workshop: read them (the page that follows shows them, then ONE button that accepts that version). */
   async netReadTerms(ctx, values) {

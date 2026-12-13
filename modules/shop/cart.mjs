@@ -125,7 +125,7 @@ export async function viewCart(ctx, token, now = Date.now()) {
     // The same item added three times is one line "3 ×" (each click keeps its own stock reservation behind it); "Remove" takes the whole line away.
     const same = lines.find((x) => x.productId === l.productId && x.variantId === l.variantId);
     if (same) { same.qty += l.qty; same.sum += sum; same.rids.push(l.rid); }
-    else lines.push({ rid: l.rid, rids: [l.rid], productId: l.productId, variantId: l.variantId, title: product.title, label: labelOf(ctx, variant), qty: l.qty, unit: variant.price, sum });
+    else lines.push({ rid: l.rid, rids: [l.rid], productId: l.productId, variantId: l.variantId, title: product.title, label: labelOf(ctx, variant), by: D.sourceOf(product)?.name ?? "", qty: l.qty, unit: variant.price, sum });
   }
   const promo = await Promo.currentDiscount(ctx, cart, priced, now);   // `total` stays the goods before any discount
   return { lines, total, discount: promo.discountCents, promoCode: promo.code, secondsLeft: Math.max(0, Math.round((cart.expiresAt - now) / 1000)), expired: false };

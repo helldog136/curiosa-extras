@@ -64,12 +64,13 @@ export async function page(ctx, { segments = [] } = {}) {
     const photos = p.photos ?? [];
     const first = photos[0] ? `<img class="sh-ph" src="${esc(photos[0].src)}?c=1.3333_1_0.5_0.5_ffffff" alt="${esc(photos[0].alt || p.title)}" loading="lazy" width="640" height="480">` : "";
     const more = photos.length > 1 ? `<div class="sh-th">${photos.slice(1, 5).map((x, i) => `<a href="${esc(x.src)}"><img src="${esc(x.src)}?c=1_1_0.5_0.5_ffffff" alt="${esc(x.alt || `${p.title} ${i + 2}`)}" loading="lazy" width="48" height="48"></a>`).join("")}</div>` : "";
-    cards.push(`<article class="sh-card">${first}${more}<h3>${esc(p.title)}</h3>${p.description ? `<p class="sh-muted">${esc(p.description)}</p>` : ""}${rows.join("")}</article>`);
+    const by = D.sourceOf(p);   // a product made by a workshop says by whom, everywhere a customer reads it
+    cards.push(`<article class="sh-card">${first}${more}<h3>${esc(p.title)}</h3>${by ? `<p class="sh-muted">${esc(ctx.t("madeBy", { name: by.name }))}</p>` : ""}${p.description ? `<p class="sh-muted">${esc(p.description)}</p>` : ""}${rows.join("")}</article>`);
   }
   const cfg = await Ship.readConfig(ctx);
   const shipData = JSON.stringify({ mode: cfg.mode, info: cfg.pickupInfo, countries: cfg.mode === "zones" ? Ship.countryOptions(ctx.locale).filter(([c]) => Ship.quote(cfg, c).ok) : [] });
   const t = JSON.stringify({ shipLabel: ctx.t("shipLabel"), shipFree: ctx.t("shipFree"), shipPickup: ctx.t("shipPickup"), shipNone: ctx.t("shipNone"), country: ctx.t("fCountry"), countryPick: ctx.t("countryPick"), countryToContinue: ctx.t("countryToContinue"), errCountry: ctx.t("errCountry"), cart: ctx.t("cartTitle"), empty: ctx.t("cartEmpty"), remove: ctx.t("remove"), total: ctx.t("total"), left: ctx.t("timeLeft"), expired: ctx.t("cartExpired"),
-    firstName: ctx.t("fFirstName"), lastName: ctx.t("fLastName"), email: ctx.t("fEmail"), address: ctx.t("fAddress"), order: ctx.t("placeOrder"), sold: ctx.t("soldOutNow"), errFirstName: ctx.t("errFirstName"), errLastName: ctx.t("errLastName"), errEmail: ctx.t("errEmail"), errAddress: ctx.t("errAddress"),
+    by: ctx.t("madeBy", { name: "{name}" }), firstName: ctx.t("fFirstName"), lastName: ctx.t("fLastName"), email: ctx.t("fEmail"), address: ctx.t("fAddress"), order: ctx.t("placeOrder"), sold: ctx.t("soldOutNow"), errFirstName: ctx.t("errFirstName"), errLastName: ctx.t("errLastName"), errEmail: ctx.t("errEmail"), errAddress: ctx.t("errAddress"),
     rate: ctx.t("errRate"), generic: ctx.t("errGeneric"), qty: ctx.t("qtyLimit"), closed: ctx.t("shopClosed"),
     accept: ctx.t("acceptTerms"), readTerms: ctx.t("readTerms"), errTerms: ctx.t("errTerms"), errTermsChanged: ctx.t("errTermsChanged"),
     promoOpen: ctx.t("promoOpen"), promoLabel: ctx.t("promoLabel"), promoApply: ctx.t("promoApply"), promoRemove: ctx.t("promoRemove"), promoLine: ctx.t("promoLine", { code: "{code}" }), promoInvalid: ctx.t("promoInvalid") });
@@ -107,7 +108,7 @@ async function trackPage(ctx, token) {
   const money = (c) => formatMoney(c, order.currency, ctx.locale);
   const sh = order.shipping;
   const shipLine = !sh ? "" : sh.pickup ? `<li><span>${esc(ctx.t("shipPickup"))}</span><span></span></li>` : `<li><span>${esc(ctx.t("shipLabel"))}${sh.country ? ` (${esc(Ship.countryName(sh.country, ctx.locale))})` : ""}</span><span>${esc(sh.price === 0 ? ctx.t("shipFree") : money(sh.price))}</span></li>`;
-  const lines = order.lines.map((l) => `<li><span>${esc(l.qty)} × ${esc(l.title)}${l.label ? ` (${esc(l.label)})` : ""}</span><span>${esc(money(l.sum))}</span></li>`).join("") + shipLine;
+  const lines = order.lines.map((l) => `<li><span>${esc(l.qty)} × ${esc(l.title)}${l.label ? ` (${esc(l.label)})` : ""}${D.sourceOf(l) ? ` · ${esc(ctx.t("madeBy", { name: D.sourceOf(l).name }))}` : ""}</span><span>${esc(money(l.sum))}</span></li>`).join("") + shipLine;
   const pay = order.payment, waiting = order.state === "awaiting_payment" && order.holdUntil > Date.now();
   // A new payment page is a new checkout: while the shop is closed the button is replaced by the plain sentence (a payment page already open is not touched).
   const open = await St.isOpen(ctx);

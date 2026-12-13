@@ -7,6 +7,8 @@
 //    a pairing to confirm again after a restore, the control number to give to the workshop;
 //  - "Invite a shop" (a workshop) and "Join a workshop";
 //  - ONE table of the pairings (shop, role pill, state pill, the quiet on/off switch that suspends; "End the pairing" in the menu), then the open invites.
+// Order on the page: the sentence, the groups up to the one with the main button, the TABLE, then the other groups (compact, below the list). With no pairing
+// at all, the actions come first and the empty list (which says what to do) last.
 // ONE main button on the page: the contextual one (ask to pair, then the first thing waiting, then "Invite a shop"); every other form button is secondary.
 // The control number shows ONLY on the shop that asked (the client): the workshop never shows it and types the number the other shop reads to it. A workshop that showed
 // its own number and asked to copy it would defeat the comparison (a man in the middle would only need the person to copy what is on the screen).
@@ -72,15 +74,22 @@ export async function pairingBlocks(ctx, query, now = Date.now()) {
   const blocks = [];
   if (oneServer && one(q.join) === "1") blocks.push(joinDialog(ctx));
   blocks.push(tab({ type: "markdown", text: ctx.t("pairIntro") }));
-  if (!oneServer) blocks.push(tab({ type: "banner", tone: "warning", text: ctx.t("pairNeedsOneServer"), href: "?tab=settings" }));
+  if (!oneServer) blocks.push(tab({ type: "banner", tone: "warning", text: ctx.t("pairNeedsOneServer"), href: "?tab=settings" }), tab(table(ctx, pairings, workshop)));
   else {
-    const flow = [...freshInvite(ctx, one(q.invite), invites, now), ...joinTerms(ctx, one(q.join)), ...newTerms(ctx, one(q.terms)), ...todo(ctx, pairings)];
-    if (workshop) flow.push({ type: "adminForm", touch: true, action: "netInvite", submitLabel: ctx.t("pairInvite"), fields: [] });
-    flow.push({ type: "links", touch: true, items: [{ label: ctx.t("pairJoin"), href: `${HERE}&join=1`, presentation: "dialog" }] });
-    blocks.push(...onePrimary(flow).map(tab));
+    // Groups of blocks (a heading and what it introduces stay together). ONE main button over all of them (onePrimary), then the page reads: the sentence, the groups
+    // up to the one that holds the main button, the TABLE of the pairings, and the other groups after it (compact, below the list).
+    const groups = [freshInvite(ctx, one(q.invite), invites, now), joinTerms(ctx, one(q.join)), newTerms(ctx, one(q.terms)), ...todo(ctx, pairings)].filter((g) => g.length);
+    if (workshop) groups.push([{ type: "adminForm", touch: true, action: "netInvite", submitLabel: ctx.t("pairInvite"), fields: [] }]);
+    groups.push([{ type: "links", touch: true, items: [{ label: ctx.t("pairJoin"), href: `${HERE}&join=1`, presentation: "dialog" }] }]);
+    const flat = onePrimary(groups.flat());
+    let k = 0;
+    const styled = groups.map((g) => g.map(() => flat[k++]));
+    const main = styled.findIndex((g) => g.some(isMain));
+    // No pairing yet: the actions, then the empty list that says what to do (as before). With rows: the list comes up, right under the main action.
+    const list = table(ctx, pairings, workshop);
+    const upTo = !list.rows.length ? styled.length : main < 0 ? 0 : main + 1;
+    blocks.push(...styled.slice(0, upTo).flat().map(tab), tab(list), ...styled.slice(upTo).flat().map(tab));
   }
-  // The table right after the actions (no long text between): visible without scrolling at 1280 x 720 and on a phone when nothing waits.
-  blocks.push(tab(table(ctx, pairings, workshop)));
   const open = invites.filter((i) => !i.usedAt && Number(i.expiresAt) > now).sort((a, b) => a.createdAt - b.createdAt);
   if (open.length) {
     blocks.push(tab({ type: "heading", text: ctx.t("pairInvitesTitle") }));
@@ -93,6 +102,7 @@ export async function pairingBlocks(ctx, query, now = Date.now()) {
   return blocks;
 }
 
+const isMain = (b) => b.type === "adminForm" && b.presentation !== "dialog" && b.submitStyle !== "secondary";
 /** ONE main button (R3): the first form in the flow keeps it (the contextual action comes first); every other in-page form is drawn as a secondary button. */
 export function onePrimary(blocks) {
   let first = true;
@@ -173,7 +183,7 @@ function newTerms(ctx, token) {
 }
 
 /**
- * What waits for this person, compact (one form card each, its title says who): approve, confirm again, or give the number.
+ * What waits for this person, compact (one group per pairing, its title says who): approve, confirm again, or give the number. → a list of groups of blocks.
  * The WORKSHOP (role "supplier") never sees the control number: it types the number the other shop reads to it. Only the shop that asked shows it.
  */
 function todo(ctx, pairings) {
@@ -185,17 +195,19 @@ function todo(ctx, pairings) {
     if (!/^\d{6}$/.test(String(p.control ?? ""))) continue;
     const name = p.peerName || hostOf(p.peerUrl), host = hostOf(p.peerUrl);
     const workshop = p.role === "supplier";
+    const g = [];
+    out.push(g);
     if (p.state === "pending" && workshop) {
-      out.push({ type: "adminForm", touch: true, action: "netApprove", title: ctx.t("pairRequestTitle", { name, host }), submitLabel: ctx.t("pairApprove"), fields: [hidden(p), typed] });
-      out.push({ type: "adminForm", touch: true, action: "netEnd", submitLabel: ctx.t("pairRefuse"), submitStyle: "secondary", fields: [hidden(p)] });
+      g.push({ type: "adminForm", touch: true, action: "netApprove", title: ctx.t("pairRequestTitle", { name, host }), submitLabel: ctx.t("pairApprove"), fields: [hidden(p), typed] });
+      g.push({ type: "adminForm", touch: true, action: "netEnd", submitLabel: ctx.t("pairRefuse"), submitStyle: "secondary", fields: [hidden(p)] });
     } else if (p.state === "pending") {
-      out.push({ type: "heading", text: ctx.t("pairWaitTitle", { name }) }, give(p));
+      g.push({ type: "heading", text: ctx.t("pairWaitTitle", { name }) }, give(p));
     } else if (p.state === "paired" && Pair.termsToReview(p)) {
-      out.push({ type: "adminForm", touch: true, action: "netReadTerms", title: ctx.t("pairTermsChangedTitle", { name }), submitLabel: ctx.t("pairReadTerms"), fields: [hidden(p)] });
+      g.push({ type: "adminForm", touch: true, action: "netReadTerms", title: ctx.t("pairTermsChangedTitle", { name }), submitLabel: ctx.t("pairReadTerms"), fields: [hidden(p)] });
     } else if (p.state === "suspended" && RECHECK.has(p.suspendedBy)) {
       const why = { type: "markdown", text: ctx.t(`pairReconfirm_${p.suspendedBy}`) };
-      if (workshop) out.push(why, { type: "adminForm", touch: true, action: "netReconfirm", title: ctx.t("pairReconfirmTitle", { name }), submitLabel: ctx.t("pairResume"), fields: [hidden(p), typed] });
-      else out.push({ type: "heading", text: ctx.t("pairReconfirmTitle", { name }) }, why, give(p), { type: "adminForm", touch: true, action: "netReconfirm", submitLabel: ctx.t("pairResume"), fields: [hidden(p)] });
+      if (workshop) g.push(why, { type: "adminForm", touch: true, action: "netReconfirm", title: ctx.t("pairReconfirmTitle", { name }), submitLabel: ctx.t("pairResume"), fields: [hidden(p), typed] });
+      else g.push({ type: "heading", text: ctx.t("pairReconfirmTitle", { name }) }, why, give(p), { type: "adminForm", touch: true, action: "netReconfirm", submitLabel: ctx.t("pairResume"), fields: [hidden(p)] });
     }
   }
   return out;

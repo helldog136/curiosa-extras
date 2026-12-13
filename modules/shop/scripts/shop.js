@@ -39,7 +39,7 @@
       var b = el("button", { type: "button", "class": "sh-btn sh-btn-quiet", text: T.remove, "aria-label": T.remove + " " + l.title });
       // The click removes the clicks that were on screen (their reservations), never one made since in another tab.
       b.addEventListener("click", function () { post("remove", { rid: l.rid, rids: (l.rids || [l.rid]).join(",") }); });
-      ul.appendChild(row(l.qty + " \u00d7 " + l.title + (l.label ? " (" + l.label + ")" : ""), money(l.sum), b));
+      ul.appendChild(row(l.qty + " \u00d7 " + l.title + (l.label ? " (" + l.label + ")" : "") + (l.by ? " \u00b7 " + T.by.replace("{name}", l.by) : ""), money(l.sum), b));
     });
     // A discount code: the row that says what it takes off (with the way to remove it), or the folded field to type one (only when the shop has a code turned on).
     if (cart.discount > 0) {
