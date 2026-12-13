@@ -17,6 +17,7 @@ import { SELLER, openShop, TERMS_ID } from "./helpers/shopOpen.mjs";
 import { adminPageErgonomicsProblems, forbiddenWords, labelProblems, toneProblems, conditionalWording, fillerPhrases } from "./helpers/ergonomics.mjs";
 import { decideAdminAction } from "@/core/modules/adminActionAccess";
 import { rightsCatalogue, systemRights } from "@/core/auth/rights";
+import { designValidated } from "./helpers/netDesign.mjs";
 
 const Pair = await import("../modules/shop/pairing.mjs");
 const Addr = await import("../modules/shop/netaddr.mjs");
@@ -40,7 +41,6 @@ const TERMS = { schema: 1, version: 1, reprintPolicy: "defects", delayDays: 7, r
 const HOSTS = { "etoile.example.test": PUBLIC_V4, "lune.example.test": PUBLIC_V6 };
 Addr.hooks.resolve = fakeResolver(HOSTS);
 const TPL = "/uploads/00000000-0000-4000-8000-000000000001.png";
-const PREVIEW = "/uploads/00000000-0000-4000-8000-0000000000a1.png";
 const SHIPPING = { mode: "zones", homeCountry: "BE", prices: { home: 500, europe: 1000, world: null }, taxRate: 0, flat: 0, pickupInfo: "" };
 const CUSTOMER = { firstName: "Camille", lastName: "Sentinelle", email: "camille.sentinelle@example.org", address: "7 Rue Imaginaire, 1000 Bruxelles", country: "BE" };
 const PNG_TEXT = `�PNG\r\n\u001a\n${"x".repeat(200)}`;
@@ -90,7 +90,7 @@ const problems = (blocks) => adminPageErgonomicsProblems(blocks).map((p) => `${p
 async function world({ mode = "invoice" } = {}) {
   const visual = art();
   const net = { files: new Map([["lune.example.test", new Map([[visual, { type: "image/png", text: PNG_TEXT }]])]]) };
-  const S = shop("etoile_nord", "etoile.example.test", { supplier: true, uploads: [PREVIEW], mode }), C = shop("lune_douce", "lune.example.test", { settings: { paymentFeesWorstCase: "1.00 + 10 %" }, uploads: [visual] });
+  const S = shop("etoile_nord", "etoile.example.test", { supplier: true, mode }), C = shop("lune_douce", "lune.example.test", { settings: { paymentFeesWorstCase: "1.00 + 10 %" }, uploads: [visual] });
   link([S, C], net);
   const inv = await Pair.createInvite(S.ctx);
   const req = await Pair.requestPairing(C.ctx, inv.link, { termsVersion: 1 });
@@ -106,6 +106,7 @@ async function world({ mode = "invoice" } = {}) {
   const made = await run(C, "makeProduct", { ...values, visual: JSON.stringify([{ src: visual }]), rights: "on", price: "80.00" });
   assert.equal(made.ok, EN.makeCreated, JSON.stringify(made));
   const cid = qs(made.redirect).preview;
+  await designValidated(S, C, cid);   // the design validated by the workshop before « Put on sale » (T-084)
   assert.ok((await run(C, "setPublished", { id: cid, enabled: "1" })).ok);
   return { S, C, s: pending.id, c: req.pairing, cid, visual, net };
 }
@@ -120,14 +121,12 @@ async function buy(w, qty = 1) {
 }
 async function sync(w) { for (let i = 0; i < 2; i++) { await NO.settle(); await NO.flush(w.C.ctx); await NO.flush(w.S.ctx); await NO.settle(); } }
 const latest = async (s, role) => (await NO.listNetOrders(s.ctx)).filter((x) => x.role === role).sort((a, b) => b.createdAt - a.createdAt)[0];
-/** An order paid, sent, its proof sent and approved: accepted on both sides. */
+/** An order paid, sent, accepted in one click on both sides. */
 async function accepted(w, qty = 1) {
   await buy(w, qty); await sync(w);
   const sx = await latest(w.S, "workshop");
   assert.equal(sx?.state, "requested", "the order arrived at the workshop");
-  assert.equal((await NO.sendProof(w.S.ctx, sx, { preview: PREVIEW })).ok, true);
-  await sync(w);
-  assert.equal((await NO.approveProof(w.C.ctx, await latest(w.C, "client"))).ok, true);
+  assert.equal((await NO.accept(w.S.ctx, sx)).ok, true);   // one click: the design was validated before the sale (no preview per order)
   await sync(w);
   return latest(w.S, "workshop");
 }
@@ -419,10 +418,9 @@ test("degraded: no mode module → « Not configured » card with the offer to i
   await sync(w);
   const sx = await latest(w.S, "workshop");
   assert.equal(sx?.state, "requested");
-  // the module goes away before the proof: no proof, no acceptance
+  // the module goes away before the acceptance: no acceptance
   unplug();
-  assert.deepEqual(await NO.sendProof(w.S.ctx, sx, { preview: PREVIEW }), { ok: false, reason: "settle" });
-  assert.deepEqual(await NO.accept(w.S.ctx, { ...sx, proofSkip: true }), { ok: false, reason: "settle" });
+  assert.deepEqual(await NO.accept(w.S.ctx, sx), { ok: false, reason: "settle" });
 });
 
 // ── 7. Kill switches ──────────────────────────────────────────────────────────────────────────────────────────

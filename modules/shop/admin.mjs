@@ -22,6 +22,7 @@ const NP = await import(`./netprice.mjs${v}`);   // never at a loss: the floor o
 const NM = await import(`./netproduct.mjs${v}`);   // create a product with a workshop (its list, its window, its preview)
 const NOA = await import(`./netorderadmin.mjs${v}`);   // the network orders: the section "Orders between shops"
 const Desk = await import(`./desk.mjs${v}`);   // the messages and tickets between paired shops: the section "Messages", a ticket's page
+const ND = await import(`./netdesign.mjs${v}`);   // the design of a product made by a workshop, validated by the workshop before « Put on sale »
 
 const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
 const one = (x) => (typeof x === "string" ? x : Array.isArray(x) ? String(x[0] ?? "") : "");
@@ -39,7 +40,7 @@ export async function adminPanel(ctx, { query } = {}) {
   if (idOk(one(q.preview))) return NM.previewPage(ctx, one(q.preview));
   if (idOk(one(q.art))) return NOA.artworkPage(ctx, one(q.art));
   if (idOk(one(q.ticket))) return Desk.ticketPage(ctx, one(q.ticket), { closing: one(q.close) === "1" });
-  // A network order whose next step is a page: the proof to approve, or (workshop) the order whose proof waits for the other shop.
+  // A network order whose next step is a page: the payment of an order (way of settling « paylink »).
   const netPage = idOk(one(q.no)) ? await NOA.pageOf(ctx, one(q.no)) : null;
   if (netPage) return netPage;
   // A network order of this shop (the one that sells) opens the window of its customer order: that is where it is followed.
@@ -450,7 +451,7 @@ async function orderDialog(ctx, id) {
   const money = (c) => formatMoney(c, o.currency, ctx.locale), contact = can(ctx, "email.view") && !o.erased;
   const next = NEXT_STATES[o.state] ?? [], shipping = next.includes("shipped") || o.state === "shipped";
   const fields = [{ name: "id", kind: "hidden", value: o.id }];
-  const accepted = o.terms?.id ? ctx.t("termsAccepted", { id: o.terms.id, date: String(o.terms.at ?? "").slice(0, 10) }) : "";   // the proof of acceptance: a tooltip, not a line
+  const accepted = o.terms?.id ? ctx.t("termsAccepted", { id: o.terms.id, date: String(o.terms.at ?? "").slice(0, 10) }) : "";   // the record of acceptance: a tooltip, not a line
   // The choice starts on the state the order is in (a state, never "leave as it is"): choosing another one moves the order.
   if (next.length) fields.push({ name: "state", label: ctx.t("fNextState"), kind: "select", value: o.state, ...(accepted ? { help: accepted } : {}), options: [o.state, ...next].map((s) => ({ value: s, label: ctx.t(`state_${s}`) })) });
   if (shipping) fields.push({ name: "tracking", label: ctx.t("trackingNumber"), value: o.tracking ?? "", example: "TRK-0001" });
@@ -504,6 +505,8 @@ async function exportPage(ctx, id) {
 }
 
 const fail = (ctx, key) => ({ error: ctx.t(key) });
+/** Why a product made by a workshop cannot go on sale yet, and the way forward (netdesign.mjs saleGate). */
+export const designGateText = (ctx, reason) => ctx.t(reason === "terms" ? "errNetTermsReview" : `designGate_${reason}`);
 /**
  * A product made by a workshop is never sold at a loss: the sentence under the price says the minimum and what it covers (workshop price, shipping, worst-case
  * payment fees, VAT, discounts included). Without the fees setting, nothing made by a workshop can be sold: the sentence says where to fill it in. "" = the price is fine.
@@ -576,6 +579,8 @@ const actions = {
     if (r.value.net) {
       const why = await netPriceError(ctx, { ...existing, ...r.value }, r.value.variants[0].price);
       if (why) return { errors: { price: why } };
+      // on sale only with the design validated by the workshop (the same gate as « Put on sale »)
+      if (r.value.status === "published" && existing?.status !== "published") { const g = await ND.saleGate(ctx, { ...existing, ...r.value }); if (!g.ok) return { error: designGateText(ctx, g.reason) }; }
       r.value.net = { ...r.value.net, held: "" };   // a price at or above the new floor: the pause for a price change is over (the person chooses on or off sale)
     }
     // Photos: keep (claim) the new files, then release the ones taken out. A file that cannot be kept is said under the field, nothing is saved.
@@ -639,8 +644,11 @@ const actions = {
     if (!p) return fail(ctx, "notFound");
     const { id, at, ...data } = p;
     if (values.enabled === "1" && data.net) {
+      // never at a loss first (the floor, the fees setting); then the design: validated by the workshop for the product as it is now, the pairing running
       const why = await netPriceError(ctx, p, p.variants[0].price);
       if (why) return { error: why };
+      const g = await ND.saleGate(ctx, p);
+      if (!g.ok) return { error: designGateText(ctx, g.reason) };
       data.net = { ...data.net, held: "" };
     }
     await ctx.api.store.update(id, { ...data, status: values.enabled === "1" ? "published" : "draft" });
@@ -652,6 +660,7 @@ const actions = {
     if (!p) return { ok: ctx.t("deleted") };
     const now = Date.now();
     for (const v of p.variants) if ((await S.readAll(ctx, p.id, v.id)).some((r) => r.data.state === "held" && r.data.expiresAt > now)) return fail(ctx, "errDeleteBusy");   // in a cart or an order waiting for payment
+    if (D.netOf(p)?.design) await ND.withdraw(ctx, p.id);              // the workshop stops reading its design (a draft: nothing to tell)
     await ctx.api.store.remove(p.id);                                    // placed orders keep their own copy of the lines
     // The photos, the workshop's template and the visual of a product made by a workshop go with it, unless another product or an order line still uses the file.
     const files = [...(p.photos ?? []).map((ph) => ph.src), Sup.supplierOf(p)?.templateUrl, D.netOf(p)?.visual].filter(Boolean);
@@ -730,6 +739,8 @@ for (const name of Object.keys(NOA.actions)) RIGHT[name] = NOA.RIGHT;   // the n
 Object.assign(actions, NOA.actions);
 for (const name of Object.keys(Desk.actions)) RIGHT[name] = Desk.RIGHT;   // the messages: the same right as the orders between shops (a « problem » ticket names an order)
 Object.assign(actions, Desk.actions);
+for (const name of Object.keys(ND.actions)) RIGHT[name] = ND.RIGHTS[name];   // the designs: the shop that sells prepares them (manage), the workshop answers them (network.orders)
+Object.assign(actions, ND.actions);
 export const adminActions = Object.fromEntries(Object.entries(actions).map(([name, run]) => [name, { right: RIGHT[name] ?? "manage", run }]));
 export async function adminBadge(ctx) {
   return (await D.listOrders(ctx)).filter((o) => o.state === "paid" || o.state === "paid_to_resolve" || o.flag || R.secondDue(o)).length;

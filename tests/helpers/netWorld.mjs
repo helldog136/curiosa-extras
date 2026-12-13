@@ -16,6 +16,7 @@ import { memStore } from "./contactsStore.mjs";
 import { fakeResolver, PUBLIC_V4, PUBLIC_V6 } from "./fakeResolver.mjs";
 import { SELLER, openShop, TERMS_ID } from "./shopOpen.mjs";
 import { adminPageErgonomicsProblems } from "./ergonomics.mjs";
+import { designValidated } from "./netDesign.mjs";
 
 const SHOP_DIR = new URL("../../modules/shop/", import.meta.url);
 const readJ = (f) => JSON.parse(fs.readFileSync(new URL(f, SHOP_DIR), "utf8"));
@@ -33,9 +34,8 @@ export const def = (await import("../../modules/shop/index.mjs")).default;
 
 export const HOSTS = { "etoile.example.test": PUBLIC_V4, "lune.example.test": PUBLIC_V6 };
 Addr.hooks.resolve = fakeResolver(HOSTS);
-/** The workshop's template and its own preview of a proof: files a person of the workshop sent to the workshop's site. */
+/** The workshop's template: a file a person of the workshop sent to the workshop's site. */
 export const TPL = "/uploads/00000000-0000-4000-8000-000000000001.png";
-export const PREVIEW = "/uploads/00000000-0000-4000-8000-0000000000a1.png";
 export const SHIPPING = { mode: "zones", homeCountry: "BE", prices: { home: 500, europe: 1000, world: null }, taxRate: 0, flat: 0, pickupInfo: "" };
 /** The workshop's price: an odd number, looked for where a cost must never be (« 13.37 » = 1337 cents). */
 export const WORKSHOP_PRICE = "13.37", WORKSHOP_CENTS = 1337;
@@ -137,8 +137,11 @@ export async function pairViaScreens(S, C) {
   assert.deepEqual([sp && (await Pair.getPairing(S.ctx, sp.id)).state, cp.state], ["paired", "paired"]);
   return { s: sp.id, c: cp.id, control, termsBeforeButton };
 }
-/** The shop that sells creates a product from the workshop's catalogue (the visual and the price; the declaration), then puts it on sale. → { cid, shown } */
-export async function makeViaCatalogue(C, visual) {
+/**
+ * The shop that sells creates a product from the workshop's catalogue (the visual and the price; the declaration), sends its design, the workshop validates it,
+ * then the product goes on sale. → { cid, shown }
+ */
+export async function makeViaCatalogue(C, visual, S) {
   const list = await panel(C, { make: "1" });
   const win = form(await panel(C, qs(list.find((b) => b.type === "table").rowActions[0].href.replace("{id}", "0"))), "makeProduct");
   const shown = visible(win).filter((f) => f.kind !== "switch").map((f) => f.name);
@@ -146,6 +149,8 @@ export async function makeViaCatalogue(C, visual) {
   const made = await run(C, "makeProduct", { ...values, visual: JSON.stringify([{ src: visual }]), rights: "on", price: "80.00" });
   assert.equal(made.ok, C.ctx.t("makeCreated"), JSON.stringify(made));
   const cid = qs(made.redirect).preview;
+  assert.ok((await run(C, "setPublished", { id: cid, enabled: "1" })).error, "never on sale before the workshop validated its design");
+  await designValidated(S, C, cid);
   assert.ok((await run(C, "setPublished", { id: cid, enabled: "1" })).ok);
   return { cid, shown };
 }
@@ -153,14 +158,14 @@ export async function makeViaCatalogue(C, visual) {
 export async function world({ mode = "invoice", locale = "en" } = {}) {
   const visual = art();
   const net = { sent: [], answers: [], files: new Map([["lune.example.test", new Map([[visual, { type: "image/png", text: PNG_TEXT }]])]]) };
-  const S = shop("etoile_nord", "etoile.example.test", { workshop: true, mode, uploads: [TPL, PREVIEW], locale });
+  const S = shop("etoile_nord", "etoile.example.test", { workshop: true, mode, uploads: [TPL], locale });
   const C = shop("lune_douce", "lune.example.test", { settings: { paymentFeesWorstCase: "1.00 + 10 %" }, uploads: [visual], locale });
   link([S, C], net);
   const steps = {};
   steps.pid = await setUpWorkshop(S, { mode });
   const paired = await pairViaScreens(S, C);
   openShop(C.ctx, { seller: false });
-  const made = await makeViaCatalogue(C, visual);
+  const made = await makeViaCatalogue(C, visual, S);
   Object.assign(steps, { termsBeforeButton: paired.termsBeforeButton, makeFields: made.shown });
   return { S, C, s: paired.s, c: paired.c, control: paired.control, cid: made.cid, visual, net, steps };
 }

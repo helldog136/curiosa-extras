@@ -1,7 +1,7 @@
 // Shop network, END TO END (N11, C3 part B): two simulated shops linked by the fake network (tests/helpers/netWorld.mjs), every step through the module's own
 // screens and actions: workshop mode on + terms → invite → the shop joins (the terms read before the one button) → the workshop approves with the TYPED control number
 // → a workshop product offered → the shop that sells creates a product from the catalogue (2 fields) → a customer buys (test mode) → the network order leaves
-// through the outbox → proof sent → approved → mode 1 (statement): shipped → delivered → statement issued → marked paid; mode 2 (payment link, a fake payment
+// through the outbox → accepted in one click (the design was validated by the workshop before the product went on sale, no preview per order) → mode 1 (statement): shipped → delivered → statement issued → marked paid; mode 2 (payment link, a fake payment
 // module in test mode): nothing made before paid; then the erasure of the customer's name and address after the delay (fake clock) and its receipt; a refusal
 // (reason + idea) → the refund task; a pairing suspended in the middle stops everything and nothing is replayed when it is lifted.
 // Then the SENTINEL over the whole path: the customer's name, address, e-mail and phone, and every key, secret, token, code and cost never reach the journals, an
@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
   world, buy, sync, latest, at, panel, run, problems, form, visible, secretsOf, hasNumber,
-  EN, FR, MANIFEST, Pair, PA, D, NO, L, ROUTES, def, PREVIEW, WORKSHOP_CENTS, CUSTOMER, CUSTOMER_SENTINELS, PAGE_SECRET,
+  EN, FR, MANIFEST, Pair, PA, D, NO, L, ROUTES, def, WORKSHOP_CENTS, CUSTOMER, CUSTOMER_SENTINELS, PAGE_SECRET,
 } from "./helpers/netWorld.mjs";
 import { INVOICE_EN, INVOICE_MANIFEST, PAYLINK_MANIFEST } from "./helpers/settlement.mjs";
 
@@ -28,30 +28,26 @@ const plDef = (await import("../modules/shop-settle-paylink/index.mjs")).default
 
 const current = (x) => Fz.stepsOf(x)?.find((s) => s.mark === "current")?.key ?? null;
 const todoLabels = async (s) => (await panel(s)).filter((b) => b.type === "links" && b.items?.[0]?.label).map((b) => b.items[0].label);
-/** Buy, send, proof sent by the workshop's screen, approved by the other shop's screen: accepted on both sides. */
-async function throughProof(w) {
+/** Buy, send, accepted in ONE click by the workshop's screen (no preview: the design was validated before the sale): accepted on both sides. */
+async function throughOrder(w) {
   const orderId = await buy(w);
   await sync(w);
   const sx = await latest(w.S, "workshop");
   assert.equal(sx?.state, "requested", "the network order arrived at the workshop through the outbox");
   assert.equal(w.C.ctx.api.store.dump("netOutbox").length, 0, "acknowledged: the outbox entry (and the delivery it held) is gone");
-  assert.ok((await todoLabels(w.S)).some((l) => l.startsWith(EN.netTodoProof.split(" ·")[0])), "« To do by you »: send a proof");
-  assert.deepEqual(await run(w.S, "netProofSend", { id: sx._row, preview: JSON.stringify([{ src: PREVIEW }]), note: "4 thread colours" }), { ok: EN.netProofSent });
-  await sync(w);
-  const cx = await latest(w.C, "client");
-  assert.equal(cx.state, "proof");
-  assert.deepEqual(await run(w.C, "netProofApprove", { id: cx._row }), { ok: EN.netProofApproved, redirect: "?" });
+  assert.ok((await todoLabels(w.S)).some((l) => l.startsWith(EN.netTodoAccept.split(" ·")[0])), "« To do by you »: accept the order");
+  assert.deepEqual(await run(w.S, "netOrderAccept", { id: sx._row }), { ok: EN.netOrderAccepted });
   await sync(w);
   assert.deepEqual([(await latest(w.S, "workshop")).state, (await latest(w.C, "client")).state], ["accepted", "accepted"]);
   return orderId;
 }
 
 // ── A. Mode 1: statement of orders ───────────────────────────────────────────────────────────────────────────
-test("e2e mode 1 (statement): set up, pair, offer, create, buy, send, proof, approve, ship, deliver, statement issued, marked paid; erased after the delay with a receipt", async () => {
+test("e2e mode 1 (statement): set up, pair, offer, create, design validated, buy, send, accept, ship, deliver, statement issued, marked paid; erased after the delay with a receipt", async () => {
   const w = await world({ mode: "invoice" });
   assert.equal(w.steps.termsBeforeButton, true, "the terms are read BEFORE « Ask to pair » (G6)");
   assert.deepEqual(w.steps.makeFields, ["visual", "price"], "create from the catalogue: two fields (and the declaration)");
-  const orderId = await throughProof(w);
+  const orderId = await throughOrder(w);
   // the statement line at the workshop: the frozen quote, never a number of a message
   const sx = await latest(w.S, "workshop");
   assert.deepEqual([sx.settlement.mode, sx.settlement.state], ["invoice", "due"]);
@@ -93,7 +89,7 @@ test("e2e mode 1 (statement): set up, pair, offer, create, buy, send, proof, app
 // ── A. Mode 2: payment link ──────────────────────────────────────────────────────────────────────────────────
 test("e2e mode 2 (payment link, test mode): accepted → « Pay » at the shop that sells (its host in clear) → shipping refused before paid → paid read back → made → delivered", async () => {
   const w = await world({ mode: "paylink" });
-  await throughProof(w);
+  await throughOrder(w);
   const sx = await latest(w.S, "workshop");
   assert.deepEqual([sx.settlement.mode, sx.settlement.state], ["paylink", "pending"]);
   assert.equal(w.S.prov.created[0].amount, WORKSHOP_CENTS + 500, "the amount of the frozen quote");
@@ -144,7 +140,7 @@ test("e2e refusal: a reason AND an idea → the shop that sold reads both, its o
 // ── A. Kill switch in the middle ──────────────────────────────────────────────────────────────────────────────
 test("e2e suspension in the middle: nothing crosses while suspended (both ways, settlement too); on the lifting NOTHING is replayed: what waited is put aside until a person clicks « Send again »", async () => {
   const w = await world({ mode: "invoice" });
-  await throughProof(w);
+  await throughOrder(w);
   const sx = await latest(w.S, "workshop");
   // the shop that sells suspends (its tab's switch): the workshop is told
   assert.ok((await run(w.C, "netSuspend", { id: w.c, enabled: "0" })).ok);
@@ -173,7 +169,7 @@ test("e2e suspension in the middle: nothing crosses while suspended (both ways, 
   assert.equal(w.net.sent.slice(lifted).filter((m) => m.url.endsWith("/net/order")).length, 0, "not replayed on the lifting");
   assert.equal((await latest(w.C, "client")).state, "accepted");
   // the replay of a captured message of before the suspension is refused (its nonce, its id)
-  const old = w.net.sent.find((m) => m.url.endsWith("/net/order") && m.body?.op === "order.approve");
+  const old = w.net.sent.find((m) => m.url.endsWith("/net/order") && m.body?.op === "order");
   const replay = await ROUTES["net/order"](new Request(old.url, { method: "POST", body: JSON.stringify(old.body), headers: { "content-type": "application/json" } }), w.S.ctx);
   assert.notEqual(replay.status, 200);
   // « To do by you » on the workshop: ONE line « Send again » for that shop, then the click sends it
@@ -204,7 +200,7 @@ test("e2e suspension: an entry put aside and never sent again is dropped after i
 });
 test("e2e suspension: an erasure always goes (it only erases): the shop that sold erases its customer while the pairing is suspended, the workshop erases and answers", async () => {
   const w = await world({ mode: "invoice" });
-  const orderId = await throughProof(w);
+  const orderId = await throughOrder(w);
   await run(w.S, "netSuspend", { id: w.s, enabled: "0" });
   assert.ok((await NO.requestErase(w.C.ctx, orderId)) >= 1);
   await sync(w);
@@ -217,7 +213,7 @@ test("SENTINEL: no customer detail, key, secret, token, code or cost where it mu
   for (const mode of ["invoice", "paylink"]) {
     const w = await world({ mode });
     const inv = await Pair.createInvite(w.S.ctx);   // an open invite: its code and link are sentinels too
-    const orderId = await throughProof(w);
+    const orderId = await throughOrder(w);
     let sx = await latest(w.S, "workshop");
     if (mode === "paylink") { w.S.prov.pay("fp_1"); await PL.watch(w.S.pl.ctx); }
     // a ticket message, the shipment and the delivery, then the statement and its payment (mode 1)
@@ -228,8 +224,9 @@ test("SENTINEL: no customer detail, key, secret, token, code or cost where it mu
     if (mode === "invoice") { await Inv.issue(w.S.inv.ctx, w.s, { before: Date.now() + 1 }); await invDef.adminActions.markPaid.run(w.S.inv.ctx, { id: w.S.inv.ctx.api.store.dump("lines")[0].id }); await sync(w); }
     await M.flush(w.S.ctx); await M.flush(w.C.ctx); await M.settle();
     // what must never travel: keys, secrets, tokens, codes, the cost
-    const tokens = [...w.S.ctx.api.store.dump("netProofTokens"), ...w.C.ctx.api.store.dump("netArtTokens")].map((r) => r.key);   // stored as hashes: the hash must not leak either
-    const sentTokens = w.net.sent.flatMap((m) => [m.body?.body?.artwork?.token, m.body?.body?.proof?.token]).filter(Boolean);
+    const tokens = w.C.ctx.api.store.dump("netArtTokens").map((r) => r.key);   // stored as hashes: the hash must not leak either
+    const sentTokens = w.net.sent.flatMap((m) => [m.body?.body?.artwork?.token]).filter(Boolean);   // the token of the design's visual (design.submit)
+    assert.ok(sentTokens.length >= 1, "the design's visual travelled by its token");
     const secrets = [...(await secretsOf(w.S.ctx)), ...(await secretsOf(w.C.ctx))];
     assert.ok(secrets.length >= 2, "the private keys exist (sealed)");
     const codes = [inv.code, inv.link];
@@ -255,6 +252,10 @@ test("SENTINEL: no customer detail, key, secret, token, code or cost where it mu
     assert.ok(orderMsgs.length >= 1);
     for (const m of orderMsgs) assert.deepEqual(Object.keys(m.body.body.delivery).sort(), ["address", "country", "name"], "minimal delivery: no e-mail, no phone");
     const fromCOthers = JSON.stringify(fromC.filter((m) => m.body?.op !== "order")), fromSAll = JSON.stringify([...fromS, ...w.net.answers]);
+    // the design messages, both ways: never a detail of a customer (they were made before any customer, and the order only names the design)
+    const designMsgs = w.net.sent.filter((m) => /^design\./.test(String(m.body?.op)));
+    assert.deepEqual([...new Set(designMsgs.map((m) => m.body.op))].sort(), ["design.answer", "design.submit"]);
+    for (const m of orderMsgs) assert.deepEqual(Object.keys(m.body.body.design).sort(), ["id", "key"], "the order names the design, it carries no visual");
     const pages = JSON.stringify([await panel(w.C), await panel(w.S), await PA.pairingBlocks(w.S.ctx, {}), await PA.pairingBlocks(w.C.ctx, {})]);
     const surfaces = {
       journal: [JSON.stringify(journals), [...CUSTOMER_SENTINELS, ...keys, ...cost]],
@@ -267,6 +268,7 @@ test("SENTINEL: no customer detail, key, secret, token, code or cost where it mu
       tracking: [track, [...keys, ...cost, "470 99 88 77", "etoile.example.test"]],
       tickets: [tickets, [...CUSTOMER_SENTINELS, ...keys, ...cost]],
       toWorkshopOthers: [fromCOthers, [...CUSTOMER_SENTINELS, ...secrets, ...codes]],
+      designMessages: [JSON.stringify(designMsgs), [...CUSTOMER_SENTINELS, ...secrets, ...codes, ...cost]],
       fromWorkshop: [fromSAll, [...CUSTOMER_SENTINELS, ...secrets, ...codes]],
       adminPages: [pages, [...secrets, ...tokens, ...codes, ...pageSecret, "470 99 88 77", CUSTOMER.email]],
       stores: [JSON.stringify([w.S.ctx.api.store.dump(), w.C.ctx.api.store.dump()]), [...secrets, ...codes, "470 99 88 77"]],

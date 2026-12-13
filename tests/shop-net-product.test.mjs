@@ -16,6 +16,7 @@ import { SELLER, openShop, TERMS_ID } from "./helpers/shopOpen.mjs";
 import { adminPageErgonomicsProblems, errorMessageProblems, forbiddenWords, labelProblems, toneProblems, conditionalWording, fillerPhrases } from "./helpers/ergonomics.mjs";
 import { decideAdminAction } from "@/core/modules/adminActionAccess";
 import { rightsCatalogue, systemRights } from "@/core/auth/rights";
+import { designValidated } from "./helpers/netDesign.mjs";
 
 const Money = await import("../modules/shop/money.mjs");
 const L = await import("../modules/shop/lib.mjs");
@@ -62,6 +63,8 @@ function link(shops, { down = new Set() } = {}) {
       request: async ({ url, method = "GET", body }) => {
         const u = new URL(url), target = byHost.get(u.host);
         if (!target || down.has(u.host)) return { ok: false, error: "network" };
+        // the files sent to a site (the visual of a design, read once by the workshop): a PNG
+        if (u.pathname.startsWith("/uploads/")) return { ok: true, status: 200, headers: { "content-type": "image/png" }, text: `\uFFFDPNG\r\n\u001a\n${"x".repeat(200)}` };
         const fn = ROUTES[u.pathname.slice(`/m/${target.key}/`.length)];
         if (!fn) return { ok: true, status: 404, headers: {}, json: { ok: false } };
         const res = await fn(new Request(url, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: { "content-type": "application/json", "x-forwarded-for": HOSTS[s.host] } }), target.ctx);
@@ -236,13 +239,14 @@ test("floor: a price below the floor is refused under the price with the minimum
 });
 
 test("fees setting empty: the draft is created, but « Put on sale » is replaced by the sentence that says what to fill in, with the way there; the switch refuses too", async () => {
-  const { C, visual } = await world({ fees: null });
+  const { S, C, visual } = await world({ fees: null });
   const { form, values } = await choose(C);
   assert.equal(form.fields.find((f) => f.name === "price").help, EN.makeFeesHelp);
   assert.ok(EN.makeFeesHelp.length <= 60 && FR.makeFeesHelp.length <= 60);
   const r = await run(C, "makeProduct", { ...values, visual: gallery(visual) });
   assert.equal(r.ok, EN.makeCreated);
   const id = qs(r.redirect).preview;
+  await designValidated(S, C, id);   // the design is validated (T-084): what blocks now is the fees setting only
   const page = await panel(C, { preview: id });
   const banner = page.find((b) => b.type === "banner");
   assert.deepEqual([banner.text, banner.href], [EN.errNetFees, "?tab=settings"]);
@@ -254,10 +258,11 @@ test("fees setting empty: the draft is created, but « Put on sale » is replace
 
 // ── 4. Preview, putting on sale, « by <name> » everywhere, nothing private ───────────────────────────────────
 test("preview, then « Put on sale »; « by etoile_nord » on the shop page, in the cart, on the order page and in the e-mail; no workshop price, quote or cost reaches them", async () => {
-  const { C, c, visual } = await world();
+  const { S, C, c, visual } = await world();
   openShop(C.ctx, { seller: false });
   const { values } = await choose(C);
   const id = qs((await run(C, "makeProduct", { ...values, visual: gallery(visual), price: "80.00" })).redirect).preview;
+  await designValidated(S, C, id);   // the design validated by the workshop: « Put on sale » can work
   const page = await panel(C, { preview: id });
   const html = page.find((b) => b.type === "html").html;
   assert.match(html, new RegExp(`src="${visual}"`));

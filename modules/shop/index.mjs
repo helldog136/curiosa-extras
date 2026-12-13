@@ -19,6 +19,7 @@ const Cat = await import(`./netcatalog.mjs${v}`);
 const NO = await import(`./netorder.mjs${v}`);
 const Desk = await import(`./desk.mjs${v}`);
 const Settle = await import(`./settlement.mjs${v}`);
+const ND = await import(`./netdesign.mjs${v}`);
 
 /** Housekeeping, safe to replay: dead carts, old dead reservations, orders whose hold ended, ended uses of discount codes. */
 export async function cleanup(ctx, now = Date.now()) {
@@ -35,7 +36,7 @@ export default {
   adminActions: A.adminActions,
   adminBadge: A.adminBadge,
   adminDownloads: X.adminDownloads,
-  dashboard: { tasks: { pairings: (ctx) => PairAdmin.taskCount(ctx), "workshop-price": (ctx) => Cat.priceChangedCount(ctx), "net-accept": (ctx) => NO.toMakeCount(ctx), "net-proof-approve": (ctx) => NO.toApproveCount(ctx), "net-refund": (ctx) => NO.toRefundCount(ctx), "desk-waiting": (ctx) => Desk.waitingCount(ctx) } },   // requests to approve and pairings to confirm again (right network.pair); products paused because a workshop's price went up (right manage); network orders to make: a proof to send, an order to accept or to ship, and proofs to approve (network.orders); money to give back after a workshop refused (setup)
+  dashboard: { tasks: { pairings: (ctx) => PairAdmin.taskCount(ctx), "workshop-price": async (ctx) => (await Cat.priceChangedCount(ctx)) + (await ND.toReviewCount(ctx)), "net-accept": (ctx) => NO.toMakeCount(ctx), "net-designs": (ctx) => ND.toValidateCount(ctx), "net-refund": (ctx) => NO.toRefundCount(ctx), "desk-waiting": (ctx) => Desk.waitingCount(ctx) } },   // requests to approve and pairings to confirm again (right network.pair); workshop products to check: paused because a workshop's price went up, or a design the workshop sent back (right manage); network orders to make: an order to accept or to ship, and designs to validate (network.orders); money to give back after a workshop refused (setup). The core allows six tasks.
   services: { "payment.consumer": { notify: (ctx, args) => Pay.consumer.notify(ctx, args) }, "shop.settlement.consumer": { check: (ctx, args) => Settle.consumer.check(ctx, args), notify: (ctx, args) => Settle.consumer.notify(ctx, args) } },
   tasks: { cleanup: { everyMinutes: 5, run: (ctx) => cleanup(ctx) }, payments: { everyMinutes: 5, run: async (ctx) => { await Pay.pollOpenPayments(ctx); await Pay.pollOtherAttempts(ctx); } }, retention: { everyMinutes: 60, run: (ctx) => Ret.runRetention(ctx) }, mail: { everyMinutes: 2, run: (ctx) => Mail.flush(ctx) }, netQuotes: { everyMinutes: 360, run: (ctx) => Cat.refreshQuotes(ctx) }, netOrders: { everyMinutes: 2, run: async (ctx) => { await NO.flush(ctx); await Settle.sync(ctx); } }, desk: { everyMinutes: 2, run: (ctx) => Desk.flush(ctx) }, deskRetention: { everyMinutes: 60, run: (ctx) => Desk.runRetention(ctx) } },   // quotes of products made by a workshop that end soon; the outbox of the network orders
   hooks: { async onInstanceDelete(ctx) { L.forgetInstance(ctx.instance.key); } },

@@ -1,23 +1,22 @@
 // Shop (beta): the FRIEZE of a network order (N8): where the order is, as an ordered list of points, each one a SHAPE and a WORD (the colour is never alone).
-// Requested → Proof to approve → In production → Shipped → Delivered. « Proof to approve » is left out (four points) when the visual was already approved for this
-// workshop product (netorder.mjs `proofSkip`, set from `approvedArtworks`). An order refused, cancelled or not sent has no frieze: its state pill says it.
+// Requested → In production → Shipped → Delivered: four points (the design was validated before the product went on sale, so no order waits for a preview).
+// An order refused, cancelled or not sent has no frieze: its state pill says it.
 // With the way of settling « paylink » (beta, test only), « Payment » comes before « In production »: the order is made only once its payment is read back as paid.
 // Drawn as an `html` block (the core shows it raw in the administration): every text goes through `esc`, nothing of the other shop is written in it, no script,
-// no style attribute. Vertical by default (a phone), in a row from the `sm` width up. Pure: read by netorderadmin.mjs (proof page) and desknet.mjs (order tickets).
+// no style attribute. Vertical by default (a phone), in a row from the `sm` width up. Pure: read by netorderadmin.mjs (payment page) and desknet.mjs (order tickets).
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const L = await import(`./lib.mjs${v}`);
 
-export const STEPS = ["requested", "proof", "payment", "production", "shipped", "delivered"];
+export const STEPS = ["requested", "payment", "production", "shipped", "delivered"];
 const NO_FRIEZE = ["refused", "cancelled", "failed"];
-const STAMP = { requested: "requested", proof: "proof", payment: "accepted", production: "accepted", shipped: "shipped", delivered: "delivered" };
+const STAMP = { requested: "requested", payment: "accepted", production: "accepted", shipped: "shipped", delivered: "delivered" };
 const paylinkOf = (x) => x?.settlement?.mode === "paylink";
 const SHAPE = { done: "✓", current: "●", next: "○" };
 
-/** The point an order is at. A change asked after a proof: the next proof is awaited, so the order is back at « Proof to approve », not at « Requested ». */
+/** The point an order is at. */
 function currentOf(x) {
-  if (x.state === "requested") return x.change?.message ? "proof" : "requested";
   if (x.state === "accepted" && paylinkOf(x) && x.settlement.state !== "paid") return "payment";
-  return { proof: "proof", accepted: "production", shipped: "shipped", delivered: "delivered" }[x.state] ?? null;
+  return { requested: "requested", accepted: "production", shipped: "shipped", delivered: "delivered" }[x.state] ?? null;
 }
 
 /** The points of one network order (either side), or null when it has none. → [{ key, mark: "done" | "current" | "next", at }] */
@@ -26,7 +25,7 @@ export function stepsOf(x) {
   const cur = currentOf(x);
   if (!cur) return null;
   const paylink = paylinkOf(x);
-  const keys = STEPS.filter((k) => !(k === "proof" && x.proofSkip === true) && (k !== "payment" || paylink));
+  const keys = STEPS.filter((k) => k !== "payment" || paylink);
   const i = keys.indexOf(cur);
   const stamps = { requested: x.createdAt, ...(x.stamps ?? {}) };
   const stampOf = (key) => (paylink && key === "production" ? stamps.paid : stamps[STAMP[key]]);   // paylink: production starts when the payment is read back

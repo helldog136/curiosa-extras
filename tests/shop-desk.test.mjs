@@ -17,6 +17,7 @@ import { SELLER, openShop, TERMS_ID } from "./helpers/shopOpen.mjs";
 import { adminPageErgonomicsProblems, errorMessageProblems, forbiddenWords, labelProblems, toneProblems, conditionalWording, fillerPhrases } from "./helpers/ergonomics.mjs";
 import { decideAdminAction } from "@/core/modules/adminActionAccess";
 import { rightsCatalogue, systemRights } from "@/core/auth/rights";
+import { designValidated } from "./helpers/netDesign.mjs";
 
 const L = await import("../modules/shop/lib.mjs");
 const Pair = await import("../modules/shop/pairing.mjs");
@@ -120,17 +121,16 @@ async function world({ locale = "en", order = false, uploads = [] } = {}) {
     const values = Object.fromEntries(form.fields.map((f) => [f.name, f.value]));
     const made = await run(C, "makeProduct", { ...values, visual: JSON.stringify([{ src: visual }]), rights: "on", price: "80.00" });
     w.cid = qs(made.redirect).preview;
+    await designValidated(S, C, w.cid);   // the design validated by the workshop before « Put on sale » (T-084)
     assert.ok((await run(C, "setPublished", { id: w.cid, enabled: "1" })).ok);
   }
   return w;
 }
-/** The first order of a visual goes through its proof (N8): the workshop sends it, the shop that sells approves it, then the workshop delivers. */
+/** The order is accepted in one click (the design was validated before the sale: no preview per order), then the workshop delivers. */
 async function approvedAndDelivered(w) {
   const sx = (await NO.listNetOrders(w.S.ctx)).find((x) => x.role === "workshop");
-  assert.equal((await NO.sendProof(w.S.ctx, sx, { preview: "/uploads/00000000-0000-4000-8000-0000000000a1.png" })).ok, true);
+  assert.equal((await NO.accept(w.S.ctx, sx)).ok, true);
   await NO.settle(); await NO.flush(w.S.ctx); await NO.settle();
-  assert.equal((await NO.approveProof(w.C.ctx, (await NO.listNetOrders(w.C.ctx)).find((x) => x.id === sx.id))).ok, true);
-  await NO.settle(); await NO.flush(w.C.ctx); await NO.settle();
   assert.equal((await NO.deliver(w.S.ctx, (await NO.listNetOrders(w.S.ctx)).find((x) => x.id === sx.id))).ok, true);
 }
 async function buy(w, qty = 1) {
@@ -217,9 +217,9 @@ test("order ticket: made by itself with each network order, on both sides, with 
   const quiet = await panel(w.S, { ticket: s._row });
   assert.ok(!quiet.some((b) => b.type === "table" && b.columns.includes(EN.deskColFrom)), "no message yet: no empty « From / Message / Date » card (N8b)");
   assert.ok(quiet.some((b) => b.action === "deskReply"), "the reply says what to do");
-  assert.deepEqual(await run(w.S, "deskReply", { id: s._row, text: "The proof is ready." }), { ok: EN.deskSent });
+  assert.deepEqual(await run(w.S, "deskReply", { id: s._row, text: "The order is ready." }), { ok: EN.deskSent });
   await sync(w);
-  assert.equal((await thread(w.C, c.id))[0].text, "The proof is ready.");
+  assert.equal((await thread(w.C, c.id))[0].text, "The order is ready.");
   // an order ticket is not closed while its order goes on
   assert.equal((await Desk.setState(w.C.ctx, await one(w.C, c.id), "resolved")).ok, true);
   await sync(w);
@@ -656,7 +656,7 @@ test("N6 R1: the workshop erases the name and address 90 days after the order ar
   const w = await world({ order: true });
   await buy(w); await buy(w);
   const [a, b] = await NO.listNetOrders(w.S.ctx);
-  assert.equal((await NO.sendProof(w.S.ctx, a, { preview: "/uploads/00000000-0000-4000-8000-0000000000a1.png" })).ok, true);   // in progress (a proof waits), never ends
+  assert.equal((await NO.accept(w.S.ctx, a)).ok, true);   // in progress (accepted, never shipped), never ends
   const t0 = Date.now();
   await NO.setHold(w.S.ctx, b, true, t0 + 60 * L.DAY);   // put on later: it ends 150 days after the order arrived
   await at(t0 + 89 * L.DAY, () => NO.runRetention(w.S.ctx));
