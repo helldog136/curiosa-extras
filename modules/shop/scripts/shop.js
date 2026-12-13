@@ -40,7 +40,7 @@
       // The click removes the clicks that were on screen (their reservations), never one made since in another tab.
       b.addEventListener("click", function () { post("remove", { rid: l.rid, rids: (l.rids || [l.rid]).join(",") }); });
       // the customer's text, under its line, as text (never as markup)
-      var typed = l.custom && l.custom.text ? (T.customLine || "{label}: {text}").replace("{label}", function () { return l.custom.label; }).replace("{text}", function () { return l.custom.text; }) : "";
+      var typed = l.custom && l.custom.text ? (T.customLine || "{label}: {text}").replace(/\{(label|text)\}/g, function (m, k) { return l.custom[k]; }) : "";
       var li = ul.appendChild(row(l.qty + " \u00d7 " + l.title + (l.label ? " (" + l.label + ")" : "") + (l.by ? " \u00b7 " + T.by.replace("{name}", l.by) : ""), money(l.sum), b));
       if (typed) li.firstChild.appendChild(el("span", { "class": "sh-muted sh-block", text: typed }));
     });

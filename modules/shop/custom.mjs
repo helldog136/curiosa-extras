@@ -76,3 +76,6 @@ export function lineOf(raw) {
   const label = L.clean(raw.label, LABEL_MAX), r = cleanText(raw.text, TEXT_MAX_MAX);
   return label && r.ok && r.text ? { label, text: r.text } : null;
 }
+
+/** « {label}: {text} » written in ONE pass: a label or a text that itself contains « {text} », « {label} » or « $& » is shown as typed (ctx.t replaces one name after the other). Pure. */
+export const lineText = (ctx, c) => ctx.t("customLine", { label: "{label}", text: "{text}" }).replace(/\{(label|text)\}/g, (m, k) => c[k]);

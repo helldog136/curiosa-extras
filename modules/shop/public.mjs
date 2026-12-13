@@ -20,7 +20,7 @@ const CSS = `.sh{max-width:56rem;display:grid;gap:1rem}.sh *{box-sizing:border-b
 .sh-btn:disabled{opacity:.6;cursor:not-allowed}.sh-btn-quiet{background:transparent;color:var(--v-fg);border-color:var(--v-line)}
 .sh-btn:focus-visible,.sh-in:focus-visible{outline:3px solid var(--v-accent);outline-offset:2px}
 .sh-in{width:100%;min-height:44px;padding:.6rem .75rem;font:inherit;color:var(--v-fg);background:var(--v-bg);border:1px solid var(--v-line);border-radius:8px}
-.sh-badge{font-size:.85rem;font-weight:600;color:var(--v-warning)}.sh-msg{min-height:1.2em;margin:0}.sh-err{color:var(--v-danger)}
+.sh-badge{font-size:.85rem;font-weight:600;color:var(--v-warning)}.sh-msg{min-height:1.2em;margin:0}.sh-err{color:var(--v-danger)}.sh-err:empty{display:none}
 .sh-hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}.sh-lines{list-style:none;margin:0;padding:0;display:grid;gap:.4rem}
 .sh-lines li{display:flex;flex-wrap:wrap;gap:.25rem .75rem;align-items:center;justify-content:space-between}
 .sh-lines .sh-row{display:grid;grid-template-columns:1fr auto;gap:.1rem .75rem;align-items:center;padding-block:.25rem}.sh-row .sh-rl{overflow-wrap:anywhere}.sh-row .sh-rp{text-align:right;white-space:nowrap}.sh-row .sh-btn{grid-column:1/-1;justify-self:start}
@@ -93,8 +93,8 @@ function customField(ctx, p) {
   if (!opt) return "";
   const id = `sh-custom-${p.id}`;
   const help = opt.hint || ctx.t("customExample");
-  return `<p class="sh-custom"><label for="${esc(id)}">${esc(opt.label)}</label><input class="sh-in" id="${esc(id)}" name="custom" type="text" autocomplete="off" spellcheck="false" data-max="${esc(opt.max)}" aria-describedby="${esc(id)}-help ${esc(id)}-note ${esc(id)}-count ${esc(id)}-err">`
-    + `<span class="sh-muted sh-block" id="${esc(id)}-help">${esc(help)}</span><span class="sh-muted sh-block" id="${esc(id)}-note">${esc(ctx.t("customNoPersonal"))}</span>`
+  return `<p class="sh-custom"><label for="${esc(id)}">${esc(opt.label)}</label><input class="sh-in" id="${esc(id)}" name="custom" type="text" autocomplete="off" spellcheck="false" placeholder="${esc(help)}" data-max="${esc(opt.max)}" aria-describedby="${esc(id)}-note ${esc(id)}-count ${esc(id)}-err">`
+    + `<span class="sh-muted sh-block" id="${esc(id)}-note">${esc(ctx.t("customNoPersonal"))}</span>`
     + `<span class="sh-muted sh-block" id="${esc(id)}-count">${esc(ctx.t("customCount", { n: 0, max: opt.max }))}</span><span class="sh-err sh-block" id="${esc(id)}-err" role="alert"></span></p>`;
 }
 
@@ -126,7 +126,7 @@ async function trackPage(ctx, token) {
   const sh = order.shipping;
   const shipLine = !sh ? "" : sh.pickup ? `<li><span>${esc(ctx.t("shipPickup"))}</span><span></span></li>` : `<li><span>${esc(ctx.t("shipLabel"))}${sh.country ? ` (${esc(Ship.countryName(sh.country, ctx.locale))})` : ""}</span><span>${esc(sh.price === 0 ? ctx.t("shipFree") : money(sh.price))}</span></li>`;
   // the text the customer typed (their own words, plain text): under its line, escaped
-  const typed = (l) => { const c = Custom.lineOf(l.custom); return c ? `<span class="sh-muted sh-block" data-custom="">${esc(ctx.t("customLine", { label: c.label, text: c.text }))}</span>` : ""; };
+  const typed = (l) => { const c = Custom.lineOf(l.custom); return c ? `<span class="sh-muted sh-block" data-custom="">${esc(Custom.lineText(ctx, c))}</span>` : ""; };
   const lines = order.lines.map((l) => `<li><span>${esc(l.qty)} × ${esc(l.title)}${l.label ? ` (${esc(l.label)})` : ""}${D.sourceOf(l) ? ` · ${esc(ctx.t("madeBy", { name: D.sourceOf(l).name }))}` : ""}${typed(l)}</span><span>${esc(money(l.sum))}</span></li>`).join("") + shipLine;
   const pay = order.payment, waiting = order.state === "awaiting_payment" && order.holdUntil > Date.now();
   // A new payment page is a new checkout: while the shop is closed the button is replaced by the plain sentence (a payment page already open is not touched).

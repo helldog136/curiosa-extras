@@ -205,3 +205,20 @@ test("two products from two workshops have independent designs: validating one, 
   assert.deepEqual([(await shopDesign(w.C, tote)).state, (await shopDesign(w.C, mug)).state], ["draft", "pending"]);
   assert.deepEqual((await shopDesign(w.C, mug)).placement, ND.FULL, "the other keeps its own placement");
 });
+
+// ── (d) the Products table: pills per group ───────────────────────────────────────────────────────────────────
+test("Products table: ONE group of filter pills, at most 10 pills, no second « All » (the core draws one row per filter, each with its own « All »); the status stays reachable through the search", async () => {
+  const w = await world();
+  const T = w.T;
+  await run(w.C, "addExample", {});
+  const only = (await panel(w.C)).find((b) => b.type === "table" && b.columns.includes(T.colStatus));
+  assert.deepEqual(only.filters, [{ column: only.columns.indexOf(T.colStatus) }], "own products only: the status pills");
+  await make(w, "Tote", w.visuals[0]);
+  await make(w, "Mug", w.visuals[1]);
+  const t = (await panel(w.C)).find((b) => b.type === "table" && b.columns.includes(T.colStatus));
+  assert.equal(t.filters.length, 1, "one filter = one group = one « All »");
+  const pills = [...new Set(t.rows.map((r) => cellText(r[t.filters[0].column])))];
+  assert.ok(pills.length + 1 <= 10, "at most 10 pills in the group (R19), « All » included");
+  assert.ok(t.rows.some((r) => cellText(r[t.columns.indexOf(T.colStatus)]) !== ""), "the status is a column the live search reads");
+  assert.equal(t.searchable, true);
+});

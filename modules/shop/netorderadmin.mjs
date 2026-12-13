@@ -189,7 +189,7 @@ async function openDialog(ctx, rowId, names) {
 }
 
 /** The customer's text of a workshop's order, as shown (plain text, one line, cleaned again): « Name on the bag: Camille », or "" (none, or erased). */
-const customText = (ctx, x) => { const c = Custom.lineOf(x.custom); return c ? ctx.t("customLine", { label: c.label, text: c.text }) : ""; };
+const customText = (ctx, x) => { const c = Custom.lineOf(x.custom); return c ? Custom.lineText(ctx, c) : ""; };
 
 /** Screen 4: refuse, with a reason (four choices) and at least one idea of what can be done instead (required, with an example). */
 async function refuseDialog(ctx, rowId) {
