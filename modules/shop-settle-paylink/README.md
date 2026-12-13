@@ -2,6 +2,17 @@
 
 **This module is in beta and works in TEST MODE ONLY.** No real payment can be taken through it. It has only been tried with simulated shops and simulated payment modules in the tests, never between two real sites and never against a real payment service.
 
+## Beta limits
+
+Read this before you install the module. Each line says what the limit means for you.
+
+- **Test payments only: no real money in this beta.** Every link is refused while any payment module of your site is in real-payment mode. What it means: use the test account of your payment provider; no real payment can be taken.
+- **Real money would need more work first.** Out of test mode, payment modules must declare the hosts of their payment pages, and neither Mollie payments nor SumUp payments does yet. What it means: this module cannot be used for real money, even after this beta, until they do.
+- **The shop network works only on a single server.** What it means: the Shop's setting "This site runs on one server" must be on.
+- **A protection against address tricks is not complete (DNS rebinding)**, as in the Shop. What it means: pair only with shops you know.
+- **The shop's signing key cannot be replaced in place**, as in the Shop. What it means: after "My key leaked", every pairing must be made again.
+- **Only tried in tests**, with simulated shops and payment modules. What it means: expect rough edges and report them.
+
 ## What it is
 
 A second way of settling for the shop network: a **payment link per order**. When your workshop accepts an order from a paired shop that chose this way, this module asks **your own payment module** (any module that offers `payment.provider`, for example Mollie payments) for a payment page for that order, in test mode. The shop that sells sees « Pay » on the order's page and on the order's ticket, and pays on that page. Your workshop makes the order only once the payment is read back from your payment module as paid.
