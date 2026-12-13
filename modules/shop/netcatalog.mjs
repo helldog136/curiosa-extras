@@ -50,7 +50,7 @@ const siteOf = (ctx) => String(ctx.api.siteUrl ?? "").replace(/\/+$/, "");
 /** A product open to the network: offered, with its template and zone (supplier.mjs). Its "For other shops" off is its pause. */
 export const offeredOf = (p) => { const s = Sup.supplierOf(p); return s?.offered && s.templateUrl && s.zone ? s : null; };
 /** The print zone in hundredths of a percent (whole numbers only travel: net.mjs canonicalJson). */
-const zoneBp = (z) => ({ x: Math.round(z.x * 100), y: Math.round(z.y * 100), w: Math.round(z.w * 100), h: Math.round(z.h * 100) });
+export const zoneBp = (z) => ({ x: Math.round(z.x * 100), y: Math.round(z.y * 100), w: Math.round(z.w * 100), h: Math.round(z.h * 100) });
 /** One catalogue item, from a FIXED list of fields: nothing else of the product can leave the shop. */
 function catalogItem(ctx, p, s) {
   return {

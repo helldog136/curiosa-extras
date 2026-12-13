@@ -9,18 +9,28 @@
 //  - `registerReceiver({ onMessage, beforeEnd })`: the messaging says what to call when a signed `desk.*` message arrives (after every check of pairing.mjs
 //    onSigned) and just before this shop ends a pairing. `receive` and `beforeEnd` are what the route and pairing.mjs call.
 //  - `notify(ctx, key, vars, now)`: one e-mail to the owner through the shop's e-mail outbox (one per key: the caller groups by ticket and period).
-//  - `order(ctx, netOrderId)`: what the messaging may know of a network order: { open, held, title } or null. Nothing personal.
+//  - `order(ctx, netOrderId)`: what the messaging may know of a network order: { open, held, title, pairingId, frieze, todo } or null. Nothing personal: `frieze` is
+//    the list of its points (netfrieze.mjs), `todo` the ONE next step of this shop ({ label, href, dialog }) or null.
+//  - `design(ctx, designId)`: what the messaging may know of a design negotiated with the other shop: { pairingId, title, href, right } or null (`href`: the page
+//    where the design is answered or changed, for the people with `right`).
+//  - `friezeBlock(ctx, steps)`: the block that draws a frieze (netfrieze.mjs), so the messaging never builds it itself.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
+const L = await import(`./lib.mjs${v}`);
 const Pair = await import(`./pairing.mjs${v}`);
 const M = await import(`./mail.mjs${v}`);
 const netOrders = () => import(`./netorder.mjs${v}`);   // read when needed: netorder.mjs makes the order tickets through desk.mjs
+const Frieze = await import(`./netfrieze.mjs${v}`);
+const designs = () => import(`./netdesign.mjs${v}`);   // read when needed: netdesign.mjs makes the design tickets through desk.mjs
+export const friezeBlock = Frieze.friezeBlock;
+/** The « Pay » block of an order's next step (netorder.mjs payLinkBlock: its host in clear, a new tab, the main button), or null. */
+export const payBlock = async (ctx, href) => (await netOrders()).payLinkBlock(ctx, href);
 
 /** The signed messages of the messaging (route `desk`). `desk.erase` only closes things: it passes the kill switches (pairing.mjs CLOSING). */
 export const OPS = ["desk.open", "desk.msg", "desk.state", "desk.erase"];
 
 const view = (p) => {
   const state = p.state === "paired" ? "paired" : p.state === "suspended" ? "suspended" : p.state === "ended" ? "ended" : null;
-  return state ? { id: p.id, name: String(p.peerName || hostOf(p.peerUrl)), state, endedAt: Number(p.endedAt) || null } : null;
+  return state ? { id: p.id, name: L.clean(p.peerName || hostOf(p.peerUrl), L.LIMITS.name), state, endedAt: Number(p.endedAt) || null } : null;
 };
 const hostOf = (url) => { try { return new URL(url).host; } catch { return ""; } };
 export async function peers(ctx) { return (await Pair.listPairings(ctx)).map(view).filter(Boolean); }
@@ -57,13 +67,21 @@ export async function notify(ctx, key, vars = {}, now = Date.now()) {
   return M.ownerNotice(ctx, String(key).slice(0, 150), "deskMailSubject", "deskMailBody", { number: String(vars.number ?? ""), url }, now);
 }
 
+/** The button of the next step of this shop on an order (a text key of the shop). */
+const TODO_LABEL = { accept: "netAccept", ship: "netShip", pay: "netPay", redo: "netPaymentRedo" };
+/** Where the next step leads: the payment page (pay: drawn by `payBlock`, its host in clear, a new tab, P-1), the module that makes payment links (redo), or the order. */
+const todoLink = (x, kind) => (kind === "pay" ? { href: x.settlement.action.href, dialog: false, pay: true } : kind === "redo" ? { href: `/admin/instances/${x.settlement?.provider ?? ""}`, dialog: false } : { href: `?no=${x._row}`, dialog: true });
 /** A network order as the messaging may know it (on either side). */
 export async function order(ctx, netOrderId) {
   const NO = await netOrders();
   const x = (await NO.getNetOrder(ctx, "client", "", netOrderId)) ?? (await NO.listNetOrders(ctx)).find((y) => y.role === "workshop" && y.id === netOrderId) ?? null;
   if (!x) return null;
-  return { open: !NO.ENDED.includes(x.state), held: NO.holdActive(x), title: String(x.title ?? ""), pairingId: x.pairing };
+  const kind = NO.todoOf(x);
+  const todo = kind ? { label: TODO_LABEL[kind], ...todoLink(x, kind) } : null;
+  return { open: !NO.ENDED.includes(x.state), held: NO.holdActive(x), title: String(x.title ?? ""), pairingId: x.pairing, frieze: Frieze.stepsOf(x), todo };
 }
+/** A design negotiated with a paired shop, as the messaging may know it (either side): { pairingId, title, href, right } or null. Nothing else (no visual, no key). */
+export async function design(ctx, designId) { return (await designs()).view(ctx, designId); }
 /** The network orders the person may name in a new « problem » ticket: { id, pairingId, label }, most recent first. */
 export async function orders(ctx) {
   const NO = await netOrders();

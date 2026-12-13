@@ -22,6 +22,8 @@ const NP = await import(`./netprice.mjs${v}`);   // never at a loss: the floor o
 const NM = await import(`./netproduct.mjs${v}`);   // create a product with a workshop (its list, its window, its preview)
 const NOA = await import(`./netorderadmin.mjs${v}`);   // the network orders: the section "Orders between shops"
 const Desk = await import(`./desk.mjs${v}`);   // the messages and tickets between paired shops: the section "Messages", a ticket's page
+const ND = await import(`./netdesign.mjs${v}`);   // the design of a product made by a workshop, validated by the workshop before « Put on sale »
+const DA = await import(`./designadmin.mjs${v}`);   // its screens: the section « Design » of the product's page, the workshop's table « Designs » and design page
 
 const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
 const one = (x) => (typeof x === "string" ? x : Array.isArray(x) ? String(x[0] ?? "") : "");
@@ -36,9 +38,13 @@ export async function adminPanel(ctx, { query } = {}) {
   if (idOk(one(q.export))) return exportPage(ctx, one(q.export));
   if (idOk(one(q.variants))) return variantsPage(ctx, one(q.variants), one(q.variant));
   if (one(q.make) === "1") return NM.makePage(ctx, q);
-  if (idOk(one(q.preview))) return NM.previewPage(ctx, one(q.preview));
+  if (idOk(one(q.preview))) return NM.previewPage(ctx, one(q.preview), { change: one(q.change) === "1" });
+  if (idOk(one(q.design))) return DA.workshopPage(ctx, one(q.design), one(q.answer));
   if (idOk(one(q.art))) return NOA.artworkPage(ctx, one(q.art));
   if (idOk(one(q.ticket))) return Desk.ticketPage(ctx, one(q.ticket), { closing: one(q.close) === "1" });
+  // A network order whose next step is a page: the payment of an order (way of settling « paylink »).
+  const netPage = idOk(one(q.no)) ? await NOA.pageOf(ctx, one(q.no)) : null;
+  if (netPage) return netPage;
   // A network order of this shop (the one that sells) opens the window of its customer order: that is where it is followed.
   const netOrder = idOk(one(q.no)) ? await NOA.clientOrderOf(ctx, one(q.no)) : null;
   if (netOrder) q.order = netOrder;
@@ -56,12 +62,15 @@ async function overview(ctx, q = {}) {
   for (const p of products) for (const v of p.variants) stockOf.set(`${p.id}:${v.id}`, await S.availability(ctx, p, v));
   // What needs a decision comes first, each with the way to act (an item without a way to act is a pill or a tooltip, never a box).
   const blocks = [{ type: "markdown", text: ctx.t("pageIntro") }, stateBlock(ctx, status, manage, setup)];
+  // « To do by you »: what this shop must do now about orders between shops and their messages, one button a line (nothing when there is nothing to do)
+  blocks.push(...(await NOA.todoBlocks(ctx)));
   if (setupRight && !setup.complete) blocks.push(...(await setupBlocks(ctx, setup)));
   // The site cannot write to a customer: the pill says why (its tooltip); the one who can fix it gets the way to do it, the others get nothing more to read.
   if (setupRight && !(await mailReady(ctx))) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("mailSetLink"), href: "/admin/settings" }] });
   const mailStats = await Mail.stats(ctx);
   if (mailStats.failed) blocks.push({ type: "banner", tone: "warning", text: ctx.t("mailFailedBanner", { n: mailStats.failed }), ...(setupRight ? { href: "/admin/settings" } : {}) });
-  const flagged = orders.filter((o) => o.flag), toResolve = orders.filter((o) => o.state === "paid_to_resolve"), twice = orders.filter((o) => R.secondDue(o));
+  const inTodo = await NOA.refundOrderIds(ctx);   // already one line of « To do by you »: never said twice
+  const flagged = orders.filter((o) => o.flag && !inTodo.has(o.id)), toResolve = orders.filter((o) => o.state === "paid_to_resolve"), twice = orders.filter((o) => R.secondDue(o));
   // A payment that arrived twice is ONE thing to do, with the way to do it (the refund window of the second payment); the person with no right to refund gets a pill in the list, not a box.
   if (twice.length && can(ctx, "setup")) blocks.push({ type: "banner", tone: "warning", text: ctx.t("doublePaidBanner", { n: twice.length }), href: `?refund=${twice[0].id}&payment=second` });
   if (flagged.length) blocks.push({ type: "banner", tone: "warning", text: ctx.t("flaggedBanner", { n: flagged.length }), href: `?order=${flagged[0].id}` });
@@ -99,6 +108,7 @@ async function overview(ctx, q = {}) {
       ...(can(ctx, "manage") ? [{ label: ctx.t("resendLink"), action: "resendLink", inMenu: true, confirm: ctx.t("resendLinkConfirm") }, { label: ctx.t("markPaid"), action: "markPaid", inMenu: true, confirm: ctx.t("markPaidConfirm") }] : [])],
   });
   }
+  blocks.push(...(await DA.workshopSection(ctx)));   // the designs shops sent to this workshop (right network.orders), once there is one
   blocks.push(...(await NOA.sectionBlocks(ctx)));   // the orders between shops (right network.orders), once there is one
   blocks.push(...(await Desk.sectionBlocks(ctx, q)));   // the messages with the paired shops (right network.orders), once there is a ticket or a paired shop
   blocks.push(...(await shippingSection(ctx, manage, currency)));
@@ -444,7 +454,7 @@ async function orderDialog(ctx, id) {
   const money = (c) => formatMoney(c, o.currency, ctx.locale), contact = can(ctx, "email.view") && !o.erased;
   const next = NEXT_STATES[o.state] ?? [], shipping = next.includes("shipped") || o.state === "shipped";
   const fields = [{ name: "id", kind: "hidden", value: o.id }];
-  const accepted = o.terms?.id ? ctx.t("termsAccepted", { id: o.terms.id, date: String(o.terms.at ?? "").slice(0, 10) }) : "";   // the proof of acceptance: a tooltip, not a line
+  const accepted = o.terms?.id ? ctx.t("termsAccepted", { id: o.terms.id, date: String(o.terms.at ?? "").slice(0, 10) }) : "";   // the record of acceptance: a tooltip, not a line
   // The choice starts on the state the order is in (a state, never "leave as it is"): choosing another one moves the order.
   if (next.length) fields.push({ name: "state", label: ctx.t("fNextState"), kind: "select", value: o.state, ...(accepted ? { help: accepted } : {}), options: [o.state, ...next].map((s) => ({ value: s, label: ctx.t(`state_${s}`) })) });
   if (shipping) fields.push({ name: "tracking", label: ctx.t("trackingNumber"), value: o.tracking ?? "", example: "TRK-0001" });
@@ -498,6 +508,8 @@ async function exportPage(ctx, id) {
 }
 
 const fail = (ctx, key) => ({ error: ctx.t(key) });
+/** Why a product made by a workshop cannot go on sale yet, and the way forward (netdesign.mjs saleGate). */
+export const designGateText = (ctx, reason) => ctx.t(reason === "terms" ? "errNetTermsReview" : `designGate_${reason}`);
 /**
  * A product made by a workshop is never sold at a loss: the sentence under the price says the minimum and what it covers (workshop price, shipping, worst-case
  * payment fees, VAT, discounts included). Without the fees setting, nothing made by a workshop can be sold: the sentence says where to fill it in. "" = the price is fine.
@@ -570,6 +582,8 @@ const actions = {
     if (r.value.net) {
       const why = await netPriceError(ctx, { ...existing, ...r.value }, r.value.variants[0].price);
       if (why) return { errors: { price: why } };
+      // on sale only with the design validated by the workshop (the same gate as « Put on sale »)
+      if (r.value.status === "published" && existing?.status !== "published") { const g = await ND.saleGate(ctx, { ...existing, ...r.value }); if (!g.ok) return { error: designGateText(ctx, g.reason) }; }
       r.value.net = { ...r.value.net, held: "" };   // a price at or above the new floor: the pause for a price change is over (the person chooses on or off sale)
     }
     // Photos: keep (claim) the new files, then release the ones taken out. A file that cannot be kept is said under the field, nothing is saved.
@@ -633,8 +647,11 @@ const actions = {
     if (!p) return fail(ctx, "notFound");
     const { id, at, ...data } = p;
     if (values.enabled === "1" && data.net) {
+      // never at a loss first (the floor, the fees setting); then the design: validated by the workshop for the product as it is now, the pairing running
       const why = await netPriceError(ctx, p, p.variants[0].price);
       if (why) return { error: why };
+      const g = await ND.saleGate(ctx, p);
+      if (!g.ok) return { error: designGateText(ctx, g.reason) };
       data.net = { ...data.net, held: "" };
     }
     await ctx.api.store.update(id, { ...data, status: values.enabled === "1" ? "published" : "draft" });
@@ -646,6 +663,7 @@ const actions = {
     if (!p) return { ok: ctx.t("deleted") };
     const now = Date.now();
     for (const v of p.variants) if ((await S.readAll(ctx, p.id, v.id)).some((r) => r.data.state === "held" && r.data.expiresAt > now)) return fail(ctx, "errDeleteBusy");   // in a cart or an order waiting for payment
+    if (D.netOf(p)?.design) await ND.withdraw(ctx, p.id);              // the workshop stops reading its design (a draft: nothing to tell)
     await ctx.api.store.remove(p.id);                                    // placed orders keep their own copy of the lines
     // The photos, the workshop's template and the visual of a product made by a workshop go with it, unless another product or an order line still uses the file.
     const files = [...(p.photos ?? []).map((ph) => ph.src), Sup.supplierOf(p)?.templateUrl, D.netOf(p)?.visual].filter(Boolean);
@@ -724,6 +742,10 @@ for (const name of Object.keys(NOA.actions)) RIGHT[name] = NOA.RIGHT;   // the n
 Object.assign(actions, NOA.actions);
 for (const name of Object.keys(Desk.actions)) RIGHT[name] = Desk.RIGHT;   // the messages: the same right as the orders between shops (a « problem » ticket names an order)
 Object.assign(actions, Desk.actions);
+for (const name of Object.keys(ND.actions)) RIGHT[name] = ND.RIGHTS[name];   // the designs: the shop that sells prepares them (manage), the workshop answers them (network.orders)
+Object.assign(actions, ND.actions);
+for (const name of Object.keys(DA.actions)) RIGHT[name] = DA.RIGHTS[name];   // « Send the changed design »: the shop that sells (manage)
+Object.assign(actions, DA.actions);
 export const adminActions = Object.fromEntries(Object.entries(actions).map(([name, run]) => [name, { right: RIGHT[name] ?? "manage", run }]));
 export async function adminBadge(ctx) {
   return (await D.listOrders(ctx)).filter((o) => o.state === "paid" || o.state === "paid_to_resolve" || o.flag || R.secondDue(o)).length;

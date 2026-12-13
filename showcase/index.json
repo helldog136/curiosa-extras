@@ -1616,6 +1616,40 @@
         "shop"
       ],
       "shots": 0
+    },
+    {
+      "id": "shop-settle-invoice",
+      "category": "tools",
+      "order": 53,
+      "title": {
+        "en": "Statements between shops",
+        "fr": "Relevés entre boutiques"
+      },
+      "pitch": {
+        "en": "Keeps a statement of the orders other shops place with your workshop. No money moves through the site.",
+        "fr": "Tient un relevé des commandes que d'autres boutiques passent à votre atelier. Aucun argent ne passe par le site."
+      },
+      "tags": [
+        "shop"
+      ],
+      "shots": 0
+    },
+    {
+      "id": "shop-settle-paylink",
+      "category": "tools",
+      "order": 54,
+      "title": {
+        "en": "Payment link between shops",
+        "fr": "Lien de paiement entre boutiques"
+      },
+      "pitch": {
+        "en": "Test mode only. A payment link for each order another shop places with your workshop, made by your own payment module.",
+        "fr": "Mode test seulement. Un lien de paiement par commande d'une autre boutique à votre atelier, créé par votre module de paiement."
+      },
+      "tags": [
+        "shop"
+      ],
+      "shots": 0
     }
   ]
 }

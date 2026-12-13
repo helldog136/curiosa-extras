@@ -5,6 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { plugInvoice } from "./helpers/settlement.mjs";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
 import { memStore } from "./helpers/contactsStore.mjs";
 import { fakeResolver, PUBLIC_V4, PUBLIC_V6 } from "./helpers/fakeResolver.mjs";
@@ -37,6 +38,7 @@ function shop(name, host, { supplier = false, settings = { singleServer: true },
   ctx.api.store = memStore({ start: Date.now() - HOUR });
   ctx.api.store.seed([{ collection: "config", key: "seller", data: { ...SELLER, name } }]);
   if (supplier) ctx.api.store.seed([{ collection: "config", key: "supplier", data: { enabled: true } }, { collection: "config", key: "supplierTerms", data: TERMS }]);
+  if (supplier) plugInvoice(ctx);   // the way of settling the shops choose (shop.settlement): the real invoice module
   const set = rights ? new Set(rights) : null;
   ctx.can = (r) => (set ? set.has(r) : true);
   return { name, ctx, key, host, base: `https://${host}/m/${key}` };
@@ -94,8 +96,9 @@ test("the manifest: a tab « Paired shops » with blocks only, one dashboard tas
   assert.deepEqual(manifest.tabs.find((t) => t.id === "pairings"), { id: "pairings", label: { en: "Paired shops", fr: "Boutiques jumelées" }, panel: true });
   assert.ok(manifest.tabs.length <= 3, "three tabs added at most (kit: tabs.reasonable)");
   assert.deepEqual(manifest.dashboard, { tasks: [{ id: "pairings", label: { en: "Pairings to check ({n})", fr: "Jumelages à vérifier ({n})" }, href: "?tab=pairings", right: "network.pair" },
-    { id: "workshop-price", label: { en: "Workshop price changed ({n})", fr: "Prix de l'atelier changé ({n})" }, href: "?", right: "manage" },
-    { id: "net-accept", label: { en: "Orders to accept ({n})", fr: "Commandes à accepter ({n})" }, href: "?", right: "network.orders" },
+    { id: "workshop-price", label: { en: "Workshop products to check ({n})", fr: "Produits d'atelier à revoir ({n})" }, href: "?", right: "manage" },
+    { id: "net-accept", label: { en: "Orders to make ({n})", fr: "Commandes à fabriquer ({n})" }, href: "?", right: "network.orders" },
+    { id: "net-designs", label: { en: "Designs to validate ({n})", fr: "Designs à valider ({n})" }, href: "?", right: "network.orders" },
     { id: "net-refund", label: { en: "Refund to make ({n})", fr: "Remboursement à faire ({n})" }, href: "?", right: "setup" },
     { id: "desk-waiting", label: { en: "Messages waiting for you ({n})", fr: "Messages en attente de vous ({n})" }, href: "?", right: "network.orders" }] });
   assert.equal(typeof def.dashboard.tasks.pairings, "function");

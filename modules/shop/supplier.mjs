@@ -18,7 +18,7 @@ export const ARTWORK_RESPONSIBILITY = ["client", "shared"];
 /** What the workshop states about the VAT on its invoices (a fact it declares, not a tax status): the terms only carry the answer, no tax text. */
 export const VAT_STATUSES = ["charged", "notCharged"];
 /** How the other shop can settle with the workshop. Only the invoice exists for now; the list grows later and unknown values are dropped. */
-export const SETTLEMENT_MODES = ["invoice"];
+export const SETTLEMENT_MODES = ["invoice", "paylink"];
 /** What a first save starts from (the VAT status has no default: it is a statement about the seller). */
 export const DEFAULT_TERMS = { reprintPolicy: "defects", delayDays: DELAY.default, returns: "defects", returnCostBy: "client", artworkResponsibility: "client", settlementModes: ["invoice"] };
 

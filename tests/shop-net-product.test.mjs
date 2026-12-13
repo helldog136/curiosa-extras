@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { pathToFileURL } from "node:url";
+import { plugInvoice } from "./helpers/settlement.mjs";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
 import { memStore } from "./helpers/contactsStore.mjs";
 import { fakeResolver, PUBLIC_V4, PUBLIC_V6 } from "./helpers/fakeResolver.mjs";
@@ -15,6 +16,7 @@ import { SELLER, openShop, TERMS_ID } from "./helpers/shopOpen.mjs";
 import { adminPageErgonomicsProblems, errorMessageProblems, forbiddenWords, labelProblems, toneProblems, conditionalWording, fillerPhrases } from "./helpers/ergonomics.mjs";
 import { decideAdminAction } from "@/core/modules/adminActionAccess";
 import { rightsCatalogue, systemRights } from "@/core/auth/rights";
+import { designValidated } from "./helpers/netDesign.mjs";
 
 const Money = await import("../modules/shop/money.mjs");
 const L = await import("../modules/shop/lib.mjs");
@@ -49,6 +51,7 @@ function shop(name, host, { supplier = false, settings = {}, uploads = [], local
   ctx.api.store.seed([{ collection: "config", key: "seller", data: { ...SELLER, name } }]);
   if (supplier) ctx.api.store.seed([{ collection: "config", key: "supplier", data: { enabled: true } }, { collection: "config", key: "supplierTerms", data: TERMS },
     { collection: "config", key: "shipping", data: { mode: "zones", homeCountry: "BE", prices: { home: 500, europe: 1000, world: null }, taxRate: 0, flat: 0, pickupInfo: "" } }]);
+  if (supplier) plugInvoice(ctx);   // the way of settling the shops choose (shop.settlement): the real invoice module
   ctx.instance.id = `inst-${key}`;
   ctx.can = () => true;
   return { name, ctx, key, host };
@@ -60,6 +63,8 @@ function link(shops, { down = new Set() } = {}) {
       request: async ({ url, method = "GET", body }) => {
         const u = new URL(url), target = byHost.get(u.host);
         if (!target || down.has(u.host)) return { ok: false, error: "network" };
+        // the files sent to a site (the visual of a design, read once by the workshop): a PNG
+        if (u.pathname.startsWith("/uploads/")) return { ok: true, status: 200, headers: { "content-type": "image/png" }, text: `\uFFFDPNG\r\n\u001a\n${"x".repeat(200)}` };
         const fn = ROUTES[u.pathname.slice(`/m/${target.key}/`.length)];
         if (!fn) return { ok: true, status: 404, headers: {}, json: { ok: false } };
         const res = await fn(new Request(url, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: { "content-type": "application/json", "x-forwarded-for": HOSTS[s.host] } }), target.ctx);
@@ -182,7 +187,7 @@ test("happy path: one click creates a DRAFT attributed to the workshop, with the
   assert.equal(net.visual, visual);
   assert.equal(net.quote.unitCents, 4000, "the last known workshop price: the signed quote (its rise pauses the product)");
   assert.equal(p.costCents, null, "the workshop's own cost never comes here");
-  assert.ok(!JSON.stringify(p).includes("777") && !JSON.stringify(p).includes("1234"), "nothing of the workshop's private fields");
+  assert.ok(!/[:\[,]\s*(777|1234)\s*[,}\]]/.test(JSON.stringify(p)), "nothing of the workshop's private fields (as JSON numbers: random ids may contain these digits)");
   assert.deepEqual(C.ctx.dumpFiles().filter((f) => f.owner === "me").map((f) => f.url), [visual], "the visual is kept by the shop");
   // the existing pause on a rise of the workshop price works on it (the quote kept is the last known workshop price)
   assert.equal((await Cat.applyQuote(C.ctx, id, { ...net.quote, unitCents: 5000 })).ok, false, "a changed quote is not signed: refused");
@@ -234,13 +239,14 @@ test("floor: a price below the floor is refused under the price with the minimum
 });
 
 test("fees setting empty: the draft is created, but « Put on sale » is replaced by the sentence that says what to fill in, with the way there; the switch refuses too", async () => {
-  const { C, visual } = await world({ fees: null });
+  const { S, C, visual } = await world({ fees: null });
   const { form, values } = await choose(C);
   assert.equal(form.fields.find((f) => f.name === "price").help, EN.makeFeesHelp);
   assert.ok(EN.makeFeesHelp.length <= 60 && FR.makeFeesHelp.length <= 60);
   const r = await run(C, "makeProduct", { ...values, visual: gallery(visual) });
   assert.equal(r.ok, EN.makeCreated);
   const id = qs(r.redirect).preview;
+  await designValidated(S, C, id);   // the design is validated (T-084): what blocks now is the fees setting only
   const page = await panel(C, { preview: id });
   const banner = page.find((b) => b.type === "banner");
   assert.deepEqual([banner.text, banner.href], [EN.errNetFees, "?tab=settings"]);
@@ -252,10 +258,11 @@ test("fees setting empty: the draft is created, but « Put on sale » is replace
 
 // ── 4. Preview, putting on sale, « by <name> » everywhere, nothing private ───────────────────────────────────
 test("preview, then « Put on sale »; « by etoile_nord » on the shop page, in the cart, on the order page and in the e-mail; no workshop price, quote or cost reaches them", async () => {
-  const { C, c, visual } = await world();
+  const { S, C, c, visual } = await world();
   openShop(C.ctx, { seller: false });
   const { values } = await choose(C);
   const id = qs((await run(C, "makeProduct", { ...values, visual: gallery(visual), price: "80.00" })).redirect).preview;
+  await designValidated(S, C, id);   // the design validated by the workshop: « Put on sale » can work
   const page = await panel(C, { preview: id });
   const html = page.find((b) => b.type === "html").html;
   assert.match(html, new RegExp(`src="${visual}"`));
@@ -284,7 +291,9 @@ test("preview, then « Put on sale »; « by etoile_nord » on the shop page, in
   const surfaces = { export: JSON.stringify(await X.customerData(C.ctx, placed.orderId)), track, mails, shop: shopHtml, journal: JSON.stringify(C.ctx.dumpLog()) };
   const q = D.netOf(await D.getProduct(C.ctx, id)).quote;
   // the pairing id is this shop's own line id: the journal names it by design (« paired »), every other surface never does
-  for (const [where, text] of Object.entries(surfaces)) for (const x of ["40.00", "40,00", "777", "1234", q.quoteId, q.sig, "netQuotes", "templateUrl", ...(where === "journal" ? [] : [c])]) assert.ok(!text.includes(String(x)), `${where} carries « ${String(x).slice(0, 12)} »`);
+  for (const [where, text] of Object.entries(surfaces)) { for (const x of ["40.00", "40,00", q.quoteId, q.sig, "netQuotes", "templateUrl", ...(where === "journal" ? [] : [c])]) assert.ok(!text.includes(String(x)), `${where} carries « ${String(x).slice(0, 12)} »`);
+    /* the workshop's private numbers are searched as whole numbers: random ids may contain these digits by chance */
+    assert.ok(!/(^|[^0-9A-Za-z_-])(777|1234)([^0-9A-Za-z_-]|$)/.test(text), `${where} carries a private number`); }
 });
 
 // ── 5. A workshop that does not answer ────────────────────────────────────────────────────────────────────────

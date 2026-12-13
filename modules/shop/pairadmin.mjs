@@ -19,6 +19,7 @@ const L = await import(`./lib.mjs${v}`);
 const Pair = await import(`./pairing.mjs${v}`);
 const Net = await import(`./net.mjs${v}`);
 const Sup = await import(`./supplier.mjs${v}`);
+const Settle = await import(`./settlement.mjs${v}`);
 
 export const TAB = "pairings", RIGHT = "network.pair";
 export const HERE = `?tab=${TAB}`;
@@ -71,22 +72,27 @@ export async function pairingBlocks(ctx, query, now = Date.now()) {
   const oneServer = Net.requireSingleServer(ctx).ok;
   const [pairings, invites, terms] = await Promise.all([Pair.listPairings(ctx), Pair.listInvites(ctx), Pair.workshopTerms(ctx)]);
   const workshop = Boolean(terms);
+  const settle = await settleStates(ctx, pairings);
   const blocks = [];
   if (oneServer && one(q.join) === "1") blocks.push(joinDialog(ctx));
   blocks.push(tab({ type: "markdown", text: ctx.t("pairIntro") }));
-  if (!oneServer) blocks.push(tab({ type: "banner", tone: "warning", text: ctx.t("pairNeedsOneServer"), href: "?tab=settings" }), tab(table(ctx, pairings, workshop)));
+  const cards = settleCards(ctx, pairings, settle);
+  for (const card of cards) blocks.push(tab(card));
+  // a card that asks for an action holds the ONE main button of the tab (R3): every other form of the tab is then drawn as a secondary button
+  const cardMain = cards.some((c) => c.primary);
+  if (!oneServer) blocks.push(tab({ type: "banner", tone: "warning", text: ctx.t("pairNeedsOneServer"), href: "?tab=settings" }), tab(table(ctx, pairings, workshop, settle)));
   else {
     // Groups of blocks (a heading and what it introduces stay together). ONE main button over all of them (onePrimary), then the page reads: the sentence, the groups
     // up to the one that holds the main button, the TABLE of the pairings, and the other groups after it (compact, below the list).
     const groups = [freshInvite(ctx, one(q.invite), invites, now), joinTerms(ctx, one(q.join)), newTerms(ctx, one(q.terms)), ...todo(ctx, pairings)].filter((g) => g.length);
     if (workshop) groups.push([{ type: "adminForm", touch: true, action: "netInvite", submitLabel: ctx.t("pairInvite"), fields: [] }]);
     groups.push([{ type: "links", touch: true, items: [{ label: ctx.t("pairJoin"), href: `${HERE}&join=1`, presentation: "dialog" }] }]);
-    const flat = onePrimary(groups.flat());
+    const flat = cardMain ? groups.flat().map((b) => (b.type === "adminForm" && b.presentation !== "dialog" ? { ...b, submitStyle: "secondary" } : b)) : onePrimary(groups.flat());
     let k = 0;
     const styled = groups.map((g) => g.map(() => flat[k++]));
     const main = styled.findIndex((g) => g.some(isMain));
     // No pairing yet: the actions, then the empty list that says what to do (as before). With rows: the list comes up, right under the main action.
-    const list = table(ctx, pairings, workshop);
+    const list = table(ctx, pairings, workshop, settle);
     const upTo = !list.rows.length ? styled.length : main < 0 ? 0 : main + 1;
     blocks.push(...styled.slice(0, upTo).flat().map(tab), tab(list), ...styled.slice(upTo).flat().map(tab));
   }
@@ -193,7 +199,7 @@ function todo(ctx, pairings) {
   const give = (p) => ({ type: "markdown", text: ctx.t("pairWaitFacts", { control: p.control }) });
   for (const p of pairings) {
     if (!/^\d{6}$/.test(String(p.control ?? ""))) continue;
-    const name = p.peerName || hostOf(p.peerUrl), host = hostOf(p.peerUrl);
+    const name = L.clean(p.peerName || hostOf(p.peerUrl), L.LIMITS.name), host = hostOf(p.peerUrl);   // the other shop's name: cleaned again where it is shown
     const workshop = p.role === "supplier";
     const g = [];
     out.push(g);
@@ -213,13 +219,42 @@ function todo(ctx, pairings) {
   return out;
 }
 
+// ── The way of settling (settlement.mjs) ───────────────────────────────────────────────────────────────────────
+/** The pairings where this shop is the workshop and that are paired: the ones whose way of settling must be ready here. */
+const needsMode = (p) => p.role === "supplier" && p.state === "paired" && typeof p.settlementMode === "string" && Sup.SETTLEMENT_MODES.includes(p.settlementMode);
+/** The state of each way of settling the paired shops chose: mode → { state: "ready" | "notReady" | "missing", provider }. Asked only when a pairing needs one. */
+export async function settleStates(ctx, pairings) {
+  const wanted = [...new Set(pairings.filter(needsMode).map((p) => p.settlementMode))];
+  if (!wanted.length) return new Map();
+  const list = await Settle.modes(ctx);
+  return new Map(await Promise.all(wanted.map(async (m) => [m, await Settle.modeState(ctx, m, list)])));
+}
+/**
+ * One card per way of settling that is NOT ready (nothing when all is ready: R33): which shops wait, why, and the one way to fix it. Missing → « Not configured » and
+ * the core's offer to install a module that offers it; installed but not ready → « Degraded » and a link to that module's page. Orders of those shops wait meanwhile.
+ */
+function settleCards(ctx, pairings, settle) {
+  const out = [];
+  for (const [mode, s] of settle) {
+    if (s.state === "ready") continue;
+    const names = pairings.filter((p) => needsMode(p) && p.settlementMode === mode).map((p) => L.clean(p.peerName || hostOf(p.peerUrl), L.LIMITS.name)).join(", ");
+    const card = { type: "connection", id: `settle-${mode}`, title: ctx.t("settleCardTitle", { mode: ctx.t(`settle_${mode}`) }), summary: names };
+    if (s.state === "missing") out.push({ ...card, state: "notConfigured", reason: ctx.t(`settleReasonMissing_${mode}`), setup: [{ type: "suggestInstall", service: Settle.SERVICE, reason: ctx.t(`settleSuggest_${mode}`) }] });
+    else out.push({ ...card, state: "degraded", reason: ctx.t(s.provider?.blocked === "live" ? "settleReasonLive" : "settleReasonNotReady"), primary: { label: ctx.t("settleOpenModule"), href: `/admin/instances/${s.provider.id}` }, edit: { href: `/admin/instances/${s.provider.id}` } });   // one destination: the core shows ONE button (R3)
+  }
+  return out;
+}
+
 /** ONE table of the pairings. The other shop's role is a pill (coloured AND written); the state is a pill; the switch suspends or resumes (no state word: R37). */
-function table(ctx, pairings, workshop) {
+function table(ctx, pairings, workshop, settle = new Map()) {
   const shown = pairings.filter((p) => stateOf(p)).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
   const rows = shown.map((p) => {
-    const s = stateOf(p), name = p.peerName || hostOf(p.peerUrl);
+    // the card above says « Degraded », why and how to fix it: the row keeps its own state and only says, in its tooltip, that its orders wait (R33: said once)
+    const blocked = needsMode(p) && settle.get(p.settlementMode) && settle.get(p.settlementMode).state !== "ready";
+    const s = stateOf(p), name = L.clean(p.peerName || hostOf(p.peerUrl), L.LIMITS.name);
     const role = p.role === "supplier" ? { text: ctx.t("pairRole_shop"), badge: "info" } : { text: ctx.t("pairRole_workshop"), badge: "accent" };
-    const state = { text: ctx.t(`pairState_${s.key}`), badge: s.tone, ...(s.key === "stopped" ? { title: ctx.t(p.role === "supplier" ? "pairStoppedTip_workshop" : "pairStoppedTip_shop") } : {}) };
+    const tip = s.key === "stopped" ? ctx.t(p.role === "supplier" ? "pairStoppedTip_workshop" : "pairStoppedTip_shop") : blocked ? ctx.t("settleRowTip") : "";
+    const state = { text: ctx.t(`pairState_${s.key}`), badge: s.tone, ...(tip ? { title: tip } : {}) };
     const switchable = p.state === "paired" || (p.state === "suspended" && !FINAL.has(p.suspendedBy));
     const sw = switchable
       ? { text: "", switch: { on: !p.holds?.self, action: "netSuspend", label: ctx.t("pairSwitchLabel", { name }), onText: ctx.t("pairSwitchOn"), offText: ctx.t("pairSwitchOff") } }

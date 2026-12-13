@@ -1,0 +1,32 @@
+{
+  "id": "shop-settle-invoice",
+  "category": "tools",
+  "tags": [
+    "shop"
+  ],
+  "order": 53,
+  "title": {
+    "en": "Statements between shops",
+    "fr": "Relevés entre boutiques"
+  },
+  "summary": {
+    "en": "Keeps a statement of the orders other shops place with your workshop. No money moves through the site.",
+    "fr": "Tient un relevé des commandes que d'autres boutiques passent à votre atelier. Aucun argent ne passe par le site."
+  },
+  "pitch": {
+    "en": "Keeps a statement of the orders other shops place with your workshop. No money moves through the site.",
+    "fr": "Tient un relevé des commandes que d'autres boutiques passent à votre atelier. Aucun argent ne passe par le site."
+  },
+  "since": "0.1.0",
+  "moduleVersion": "0.1.0",
+  "requires": [],
+  "worksWith": [
+    "shop"
+  ],
+  "status": "beta",
+  "screenshots": [],
+  "sources": [
+    "modules/shop-settle-invoice/module.json",
+    "modules/shop-settle-invoice/README.md"
+  ]
+}

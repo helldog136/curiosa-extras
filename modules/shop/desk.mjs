@@ -4,7 +4,8 @@
 //
 // A TICKET exists on both shops with the same id: { id, pairingId, type, orderId, number (local), subject, createdBy, createdAt, state, epoch, resolvedBy, resolvedAt,
 // outSeq, inSeq, lastFrom, lastAt, linkedTo }. Three types: "order" (made by itself with each network order, on both sides: its id is "o" + the order's id),
-// "design" and "problem" (written by a person). Its MESSAGES are append-only: { ticketId, pairingId, from: "me" | "peer", seq, text, at, epoch, reopen, sent }.
+// "design" (made by itself with each DESIGN negotiated before a product goes on sale, on both sides: its id is "g" + the design's id, netdesign.mjs; or written by
+// a person) and "problem" (written by a person). Its MESSAGES are append-only: { ticketId, pairingId, from: "me" | "peer", seq, text, at, epoch, reopen, sent }.
 // Each shop numbers ITS OWN messages of a ticket 1, 2, 3... (`seq`, signed). The other shop applies them in that order only: an older one again answers OK
 // (idempotent), a gap answers « need <n> » in the signed answer and the sender sends again what is missing from its own copy (a message is never invented).
 // Neither shop can change or delete a message of the other: there is no such message. Deleting here (end of a pairing) deletes here only.
@@ -80,7 +81,7 @@ export function plainText(raw, max = TEXT_MAX, multiline = true) {
   return t.trim().slice(0, max);
 }
 /** A short random id (letters and digits first). */
-const newId = () => { for (;;) { const s = randomBytes(12).toString("base64url"); if (/^[A-Za-z0-9]/.test(s)) return s; } };
+const newId = () => { for (;;) { const s = randomBytes(12).toString("base64url"); if (/^[A-Za-fh-np-z0-9]/.test(s)) return s; } };   // never "o" or "g" first: the marks of an ORDER ticket (`o<netOrderId>`) and of a DESIGN ticket (`g<designId>`)
 const fold = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 /** The live search: plain words found in the texts (ctx.search when the core offers it). Never a regular expression; the query is bounded. */
 export function matches(ctx, parts, raw) {
@@ -350,6 +351,15 @@ export async function orderTicket(ctx, { pairingId, netOrderId, title }, now = D
   } catch { return null; }
 }
 
+/** The ticket of a design (type « design »), made by itself on both sides with the same id: "g" + the design's id. Idempotent. Called by netdesign.mjs. */
+export async function designTicket(ctx, { pairingId, designId, title }, now = Date.now()) {
+  try {
+    const id = `g${designId}`;
+    if (!TID.test(id)) return null;
+    return (await addTicket(ctx, { id, pairingId, type: "design", orderId: "", designId, subject: plainText(title, SUBJECT_MAX, false), createdBy: "system", createdAt: now })).ticket;
+  } catch { return null; }
+}
+
 // ── What the other shop sends (after every check of pairing.mjs onSigned) ─────────────────────────────────────
 /** A message body as the other shop sent it: known fields only, bounded. Null when anything is out of bounds, or when it carries files (text only in this beta). */
 function readMsg(b, now) {
@@ -404,6 +414,11 @@ async function onMsg(ctx, peer, b0, now) {
     // the ticket of an order this shop knows: made here now if it was not yet
     const o = await Net.order(ctx, b.ticketId.slice(1));
     if (o?.pairingId === peer.id) t = await orderTicket(ctx, { pairingId: peer.id, netOrderId: b.ticketId.slice(1), title: o.title }, now);
+  }
+  if (!t && b.ticketId.startsWith("g")) {
+    // the ticket of a design this shop knows: made here now if it was not yet
+    const g = await Net.design(ctx, b.ticketId.slice(1));
+    if (g?.pairingId === peer.id) t = await designTicket(ctx, { pairingId: peer.id, designId: b.ticketId.slice(1), title: g.title }, now);
   }
   if (!t) return no("refused");
   return applyMsg(ctx, peer, t, b, now);
@@ -526,13 +541,14 @@ export async function runRetention(ctx, now = Date.now()) {
   return out;
 }
 
-/** Tickets that wait for THIS shop: open (the other shop wrote last), on a pairing that is not ended. */
-export async function waitingCount(ctx) {
+/** Tickets that wait for THIS shop: open (the other shop wrote last), on a pairing that is not ended. → [{ row, number, subject }], most recent first */
+export async function waitingTickets(ctx) {
   try {
     const live = new Set((await Net.peers(ctx)).filter((p) => p.state !== "ended").map((p) => p.id));
-    return (await listTickets(ctx)).filter((t) => live.has(t.pairingId) && shownOf(t) === "open" && t.lastFrom === "peer").length;
-  } catch { return 0; }
+    return (await listTickets(ctx)).filter((t) => live.has(t.pairingId) && shownOf(t) === "open" && t.lastFrom === "peer").sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0)).map((t) => ({ row: t._row, number: t.number, subject: t.subject }));
+  } catch { return []; }
 }
+export async function waitingCount(ctx) { return (await waitingTickets(ctx)).length; }
 
 // ── Screens (right network.orders; problem tickets included: T10) ─────────────────────────────────────────────
 const can = (ctx) => typeof ctx.can === "function" && ctx.can(RIGHT) === true;
@@ -563,7 +579,7 @@ export async function sectionBlocks(ctx, q = {}) {
   if (paired.length) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("deskNew"), href: "?newmsg=1", presentation: "dialog" }] });
   blocks.push({
     type: "table", touch: true, searchable: "server", searchParam: SEARCH_PARAM, columns: [ctx.t("deskColTicket"), ctx.t("deskColShop"), ctx.t("deskColType"), ctx.t("deskColState"), ctx.t("colDate")],
-    filters: [{ column: 2 }, { column: 3 }], truncate: [0], pageSize: 50, empty: ctx.t(paired.length ? "deskEmpty" : "deskEmptyNoShop"), rowIds: shown.map((t) => t._row),
+    filters: [{ column: 3 }], truncate: [0], pageSize: 50, empty: ctx.t(paired.length ? "deskEmpty" : "deskEmptyNoShop"), rowIds: shown.map((t) => t._row),
     rows: shown.map((t) => {
       const s = shownOf(t);
       const what = `${ctx.t("deskNumber", { n: t.number })} · ${t.subject}`;
@@ -603,7 +619,23 @@ export async function ticketPage(ctx, rowId, { closing = false } = {}) {
   const s = shownOf(t);
   const msgs = await messagesOf(ctx, t);
   const blocks = [{ type: "heading", text: `${ctx.t("deskNumber", { n: t.number })} · ${t.subject}` }, back];
-  blocks.push({
+  let payDue = false;
+  // a design ticket: the way to the design's own page (answer it, or change it), for the people who may open that page (R25, R35)
+  if (t.type === "design" && /^g/.test(t.id)) {
+    const g = await Net.design(ctx, t.id.slice(1));
+    if (g?.href && typeof ctx.can === "function" && ctx.can(g.right) === true) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("designOpen"), href: g.href }] });
+  }
+  // an order ticket: where the order is (the frieze), then the ONE next step of this shop, before the messages
+  if (t.type === "order") {
+    const o = await Net.order(ctx, t.orderId);
+    const frieze = o ? Net.friezeBlock(ctx, o.frieze) : null;
+    if (frieze) blocks.push(frieze);
+    const pay = o?.todo?.pay ? await Net.payBlock(ctx, o.todo.href) : null;
+    if (pay) { blocks.push(pay); payDue = true; }   // a payment due: « Pay » is THE main button of the page, the reply steps back (R3)
+    else if (o?.todo && !o.todo.pay) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t(o.todo.label), href: o.todo.href, ...(o.todo.dialog ? { presentation: "dialog" } : {}) }] });
+  }
+  // the thread: drawn only when there is a message (N8b: no empty card with its headings); the reply below says what to do
+  if (msgs.length || t.textErasedAt) blocks.push({
     type: "table", touch: true, columns: [ctx.t("deskColFrom"), ctx.t("deskColMessage"), ctx.t("colDate")], rowIds: msgs.map((m) => m._row), pageSize: 50, truncate: [1],
     empty: ctx.t(t.textErasedAt ? "deskTextErased" : "deskThreadEmpty"),
     rows: msgs.map((m) => {
@@ -622,7 +654,7 @@ export async function ticketPage(ctx, rowId, { closing = false } = {}) {
   if (await heldCount(ctx, t)) blocks.push({ type: "adminForm", touch: true, action: "deskResend", title: ctx.t("deskHeld"), submitLabel: ctx.t("deskResend"), submitStyle: "secondary", fields: [hidden] });
   const closed = t.state === "closed";
   blocks.push({
-    type: "adminForm", touch: true, action: "deskReply", title: ctx.t(closed ? "deskClosedTitle" : `deskState_${s}`), submitLabel: ctx.t(closed ? "deskReplyNew" : "deskSend"),
+    type: "adminForm", touch: true, action: "deskReply", title: ctx.t(closed ? "deskClosedTitle" : `deskState_${s}`), submitLabel: ctx.t(closed ? "deskReplyNew" : "deskSend"), ...(payDue ? { submitStyle: "secondary" } : {}),
     fields: [hidden, { name: "text", label: ctx.t("deskFReply"), kind: "textarea", required: true, value: "", example: ctx.t("deskExReply"), help: ctx.t("deskNoContact") }],
   });
   if (t.state === "active") blocks.push({ type: "adminForm", touch: true, action: "deskResolve", submitLabel: ctx.t("deskResolve"), submitStyle: "secondary", fields: [hidden] });

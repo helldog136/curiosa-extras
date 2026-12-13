@@ -107,7 +107,8 @@ test("the terms: the delay is a whole number from 1 to 60, every answer is one o
 });
 
 test("the settlement modes: a list, only the known modes, each once; unknown ones are dropped; an empty list is refused", () => {
-  assert.deepEqual(S.SETTLEMENT_MODES, ["invoice"]);
+  assert.deepEqual(S.SETTLEMENT_MODES, ["invoice", "paylink"]);
+  assert.deepEqual(S.normaliseModes("paylink, invoice"), ["invoice", "paylink"], "the order of SETTLEMENT_MODES");
   assert.deepEqual(S.normaliseModes(["invoice"]), ["invoice"]);
   assert.deepEqual(S.normaliseModes(["invoice", "invoice", "card", "", null, 3]), ["invoice"]);
   assert.deepEqual(S.normaliseModes("invoice, card"), ["invoice"]);
@@ -180,13 +181,15 @@ test("the tab: one sentence and one card; off it says so with one button, on it 
   assert.deepEqual(problems(await panel(ctx)), []); assert.deepEqual(problems(await panel(broken)), []);
 });
 
-test("the window: at most 4 fields in view (the switch and three answers), three folded, every answer prefilled, the VAT status from what the seller said, one precise button", async () => {
+test("the window: at most 4 fields in view (the switch and three answers), four folded (with the ways of settling), every answer prefilled, the VAT status from what the seller said, one precise button", async () => {
   const ctx = mk();
   const f = form(await panel(ctx, { tab: "workshop", workshop: "1" }), "saveWorkshop");
+  const get_ = (name) => f.fields.find((x) => x.name === name);
   assert.equal(f.presentation, "dialog"); assert.equal(f.cancelHref, "?tab=workshop"); assert.equal(f.submitLabel, "Save the workshop"); assert.equal(f.tab, "workshop");
   assert.deepEqual(visible(f).map((x) => [x.name, x.kind]), [["enabled", "switch"], ["delayDays", "number"], ["returns", "segmented"], ["returnCostBy", "segmented"]]);
   assert.ok(visible(f).length <= 4 && visible(f).length <= FORM_FIELDS_MAX);
-  assert.deepEqual(f.fields.filter((x) => x.folded).map((x) => x.name), ["vatStatus", "reprintPolicy", "artworkResponsibility"]);
+  assert.deepEqual(f.fields.filter((x) => x.folded).map((x) => x.name), ["vatStatus", "reprintPolicy", "artworkResponsibility", "settlementModes"]);
+  assert.deepEqual([get_("settlementModes").value, get_("settlementModes").options.map((o) => o.value)], ["invoice", ["invoice", "paylink", "invoice,paylink"]], "the ways of settling: one, the other, or both (folded)");
   assert.equal(f.fields.find((x) => x.name === "delayDays").help, undefined, "one help only: the bounds and the default come with the field");
   const get = (name) => f.fields.find((x) => x.name === name);
   assert.deepEqual([get("delayDays").value, get("delayDays").min, get("delayDays").max, get("delayDays").unit, get("enabled").value], ["7", 1, 60, "days", ""], "the default is shown, with its unit and bounds (R20)");
@@ -365,14 +368,15 @@ test("texts: neutral and polite in French (vous, no « Veuillez »), and every m
 
 // ── 6. Nothing leaves the shop ───────────────────────────────────────────────────────────
 test("nothing of the workshop is exposed: only the terms document leaves through the shop network, no tool for an assistant, and no public page, cart, tracking page or export carries a supplier field", async () => {
-  assert.deepEqual(Object.keys(def.routes).sort(), ["add", "cart", "checkout", "net/artwork", "net/catalog", "net/desk", "net/order", "net/pair", "net/quote", "net/revoke", "net/suspend", "net/terms", "pay", "promo", "remove"], "the routes of the shop and the nine of the shop network, no other");
+  assert.deepEqual(Object.keys(def.routes).sort(), ["add", "cart", "checkout", "net/artwork", "net/catalog", "net/design", "net/desk", "net/order", "net/pair", "net/quote", "net/revoke", "net/suspend", "net/terms", "pay", "promo", "remove"], "the routes of the shop and the ten of the shop network, no other");
   assert.equal(def.mcp, undefined); assert.equal(manifest.mcp, undefined); assert.ok(!(manifest.permissions ?? []).includes("mcp"));
   assert.equal(Object.keys(manifest.i18n?.fr ?? {}).some((k) => k.startsWith("mcp.")), false);
   assert.deepEqual(Object.keys(def).sort(), ["adminActions", "adminBadge", "adminDownloads", "adminPanel", "dashboard", "hooks", "page", "routes", "services", "tasks"], "the module hands the core no new entry point (the dashboard only counts pairings to check)");
-  assert.deepEqual(Object.keys(def.dashboard), ["tasks"]); assert.deepEqual(Object.keys(def.dashboard.tasks), ["pairings", "workshop-price", "net-accept", "net-refund", "desk-waiting"]);
-  assert.deepEqual(Object.keys(def.services), ["payment.consumer"], "no new service offered to other modules");
+  assert.deepEqual(Object.keys(def.dashboard), ["tasks"]); assert.deepEqual(Object.keys(def.dashboard.tasks), ["pairings", "workshop-price", "net-accept", "net-designs", "net-refund", "desk-waiting"]);
+  assert.deepEqual(Object.keys(def.services), ["payment.consumer", "shop.settlement.consumer"], "one service only for the settlement modes (N9): check and notify by a ref, nothing of the workshop");
+  assert.deepEqual(Object.keys(def.services["shop.settlement.consumer"]), ["check", "notify"]);
   assert.deepEqual(Object.keys(def.adminDownloads), ["customerData"]);
-  assert.deepEqual((manifest.offers ?? []).map((o) => o.service), ["payment.consumer"]);
+  assert.deepEqual((manifest.offers ?? []).map((o) => o.service), ["payment.consumer", "shop.settlement.consumer"]);
 
   const t = up("png");
   const ctx = mk({ uploads: [t] });

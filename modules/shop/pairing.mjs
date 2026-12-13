@@ -24,7 +24,8 @@
 //    fails. A message signed by the pinned key is checked first and never refused because of those counters: an unknown party must not stop a shop from signalling.
 //  - Signed messages have their own limit per pairing (SIGNED_PER_HOUR, MAX_STORED_IDS): above it, only messages that close things are still applied.
 //  - The catalogue and the quotes (`catalog.list`, `quote.ask`) go through the same checks; their effect is in netcatalog.mjs, given to onSigned by the route.
-//  - So do the network orders (`order`, `order.answer`, `order.state`, `erase.receipt`, `erase.request`, route `order`): their effect is in netorder.mjs, and they count against the same limits.
+//  - So do the network orders (`order`, `order.answer`, `order.state`, `erase.receipt`, `erase.request`, and the state of the settlement: `order.settle`; route `order`): their effect is in netorder.mjs, and they count against the same limits.
+//  - So do the designs (`design.submit`, `design.answer`, `design.withdraw`, route `design`): their effect is in netdesign.mjs.
 //  - And the messages (`desk.*`, route `desk`): their effect is in desk.mjs, reached only through desknet.mjs.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
@@ -49,13 +50,26 @@ export const STATES = ["invited", "pending", "paired", "suspended", "ended"];
 export const HOLDS = ["revoke", "keylost", "restore", "auto", "peer", "self"];
 const FINAL_HOLDS = ["revoke", "keylost"];
 /** Messages that only close: they pass the kill switches, and the limit of signed messages per pairing. */
-const CLOSING = new Set(["suspend", "revoke", "pair.end", "desk.erase"]);
+const CLOSING = new Set(["suspend", "revoke", "pair.end", "desk.erase", "erase.request", "erase.receipt"]);   // erase.*: they only erase a customer's details (netorder.mjs ERASE_OPS)
 /** Messages that change a state carry `seq` in their signed body: it only grows, per pairing and per direction (see nextSeq). */
 const SEQUENCED = new Set(["suspend", "revoke", "pair.end", "pair.approve"]);
+/**
+ * After a pairing ENDS, the messages that only erase a customer's details (netorder.mjs ERASE_OPS) still pass, both ways, for ERASE_AFTER_END_MS after the end:
+ * an erasure asked or confirmed after the end still reaches the other shop. No other message passes an ended pairing.
+ */
+export const ERASE_AFTER_END_MS = 90 * L.DAY;
+const ERASE_AFTER_END = new Set(["erase.request", "erase.receipt"]);
+/** Is this message one of those that still pass this ended pairing (an erasure, within ERASE_AFTER_END_MS of the end, the other shop's key still pinned)? */
+export function erasableAfterEnd(p, op, now = Date.now()) {
+  const endedAt = Number(p?.endedAt);
+  return p?.state === "ended" && ERASE_AFTER_END.has(op) && Boolean(p.peerKey) && Number.isFinite(endedAt) && now - endedAt <= ERASE_AFTER_END_MS;
+}
 /** Final effects (a revocation, an end) cannot be undone by order: a late one still applies. The others need a `seq` greater than the last one applied. */
 const FINAL_OPS = new Set(["revoke", "pair.end"]);
 /** The network orders (netorder.mjs, route `order`): an order, the workshop's answer, a later state, the receipt of an erasure. Each one carries its own order of `seq` per order. */
-export const ORDER_OPS = ["order", "order.answer", "order.state", "erase.receipt", "erase.request"];
+export const ORDER_OPS = ["order", "order.answer", "order.state", "erase.receipt", "erase.request", "order.settle"];
+/** The designs negotiated before a product goes on sale (netdesign.mjs, route `design`), both ways. */
+export const DESIGN_OPS = ["design.submit", "design.answer", "design.withdraw"];
 /** The messages and tickets (desk.mjs through desknet.mjs, route `desk`). `desk.erase` only closes (CLOSING). */
 export const DESK_OPS = ["desk.open", "desk.msg", "desk.state", "desk.erase"];
 /** Signed messages one paired shop may send per hour. Above it, a message is refused with the fixed answer "limit" and counts as abuse (ABUSE_MAX). */
@@ -723,9 +737,9 @@ async function onReveal(ctx, env, fp, now) {
  */
 export async function onSigned(ctx, env, fp, route, now = Date.now(), { handle = null } = {}) {
   if (route === "pair" && env.op === "pair.reveal") return onReveal(ctx, env, fp, now);
-  const ops = { pair: ["pair.approve", "pair.end", "pair.ping"], suspend: ["suspend"], revoke: ["revoke"], catalog: handle ? ["catalog.list"] : [], quote: handle ? ["quote.ask"] : [], order: handle ? ORDER_OPS : [], desk: handle ? DESK_OPS : [] }[route] ?? [];
+  const ops = { pair: ["pair.approve", "pair.end", "pair.ping"], suspend: ["suspend"], revoke: ["revoke"], catalog: handle ? ["catalog.list"] : [], quote: handle ? ["quote.ask"] : [], order: handle ? ORDER_OPS : [], design: handle ? DESIGN_OPS : [], desk: handle ? DESK_OPS : [] }[route] ?? [];
   const p = typeof env.to === "string" ? await getPairing(ctx, env.to) : null;
-  if (!p || p.peerId !== env.from || !p.peerKey || p.state === "ended") return unverified(ctx, fp, now);
+  if (!p || p.peerId !== env.from || !p.peerKey || (p.state === "ended" && !(route === "order" && erasableAfterEnd(p, env.op, now)))) return unverified(ctx, fp, now);
   const over = overLimit(p, now);
   const vr = await Net.verify(env, { ctx, pairing: pinOf(p), nonceStore: over ? readOnly(nonceStore(ctx)) : nonceStore(ctx), now });
   if (!vr.ok) {
@@ -772,7 +786,8 @@ export async function onSigned(ctx, env, fp, route, now = Date.now(), { handle =
       break;
     }
     case "pair.ping": out = reply({ pong: true }); break;
-    case "catalog.list": case "quote.ask": case "order": case "order.answer": case "order.state": case "erase.receipt": case "erase.request":
+    case "catalog.list": case "quote.ask": case "order": case "order.answer": case "order.state": case "erase.receipt": case "erase.request": case "order.settle":
+    case "design.submit": case "design.answer": case "design.withdraw":
     case "desk.open": case "desk.msg": case "desk.state": case "desk.erase": {
       const r = await handle(ctx, p, env, now);
       if (!r?.ok) { if (r?.abuse) await abused(ctx, p.id, now); return no(r?.code ?? "refused"); }

@@ -5,13 +5,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import crypto from "node:crypto";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { plugInvoice } from "./helpers/settlement.mjs";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
 import { memStore } from "./helpers/contactsStore.mjs";
 import { fakeResolver, PUBLIC_V4, PUBLIC_V6 } from "./helpers/fakeResolver.mjs";
 import { makeTempDir, removeTempDir } from "./helpers/tmp.mjs";
 import { SELLER, openShop, TERMS_ID } from "./helpers/shopOpen.mjs";
+import { seedValidated } from "./helpers/netDesign.mjs";
 
 const Money = await import("../modules/shop/money.mjs");
 const Net = await import("../modules/shop/net.mjs");
@@ -51,6 +54,7 @@ function shop(name, host, { supplier = false, settings = {} } = {}) {
   ctx.api.store.seed([{ collection: "config", key: "seller", data: { ...SELLER, name } }]);
   if (supplier) ctx.api.store.seed([{ collection: "config", key: "supplier", data: { enabled: true } }, { collection: "config", key: "supplierTerms", data: TERMS },
     { collection: "config", key: "shipping", data: { mode: "zones", homeCountry: "BE", prices: { home: 500, europe: 1000, world: null }, taxRate: 0, flat: 0, pickupInfo: "" } }]);
+  if (supplier) plugInvoice(ctx);   // the way of settling the shops choose (shop.settlement): the real invoice module
   ctx.can = () => true;
   return { name, ctx, key, host, base: `https://${host}/m/${key}`, ip: HOSTS[host] ?? "93.184.215.99" };
 }
@@ -97,7 +101,9 @@ async function offer(S, { title = "Tote", price = "10.00", offered = true } = {}
 /** A product of the shop that sells, made by the workshop: its frozen quote and its price (N5 adds the screen that creates it). */
 async function sellOnClient(C, pairing, quote, price = "30.00") {
   const r = D.normaliseProduct({ title: "Tote by the workshop", price, stockMode: "unlimited", published: "on" });
-  return C.ctx.api.store.add("products", { ...r.value, net: { pairing, productId: quote.productId, variantId: quote.variantId, quote, held: "" } });
+  const id = await C.ctx.api.store.add("products", { ...r.value, net: { pairing, productId: quote.productId, variantId: quote.variantId, quote, held: "", visual: `/uploads/${crypto.randomUUID()}.png`, zone: { x: 1000, y: 1000, w: 8000, h: 8000 } } });
+  await seedValidated(C, id);   // its design, validated by the workshop (T-084): these tests are about the floor and the quotes
+  return id;
 }
 async function world({ fees = FEES } = {}) {
   const S = shop("etoile_nord", "etoile.example.test", { supplier: true }), C = shop("lune_douce", "lune.example.test", { settings: fees === null ? {} : { paymentFeesWorstCase: fees } });
@@ -392,7 +398,9 @@ test("cart and checkout: a 100 % code or a fixed code bigger than the margin nev
     const r = await O.checkout(C.ctx, add.token, { firstName: "Camille", lastName: "Lune", email: "camille@example.org", address: "1 Example street, 1000 Brussels", terms: TERMS_ID });
     assert.equal(r.ok, true, JSON.stringify(r.errors ?? r.reason));
     assert.equal(r.order.total, floor, `${code}: paid = the floor`);
-    assert.deepEqual(r.order.lines[0].net, { pairing: c, productId: pid, variantId: "v1", currency: "EUR", quote: q.quote, visual: "", rights: false }, "the frozen quote and its currency are copied, never computed again");
+    const n = D.netOf(await D.getProduct(C.ctx, id));
+    assert.deepEqual(r.order.lines[0].net, { pairing: c, productId: pid, variantId: "v1", currency: "EUR", quote: q.quote, visual: n.visual, zone: n.zone, design: n.design, rights: false }, "the frozen quote and its currency are copied, never computed again; the validated design is named");
+    assert.match(r.order.lines[0].net.design.key, /^[0-9a-f]{64}$/);
   }
 });
 test("checkout re-reads the frozen quote: an expired quote or a product paused for a price change is refused before anything is taken", async () => {

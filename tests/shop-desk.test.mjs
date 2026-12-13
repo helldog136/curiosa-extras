@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { pathToFileURL } from "node:url";
+import { plugInvoice } from "./helpers/settlement.mjs";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
 import { memStore } from "./helpers/contactsStore.mjs";
 import { fakeResolver, PUBLIC_V4, PUBLIC_V6 } from "./helpers/fakeResolver.mjs";
@@ -16,6 +17,7 @@ import { SELLER, openShop, TERMS_ID } from "./helpers/shopOpen.mjs";
 import { adminPageErgonomicsProblems, errorMessageProblems, forbiddenWords, labelProblems, toneProblems, conditionalWording, fillerPhrases } from "./helpers/ergonomics.mjs";
 import { decideAdminAction } from "@/core/modules/adminActionAccess";
 import { rightsCatalogue, systemRights } from "@/core/auth/rights";
+import { designValidated } from "./helpers/netDesign.mjs";
 
 const L = await import("../modules/shop/lib.mjs");
 const Pair = await import("../modules/shop/pairing.mjs");
@@ -54,6 +56,7 @@ function shop(name, host, { supplier = false, settings = {}, uploads = [], local
   ctx.api.store = memStore({ start: Date.now() - 3_600_000 });
   ctx.api.store.seed([{ collection: "config", key: "seller", data: { ...SELLER, name } }, { collection: "config", key: "shipping", data: SHIPPING }]);
   if (supplier) ctx.api.store.seed([{ collection: "config", key: "supplier", data: { enabled: true } }, { collection: "config", key: "supplierTerms", data: TERMS }]);
+  if (supplier) plugInvoice(ctx);   // the way of settling the shops choose (shop.settlement): the real invoice module
   ctx.instance.id = `inst-${key}`;
   ctx.can = () => true;
   return { name, ctx, key, host };
@@ -118,9 +121,17 @@ async function world({ locale = "en", order = false, uploads = [] } = {}) {
     const values = Object.fromEntries(form.fields.map((f) => [f.name, f.value]));
     const made = await run(C, "makeProduct", { ...values, visual: JSON.stringify([{ src: visual }]), rights: "on", price: "80.00" });
     w.cid = qs(made.redirect).preview;
+    await designValidated(S, C, w.cid);   // the design validated by the workshop before « Put on sale » (T-084)
     assert.ok((await run(C, "setPublished", { id: w.cid, enabled: "1" })).ok);
   }
   return w;
+}
+/** The order is accepted in one click (the design was validated before the sale: no preview per order), then the workshop delivers. */
+async function approvedAndDelivered(w) {
+  const sx = (await NO.listNetOrders(w.S.ctx)).find((x) => x.role === "workshop");
+  assert.equal((await NO.accept(w.S.ctx, sx)).ok, true);
+  await NO.settle(); await NO.flush(w.S.ctx); await NO.settle();
+  assert.equal((await NO.deliver(w.S.ctx, (await NO.listNetOrders(w.S.ctx)).find((x) => x.id === sx.id))).ok, true);
 }
 async function buy(w, qty = 1) {
   const add = await C_.addToCart(w.C.ctx, null, { productId: w.cid, variantId: "v1", qty });
@@ -203,9 +214,12 @@ test("order ticket: made by itself with each network order, on both sides, with 
   const [x] = await NO.listNetOrders(w.C.ctx);
   const c = (await tickets(w.C)).find((t) => t.type === "order"), s = (await tickets(w.S)).find((t) => t.type === "order");
   assert.equal(c.id, `o${x.id}`); assert.equal(s.id, c.id); assert.equal(c.orderId, x.id);
-  assert.deepEqual(await run(w.S, "deskReply", { id: s._row, text: "The proof is ready." }), { ok: EN.deskSent });
+  const quiet = await panel(w.S, { ticket: s._row });
+  assert.ok(!quiet.some((b) => b.type === "table" && b.columns.includes(EN.deskColFrom)), "no message yet: no empty « From / Message / Date » card (N8b)");
+  assert.ok(quiet.some((b) => b.action === "deskReply"), "the reply says what to do");
+  assert.deepEqual(await run(w.S, "deskReply", { id: s._row, text: "The order is ready." }), { ok: EN.deskSent });
   await sync(w);
-  assert.equal((await thread(w.C, c.id))[0].text, "The proof is ready.");
+  assert.equal((await thread(w.C, c.id))[0].text, "The order is ready.");
   // an order ticket is not closed while its order goes on
   assert.equal((await Desk.setState(w.C.ctx, await one(w.C, c.id), "resolved")).ok, true);
   await sync(w);
@@ -560,7 +574,7 @@ test("T14: the live search runs on the server over this shop's subjects and mess
   assert.equal((await panel(w.S, { [Desk.SEARCH_PARAM]: "colour mug" })).find((b) => b.columns?.includes(EN.deskColTicket)).rows.length, 1, "every word");
   assert.equal(Desk.matches({}, ["abc"], `abc${"x".repeat(200)}`), false, "bounded to SEARCH_MAX: the query is cut, not run in full");
   assert.doesNotMatch(fs.readFileSync(new URL("desk.mjs", SHOP_DIR), "utf8"), /new RegExp/);
-  assert.deepEqual(table.filters, [{ column: 2 }, { column: 3 }], "filters on the kind and the state");
+  assert.deepEqual(table.filters, [{ column: 3 }], "ONE row of filters, on the state (N8b, R30: never two rows of « All »); the kind is a pill and is searched");
 });
 
 test("T15: open « design » tickets per pairing are bounded, when sending and when receiving", async () => {
@@ -642,7 +656,7 @@ test("N6 R1: the workshop erases the name and address 90 days after the order ar
   const w = await world({ order: true });
   await buy(w); await buy(w);
   const [a, b] = await NO.listNetOrders(w.S.ctx);
-  await NO.accept(w.S.ctx, a);   // in progress, never ends
+  assert.equal((await NO.accept(w.S.ctx, a)).ok, true);   // in progress (accepted, never shipped), never ends
   const t0 = Date.now();
   await NO.setHold(w.S.ctx, b, true, t0 + 60 * L.DAY);   // put on later: it ends 150 days after the order arrived
   await at(t0 + 89 * L.DAY, () => NO.runRetention(w.S.ctx));
@@ -660,7 +674,7 @@ test("N6 R2: the shop that sold erases its customer's details; it relays a signe
   const w = await world({ order: true });
   const orderId = await buy(w);
   const [sx] = await NO.listNetOrders(w.S.ctx);
-  await NO.accept(w.S.ctx, sx); await NO.deliver(w.S.ctx, (await NO.listNetOrders(w.S.ctx))[0]);
+  await approvedAndDelivered(w);
   await NO.flush(w.S.ctx); await NO.settle();
   await O.setState(w.C.ctx, orderId, "preparing"); await O.setState(w.C.ctx, orderId, "shipped"); await O.setState(w.C.ctx, orderId, "delivered");
   const r = await Ret.erase(w.C.ctx, orderId, { manual: true });
@@ -704,7 +718,7 @@ test("privacy: the messages of an ORDER ticket go with the order's customer deta
     const sentBefore = w.net.sent.length;
     if (origin === "client") {
       const [sx] = await NO.listNetOrders(w.S.ctx);
-      await NO.accept(w.S.ctx, sx); await NO.deliver(w.S.ctx, (await NO.listNetOrders(w.S.ctx))[0]);
+      await approvedAndDelivered(w);
       await NO.flush(w.S.ctx); await NO.settle();
       await O.setState(w.C.ctx, orderId, "preparing"); await O.setState(w.C.ctx, orderId, "shipped"); await O.setState(w.C.ctx, orderId, "delivered");
       assert.equal((await Ret.erase(w.C.ctx, orderId, { manual: true })).erased, true);

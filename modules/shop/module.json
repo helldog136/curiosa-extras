@@ -29,8 +29,8 @@
       {
         "id": "workshop-price",
         "label": {
-          "en": "Workshop price changed ({n})",
-          "fr": "Prix de l'atelier changé ({n})"
+          "en": "Workshop products to check ({n})",
+          "fr": "Produits d'atelier à revoir ({n})"
         },
         "href": "?",
         "right": "manage"
@@ -38,8 +38,17 @@
       {
         "id": "net-accept",
         "label": {
-          "en": "Orders to accept ({n})",
-          "fr": "Commandes à accepter ({n})"
+          "en": "Orders to make ({n})",
+          "fr": "Commandes à fabriquer ({n})"
+        },
+        "href": "?",
+        "right": "network.orders"
+      },
+      {
+        "id": "net-designs",
+        "label": {
+          "en": "Designs to validate ({n})",
+          "fr": "Designs à valider ({n})"
         },
         "href": "?",
         "right": "network.orders"
@@ -402,11 +411,20 @@
     {
       "service": "payment.consumer",
       "version": 1
+    },
+    {
+      "service": "shop.settlement.consumer",
+      "version": 1
     }
   ],
   "requires": [
     {
       "service": "payment.provider",
+      "min": 1,
+      "optional": true
+    },
+    {
+      "service": "shop.settlement",
       "min": 1,
       "optional": true
     }

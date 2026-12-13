@@ -15,7 +15,7 @@ const Legal = await import(`./legal.mjs${v}`);
 const netOrders = () => import(`./netorder.mjs${v}`);
 
 /** A line made by a workshop keeps a COPY of its frozen quote and the quote's currency, its visual and the declaration made when it was created (the network order sends them later; never computed again). */
-const netCopy = (product) => { const n = D.netOf(product); return n ? { net: { pairing: n.pairing, productId: n.productId, variantId: n.variantId, currency: String(n.quote.currency ?? ""), quote: n.quote, visual: n.visual ?? "", rights: n.rights === true } } : {}; };
+const netCopy = (product) => { const n = D.netOf(product); return n ? { net: { pairing: n.pairing, productId: n.productId, variantId: n.variantId, currency: String(n.quote.currency ?? ""), quote: n.quote, visual: n.visual ?? "", ...(n.zone ? { zone: n.zone } : {}), ...(n.design?.key ? { design: n.design } : {}), rights: n.rights === true } } : {}; };
 const event = (state, now, by = "system") => ({ s: state, at: new Date(now).toISOString(), by });
 const newNumber = (now) => `N-${new Date(now).toISOString().slice(2, 10).replace(/-/g, "")}-${String(Math.floor(Math.random() * 9000) + 1000)}`;
 

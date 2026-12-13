@@ -16,6 +16,8 @@ A small shop on your site. Not yet published: it is still being built.
 ## Works well with
 
 - [Mollie payments](entry:payment-mollie)
+- [Statements between shops](entry:shop-settle-invoice)
+- [Payment link between shops](entry:shop-settle-paylink)
 
 ## Good to know
 

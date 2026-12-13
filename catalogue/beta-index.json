@@ -100,9 +100,92 @@
         "core": "0.59.0"
       },
       "offers": [
-        "payment.consumer"
+        "payment.consumer",
+        "shop.settlement.consumer"
       ],
       "needs": [
+        {
+          "service": "payment.provider",
+          "optional": true
+        },
+        {
+          "service": "shop.settlement",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "id": "shop-settle-invoice",
+      "name": "Statements between shops (beta)",
+      "description": "Beta. Keeps a statement of the orders other shops place with your workshop. No money moves through the site.",
+      "i18n": {
+        "en": {
+          "name": "Statements between shops (beta)",
+          "description": "Beta. Keeps a statement of the orders other shops place with your workshop. No money moves through the site."
+        },
+        "fr": {
+          "name": "Relevés entre boutiques (bêta)",
+          "description": "Bêta. Tient un relevé des commandes que d'autres boutiques passent à votre atelier. Aucun argent ne passe par le site."
+        }
+      },
+      "repo": "https://github.com/helldog136/curiosa-extras",
+      "subdir": "modules/shop-settle-invoice",
+      "ref": "v1.130.0",
+      "version": "0.1.0",
+      "apiVersion": 2,
+      "author": "Helldog136",
+      "icon": "🧾",
+      "requires": {
+        "core": "0.59.0"
+      },
+      "offers": [
+        {
+          "service": "shop.settlement",
+          "each": true
+        }
+      ],
+      "needs": [
+        {
+          "service": "shop.settlement.consumer",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "id": "shop-settle-paylink",
+      "name": "Payment link between shops (beta)",
+      "description": "Beta, test mode only. Makes a payment link with your own payment account for each order other shops place with your workshop.",
+      "i18n": {
+        "en": {
+          "name": "Payment link between shops (beta)",
+          "description": "Beta, test mode only. Makes a payment link with your own payment account for each order other shops place with your workshop."
+        },
+        "fr": {
+          "name": "Lien de paiement entre boutiques (bêta)",
+          "description": "Bêta, mode test seulement. Crée un lien de paiement avec votre propre compte de paiement pour chaque commande d'une autre boutique à votre atelier."
+        }
+      },
+      "repo": "https://github.com/helldog136/curiosa-extras",
+      "subdir": "modules/shop-settle-paylink",
+      "ref": "v1.130.0",
+      "version": "0.1.0",
+      "apiVersion": 2,
+      "author": "Helldog136",
+      "icon": "🔗",
+      "requires": {
+        "core": "0.59.0"
+      },
+      "offers": [
+        {
+          "service": "shop.settlement",
+          "each": true
+        }
+      ],
+      "needs": [
+        {
+          "service": "shop.settlement.consumer",
+          "optional": true
+        },
         {
           "service": "payment.provider",
           "optional": true

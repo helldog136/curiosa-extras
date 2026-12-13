@@ -82,7 +82,7 @@ test("manifests are valid, FR and EN match, and neither module knows the other b
   const mol = readJson(MOL, "module.json"), shop = readJson(SHOP, "module.json");
   assert.deepEqual(mol.offers, [{ service: "payment.provider", version: 1, each: true }]);
   assert.deepEqual(mol.requires, [{ service: "payment.consumer", min: 1, optional: true }], "a provider never forces the shop to be installed");
-  assert.deepEqual(shop.requires, [{ service: "payment.provider", min: 1, optional: true }], "the shop works without any provider");
+  assert.deepEqual(shop.requires, [{ service: "payment.provider", min: 1, optional: true }, { service: "shop.settlement", min: 1, optional: true }], "the shop works without any provider (nor any way of settling between shops)");
   const code = (d) => fs.readdirSync(d).filter((f) => f.endsWith(".mjs")).map((f) => fs.readFileSync(`${d}/${f}`, "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n")).join("\n");
   assert.doesNotMatch(code(SHOP), /mollie/i, "the shop knows no provider by name");
   assert.doesNotMatch(code(MOL), /modules\/shop|from "\.\.\/shop|import\(["'`]\.\.\//, "the provider imports nothing from the shop");
