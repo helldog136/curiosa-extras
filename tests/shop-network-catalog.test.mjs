@@ -603,9 +603,11 @@ test("G5 sentinel: the cost, the workshop price and the quote of a workshop prod
     journal: JSON.stringify(C.ctx.dumpLog()),
     tools: JSON.stringify({ mcp: manifest.mcp ?? null, tools: def.mcp ?? def.tools ?? null }),
   };
-  const sentinels = ["424242", "4343", "1337", "13.37", "13,37", q.body.quoteId, q.quote.sig, "costCents", "marginBp", "unitCents", "quote", "workshop"];
+  const numbers = ["424242", "4343", "1337", "13.37", "13,37"];   // the workshop's private numbers: searched as WHOLE numbers (random ids can contain these digits by chance)
+  const sentinels = [q.body.quoteId, q.quote.sig, "costCents", "marginBp", "unitCents", "quote", "workshop"];
   // the pairing ids are this shop's own line ids: the journal names them by design (« paired », « requested »), every other surface never does
   for (const [where, text] of Object.entries(surfaces)) for (const x of where === "journal" ? sentinels : [...sentinels, c, q.body.workshop]) assert.ok(!text.toLowerCase().includes(String(x).toLowerCase()), `${where} carries « ${String(x).slice(0, 12)} »`);
+  for (const [where, text] of Object.entries(surfaces)) for (const n of numbers) assert.ok(!new RegExp(`(^|[^0-9A-Za-z_-])${n.replace(/[.]/g, "\\.")}([^0-9A-Za-z_-]|$)`).test(text), `${where} carries the number « ${n} »`);
   assert.equal(manifest.mcp, undefined, "the shop has no tool for an assistant");
 });
 
