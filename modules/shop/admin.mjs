@@ -20,6 +20,7 @@ const NA = await import(`./netadmin.mjs${v}`);   // the shop network: pairing ac
 const PRA = await import(`./pairadmin.mjs${v}`);   // the shop network: the tab "Paired shops"
 const NP = await import(`./netprice.mjs${v}`);   // never at a loss: the floor of a product made by a workshop
 const NM = await import(`./netproduct.mjs${v}`);   // create a product with a workshop (its list, its window, its preview)
+const NOA = await import(`./netorderadmin.mjs${v}`);   // the network orders: the section "Orders between shops"
 
 const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
 const one = (x) => (typeof x === "string" ? x : Array.isArray(x) ? String(x[0] ?? "") : "");
@@ -30,13 +31,17 @@ const PRODUCT_ERRORS = new Set(["title", "price", "stock", "tax", "photos"]);
 const centsToText = (c) => `${Math.floor(c / 100)}.${String(c % 100).padStart(2, "0")}`;
 
 export async function adminPanel(ctx, { query } = {}) {
-  const q = query && typeof query === "object" ? query : {};
+  const q = query && typeof query === "object" ? { ...query } : {};
   if (idOk(one(q.export))) return exportPage(ctx, one(q.export));
   if (idOk(one(q.variants))) return variantsPage(ctx, one(q.variants), one(q.variant));
   if (one(q.make) === "1") return NM.makePage(ctx, q);
   if (idOk(one(q.preview))) return NM.previewPage(ctx, one(q.preview));
+  if (idOk(one(q.art))) return NOA.artworkPage(ctx, one(q.art));
+  // A network order of this shop (the one that sells) opens the window of its customer order: that is where it is followed.
+  const netOrder = idOk(one(q.no)) ? await NOA.clientOrderOf(ctx, one(q.no)) : null;
+  if (netOrder) q.order = netOrder;
   // A product or its stock is edited in a window above the list (the list keeps its search and place); the address stays the source of truth.
-  const dialog = idOk(one(q.order)) ? await orderDialog(ctx, one(q.order)) : idOk(one(q.refund)) ? await refundDialog(ctx, one(q.refund), one(q.payment)) : one(q.seller) === "1" ? await sellerDialog(ctx) : one(q.payment) === "1" ? await paymentDialog(ctx) : Legal.DOCS.includes(one(q.legal)) ? await legalDialog(ctx, one(q.legal), one(q.fresh) === "1") : one(q.edit) === "new" || idOk(one(q.edit)) ? await productDialog(ctx, one(q.edit)) : idOk(one(q.stock)) ? await stockDialog(ctx, one(q.stock)) : Ship.MODES.includes(one(q.shipping)) ? await shippingDialog(ctx, one(q.shipping)) : idOk(one(q.supplier)) ? await SA.productDialog(ctx, one(q.supplier)) : [];
+  const dialog = idOk(one(q.order)) ? await orderDialog(ctx, one(q.order)) : idOk(one(q.refund)) ? await refundDialog(ctx, one(q.refund), one(q.payment)) : one(q.seller) === "1" ? await sellerDialog(ctx) : one(q.payment) === "1" ? await paymentDialog(ctx) : Legal.DOCS.includes(one(q.legal)) ? await legalDialog(ctx, one(q.legal), one(q.fresh) === "1") : one(q.edit) === "new" || idOk(one(q.edit)) ? await productDialog(ctx, one(q.edit)) : idOk(one(q.stock)) ? await stockDialog(ctx, one(q.stock)) : Ship.MODES.includes(one(q.shipping)) ? await shippingDialog(ctx, one(q.shipping)) : idOk(one(q.supplier)) ? await SA.productDialog(ctx, one(q.supplier)) : await NOA.dialogBlocks(ctx, q);
   return [...dialog, ...(await overview(ctx)), ...(await PA.promoBlocks(ctx, q)), ...(await SA.workshopBlocks(ctx, q)), ...(await PRA.pairingBlocks(ctx, q))];   // the "Promo codes" tab: its blocks carry `tab`, and its window opens from its own address (`?tab=promos&promo=…`)
 }
 
@@ -92,6 +97,7 @@ async function overview(ctx) {
       ...(can(ctx, "manage") ? [{ label: ctx.t("resendLink"), action: "resendLink", inMenu: true, confirm: ctx.t("resendLinkConfirm") }, { label: ctx.t("markPaid"), action: "markPaid", inMenu: true, confirm: ctx.t("markPaidConfirm") }] : [])],
   });
   }
+  blocks.push(...(await NOA.sectionBlocks(ctx)));   // the orders between shops (right network.orders), once there is one
   blocks.push(...(await shippingSection(ctx, manage, currency)));
   if (setupRight && setup.complete) blocks.push(...(await paymentBlocks(ctx, setup, ctx.t("step_payment"), "payment")));   // once set up, the choice stays one card with the core's « Edit » (during the setup it is step 2)
   if (setupRight) blocks.push(...(await legalSection(ctx)));
@@ -495,7 +501,7 @@ const fail = (ctx, key) => ({ error: ctx.t(key) });
  */
 async function netPriceError(ctx, product, price) {
   const f = await NP.productFloor(ctx, product);
-  if (f.ok) return price >= f.floor ? "" : ctx.t("errNetFloor", { min: formatMoney(f.floor, currencyOf(ctx), ctx.locale) });
+  if (f.ok) return price >= f.floor ? "" : NM.floorError(ctx, f.floor);
   return ctx.t(f.reason === "fees" || f.reason === "impossible" ? "errNetFees" : f.reason === "undelivered" ? "errNetUndelivered" : f.reason === "terms" ? "errNetTermsReview" : f.reason === "currency" ? "errNetCurrency" : "errNetQuote");
 }
 /** The right each action asks for, checked by the core before the action runs (`{ right, run }`: a person of a custom role with the right can act; a bare function would be for the Administration role only). */
@@ -572,7 +578,7 @@ const actions = {
     }
     const saved = await D.saveProduct(ctx, id || null, r.value);
     if (!saved) return fail(ctx, "saveFailed");
-    for (const src of before) if (!after.has(src)) await ctx.api.files.remove(src);
+    for (const src of before) if (!after.has(src) && !(await D.fileInUse(ctx, src, { exceptProduct: saved }))) await ctx.api.files.remove(src);
     return { ok: ctx.t("saved") };     // no redirect: the core closes the window on a success and marks the saved row
   },
   async saveShipping(ctx, values) {
@@ -638,11 +644,9 @@ const actions = {
     const now = Date.now();
     for (const v of p.variants) if ((await S.readAll(ctx, p.id, v.id)).some((r) => r.data.state === "held" && r.data.expiresAt > now)) return fail(ctx, "errDeleteBusy");   // in a cart or an order waiting for payment
     await ctx.api.store.remove(p.id);                                    // placed orders keep their own copy of the lines
-    for (const ph of p.photos ?? []) await ctx.api.files.remove(ph.src);   // the photos go with the product (nothing else uses them)
-    const template = Sup.supplierOf(p)?.templateUrl;
-    if (template) await ctx.api.files.remove(template);   // the template of the workshop goes with the product
-    const visual = D.netOf(p)?.visual;
-    if (visual) await ctx.api.files.remove(visual);   // the visual of a product made by a workshop goes with it
+    // The photos, the workshop's template and the visual of a product made by a workshop go with it, unless another product or an order line still uses the file.
+    const files = [...(p.photos ?? []).map((ph) => ph.src), Sup.supplierOf(p)?.templateUrl, D.netOf(p)?.visual].filter(Boolean);
+    for (const src of new Set(files)) if (!(await D.fileInUse(ctx, src, { exceptProduct: p.id }))) await ctx.api.files.remove(src);
     return { ok: ctx.t("deleted") };
   },
   async markPaid(ctx, values) {
@@ -713,6 +717,8 @@ actions.refund = async (ctx, values) => {
 Object.assign(actions, PA.actions, SA.actions, NM.actions);   // the discount-code screen (PA), the workshop (SA), create a product with a workshop (NM, right "manage")
 for (const name of Object.keys(NA.actions)) RIGHT[name] = "network.pair";   // the shop network: the sensitive right of the Administration (netadmin.mjs, screens in pairadmin.mjs)
 Object.assign(actions, NA.actions);
+for (const name of Object.keys(NOA.actions)) RIGHT[name] = NOA.RIGHT;   // the network orders: their own sensitive right (customer's delivery details), Administration by default
+Object.assign(actions, NOA.actions);
 export const adminActions = Object.fromEntries(Object.entries(actions).map(([name, run]) => [name, { right: RIGHT[name] ?? "manage", run }]));
 export async function adminBadge(ctx) {
   return (await D.listOrders(ctx)).filter((o) => o.state === "paid" || o.state === "paid_to_resolve" || o.flag || R.secondDue(o)).length;

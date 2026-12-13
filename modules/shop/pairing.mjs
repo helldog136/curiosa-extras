@@ -24,6 +24,7 @@
 //    fails. A message signed by the pinned key is checked first and never refused because of those counters: an unknown party must not stop a shop from signalling.
 //  - Signed messages have their own limit per pairing (SIGNED_PER_HOUR, MAX_STORED_IDS): above it, only messages that close things are still applied.
 //  - The catalogue and the quotes (`catalog.list`, `quote.ask`) go through the same checks; their effect is in netcatalog.mjs, given to onSigned by the route.
+//  - So do the network orders (`order`, `order.answer`, `order.state`, `erase.receipt`, route `order`): their effect is in netorder.mjs, and they count against the same limits.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const L = await import(`./lib.mjs${v}`);
@@ -52,6 +53,8 @@ const CLOSING = new Set(["suspend", "revoke", "pair.end"]);
 const SEQUENCED = new Set(["suspend", "revoke", "pair.end", "pair.approve"]);
 /** Final effects (a revocation, an end) cannot be undone by order: a late one still applies. The others need a `seq` greater than the last one applied. */
 const FINAL_OPS = new Set(["revoke", "pair.end"]);
+/** The network orders (netorder.mjs, route `order`): an order, the workshop's answer, a later state, the receipt of an erasure. Each one carries its own order of `seq` per order. */
+export const ORDER_OPS = ["order", "order.answer", "order.state", "erase.receipt"];
 /** Signed messages one paired shop may send per hour. Above it, a message is refused with the fixed answer "limit" and counts as abuse (ABUSE_MAX). */
 export const SIGNED_PER_HOUR = 120;
 /**
@@ -421,14 +424,15 @@ async function post(ctx, base, route, payload, { maxBytes = NET_OPTS.maxBytes } 
   const addr = await Addr.checkPeer(base);
   if (!addr.ok) return { ok: false, reason: addr.reason };
   const r = await ctx.api.net.request({ ...NET_OPTS, maxBytes: Math.min(maxBytes, MAX_ANSWER_BYTES), url: `${addr.base}/net/${route}`, body: payload });
-  if (!r?.ok || r.status !== 200 || !isObj(r.json)) return { ok: false, reason: "peer" };
+  // the other shop's fixed answer code (never shown, never sent back): an outbox tells a final refusal from a pause
+  if (!r?.ok || r.status !== 200 || !isObj(r.json)) return { ok: false, reason: "peer", code: typeof r?.json?.error === "string" && /^[a-z_]{1,30}$/.test(r.json.error) ? r.json.error : r?.ok ? "refused" : "network" };
   return { ok: true, json: r.json };
 }
 /**
  * Send one signed message to the paired shop and check its signed answer. Kill switches first, then the address (text and DNS), then the key.
  * → { ok: true, body } | { ok: false, reason: "single_server" | "closed" | "address" | "private" | "dns" | "key_lost" | "no_key" | "peer" | ... }
  */
-export async function sendSigned(ctx, p, route, op, body, now = Date.now(), { maxBytes } = {}) {
+export async function sendSigned(ctx, p, route, op, body, now = Date.now(), { maxBytes, id = null } = {}) {
   if (!Net.requireSingleServer(ctx).ok) return { ok: false, reason: "single_server" };
   if (!p?.peerKey || !p.peerId) return { ok: false, reason: "closed" };
   if ((await startNetwork(ctx, now)).restored) p = await getPairing(ctx, p.id);   // a restore found now suspends before anything leaves
@@ -440,7 +444,8 @@ export async function sendSigned(ctx, p, route, op, body, now = Date.now(), { ma
     const q = await change(ctx, p.id, (x) => ({ ...x, outSeq: nextSeq(x, now) }));
     body = { ...body, seq: q?.outSeq ?? nextSeq(p, now) };
   }
-  const env = Net.makeEnvelope({ op, from: p.id, to: p.peerId, body, privateKey: key.privateKey, now });
+  // `id`: the stable id of a message sent again by an outbox (netorder.mjs): the same id and body, a fresh time and nonce (net.mjs retry)
+  const env = id ? Net.retry({ op, from: p.id, to: p.peerId, body, id }, { privateKey: key.privateKey, now }) : Net.makeEnvelope({ op, from: p.id, to: p.peerId, body, privateKey: key.privateKey, now });
   const r = await post(ctx, p.peerUrl, route, env, { maxBytes });
   if (!r.ok) return r;
   const vr = await Net.verifyResponse(r.json, env, { ctx, pairing: pinOf(p), nonceStore: nonceStore(ctx), now });
@@ -714,7 +719,7 @@ async function onReveal(ctx, env, fp, now) {
  */
 export async function onSigned(ctx, env, fp, route, now = Date.now(), { handle = null } = {}) {
   if (route === "pair" && env.op === "pair.reveal") return onReveal(ctx, env, fp, now);
-  const ops = { pair: ["pair.approve", "pair.end", "pair.ping"], suspend: ["suspend"], revoke: ["revoke"], catalog: handle ? ["catalog.list"] : [], quote: handle ? ["quote.ask"] : [] }[route] ?? [];
+  const ops = { pair: ["pair.approve", "pair.end", "pair.ping"], suspend: ["suspend"], revoke: ["revoke"], catalog: handle ? ["catalog.list"] : [], quote: handle ? ["quote.ask"] : [], order: handle ? ORDER_OPS : [] }[route] ?? [];
   const p = typeof env.to === "string" ? await getPairing(ctx, env.to) : null;
   if (!p || p.peerId !== env.from || !p.peerKey || p.state === "ended") return unverified(ctx, fp, now);
   const over = overLimit(p, now);
@@ -763,7 +768,7 @@ export async function onSigned(ctx, env, fp, route, now = Date.now(), { handle =
       break;
     }
     case "pair.ping": out = reply({ pong: true }); break;
-    case "catalog.list": case "quote.ask": {
+    case "catalog.list": case "quote.ask": case "order": case "order.answer": case "order.state": case "erase.receipt": {
       const r = await handle(ctx, p, env, now);
       if (!r?.ok) { if (r?.abuse) await abused(ctx, p.id, now); return no(r?.code ?? "refused"); }
       out = reply(r.body);

@@ -105,7 +105,7 @@ async function choose(C, line = "0") {
   const table = list.find((b) => b.type === "table");
   const href = table.rowActions[0].href.replace("{id}", line);
   const page = await panel(C, qs(href));
-  return { list, page, form: dialogOf(page), values: Object.fromEntries(dialogOf(page)?.fields.map((f) => [f.name, f.value]) ?? []) };
+  return { list, page, form: dialogOf(page), values: { ...Object.fromEntries(dialogOf(page)?.fields.map((f) => [f.name, f.value]) ?? []), rights: "on" } };
 }
 /** Floor of the test workshop product (40.00, shipping 10.00 to the worst zone, fees 1.00 + 10 %, no VAT). */
 const FLOOR = Money.floorCents({ unit: 4000, ship: 1000, fees: Money.parseFees(FEES), vat: 0 });
@@ -148,7 +148,10 @@ test("the list: the workshop's products in one table with a live search and the 
   assert.deepEqual(problems(list), []);
   // the window
   assert.equal(form.presentation, "dialog"); assert.equal(form.submitLabel, EN.makeSubmit);
-  assert.deepEqual(shown(form).map((f) => f.name), ["visual", "price"], "the short path: the visual and the price, one click");
+  assert.deepEqual(shown(form).map((f) => f.name), ["visual", "price", "rights"], "the short path: the visual, the price and the declaration that the visual may be printed, one click");
+  assert.deepEqual([form.fields.find((f) => f.name === "rights").kind, form.fields.find((f) => f.name === "rights").required], ["switch", true]);
+  const price = form.fields.find((f) => f.name === "price");
+  assert.deepEqual([price.min, price.max, price.step], [undefined, undefined, undefined], "no bounds written in one notation for every language (R20): the help says the minimum in the site's format");
   assert.deepEqual(form.fields.filter((f) => f.folded).map((f) => f.name), ["title", "description", "margin"]);
   assert.deepEqual([form.fields.find((f) => f.name === "visual").kind, form.fields.find((f) => f.name === "visual").max], ["gallery", 1]);
   assert.equal(values.margin, String(D.DEFAULT_MARGIN_BP / 100), "the margin starts at the existing default, editable");
@@ -221,7 +224,8 @@ test("floor: a price below the floor is refused under the price with the minimum
   const below = ((FLOOR - 1) / 100).toFixed(2);
   const r = await run(C, "makeProduct", { ...values, visual: gallery(visual), price: below });
   assert.deepEqual(Object.keys(r), ["errors"]);
-  assert.equal(r.errors.price, EN.errNetFloor.replace("{min}", L.formatMoney(FLOOR, "EUR", "en")));
+  assert.equal(r.errors.price, EN.errNetFloor.replace("{min}", L.formatMoney(FLOOR, "EUR", "en")).replace("{example}", L.formatMoney(Math.ceil(FLOOR / 100) * 100, "EUR", "en")));
+  assert.ok(r.errors.price.split(/\s+/).length <= 20);
   assert.deepEqual(errorMessageProblems(r.errors.price), []);
   assert.equal((await D.listProducts(C.ctx)).length, 0);
   assert.deepEqual(C.ctx.dumpFiles().filter((f) => f.owner === "me"), []);
@@ -392,7 +396,7 @@ test("mutation: the action without its floor check creates a product below the f
   const { values } = await choose(C);
   const below = { ...values, visual: gallery(visual), price: ((FLOOR - 1) / 100).toFixed(2) };
   assert.ok((await run(C, "makeProduct", below)).errors?.price, "the real file refuses");
-  const Mut = await mutant("netproduct.mjs", "if (f.ok && price < f.floor) return { errors: { price: ctx.t(\"errNetFloor\", { min: money(ctx, f.floor) }) } };", "");
+  const Mut = await mutant("netproduct.mjs", "if (f.ok && price < f.floor) return { errors: { price: floorError(ctx, f.floor) } };", "");
   const r = await Mut.actions.makeProduct(C.ctx, below);
   assert.ok(r.ok, "the mutant sells at a loss");
   assert.equal((await D.listProducts(C.ctx))[0].variants[0].price, FLOOR - 1);

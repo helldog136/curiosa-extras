@@ -130,9 +130,10 @@ export async function onQuote(ctx, p, env, now = Date.now()) {
  * A quote is ONE order (threat M8). Called on the workshop when an order arrives from the pairing `pairingId` (this shop's id of it) with a copy of the quote.
  * The copy is checked against the DIGEST this shop kept when it issued the quote (not only against its signature): same pairing, same content, not expired,
  * never used. The check and the mark "used" run under one lock of this process (the network runs on one server, see net.mjs).
+ * `mark: false` checks without marking (netorder.mjs checks a quote before it reads the visual, and marks it only when the order is kept).
  * → { ok: true, quote } | { ok: false, reason: "single_server" | "malformed" | "unknown" | "pairing" | "tampered" | "expired" | "used" }
  */
-export async function consumeQuote(ctx, pairingId, quote, now = Date.now()) {
+export async function consumeQuote(ctx, pairingId, quote, now = Date.now(), { mark = true } = {}) {
   if (!Net.requireSingleServer(ctx).ok) return { ok: false, reason: "single_server" };
   const body = NP.quoteBody(quote);
   if (!body) return { ok: false, reason: "malformed" };
@@ -143,7 +144,7 @@ export async function consumeQuote(ctx, pairingId, quote, now = Date.now()) {
     if (!sameDigest(Net.digestOf(body), String(r.data.digest))) return { ok: false, reason: "tampered" };
     if (now > Number(r.data.validUntil)) return { ok: false, reason: "expired" };
     if (r.data.usedAt) return { ok: false, reason: "used" };
-    await ctx.api.store.update(r.id, { ...r.data, usedAt: now });
+    if (mark) await ctx.api.store.update(r.id, { ...r.data, usedAt: now });
     return { ok: true, quote: body };
   });
 }

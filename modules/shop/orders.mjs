@@ -11,9 +11,11 @@ const Ship = await import(`./shipping.mjs${v}`);
 const { cartIsLive, pricingLine } = await import(`./cart.mjs${v}`);
 const NP = await import(`./netprice.mjs${v}`);   // never at a loss: products made by a workshop
 const Legal = await import(`./legal.mjs${v}`);
+// A paid order with products made by a workshop: the network orders (netorder.mjs). Read when needed: netorder → pairing → state → payments → this file.
+const netOrders = () => import(`./netorder.mjs${v}`);
 
-/** A line made by a workshop keeps a COPY of its frozen quote and the quote's currency (the network order sends it later; it is never computed again). */
-const netCopy = (product) => { const n = D.netOf(product); return n ? { net: { pairing: n.pairing, productId: n.productId, variantId: n.variantId, currency: String(n.quote.currency ?? ""), quote: n.quote } } : {}; };
+/** A line made by a workshop keeps a COPY of its frozen quote and the quote's currency, its visual and the declaration made when it was created (the network order sends them later; never computed again). */
+const netCopy = (product) => { const n = D.netOf(product); return n ? { net: { pairing: n.pairing, productId: n.productId, variantId: n.variantId, currency: String(n.quote.currency ?? ""), quote: n.quote, visual: n.visual ?? "", rights: n.rights === true } } : {}; };
 const event = (state, now, by = "system") => ({ s: state, at: new Date(now).toISOString(), by });
 const newNumber = (now) => `N-${new Date(now).toISOString().slice(2, 10).replace(/-/g, "")}-${String(Math.floor(Math.random() * 9000) + 1000)}`;
 
@@ -118,7 +120,11 @@ export async function markPaid(ctx, orderId, { eventId = "", amount, currency, b
   order.history = [...order.history, event(order.state, now, by)].slice(-30);
   await D.saveOrder(ctx, order);
   if (order.promoUseId) await Promo.confirm(ctx, order.promoUseId, now);   // the money is taken: the use of the code is final (idempotent: a replayed notification returned above)
-  if (order.state === "paid") { await M.customerMail(ctx, order, "paid", {}, now); await M.noteOwner(ctx, order, "paid", now); }
+  if (order.state === "paid") {
+    await M.customerMail(ctx, order, "paid", {}, now); await M.noteOwner(ctx, order, "paid", now);
+    const NO = await netOrders();
+    if (await NO.onPaid(ctx, order.id, now)) NO.flushSoon(ctx);   // the products made by a workshop: their network orders leave now (a durable outbox)
+  }
   else await M.noteOwner(ctx, order, "to_resolve", now);
   return { ok: true, state: order.state };
 }
