@@ -44,6 +44,10 @@ A small shop for your site: products with their stock, a cart, an order without 
 
 No weight-based rates or carriers (online payment is a separate module, see `payment-mollie`), no download or ticket products, no link with the Contacts module, no refund of a real-money payment (test mode only), no refund of a manual payment (the payment never went through the payment module).
 
+## Workshop (beta, first part)
+
+The tab "Workshop" says that the shop makes products for other shops, with the terms they will read: making time, returns, who pays for a return, VAT status, the reprint rule and who answers for the artwork. The terms are one document with a version that goes up by one only when an answer changes. On each product, "For paired shops" (line menu) offers the product with a template image (PNG, JPEG or WebP) and a print zone (left, top, width, height, in percent of the image), plus a short product sheet (material, care, manufacturer name). The right "make products for other shops" is for the Administration by default. Nothing is sent to another site yet: no route, no tool for an assistant, and no public page reads any of it. The pairing comes later.
+
 ## Discount codes
 
 The server side and the screens are there and tested. A code gives a percentage or an amount off, between two dates, for a number of uses, once per person, above a minimum order, on chosen products. One code per order, and no other discount. The server computes the amount in cents, rounded down, and it can never be more than the total of the targeted products. A code at 100 % needs an explicit confirmation when it is saved. An order whose total would be 0 is refused at the checkout with the same sentence, because a payment module cannot take 0.

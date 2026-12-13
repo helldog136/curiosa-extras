@@ -281,11 +281,12 @@ test("rights: each action asks for a right the module declares; managing keeps t
   const setup = manifest.rights.find((r) => r.id === "setup");
   assert.deepEqual(setup.default, { admin: true, editor: false }); assert.equal(setup.sensitive, true);
   const admin = person("admin"), editor = person("editor", ["shop:open"]);
+  const SUPPLIER = ["saveWorkshop", "saveSupplierProduct"];   // the workshop has its own right (tests/shop-supplier.test.mjs)
   const manager = person("none", ["shop:open", "shop:manage"]), reader = person("none", ["shop:open"]), setter = person("none", ["shop:open", "shop:setup"]);
   for (const name of Object.keys(def.adminActions)) assert.equal(may(admin, name), true, `Administration: ${name}`);
   for (const name of Object.keys(def.adminActions)) assert.equal(may(editor, name), false, `Editorial role without the rights: ${name}`);
   for (const name of Object.keys(def.adminActions)) assert.equal(may(reader, name), false, `a custom role with only the right to open: ${name}`);
-  for (const name of Object.keys(def.adminActions)) assert.equal(may(manager, name), !["saveSeller", "savePayment", "saveLegal", "refund", "eraseNow"].includes(name), `a custom role with the single right « manage »: ${name}`);
+  for (const name of Object.keys(def.adminActions)) assert.equal(may(manager, name), ![...SUPPLIER, "saveSeller", "savePayment", "saveLegal", "refund", "eraseNow"].includes(name), `a custom role with the single right « manage »: ${name}`);
   for (const name of Object.keys(def.adminActions)) assert.equal(may(setter, name), ["saveSeller", "savePayment", "saveLegal", "refund", "eraseNow"].includes(name), `a custom role with the single right « set up »: ${name}`);
 });
 test("rights: the page shows each person only what they can use, and a refusal says who can help", async () => {

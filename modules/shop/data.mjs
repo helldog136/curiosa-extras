@@ -95,7 +95,7 @@ export function normaliseProduct(values, existing) {
   else if (!existing) dormant.marginBp = DEFAULT_MARGIN_BP;
   if (Object.keys(errors).length) return { errors };
   const source = sourceOf(existing);   // kept as it is on a product that has one; a new product never has one
-  return { value: { kind: "physical", ...dormant, ...(source ? { source } : {}), photos, title, description: clean(values.description, LIMITS.description, true), status: values.published === undefined ? (existing?.status ?? "published") : values.published === "on" ? "published" : "draft", taxRate, variants } };
+  return { value: { kind: "physical", ...dormant, ...(source ? { source } : {}), ...(existing?.supplier ? { supplier: existing.supplier } : {}), photos, title, description: clean(values.description, LIMITS.description, true), status: values.published === undefined ? (existing?.status ?? "published") : values.published === "on" ? "published" : "draft", taxRate, variants } };
 }
 export async function saveProduct(ctx, id, value) {
   if (id) { const ok = await ctx.api.store.update(id, value); return ok ? id : null; }
