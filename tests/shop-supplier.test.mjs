@@ -107,7 +107,8 @@ test("the terms: the delay is a whole number from 1 to 60, every answer is one o
 });
 
 test("the settlement modes: a list, only the known modes, each once; unknown ones are dropped; an empty list is refused", () => {
-  assert.deepEqual(S.SETTLEMENT_MODES, ["invoice"]);
+  assert.deepEqual(S.SETTLEMENT_MODES, ["invoice", "paylink"]);
+  assert.deepEqual(S.normaliseModes("paylink, invoice"), ["invoice", "paylink"], "the order of SETTLEMENT_MODES");
   assert.deepEqual(S.normaliseModes(["invoice"]), ["invoice"]);
   assert.deepEqual(S.normaliseModes(["invoice", "invoice", "card", "", null, 3]), ["invoice"]);
   assert.deepEqual(S.normaliseModes("invoice, card"), ["invoice"]);
@@ -180,13 +181,15 @@ test("the tab: one sentence and one card; off it says so with one button, on it 
   assert.deepEqual(problems(await panel(ctx)), []); assert.deepEqual(problems(await panel(broken)), []);
 });
 
-test("the window: at most 4 fields in view (the switch and three answers), three folded, every answer prefilled, the VAT status from what the seller said, one precise button", async () => {
+test("the window: at most 4 fields in view (the switch and three answers), four folded (with the ways of settling), every answer prefilled, the VAT status from what the seller said, one precise button", async () => {
   const ctx = mk();
   const f = form(await panel(ctx, { tab: "workshop", workshop: "1" }), "saveWorkshop");
+  const get_ = (name) => f.fields.find((x) => x.name === name);
   assert.equal(f.presentation, "dialog"); assert.equal(f.cancelHref, "?tab=workshop"); assert.equal(f.submitLabel, "Save the workshop"); assert.equal(f.tab, "workshop");
   assert.deepEqual(visible(f).map((x) => [x.name, x.kind]), [["enabled", "switch"], ["delayDays", "number"], ["returns", "segmented"], ["returnCostBy", "segmented"]]);
   assert.ok(visible(f).length <= 4 && visible(f).length <= FORM_FIELDS_MAX);
-  assert.deepEqual(f.fields.filter((x) => x.folded).map((x) => x.name), ["vatStatus", "reprintPolicy", "artworkResponsibility"]);
+  assert.deepEqual(f.fields.filter((x) => x.folded).map((x) => x.name), ["vatStatus", "reprintPolicy", "artworkResponsibility", "settlementModes"]);
+  assert.deepEqual([get_("settlementModes").value, get_("settlementModes").options.map((o) => o.value)], ["invoice", ["invoice", "paylink", "invoice,paylink"]], "the ways of settling: one, the other, or both (folded)");
   assert.equal(f.fields.find((x) => x.name === "delayDays").help, undefined, "one help only: the bounds and the default come with the field");
   const get = (name) => f.fields.find((x) => x.name === name);
   assert.deepEqual([get("delayDays").value, get("delayDays").min, get("delayDays").max, get("delayDays").unit, get("enabled").value], ["7", 1, 60, "days", ""], "the default is shown, with its unit and bounds (R20)");

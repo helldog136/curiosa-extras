@@ -201,12 +201,26 @@ test("path: accepted → a statement line at the workshop (amount = frozen quote
   assert.deepEqual(problems(page), []);
   const lines = page.find((b) => b.type === "table");
   assert.equal(lines.searchable, true); assert.deepEqual(lines.filters, [{ column: 4 }]); assert.equal(lines.rows[0][4].text, INVOICE_EN.state_due);
-  assert.ok(lines.rowActions.length <= 2 && lines.rowActions[0].confirm);
-  assert.deepEqual(await invDef.adminActions.markPaid.run(w.S.inv.ctx, { id: lines.rowIds[0] }), { ok: INVOICE_EN.markedPaid });
+  // N9 visuals review: « Mark as paid » only on a row « To be paid », in the column « To do », opening its window (never a button on every row)
+  assert.equal(lines.rowActions, undefined);
+  assert.deepEqual(lines.rows[0][5], { text: INVOICE_EN.markPaid, href: `?paid=${lines.rowIds[0]}` });
+  const dlg = await invDef.adminPanel(w.S.inv.ctx, { query: { paid: lines.rowIds[0] } });
+  assert.deepEqual([dlg[0].type, dlg[0].presentation, dlg[0].action, dlg[0].submitLabel, dlg[0].fields[0].value], ["adminForm", "dialog", "markPaid", INVOICE_EN.markPaid, lines.rowIds[0]]);
+  assert.deepEqual(problems(dlg), []);
+  assert.deepEqual(await invDef.adminActions.markPaid.run(w.S.inv.ctx, { id: lines.rowIds[0] }), { ok: INVOICE_EN.markedPaid, redirect: "?" });
+  const after = (await invDef.adminPanel(w.S.inv.ctx, { query: {} })).find((b) => b.type === "table");
+  assert.deepEqual([after.rows[0][4].text, after.rows[0][5]], [INVOICE_EN.state_paid, ""], "a paid row has nothing to do");
+  assert.deepEqual((await invDef.adminPanel(w.S.inv.ctx, { query: { paid: lines.rowIds[0] } }))[0], { type: "banner", tone: "warning", text: INVOICE_EN.notDue });
   assert.deepEqual(await invDef.adminActions.markPaid.run(w.S.inv.ctx, { id: lines.rowIds[0] }), { error: INVOICE_EN.notDue }, "twice: nothing more");
   assert.equal((await latest(w.S, "workshop")).settlement.state, "paid", "read back through status, never taken from the notice");
   await sync(w);
   assert.equal((await latest(w.C, "client")).settlement.state, "paid", "paid on both sides");
+  // N9-4: the shop that sells cannot check it: « Paid, according to the workshop »; the workshop reads its own word
+  const crow = (await panel(w.C)).find((b) => b.type === "table" && b.columns?.includes(EN.netColShop)).rows[0];
+  assert.match(crow.find((c) => c?.badge)?.title ?? "", new RegExp(EN.netSettleClient_paid));
+  assert.equal(EN.netSettleClient_paid, "Paid, according to the workshop"); assert.equal(FR.netSettleClient_paid, "Payé, selon l'atelier");
+  const wrow = (await panel(w.S)).find((b) => b.type === "table" && b.columns?.includes(EN.netColShop)).rows[0];
+  assert.match(wrow.find((c) => c?.badge)?.title ?? "", new RegExp(EN.netSettle_paid));
   for (const c of ["lines", "statements", "refs"]) assert.ok(!/Sentinelle|Imaginaire|camille/i.test(JSON.stringify(w.S.inv.ctx.api.store.dump(c))), c);
   assert.ok(w.S.ctx.dumpLog().filter((l) => l.action === "shop.net.order").every((l) => Object.values(l.data).every((x) => /^[A-Za-z0-9_-]+$/.test(String(x)))));
   assert.ok(w.S.ctx.dumpLog().some((l) => l.action === "shop.net.order" && l.data.state === "settle_paid"), "the journal says the settlement moved, with ids and states only");
@@ -261,7 +275,7 @@ test("statements: numbers continuous from 1 under 50 sequential issues and 10 at
   assert.deepEqual(await Inv.issue(ctx, SAMPLE.netOrder.pairingId, { before: Date.now() + 1 }), { ok: false, reason: "empty" });
   // no code of the module writes a statement after it is made
   const src = fs.readFileSync(new URL("service.mjs", INV_DIR), "utf8");
-  assert.equal((src.match(/"statements"/g) ?? []).length, 4, "statements: add, getByKey (twice), page: never update or remove");
+  assert.equal((src.match(/"statements"/g) ?? []).length, 5, "statements: add, getByKey (three times: one in recover), page: never update or remove");
   // the monthly task: the month before, once
   const ctx2 = invoiceAlone();
   await Inv.open(ctx2, { netOrder: order(300), quote: SAMPLE.quote, role: "workshop" }, Date.UTC(2026, 10, 20));
@@ -269,6 +283,60 @@ test("statements: numbers continuous from 1 under 50 sequential issues and 10 at
   assert.deepEqual(await Inv.issueDue(ctx2, Date.UTC(2026, 11, 1, 1)), [1]);
   assert.deepEqual(await Inv.issueDue(ctx2, Date.UTC(2026, 11, 1, 2)), [], "replayed: nothing");
   assert.equal((await Inv.getStatement(ctx2, 1)).period, "2026-11");
+});
+test("N9-1: a stop between the write of a statement and the update of its counter is caught up: the next issue takes that statement as issued (counter and lines), never « taken »", async () => {
+  const ctx = invoiceAlone();
+  await Inv.open(ctx, { netOrder: order(1), quote: SAMPLE.quote, role: "workshop" });
+  assert.deepEqual(await Inv.issue(ctx, SAMPLE.netOrder.pairingId, { before: Date.now() + 1 }), { ok: true, no: 1 });
+  await Inv.open(ctx, { netOrder: order(2), quote: SAMPLE.quote, role: "workshop" });
+  // the crash: the statement is written, then the store stops before the counter and the lines are updated
+  const store = ctx.api.store, update = store.update.bind(store), add = store.add.bind(store);
+  let crash = true;
+  store.add = async (c, d, o) => { const r = await add(c, d, o); if (crash && c === "statements") { crash = false; throw new Error("stopped"); } return r; };
+  await assert.rejects(Inv.issue(ctx, SAMPLE.netOrder.pairingId, { before: Date.now() + 1 }));
+  store.add = add;
+  assert.equal(ctx.api.store.dump("config")[0].data.last, 1, "the counter was not updated");
+  assert.ok(await Inv.getStatement(ctx, 2), "statement 2 was written");
+  // the next issue recovers: counter → 2, the line of order 2 belongs to statement 2, a new line goes into statement 3
+  await Inv.open(ctx, { netOrder: order(3), quote: SAMPLE.quote, role: "workshop" });
+  assert.deepEqual(await Inv.issue(ctx, SAMPLE.netOrder.pairingId, { before: Date.now() + 1 }), { ok: true, no: 3 });
+  const lines = ctx.api.store.dump("lines").map((r) => [r.data.number, r.data.statementNo]).sort();
+  assert.deepEqual(lines, [["N1", 1], ["N2", 2], ["N3", 3]]);
+  assert.equal((await Inv.getStatement(ctx, 3)).lines.length, 1, "order 2 is not counted twice");
+  assert.deepEqual(await Inv.issue(ctx, SAMPLE.netOrder.pairingId, { before: Date.now() + 1 }), { ok: false, reason: "empty" });
+  void update;
+});
+test("N9-2: the shop compares every total a mode answers with its own frozen quote: a mode that reports another total opens nothing (cancelled at the mode), changes no state, is counted and says it", async () => {
+  const w = await world({ mode: "fake" });
+  const sx = await accepted(w);
+  assert.equal(sx.settlement.state, "due");
+  // a mode that now reports another total: the state it says is not applied
+  const x = w.S.fake.refs.get(sx.settlement.ref);
+  x.total += 1; w.S.fake.paid(sx.settlement.ref);
+  assert.deepEqual(await Settle.refresh(w.S.ctx, sx), { ok: false, reason: "mismatch" });
+  const y = await latest(w.S, "workshop");
+  assert.deepEqual([y.settlement.state, y.settleMismatch], ["due", 1]);
+  assert.ok(w.S.ctx.dumpLog().some((l) => l.action === "shop.net.order" && l.data.state === "settle_mismatch"));
+  const row = (await panel(w.S)).find((b) => b.type === "table" && b.columns?.includes(EN.netColShop)).rows[0];
+  assert.match(row.find((c) => c?.badge)?.title ?? "", new RegExp(EN.netSettleMismatch));
+  // a mode whose opening answers another total: nothing kept, the opening is cancelled at the mode
+  const w2 = await world({ mode: "fake" });
+  const status = w2.S.fake.status;
+  w2.S.fake.status = (a) => { const r = status(a); return r.ok ? { ...r, totalCents: r.totalCents * 2 } : r; };
+  const x2 = await accepted(w2);
+  assert.equal(x2.settlement, undefined, "nothing opened");
+  assert.equal(x2.settleMismatch, 1);
+  assert.equal([...w2.S.fake.refs.values()][0].state, "cancelled");
+  await Settle.sync(w2.S.ctx);
+  assert.equal((await latest(w2.S, "workshop")).settleMismatch, 1, "the pass does not open it again");
+});
+test("N9-3: no text promises numbers « without a gap » or equates a statement with an invoice", () => {
+  const files = ["modules/shop-settle-invoice/README.md", "modules/shop-settle-invoice/module.json", "showcase/modules/shop-settle-invoice/entry.en.md", "showcase/modules/shop-settle-invoice/entry.fr.md", "showcase/modules/shop-settle-invoice/entry.json", "docs/changelog-parts/shop-settle-invoice.md"];
+  for (const f of files) {
+    const t = fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+    assert.ok(!/without a gap|sans trou|never skipped|continuous|continus/i.test(t), f);
+    assert.ok(!/«\s*(Invoice|Facture)\s*»/.test(t), `${f}: never « Invoice » as a name`);
+  }
 });
 test("mutation: a cancellation that corrects the issued statement instead of adding a credit line fails the test", async () => {
   const Mut = await mutant(INV_DIR, "service.mjs", "  if (credit && !(await ctx.api.store.getByKey(\"lines\", creditKey(l.netOrderId)))) {",
@@ -322,10 +390,13 @@ test("degraded: no mode module → « Not configured » card with the offer to i
   const w = await world({ mode: "none" });
   const tab = await PA.pairingBlocks(w.S.ctx, {});
   const card = tab.find((b) => b.type === "connection");
-  assert.deepEqual([card.state, card.summary, card.reason, card.setup[0].type, card.setup[0].service], ["notConfigured", "lune_douce", EN.settleReasonMissing, "suggestInstall", "shop.settlement"]);
+  assert.deepEqual([card.state, card.summary, card.reason, card.setup[0].type, card.setup[0].service], ["notConfigured", "lune_douce", EN.settleReasonMissing_invoice, "suggestInstall", "shop.settlement"]);
   assert.equal(card.title, "Settlement · Statement of orders");
+  // N9 visuals review: « Degraded » is said once (the card); the row keeps its own state, its tooltip says its orders wait; the filter has no « Degraded »
   const table = tab.find((b) => b.type === "table");
-  assert.ok(table.rows[0].some((c) => c?.text === EN.pairState_degraded));
+  const pill = table.rows[0].find((c) => c?.badge);
+  assert.deepEqual([pill.text, pill.title], [EN.pairState_paired, EN.settleRowTip]);
+  assert.ok(!JSON.stringify(table).includes("Degraded"));
   assert.deepEqual(problems(tab), []);
   await buy(w); await sync(w);
   assert.equal(await latest(w.S, "workshop"), undefined, "the workshop takes no order");
@@ -334,7 +405,12 @@ test("degraded: no mode module → « Not configured » card with the offer to i
   const fake = fakeMode({ ready: false });
   const unplug = plugMode(w.S.ctx, fake, { id: "id-fake-mode" });
   const card2 = (await PA.pairingBlocks(w.S.ctx, {})).find((b) => b.type === "connection");
-  assert.deepEqual([card2.state, card2.primary.href], ["degraded", "/admin/instances/id-fake-mode"]);
+  assert.deepEqual([card2.state, card2.primary.href, card2.edit.href], ["degraded", "/admin/instances/id-fake-mode", "/admin/instances/id-fake-mode"], "one destination: the core draws one button");
+  // ONE main button (R3): the card's; every other form of the tab is secondary
+  const tab2 = await PA.pairingBlocks(w.S.ctx, {});
+  assert.equal(tab2.filter((b) => b.type === "adminForm" && b.presentation !== "dialog" && b.submitStyle !== "secondary").length, 0);
+  assert.deepEqual(problems(tab2), []);
+  assert.equal((tab2.filter((b) => b.type === "connection").length), 1);
   // ready: no card, and the order goes through on the next pass
   fake.ready = true;
   assert.equal((await PA.pairingBlocks(w.S.ctx, {})).some((b) => b.type === "connection"), false, "all is well: nothing drawn");
@@ -362,7 +438,7 @@ test("kill switch: a suspended pairing (or a paused shop) opens nothing, forward
   assert.equal((await latest(w.S, "workshop")).settlement.events.shipped, false);
   // the mode says paid: the shop does not move while suspended
   w.S.fake.paid(sx.settlement.ref);
-  assert.deepEqual(await Settle.consumer.check(w.S.ctx, { ref: sx.settlement.ref }), { ok: true, open: false });
+  assert.deepEqual(await Settle.consumer.check(w.S.ctx, { ref: sx.settlement.ref }), { ok: true, open: false, productOpen: true });
   assert.equal((await Settle.consumer.notify(w.S.ctx, { ref: sx.settlement.ref })).ok, false);
   assert.equal((await latest(w.S, "workshop")).settlement.state, "due");
   // nothing is opened while suspended either
@@ -388,13 +464,13 @@ test("kill switch with the invoice module: « Mark as paid » is refused while t
 });
 
 // ── 8. Texts ──────────────────────────────────────────────────────────────────────────────────────────────────
-const SHOP_KEYS = ["netSettleBlocked", "netSettle_due", "netSettle_paid", "netSettle_cancelled", "settleCardTitle", "settleReasonMissing", "settleReasonNotReady", "settleSuggest", "settleOpenModule", "pairState_degraded", "settle_invoice", "errWorkshop_settlementModes"];
-const INV_LABELS = ["colOrder", "colShop", "colDate", "colAmount", "colState", "colStatement", "colMonth", "colItems", "colShipping", "markPaid", "open", "back", "downloadLines", "downloadStatement", "state_due", "state_paid", "state_cancelled", "state_credit"];
+const SHOP_KEYS = ["netSettleBlocked", "netSettle_due", "netSettle_paid", "netSettle_cancelled", "netSettleClient_paid", "netSettleMismatch", "settleCardTitle", "settleReasonMissing_invoice", "settleReasonNotReady", "settleSuggest_invoice", "settleOpenModule", "settleRowTip", "settle_invoice", "errWorkshop_settlementModes"];
+const INV_LABELS = ["colTodo", "colOrder", "colShop", "colDate", "colAmount", "colState", "colStatement", "colMonth", "colItems", "colShipping", "markPaid", "open", "back", "downloadLines", "downloadStatement", "state_due", "state_paid", "state_cancelled", "state_credit"];
 test("texts: both modules in both languages with the same {variables}; labels short; sentences short and polite; no code word, no hedge, no business, legal or tax word; « statement », never « invoice »", () => {
   assert.deepEqual(Object.keys(INVOICE_EN).sort(), Object.keys(INVOICE_FR).sort());
   assert.deepEqual(Object.keys(EN).sort(), Object.keys(FR).sort());
   const vars = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join();
-  const sets = [["shop", EN, FR, SHOP_KEYS, ["netSettle_due", "netSettle_paid", "netSettle_cancelled", "settleOpenModule", "pairState_degraded", "settle_invoice"]], ["shop-settle-invoice", INVOICE_EN, INVOICE_FR, Object.keys(INVOICE_EN), INV_LABELS]];
+  const sets = [["shop", EN, FR, SHOP_KEYS, ["netSettle_due", "netSettle_paid", "netSettle_cancelled", "netSettleClient_paid", "settleOpenModule", "settle_invoice"]], ["shop-settle-invoice", INVOICE_EN, INVOICE_FR, Object.keys(INVOICE_EN), INV_LABELS]];
   for (const [id, en, fr, keys, labels] of sets) {
     for (const k of keys) { assert.ok(en[k] && fr[k], `${id} ${k}`); assert.equal(vars(fr[k]), vars(en[k]), `${id} ${k}`); }
     for (const [lang, l] of [["en", en], ["fr", fr]]) {

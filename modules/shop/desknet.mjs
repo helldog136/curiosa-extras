@@ -62,14 +62,16 @@ export async function notify(ctx, key, vars = {}, now = Date.now()) {
 }
 
 /** The button of the next step of this shop on an order (a text key of the shop). */
-const TODO_LABEL = { approve: "netSeeProof", proof: "netProofSend", accept: "netAccept", ship: "netShip" };
+const TODO_LABEL = { approve: "netSeeProof", proof: "netProofSend", accept: "netAccept", ship: "netShip", pay: "netPay", redo: "netPaymentRedo" };
+/** Where the next step leads: the payment page itself (pay: a plain link, opened by the person), the module that makes payment links (redo), or the order. */
+const todoLink = (x, kind) => (kind === "pay" ? { href: x.settlement.action.href, dialog: false } : kind === "redo" ? { href: `/admin/instances/${x.settlement?.provider ?? ""}`, dialog: false } : { href: `?no=${x._row}`, dialog: kind !== "approve" });
 /** A network order as the messaging may know it (on either side). */
 export async function order(ctx, netOrderId) {
   const NO = await netOrders();
   const x = (await NO.getNetOrder(ctx, "client", "", netOrderId)) ?? (await NO.listNetOrders(ctx)).find((y) => y.role === "workshop" && y.id === netOrderId) ?? null;
   if (!x) return null;
   const kind = NO.todoOf(x);
-  const todo = kind ? { label: TODO_LABEL[kind], href: `?no=${x._row}`, dialog: kind !== "approve" } : null;
+  const todo = kind ? { label: TODO_LABEL[kind], ...todoLink(x, kind) } : null;
   return { open: !NO.ENDED.includes(x.state), held: NO.holdActive(x), title: String(x.title ?? ""), pairingId: x.pairing, frieze: Frieze.stepsOf(x), todo };
 }
 /** The network orders the person may name in a new « problem » ticket: { id, pairingId, label }, most recent first. */

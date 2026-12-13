@@ -35,7 +35,68 @@ export function plugMode(shopCtx, methods, { id = "id-settle", name = "Settlemen
   return () => { const i = mine.findIndex((p) => p.id === id); if (i >= 0) mine.splice(i, 1); };   // unplug: the module is uninstalled
 }
 
+const PAY = new URL("../../modules/shop-settle-paylink/", import.meta.url);
+const paylinkDef = (await import("../../modules/shop-settle-paylink/index.mjs")).default;
+const readPay = (f) => JSON.parse(fs.readFileSync(new URL(f, PAY), "utf8"));
+export const PAYLINK_MANIFEST = readPay("module.json");
+export const PAYLINK_EN = readPay("locales/en.json"), PAYLINK_FR = readPay("locales/fr.json");
+
+/**
+ * A payment module (contract `payment.provider` v1) kept in memory: `mode` "test" or "live", `ready`, `problems`; one payment page per idempotency key; `pay(ref)`
+ * (with another amount: `pay(ref, cents)`), `set(ref, state)`. Every page address carries `secret` (a sentinel a test looks for in journals and mails).
+ */
+export function fakeProvider({ mode = "test", ready = true, problems = [], secret = "PAGESECRETzz", name = "Fakepay" } = {}) {
+  const pages = new Map(), byKey = new Map();
+  const p = {
+    mode, ready, problems, created: [], reads: 0,
+    describe: () => ({ id: "fakepay", name, mode: p.mode, ready: p.ready, problems: p.problems }),
+    createCheckout: (a = {}) => {
+      if (!p.ready || p.mode !== "test") return { ok: false, reason: "not_ready" };
+      if (byKey.has(a.idempotencyKey)) return { ok: true, ...byKey.get(a.idempotencyKey), reused: true };
+      const providerRef = `fp_${pages.size + 1}`;
+      const page = { providerRef, checkoutUrl: `https://pay.example.test/c/${secret}${pages.size + 1}` };
+      pages.set(providerRef, { state: "open", amount: a.amount, currency: a.currency, args: a });
+      byKey.set(a.idempotencyKey, page);
+      p.created.push(a);
+      return { ok: true, ...page, expiresAt: null };
+    },
+    getStatus: ({ providerRef } = {}) => { p.reads++; const x = pages.get(providerRef); return x ? { ok: true, state: x.state, amount: x.paidAmount ?? x.amount, currency: x.currency, paidAt: null, refunded: 0 } : { ok: false, reason: "unknown" }; },
+    refund: () => ({ ok: false, reason: "rejected" }),
+    pay: (ref, cents = null) => { const x = pages.get(ref); x.state = "paid"; if (cents !== null) x.paidAmount = cents; },
+    set: (ref, state) => { pages.get(ref).state = state; },
+    pages,
+  };
+  return p;
+}
+/** The methods of a payment module as `serviceInstances` wants them (each called with `(args)`). */
+const methodsOfProvider = (prov) => Object.fromEntries(["describe", "createCheckout", "getStatus", "refund"].map((m) => [m, (args) => prov[m](args)]));
+
 let n = 0;
+/**
+ * The REAL module shop-settle-paylink in its own fake context. `providers`: [{ instance, name, methods }] or one fake provider; `consumer`: the shop's
+ * "shop.settlement.consumer" (default: open, product offered). → { ctx, methods }
+ */
+export function paylinkCtx({ providers = [], consumer = null, locale = "en", siteUrl = "https://etoile.example.test" } = {}) {
+  const key = `pay${++n}`;
+  const list = (Array.isArray(providers) ? providers : [providers]).map((x, i) => (x.methods ? x : { instance: `prov${i + 1}`, name: x.describe().name, methods: methodsOfProvider(x) }));
+  const ctx = fakeCtx({
+    key, moduleId: "shop-settle-paylink", permissions: PAYLINK_MANIFEST.permissions, logEvents: PAYLINK_MANIFEST.logEvents, messages: locale === "fr" ? PAYLINK_FR : PAYLINK_EN, locale, defaultLocale: "en", locales: ["en", "fr"], siteUrl,
+    services: { [Settle.CONSUMER]: consumer ?? { check: () => ({ ok: true, open: true, productOpen: true }), notify: () => ({ ok: true }) } },
+    serviceInstances: { "payment.provider": list },
+  });
+  ctx.api.store = memStore({ start: Date.now() - 3_600_000 });
+  ctx.instance.id = `inst-${key}`;
+  ctx.can = () => true;
+  const svc = paylinkDef.services[Settle.SERVICE];
+  return { ctx, methods: Object.fromEntries(Object.entries(svc).map(([m, fn]) => [m, (args) => fn(ctx, args)])) };
+}
+/** The real payment-link module for this shop, linked both ways, with these payment modules. → { ctx, methods, unplug } */
+export function plugPaylink(shopCtx, providers, opts = {}) {
+  const r = paylinkCtx({ ...opts, providers, consumer: { check: (a) => Settle.consumer.check(shopCtx, a), notify: (a) => Settle.consumer.notify(shopCtx, a) } });
+  const unplug = plugMode(shopCtx, r.methods, { id: `id-${r.ctx.instance.key}`, name: "Payment link" });
+  return { ...r, unplug };
+}
+
 /** The real invoice module for this shop. → { ctx (the module's), methods, unplug } */
 export function plugInvoice(shopCtx, { locale = "en" } = {}) {
   const key = `inv${++n}`;

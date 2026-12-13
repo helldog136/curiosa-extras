@@ -29,7 +29,6 @@
   "vat_charged": "VAT charged",
   "vat_notCharged": "No VAT charged",
   "markPaid": "Mark as paid",
-  "markPaidConfirm": "Mark this order as paid? The other shop sees it as paid.",
   "markedPaid": "Marked as paid.",
   "notDue": "This order is not waiting to be paid.",
   "pairingClosed": "The pairing with this shop is suspended, or the shop is paused. Resume it in the Shop first.",
@@ -43,5 +42,7 @@
   "downloadLines": "Download all lines (CSV)",
   "downloadStatement": "Download the statement (CSV)",
   "statementTitle": "Statement {no} · {name} · {month} · {total}",
-  "statementGone": "This statement does not exist. Go back to the list."
+  "statementGone": "This statement does not exist. Go back to the list.",
+  "colTodo": "To do",
+  "markPaidTitle": "Mark as paid · {what}"
 }

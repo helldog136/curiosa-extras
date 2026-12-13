@@ -1,6 +1,7 @@
 // Statements between shops (beta): the module's page, only for the right settlement.manage (sensitive; Administration yes, Editorial no). Top to bottom: one
-// sentence (R1), ONE table of the order lines (live search, a filter on the state, « Mark as paid » with its confirmation), the table of the statements (« Open »
-// shows one statement with its file), and the file of all lines. Never on a screen: an address, a customer's name, a key.
+// sentence (R1), ONE table of the order lines (live search, a filter on the state; « Mark as paid » only on the rows « To be paid », in the column « To do », which
+// opens its confirmation in a window: never a button repeated on every row, R14 and R16), the table of the statements (« Open » shows one statement with its
+// file), and the file of all lines. Never on a screen: an address, a customer's name, a key.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const L = await import(`./lib.mjs${v}`);
 const S = await import(`./service.mjs${v}`);
@@ -19,12 +20,13 @@ export async function adminPanel(ctx, { query } = {}) {
   const no = Number(query?.statement);
   if (Number.isSafeInteger(no) && no > 0) return statementPage(ctx, no);
   const [lines, statements] = await Promise.all([S.listLines(ctx), S.listStatements(ctx)]);
-  const blocks = [{ type: "markdown", text: ctx.t("intro") }];
+  const paid = typeof query?.paid === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(query.paid) ? await markPaidDialog(ctx, query.paid) : [];
+  const blocks = [...paid, { type: "markdown", text: ctx.t("intro") }];
+  const todo = (l) => (l.kind === "order" && l.state === "due" ? { text: ctx.t("markPaid"), href: `?paid=${l._row}` } : "");
   blocks.push({
-    type: "table", touch: true, columns: [ctx.t("colOrder"), ctx.t("colShop"), ctx.t("colDate"), ctx.t("colAmount"), ctx.t("colState")], searchable: true, filters: [{ column: 4 }], truncate: [0, 1], pageSize: 50,
+    type: "table", touch: true, columns: [ctx.t("colOrder"), ctx.t("colShop"), ctx.t("colDate"), ctx.t("colAmount"), ctx.t("colState"), ctx.t("colTodo")], searchable: true, filters: [{ column: 4 }], truncate: [0, 1], pageSize: 50,
     empty: ctx.t("emptyLines"), rowIds: lines.map((l) => l._row),
-    rows: lines.map((l) => [{ text: `${l.number} · ${whatOf(ctx, l)}`, title: l.statementNo ? ctx.t("inStatement", { no: L.noText(l.statementNo) }) : ctx.t("notInStatement") }, l.peerName || "—", day(ctx, l.date), L.money(l.totalCents, l.currency, ctx.locale), pillOf(ctx, l)]),
-    rowActions: [{ label: ctx.t("markPaid"), action: "markPaid", confirm: ctx.t("markPaidConfirm") }],
+    rows: lines.map((l) => [{ text: `${l.number} · ${whatOf(ctx, l)}`, title: l.statementNo ? ctx.t("inStatement", { no: L.noText(l.statementNo) }) : ctx.t("notInStatement") }, l.peerName || "—", day(ctx, l.date), L.money(l.totalCents, l.currency, ctx.locale), pillOf(ctx, l), todo(l)]),
   });
   blocks.push({ type: "heading", text: ctx.t("statementsTitle") });
   blocks.push({
@@ -35,6 +37,16 @@ export async function adminPanel(ctx, { query } = {}) {
   });
   if (lines.length) blocks.push({ type: "download", name: "lines", label: ctx.t("downloadLines") });
   return blocks;
+}
+
+/** « Mark as paid » of one line « To be paid »: a window with what it is, what it does, and ONE button. */
+async function markPaidDialog(ctx, rowId) {
+  const l = await S.lineOfRow(ctx, rowId);
+  if (!l || l.kind !== "order" || l.state !== "due") return [{ type: "banner", tone: "warning", text: ctx.t(l ? "notDue" : "notFound") }];
+  return [{
+    type: "adminForm", touch: true, presentation: "dialog", cancelHref: "?", action: "markPaid", title: ctx.t("markPaidTitle", { what: `${l.number} · ${whatOf(ctx, l)} · ${L.money(l.totalCents, l.currency, ctx.locale)}` }),
+    submitLabel: ctx.t("markPaid"), fields: [{ name: "id", kind: "hidden", value: l._row }],
+  }];
 }
 
 /** One statement: its number, shop, month and total in the title, its frozen lines, and its file. */
@@ -62,7 +74,7 @@ export const adminActions = {
       const l = await S.lineOfRow(ctx, String(values?.id ?? ""));
       if (!l) return fail(ctx, "notFound");
       const r = await S.markPaid(ctx, l);
-      if (r.ok) return { ok: ctx.t("markedPaid") };
+      if (r.ok) return { ok: ctx.t("markedPaid"), redirect: "?" };
       return fail(ctx, { state: "notDue", closed: "pairingClosed", shop: "shopMissing" }[r.reason] ?? "notDue");
     },
   },

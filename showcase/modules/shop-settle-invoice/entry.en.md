@@ -3,7 +3,7 @@
 Keeps a statement of the orders other shops place with your workshop. Not yet published: it is still being built.
 
 - One line per order, with the amounts of the price your workshop gave.
-- One statement per shop each month, numbered without a gap.
+- One statement per shop each month, numbered in order.
 - Mark an order as paid: the other shop sees it as paid.
 
 ## Why you will like it

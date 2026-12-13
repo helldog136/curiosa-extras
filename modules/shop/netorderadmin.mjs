@@ -28,8 +28,19 @@ const fail = (ctx, key) => ({ error: ctx.t(key) });
 /** Text of another shop on one line, bounded (it is shown, never interpreted). */
 const flat = (s, max) => L.clipText(String(s ?? "").replace(/\s+/g, " ").trim(), max);
 const PILL = { toAccept: "warn", toProof: "warn", toApprove: "warn", proofSent: "neutral", waiting: "neutral", accepted: "info", refused: "danger", shipped: "info", delivered: "ok", cancelled: "neutral", failed: "danger" };
-/** The settlement's state in the person's words (tooltip of the state pill); a state not listed here shows nothing. */
-const SETTLE_WORD = { due: "netSettle_due", paid: "netSettle_paid", cancelled: "netSettle_cancelled" };
+/**
+ * The settlement's state in the person's words (tooltip of the state pill), by way of settling; a state not listed here shows nothing. On the shop that sells,
+ * « paid » is what the workshop says (N9-4: it cannot check it), so it reads « Paid, according to the workshop ».
+ */
+const SETTLE_WORD = {
+  invoice: { due: "netSettle_due", paid: "netSettle_paid", cancelled: "netSettle_cancelled" },
+  paylink: { pending: "netPay_pending", paid: "netPay_paid", failed: "netPay_failed", cancelled: "netPay_cancelled", held: "netPay_held" },
+};
+const settleWord = (ctx, x) => {
+  const st = x.settlement?.state, key = SETTLE_WORD[x.settlement?.mode]?.[st];
+  if (!key) return "";
+  return ctx.t(x.role === "client" && st === "paid" ? "netSettleClient_paid" : key);
+};
 const pillOf = (x) => {
   if (x.state === "requested") return x.role === "workshop" ? (x.proofSkip === true ? "toAccept" : "toProof") : "waiting";
   if (x.state === "proof") return x.role === "workshop" ? "proofSent" : "toApprove";
@@ -51,6 +62,7 @@ const namesOf = async (ctx) => new Map((await Pair.listPairings(ctx)).map((p) =>
 export async function pageOf(ctx, rowId) {
   if (!can(ctx)) return null;
   const x = await NO.byRow(ctx, rowId);
+  if (x?.role === "client" && NO.todoOf(x) === "pay") return payPage(ctx, x);
   if (x?.state !== "proof") return null;
   if (x.role === "client") return proofPage(ctx, x);
   const t = await Desk.getTicket(ctx, x.pairing, `o${x.id}`);
@@ -79,6 +91,21 @@ async function proofPage(ctx, x) {
   ];
 }
 
+/**
+ * The order to pay (the shop that sells, way of settling « paylink », beta, test only): a page of its own with the frieze and ONE plain « Pay » link to the payment
+ * page the workshop's payment module made (opened in a new tab: never inside this page). Paying here changes nothing by itself: the workshop reads the payment back.
+ */
+async function payPage(ctx, x) {
+  const back = { type: "links", touch: true, items: [{ label: ctx.t("back"), href: HERE }] };
+  const p = await Pair.getPairing(ctx, x.pairing);
+  const name = p ? (p.peerName || PA.hostOf(p.peerUrl)) : "";
+  const blocks = [{ type: "heading", text: ctx.t("netPayTitle", { qty: x.qty, title: x.title ?? "", name }) }, back];
+  const frieze = Fz.friezeBlock(ctx, Fz.stepsOf(x));
+  if (frieze) blocks.push(frieze);
+  blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("netPay"), href: x.settlement.action.href }] });
+  return blocks;
+}
+
 /** The window the address asks for (`?no=<row>`, `?refuse=<row>`), or nothing. */
 export async function dialogBlocks(ctx, q) {
   if (!can(ctx)) return [];
@@ -97,7 +124,9 @@ export async function sectionBlocks(ctx) {
 
 /** Each line of « To do by you » is one button; this many at most (the tables below hold the rest, with their search). */
 export const TODO_MAX = 8;
-const TODO_KEY = { approve: "netTodoApprove", proof: "netTodoProof", accept: "netTodoAccept", ship: "netTodoShip" };
+const TODO_KEY = { approve: "netTodoApprove", proof: "netTodoProof", accept: "netTodoAccept", ship: "netTodoShip", pay: "netTodoPay", redo: "netTodoRedo" };
+/** Where a line of « To do by you » leads: the window of the order, the page of the proof or of the payment, or (redo) the page of the module that makes the links. */
+const todoHref = (x, kind) => (kind === "redo" ? { href: `/admin/instances/${x.settlement?.provider ?? ""}` } : { href: `?no=${x._row}`, ...(["approve", "pay"].includes(kind) ? {} : { presentation: "dialog" }) });
 /**
  * « To do by you », first on the main page: only what THIS shop must do now, each fact once, each line one button. Nothing at all when there is nothing to do.
  * The refunds need the right `setup` (their button opens the refund window); the rest needs `network.orders`. Customer orders that a refusal flagged are counted here,
@@ -121,7 +150,8 @@ export async function todoBlocks(ctx) {
       const kind = NO.todoOf(x);
       if (!kind) continue;
       const what = x.role === "client" ? `${x.orderNumber} · ${x.qty} × ${x.title ?? ""}` : `${x.qty} × ${x.title ?? ""}`;
-      lines.push({ type: "links", touch: true, items: [{ label: L.clipText(ctx.t(TODO_KEY[kind], { what }), 60), href: `?no=${x._row}`, ...(kind === "approve" ? {} : { presentation: "dialog" }) }] });
+      if (kind === "redo" && !/^[A-Za-z0-9_.:-]{1,80}$/.test(String(x.settlement?.provider ?? ""))) continue;
+      lines.push({ type: "links", touch: true, items: [{ label: L.clipText(ctx.t(TODO_KEY[kind], { what }), 60), ...todoHref(x, kind) }] });
     }
     for (const t of await Desk.waitingTickets(ctx)) lines.push({ type: "links", touch: true, items: [{ label: L.clipText(ctx.t("netTodoAnswer", { n: t.number, subject: t.subject }), 60), href: `?ticket=${t.row}` }] });
   }
@@ -138,7 +168,7 @@ function table(ctx, list, names) {
   const rows = list.map((x) => {
     const what = x.role === "workshop" ? `${x.qty} × ${x.title}` : `${x.orderNumber} · ${x.qty} × ${x.title ?? ""}`;
     const key = pillOf(x);
-    const settled = SETTLE_WORD[x.settlement?.state] ? ctx.t(SETTLE_WORD[x.settlement.state]) : "";   // the settlement's state, as the workshop's mode module says it
+    const settled = [settleWord(ctx, x), x.role === "workshop" && Number(x.settleMismatch) > 0 ? ctx.t("netSettleMismatch") : ""].filter(Boolean).join(" · ");   // the settlement's state, as the workshop's mode module says it
     const tip = [x.state === "refused" && x.role === "client" ? `${ctx.t(`netReason_${x.reason}`)} · ${flat(x.ideas, 300)}` : x.tracking ? flat(x.tracking, 80) : "", settled].filter(Boolean).join(" · ");
     const state = { text: ctx.t(`netState_${key}`), badge: PILL[key] ?? "neutral", ...(tip ? { title: tip } : {}) };
     const dir = x.role === "workshop" ? { text: ctx.t("netDir_in"), badge: "info" } : { text: ctx.t("netDir_out"), badge: "accent" };
@@ -169,6 +199,7 @@ async function openDialog(ctx, rowId, names) {
       { name: "preview", label: ctx.t("netFPreview"), kind: "gallery", accept: ["image"], max: 1, min: 1, required: true, value: "[]", help: ctx.t("netPreviewHelp") },
       { name: "note", label: ctx.t("netFNote"), kind: "textarea", value: "", example: ctx.t("netExNote") },
       { name: "dimensions", label: ctx.t("netFSize"), value: "", example: ctx.t("netExSize"), folded: true }] }];
+  if (x.state === "accepted" && !(await NO.productionAllowed(ctx, x))) return [{ type: "banner", tone: "warning", text: ctx.t("netNotPaid") }];
   if (x.state === "accepted") return [{ ...base, action: "netOrderShip", title: ctx.t("netShipTo", { address: addressOf(ctx, x) }), submitLabel: ctx.t("netShip"), fields: [hidden(x), { name: "tracking", label: ctx.t("trackingNumber"), value: "", example: "TRK-0001" }] }];
   if (x.state === "shipped") return [{ ...base, action: "netOrderDeliver", title: ctx.t("netShipTo", { address: addressOf(ctx, x) }), submitLabel: ctx.t("netDeliver") }];
   if (x.erasedAt) return [{ type: "banner", tone: "warning", text: ctx.t("netErased") }];
@@ -260,14 +291,14 @@ export const actions = {
     const x = await workshopRow(ctx, values);
     if (!x) return fail(ctx, "notFound");
     const r = await NO.ship(ctx, x, { tracking: values.tracking });
-    return r.ok ? { ok: ctx.t("netOrderShipped") } : fail(ctx, "netNotWaiting");
+    return r.ok ? { ok: ctx.t("netOrderShipped") } : fail(ctx, r.reason === "unpaid" ? "netNotPaid" : "netNotWaiting");
   },
   async netOrderDeliver(ctx, values) {
     if (!can(ctx)) return fail(ctx, "noRightOrders");
     const x = await workshopRow(ctx, values);
     if (!x) return fail(ctx, "notFound");
     const r = await NO.deliver(ctx, x);
-    return r.ok ? { ok: ctx.t("netOrderDelivered") } : fail(ctx, "netNotWaiting");
+    return r.ok ? { ok: ctx.t("netOrderDelivered") } : fail(ctx, r.reason === "unpaid" ? "netNotPaid" : "netNotWaiting");
   },
   async netOrderHold(ctx, values) {
     if (!can(ctx)) return fail(ctx, "noRightOrders");

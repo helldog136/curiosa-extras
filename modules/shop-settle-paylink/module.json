@@ -1,0 +1,174 @@
+{
+  "apiVersion": 2,
+  "id": "shop-settle-paylink",
+  "name": {
+    "en": "Payment link between shops (beta)",
+    "fr": "Lien de paiement entre boutiques (bêta)"
+  },
+  "version": "0.1.0",
+  "menuGroup": "tools",
+  "minCore": "0.59.0",
+  "description": {
+    "en": "Beta, test mode only. Makes a payment link with your own payment account for each order other shops place with your workshop.",
+    "fr": "Bêta, mode test seulement. Crée un lien de paiement avec votre propre compte de paiement pour chaque commande d'une autre boutique à votre atelier."
+  },
+  "author": "Helldog136",
+  "license": "Curiosa License 1.0",
+  "icon": "🔗",
+  "main": "index.mjs",
+  "type": "utility",
+  "instances": "single",
+  "page": false,
+  "privacy": {
+    "en": "Keeps, for each order between shops: its number, date, product title, quantity, amount, the name of the other shop, and the reference and address of its payment page. No name, e-mail address or postal address of a customer. It never keeps a key: your payment module keeps its own.",
+    "fr": "Garde, pour chaque commande entre boutiques : son numéro, sa date, le titre du produit, la quantité, le montant, le nom de l'autre boutique, et la référence et l'adresse de sa page de paiement. Aucun nom, aucune adresse e-mail ni postale d'un client. Il ne garde jamais de clé : votre module de paiement garde la sienne."
+  },
+  "permissions": [
+    "admin",
+    "storage",
+    "routes"
+  ],
+  "rights": [
+    {
+      "id": "settlement.manage",
+      "label": {
+        "en": "handle payment links between shops",
+        "fr": "gérer les liens de paiement entre boutiques"
+      },
+      "help": {
+        "en": "See the payment links, make a new one, check a payment.",
+        "fr": "Voir les liens de paiement, en créer un nouveau, vérifier un paiement."
+      },
+      "sensitive": true,
+      "default": {
+        "admin": true,
+        "editor": false
+      }
+    }
+  ],
+  "offers": [
+    {
+      "service": "shop.settlement",
+      "version": 1,
+      "each": true
+    }
+  ],
+  "requires": [
+    {
+      "service": "shop.settlement.consumer",
+      "min": 1,
+      "optional": true
+    },
+    {
+      "service": "payment.provider",
+      "min": 1,
+      "optional": true
+    }
+  ],
+  "logEvents": [
+    {
+      "key": "settle.paylink.opened",
+      "fields": [
+        {
+          "key": "order",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Payment link for order {order}",
+        "fr": "Lien de paiement pour la commande {order}"
+      }
+    },
+    {
+      "key": "settle.paylink.paid",
+      "fields": [
+        {
+          "key": "order",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Order {order} paid (test)",
+        "fr": "Commande {order} payée (test)"
+      }
+    },
+    {
+      "key": "settle.paylink.cancelled",
+      "fields": [
+        {
+          "key": "order",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Payment link of order {order} cut",
+        "fr": "Lien de paiement de la commande {order} coupé"
+      }
+    },
+    {
+      "key": "settle.paylink.failed",
+      "fields": [
+        {
+          "key": "order",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Payment link of order {order} ended unpaid",
+        "fr": "Lien de paiement de la commande {order} terminé sans paiement"
+      }
+    },
+    {
+      "key": "settle.paylink.redo",
+      "fields": [
+        {
+          "key": "order",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "New payment link for order {order}",
+        "fr": "Nouveau lien de paiement pour la commande {order}"
+      }
+    },
+    {
+      "key": "settle.paylink.refused",
+      "fields": [
+        {
+          "key": "order",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Payment for order {order} refused: real-payment mode",
+        "fr": "Paiement de la commande {order} refusé : mode paiements réels"
+      }
+    },
+    {
+      "key": "settle.paylink.mismatch",
+      "fields": [
+        {
+          "key": "order",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Payment of order {order}: the amount does not match",
+        "fr": "Paiement de la commande {order} : le montant ne correspond pas"
+      }
+    },
+    {
+      "key": "settle.paylink.late",
+      "fields": [
+        {
+          "key": "order",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Order {order} paid after its link was cut",
+        "fr": "Commande {order} payée après la coupure de son lien"
+      }
+    }
+  ]
+}

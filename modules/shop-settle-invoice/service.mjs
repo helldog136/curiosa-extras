@@ -7,7 +7,8 @@
 //  - `refs`, key `<ref>`: the line of a ref.
 //  - `statements`, key `n|<number>`: a statement, written ONCE (a frozen copy of its lines and its total) and never changed: there is no code that updates one.
 //    A correction is a credit line, which goes into the next statement.
-//  - `config`, key `seq`: the last statement number. Numbers are continuous for this site (one workshop), from 1, never reused.
+//  - `config`, key `seq`: the last statement number. Numbers go in order for this site (one workshop), from 1, never reused. A stop between the write of a
+//    statement and the update of this counter is recovered by the next issue (`recover`): the statement found under the next number is taken as issued.
 import { randomBytes } from "node:crypto";
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const L = await import(`./lib.mjs${v}`);
@@ -156,15 +157,33 @@ const pending = (l, pairingId, before) => l.pairingId === pairingId && l.stateme
 const frozen = (l) => ({ kind: l.kind, number: l.number, date: l.date, title: l.title, qty: l.qty, unitCents: l.unitCents, itemsCents: l.itemsCents, shipCents: l.shipCents, totalCents: l.totalCents, vatStatus: l.vatStatus });
 
 /**
- * Issue the statement of one paired shop: the lines made before `before`, under `period` ("YYYY-MM"). The next number (continuous, never reused), written once with a
+ * A statement was written under the next number but the process stopped before the counter (and its lines) were updated: the counter moves to that number and
+ * the lines of that statement (same paired shop, same order number and kind, not yet in a statement) get its number. Replayable. → the counter row
+ */
+async function recover(ctx) {
+  let seqRow = await ctx.api.store.getByKey("config", "seq");
+  for (let i = 0; i < 1000; i++) {
+    const no = (Number(seqRow?.data?.last) || 0) + 1;
+    const st = await ctx.api.store.getByKey("statements", `n|${no}`);
+    if (!st?.data) return seqRow;
+    if (seqRow) await ctx.api.store.update(seqRow.id, { last: no }); else await ctx.api.store.add("config", { last: no }, { key: "seq" });
+    const inIt = new Set(st.data.lines.map((x) => `${x.kind}|${x.number}`));
+    for (const l of await listLines(ctx)) if (l.pairingId === st.data.pairingId && l.statementNo === null && inIt.has(`${l.kind}|${l.number}`)) await changeLine(ctx, l, (z) => (z.statementNo === null ? { ...z, statementNo: no } : null));
+    seqRow = await ctx.api.store.getByKey("config", "seq");
+  }
+  return seqRow;
+}
+
+/**
+ * Issue the statement of one paired shop: the lines made before `before`, under `period` ("YYYY-MM"). The next number (in order, never reused), written once with a
  * frozen copy of its lines. → { ok: true, no } | { ok: false, reason: "empty" | "currency" | "taken" }
  */
 export function issue(ctx, pairingId, { before = Date.now(), period = L.monthOf(before), now = Date.now() } = {}) {
   return L.withLock(`${ctx.instance.key}|issue`, async () => {
+    const seqRow = await recover(ctx);   // N9-1: a statement left behind by a stop is taken as issued before anything else
     const lines = (await listLines(ctx)).filter((l) => pending(l, pairingId, before)).sort((a, b) => a.openedAt - b.openedAt);
     if (!lines.length) return { ok: false, reason: "empty" };
     if (new Set(lines.map((l) => l.currency)).size !== 1) return { ok: false, reason: "currency" };
-    const seqRow = await ctx.api.store.getByKey("config", "seq");
     const no = (Number(seqRow?.data?.last) || 0) + 1;
     if (await ctx.api.store.getByKey("statements", `n|${no}`)) return { ok: false, reason: "taken" };   // never two statements with one number
     const last = lines[lines.length - 1];

@@ -143,7 +143,7 @@ export const changeOrder = (ctx, x, fn) => change(ctx, x, fn);
 export async function queueSettle(ctx, x, settlement, now = Date.now()) {
   const y = await change(ctx, x, (z) => ({ ...z, outSeq: nextSeq(z, now) }));
   if (!y) return;
-  await enqueue(ctx, `settle-${y.outSeq}`, y, { op: "order.settle", body: { netOrderId: y.id, seq: y.outSeq, settlement: { mode: String(settlement.mode), state: String(settlement.state) } } }, now);
+  await enqueue(ctx, `settle-${y.outSeq}`, y, { op: "order.settle", body: { netOrderId: y.id, seq: y.outSeq, settlement: { mode: String(settlement.mode), state: String(settlement.state), ...(settlement.action?.href ? { action: { href: String(settlement.action.href) } } : {}) } } }, now);
   flushSoon(ctx);
 }
 
@@ -380,14 +380,24 @@ async function onClient(ctx, p, env, now) {
   return { ok: true, body: { netOrderId: x.id, state: want } };
 }
 
-/** `order.settle` on the shop that sells: the state of the settlement, as the workshop's mode module says it. Strict fields; an older `seq` changes nothing. */
+/**
+ * `order.settle` on the shop that sells: the state of the settlement, as the workshop's mode module says it. Strict fields; an older `seq` changes nothing.
+ * `action` (optional, only with « pending »): `{ href }`, the https address of the payment page the workshop's payment module made (mode « paylink »). It is shown as
+ * a plain « Pay » link; it never changes a state here (the workshop reads the payment back from its payment module and says « paid » by another `order.settle`).
+ */
 async function onSettle(ctx, x, b, now) {
   const S = await settleOf();
   const st = b.settlement;
-  if (Object.keys(b).some((k) => !["netOrderId", "seq", "settlement"].includes(k)) || !isObj(st) || Object.keys(st).some((k) => !["mode", "state"].includes(k))
+  if (Object.keys(b).some((k) => !["netOrderId", "seq", "settlement"].includes(k)) || !isObj(st) || Object.keys(st).some((k) => !["mode", "state", "action"].includes(k))
     || !/^[a-z][a-z0-9-]{1,30}$/.test(String(st.mode)) || !S.STATES.includes(st.state)) return no("refused", true);
+  let action = null;
+  if (st.action !== undefined) {
+    const href = isObj(st.action) && Object.keys(st.action).every((k) => k === "href") ? payHref(st.action.href) : "";
+    if (!href || st.state !== "pending") return no("refused", true);
+    action = { href };
+  }
   if (b.seq <= (Number(x.settleSeq) || 0)) return { ok: true, body: { netOrderId: x.id, state: x.settlement?.state ?? "" } };
-  await change(ctx, x, (z) => (b.seq <= (Number(z.settleSeq) || 0) ? null : { ...z, settleSeq: b.seq, settlement: { mode: st.mode, state: st.state, at: now } }));
+  await change(ctx, x, (z) => (b.seq <= (Number(z.settleSeq) || 0) ? null : { ...z, settleSeq: b.seq, settlement: { mode: st.mode, state: st.state, ...(action ? { action } : {}), at: now }, ...(st.state === "paid" && z.settlement?.state !== "paid" ? { stamps: { ...(z.stamps ?? {}), paid: now } } : {}) }));
   await log(ctx, "shop.net.order", { order: x.id, state: `settle_${st.state}` });
   return { ok: true, body: { netOrderId: x.id, state: st.state } };
 }
@@ -573,6 +583,19 @@ async function move(ctx, x, from, to, extra, body, now, guard = () => true) {
   flushSoon(ctx);
   return { ok: true, order: y };
 }
+/** The address of a payment page given by the workshop: https, no user name or password, bounded; "" otherwise. */
+export function payHref(u) {
+  if (typeof u !== "string" || u.length > 500) return "";
+  try { const x = new URL(u); return x.protocol === "https:" && !x.username && !x.password ? x.toString() : ""; } catch { return ""; }
+}
+/**
+ * May the workshop make (ship, deliver) this order? With the way of settling « paylink » only once its settlement is PAID (read back from the payment module by
+ * the mode); « invoice » keeps its own rule (no wait). The mode is the settlement's, or the pairing's while the settlement is not open yet.
+ */
+export async function productionAllowed(ctx, x) {
+  const mode = x?.settlement?.mode ?? (await Pair.getPairing(ctx, x?.pairing))?.settlementMode;
+  return mode !== "paylink" || x?.settlement?.state === "paid";
+}
 /** Accept in one click: only an order whose visual was approved before for this product (`proofSkip`); any other one needs its proof approved first. */
 export async function accept(ctx, x, now = Date.now()) {
   if (!(await settleReady(ctx, x))) return { ok: false, reason: "settle" };
@@ -599,11 +622,12 @@ export function refuse(ctx, x, { reason, ideas } = {}, now = Date.now()) {
   if (Object.keys(errors).length) return Promise.resolve({ ok: false, errors });
   return move(ctx, x, ["requested"], "refused", { reason, ideas: text }, { decision: "refused", reason, ideas: text }, now).then((r) => settleEvent(ctx, r, "refused", now));
 }
-export function ship(ctx, x, { tracking = "" } = {}, now = Date.now()) {
+export async function ship(ctx, x, { tracking = "" } = {}, now = Date.now()) {
+  if (!(await productionAllowed(ctx, x))) return { ok: false, reason: "unpaid" };
   const t = L.clean(tracking, L.LIMITS.tracking);
   return move(ctx, x, ["accepted"], "shipped", { tracking: t }, { state: "shipped", tracking: t }, now).then((r) => settleEvent(ctx, r, "shipped", now));
 }
-export const deliver = (ctx, x, now = Date.now()) => move(ctx, x, ["accepted", "shipped"], "delivered", { deliveredAt: now }, { state: "delivered" }, now).then((r) => settleEvent(ctx, r, "delivered", now));
+export const deliver = async (ctx, x, now = Date.now()) => (!(await productionAllowed(ctx, x)) ? { ok: false, reason: "unpaid" } : move(ctx, x, ["accepted", "shipped"], "delivered", { deliveredAt: now }, { state: "delivered" }, now).then((r) => settleEvent(ctx, r, "delivered", now)));
 
 /** The proof's token on the workshop: the preview path it opens, kept by its hash only, TOKEN_TTL_MS at most. */
 async function newProofToken(ctx, x, path, now) {
@@ -746,9 +770,13 @@ export async function runRetention(ctx, now = Date.now()) {
  * send, the workshop), "accept" (an order whose visual was approved before), "ship" (an accepted order). → the kind, or null
  */
 export function todoOf(x) {
-  if (x.role === "client") return x.state === "proof" ? "approve" : null;
+  const paylink = x.settlement?.mode === "paylink";
+  if (x.role === "client") return x.state === "proof" ? "approve" : x.state === "accepted" && paylink && x.settlement.state === "pending" && x.settlement.action?.href ? "pay" : null;
   if (x.state === "requested") return x.proofSkip === true ? "accept" : "proof";
-  return x.state === "accepted" ? "ship" : null;
+  if (x.state !== "accepted") return null;
+  if (!paylink) return "ship";
+  // paylink: made only once paid; a link that ended unpaid (expired, refused by the payment module, cut by a kill switch) is « Payment to redo »
+  return x.settlement.state === "paid" ? "ship" : ["failed", "cancelled"].includes(x.settlement.state) ? "redo" : null;
 }
 const countOf = async (ctx, kind) => { try { return (await listNetOrders(ctx)).filter((x) => todoOf(x) === kind).length; } catch { return 0; } };
 /** Orders a workshop can accept in one click (right network.orders). */
@@ -757,7 +785,8 @@ export const toProofCount = (ctx) => countOf(ctx, "proof");
 export const toApproveCount = (ctx) => countOf(ctx, "approve");
 export const toShipCount = (ctx) => countOf(ctx, "ship");
 /** The workshop's dashboard task « Orders to make »: a proof to send, an order to accept or to ship (each order once). */
-export async function toMakeCount(ctx) { try { return (await listNetOrders(ctx)).filter((x) => ["proof", "accept", "ship"].includes(todoOf(x))).length; } catch { return 0; } }
+/** (paylink) A payment to redo is a step to make the order: it is counted here too. The shop that sells finds « Pay » in « To do by you » (the core allows 6 tasks). */
+export async function toMakeCount(ctx) { try { return (await listNetOrders(ctx)).filter((x) => ["proof", "accept", "ship", "redo"].includes(todoOf(x))).length; } catch { return 0; } }
 /** Network orders refused, cancelled or not sent whose customer order still holds money to give back (right setup). */
 export async function toRefund(ctx) {
   const R = await import(`./refunds.mjs${v}`);
