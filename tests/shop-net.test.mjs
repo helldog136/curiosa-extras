@@ -418,3 +418,20 @@ test("mutation: skipping the signature check or the pairing check fails too", as
   assert.equal((await P.verify(wrong, { ctx: lune.ctx, pairing: { ...lune.pairing, peer: "etoile_sud" }, nonceStore: lune.nonces, now: NOW })).ok, true, "the mutant does not check the names (sanity)");
   assert.equal((await receive(Net, lune, wrong)).reason, "pairing_mismatch", "the real file does");
 });
+
+test("domain separation: a signature over the bare fields (no domain prefix) is refused", async () => {
+  const { camille, lune } = twoShops(Net);
+  const e = Net.makeEnvelope({ op: "ping", from: "etoile_nord", to: "lune_douce", body: {}, privateKey: camille.mine.privateKey, now: NOW });
+  const bare = `${e.v}|${e.op}|${e.from}|${e.to}|${e.ts}|${e.nonce}|${e.digest}`;
+  const forged = { ...e, sig: Net.sign(camille.mine.privateKey, bare) };
+  assert.equal((await receive(Net, lune, forged)).reason, "bad_signature");
+  assert.ok(Net.signedText(e).startsWith(`${Net.SIGN_DOMAIN}|`));
+});
+test("mutation: without the domain prefix the domain-separation test fails", async () => {
+  const M = await mutant("nodomain", "`${SIGN_DOMAIN}|${e.v}|", "`${e.v}|");
+  const { camille, lune } = twoShops(M);
+  const e = M.makeEnvelope({ op: "ping", from: "etoile_nord", to: "lune_douce", body: {}, privateKey: camille.mine.privateKey, now: NOW });
+  const bare = `${e.v}|${e.op}|${e.from}|${e.to}|${e.ts}|${e.nonce}|${e.digest}`;
+  const forged = { ...e, sig: M.sign(camille.mine.privateKey, bare) };
+  assert.equal((await receive(M, lune, forged)).ok, true, "the mutant accepts a bare signature: the real file does not");
+});

@@ -73,8 +73,10 @@ const OP = /^[a-z0-9][a-z0-9._-]{0,39}$/;
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/;          // no "|" (the separator of the signed text) and no space
 const NONCE = /^[A-Za-z0-9_-]{16,64}$/;
 const SIG = /^[A-Za-z0-9_-]{86}$/;                           // 64 bytes in base64url
+/** Domain separation: a signature made here can never be valid for another use of the same key (a later protocol version, another kind of message). */
+export const SIGN_DOMAIN = "curiosa:shop:net:msg:v1";
 /** The exact text that is signed. */
-export const signedText = (e) => `${e.v}|${e.op}|${e.from}|${e.to}|${e.ts}|${e.nonce}|${e.digest}`;
+export const signedText = (e) => `${SIGN_DOMAIN}|${e.v}|${e.op}|${e.from}|${e.to}|${e.ts}|${e.nonce}|${e.digest}`;
 export const newNonce = () => randomBytes(16).toString("base64url");
 
 /** Build and sign a message. `from` / `to` are the pairing identifiers; `now` and `nonce` are only for tests. Throws when a field is not acceptable (so a bad message is never sent). */
