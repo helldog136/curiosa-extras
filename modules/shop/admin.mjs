@@ -490,7 +490,7 @@ const fail = (ctx, key) => ({ error: ctx.t(key) });
 async function netPriceError(ctx, product, price) {
   const f = await NP.productFloor(ctx, product);
   if (f.ok) return price >= f.floor ? "" : ctx.t("errNetFloor", { min: formatMoney(f.floor, currencyOf(ctx), ctx.locale) });
-  return ctx.t(f.reason === "fees" || f.reason === "impossible" ? "errNetFees" : f.reason === "undelivered" ? "errNetUndelivered" : "errNetQuote");
+  return ctx.t(f.reason === "fees" || f.reason === "impossible" ? "errNetFees" : f.reason === "undelivered" ? "errNetUndelivered" : f.reason === "terms" ? "errNetTermsReview" : f.reason === "currency" ? "errNetCurrency" : "errNetQuote");
 }
 /** The right each action asks for, checked by the core before the action runs (`{ right, run }`: a person of a custom role with the right can act; a bare function would be for the Administration role only). */
 const RIGHT = { saveSeller: "setup", savePayment: "setup", saveLegal: "setup", refund: "setup", eraseNow: "setup", saveWorkshop: SA.RIGHT, saveSupplierProduct: SA.RIGHT };   // money out and erasing customer data: the sensitive right of the Administration, never the editing right

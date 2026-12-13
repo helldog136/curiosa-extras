@@ -643,6 +643,23 @@
         "en": "Product {product} paused: the workshop price changed",
         "fr": "Produit {product} en pause : le prix de l'atelier a changé"
       }
+    },
+    {
+      "key": "shop.net.accepted",
+      "fields": [
+        {
+          "key": "pairing",
+          "type": "text"
+        },
+        {
+          "key": "version",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Pairing {pairing}: new workshop conditions accepted (version {version})",
+        "fr": "Jumelage {pairing} : nouvelles conditions de l'atelier acceptées (version {version})"
+      }
     }
   ]
 }

@@ -7,7 +7,7 @@
 //     its address, its name, the terms version it read and a COMMITMENT to its key (net.mjs commitTo). The message carries an HMAC keyed with the invite secret: only
 //     someone who holds the code can send it. S answers with its key and a fresh nonce, under the same HMAC. C then sends `pair.reveal`, signed with its key, with
 //     the key and the nonce it committed to: S checks the commitment, then the signature. Both sides compute the same six-digit control number (net.mjs controlNumber).
-//  3. On S the request stays "pending" until a person with the right `network.pair` approves THIS request (name, address and control number shown). Then S sends a
+//  3. On S the request stays "pending" until a person with the right `network.pair` approves THIS request (name and address shown; the person types the control number that C shows and reads to them: S never shows it). Then S sends a
 //     signed `pair.approve` to C. Having the link is not enough: without that approval nothing is paired.
 //
 // Kill switches, checked on EVERY message in and out (net.mjs gate): the shop is paused, the pairing is suspended (by either side), the product is paused (later, with the
@@ -513,7 +513,7 @@ export async function requestPairing(ctx, link, { codeText, termsVersion, settle
 
 // ── Step 3 on the workshop (S) ────────────────────────────────────────────────────────────────────────────────
 /**
- * Approve THIS request. `control` is the number the person compared (the screen shows it): a different number (another request, a stale screen) is refused.
+ * Approve THIS request. `control` is the number the person typed, as the other shop read it (this screen never shows it): a different number is refused.
  * Then S tells C with a signed `pair.approve`; when C cannot be reached the approval stays and is sent again by the cleanup task.
  */
 export async function approvePairing(ctx, id, { control } = {}, now = Date.now()) {
@@ -538,6 +538,50 @@ export async function endPairing(ctx, id, now = Date.now()) {
   await change(ctx, id, (x) => ({ ...x, state: "ended", endedAt: now }));
   await log(ctx, "shop.net.ended", { pairing: id });
   return { ok: true, told };
+}
+
+// ── New terms of the workshop (on the shop that sells, C) ─────────────────────────────────────────────────────────
+/**
+ * The workshop's terms went to a NEWER version than the one this shop accepted (seen on a quote or a catalogue page): note it on the pairing. The pairing then shows
+ * "Conditions changed: to review" and every quote under the new version is refused (netprice.mjs quoteRefusal) until a person reads and accepts them. Never lowers.
+ */
+export async function noteTerms(ctx, id, version) {
+  if (!Number.isSafeInteger(version)) return null;
+  return change(ctx, id, (x) => (x.role === "client" && version > Number(x.termsVersionAccepted) && version > Number(x.termsVersionSeen ?? 0) ? { ...x, termsVersionSeen: version } : null));
+}
+/** Does this pairing wait for a person to read and accept newer terms? */
+export const termsToReview = (p) => p.role === "client" && Number(p.termsVersionSeen ?? 0) > Number(p.termsVersionAccepted);
+/**
+ * Read the workshop's CURRENT terms (its public `net/terms`), for a person to read before accepting them. The terms must come from the key pinned at pairing (its hash).
+ * → { ok: true, name, termsVersion, terms, modes } | { ok: false, reason: "unknown" | "address" | "private" | "dns" | "peer" }
+ */
+export async function readPeerTerms(ctx, id) {
+  const p = await getPairing(ctx, id);
+  if (!p || p.role !== "client" || !p.peerKey || p.state === "ended") return { ok: false, reason: "unknown" };
+  const addr = await Addr.checkPeer(p.peerUrl);
+  if (!addr.ok) return { ok: false, reason: addr.reason };
+  const r = await ctx.api.net.request({ url: `${addr.base}/net/terms`, method: "GET", timeoutMs: 8000, maxBytes: 16 * 1024 });
+  const j = r?.ok && r.status === 200 && isObj(r.json) ? r.json : null;
+  const terms = safeTerms(j?.terms);
+  const modes = Array.isArray(terms?.settlementModes) ? terms.settlementModes : [];
+  if (!j || j.v !== Net.VERSION || !Number.isSafeInteger(j.termsVersion) || j.termsVersion < 1 || !terms || !modes.length || !sameHex(keyHashOf(p.peerKey), String(j.keyHash))) return { ok: false, reason: "peer" };
+  await noteTerms(ctx, id, j.termsVersion);
+  return { ok: true, name: p.peerName || "", termsVersion: j.termsVersion, terms, modes };
+}
+/**
+ * A person read the terms of version `version` and accepts them: quotes under that version are accepted from now on. Only a NEWER version than the one accepted,
+ * and never one this shop has not read (`readPeerTerms` notes it). → { ok: true, version } | { ok: false, reason: "unknown" | "terms_changed" }
+ */
+export async function acceptTerms(ctx, id, version, now = Date.now()) {
+  let done = false;
+  await change(ctx, id, (x) => {
+    if (x.role !== "client" || x.state === "ended" || !Number.isSafeInteger(version) || version <= Number(x.termsVersionAccepted) || version > Number(x.termsVersionSeen ?? 0)) return null;
+    done = true;
+    return { ...x, termsVersionAccepted: version, termsAcceptedAt: now };
+  });
+  if (!done) return { ok: false, reason: (await getPairing(ctx, id)) ? "terms_changed" : "unknown" };
+  await log(ctx, "shop.net.accepted", { pairing: id, version: String(version) });
+  return { ok: true, version };
 }
 
 // ── Suspension, revocation ────────────────────────────────────────────────────────────────────────────────────

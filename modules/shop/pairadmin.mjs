@@ -1,14 +1,17 @@
 // Shop (beta): the PAIRING screens, the tab "Paired shops" of the module's page. The rules and the network are in pairing.mjs; the actions in netadmin.mjs.
 // What the tab shows, top to bottom (only for the people with the right `network.pair`: for the others nothing is drawn and the tab disappears):
 //  - one sentence (R1);
-//  - the invite just made (its link to copy and its code), for a few minutes, then never again;
+//  - the invite just made (its link, which carries the code, with one copy button), for 15 minutes at most, then never again;
 //  - the terms of a workshop being joined, read BEFORE the button "Ask to pair";
-//  - what waits for this person: a request to approve (name, address, control number, and the number TYPED to approve; "Refuse" apart), a pairing to confirm again
-//    after a restore, the control number to give to the workshop;
+//  - what waits for this person, compact: a request to approve (name and address in the form's title, the number GIVEN BY THE OTHER SHOP typed to approve; "Refuse" apart),
+//    a pairing to confirm again after a restore, the control number to give to the workshop;
 //  - "Invite a shop" (a workshop) and "Join a workshop";
 //  - ONE table of the pairings (shop, role pill, state pill, the quiet on/off switch that suspends; "End the pairing" in the menu), then the open invites.
+// ONE main button on the page: the contextual one (ask to pair, then the first thing waiting, then "Invite a shop"); every other form button is secondary.
+// The control number shows ONLY on the shop that asked (the client): the workshop never shows it and types the number the other shop reads to it. A workshop that showed
+// its own number and asked to copy it would defeat the comparison (a man in the middle would only need the person to copy what is on the screen).
 // Never on a screen: a key, a nonce, a stored code, the path of the other shop's routes, a customer detail. The other shop's name goes through the core's escaping
-// (heading, table cell) or is escaped here for Markdown; its terms are shown only as words of this shop, from the known values.
+// (heading, form title, table cell) or is escaped here for Markdown; its terms are shown only as words of this shop, from the known values.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const L = await import(`./lib.mjs${v}`);
 const Pair = await import(`./pairing.mjs${v}`);
@@ -44,15 +47,16 @@ const FINAL = new Set(["revoke", "keylost"]), RECHECK = new Set(["restore", "aut
 /** The state of a pairing in the person's words: the key of its pill and its tone. Null for a request still being exchanged (a few seconds; not a row). */
 export function stateOf(p) {
   if (p.state === "pending") return p.role === "supplier" ? { key: "toApprove", tone: "warn" } : { key: "waiting", tone: "warn" };
-  if (p.state === "paired") return { key: "paired", tone: "ok" };
+  if (p.state === "paired") return Pair.termsToReview(p) ? { key: "terms", tone: "warn" } : { key: "paired", tone: "ok" };
   if (p.state === "ended") return { key: "ended", tone: "neutral" };
   if (p.state !== "suspended") return null;
   if (FINAL.has(p.suspendedBy)) return { key: "stopped", tone: "danger" };
   if (RECHECK.has(p.suspendedBy)) return { key: "reconfirm", tone: "warn" };
   return p.suspendedBy === "peer" ? { key: "suspendedPeer", tone: "warn" } : { key: "suspended", tone: "neutral" };
 }
-/** The pairings a person must act on: requests to approve (workshop) and pairings to confirm again (both sides). Used by the tab and the dashboard task. */
-export const needsCheck = (p) => (p.state === "pending" && p.role === "supplier" && Boolean(p.control)) || (p.state === "suspended" && RECHECK.has(p.suspendedBy));
+/** The pairings a person must act on: requests to approve (workshop), pairings to confirm again (both sides), new workshop terms to read (shop). Tab and dashboard task. */
+export const needsCheck = (p) => (p.state === "pending" && p.role === "supplier" && Boolean(p.control)) || (p.state === "suspended" && RECHECK.has(p.suspendedBy))
+  || (p.state === "paired" && Pair.termsToReview(p));
 export async function taskCount(ctx) {
   try { return (await Pair.listPairings(ctx)).filter(needsCheck).length; } catch { return 0; }
 }
@@ -70,12 +74,12 @@ export async function pairingBlocks(ctx, query, now = Date.now()) {
   blocks.push(tab({ type: "markdown", text: ctx.t("pairIntro") }));
   if (!oneServer) blocks.push(tab({ type: "banner", tone: "warning", text: ctx.t("pairNeedsOneServer"), href: "?tab=settings" }));
   else {
-    blocks.push(...freshInvite(ctx, one(q.invite), invites, now).map(tab));
-    blocks.push(...joinTerms(ctx, one(q.join)).map(tab));
-    blocks.push(...todo(ctx, pairings).map(tab));
-    if (workshop) blocks.push(tab({ type: "adminForm", touch: true, action: "netInvite", submitLabel: ctx.t("pairInvite"), fields: [] }));
-    blocks.push(tab({ type: "links", touch: true, items: [{ label: ctx.t("pairJoin"), href: `${HERE}&join=1`, presentation: "dialog" }] }));
+    const flow = [...freshInvite(ctx, one(q.invite), invites, now), ...joinTerms(ctx, one(q.join)), ...newTerms(ctx, one(q.terms)), ...todo(ctx, pairings)];
+    if (workshop) flow.push({ type: "adminForm", touch: true, action: "netInvite", submitLabel: ctx.t("pairInvite"), fields: [] });
+    flow.push({ type: "links", touch: true, items: [{ label: ctx.t("pairJoin"), href: `${HERE}&join=1`, presentation: "dialog" }] });
+    blocks.push(...onePrimary(flow).map(tab));
   }
+  // The table right after the actions (no long text between): visible without scrolling at 1280 x 720 and on a phone when nothing waits.
   blocks.push(tab(table(ctx, pairings, workshop)));
   const open = invites.filter((i) => !i.usedAt && Number(i.expiresAt) > now).sort((a, b) => a.createdAt - b.createdAt);
   if (open.length) {
@@ -89,7 +93,17 @@ export async function pairingBlocks(ctx, query, now = Date.now()) {
   return blocks;
 }
 
-/** The invite just made: its link to copy and its code, while it is open and for 15 minutes at most (the store keeps only a sealed hash of the code). */
+/** ONE main button (R3): the first form in the flow keeps it (the contextual action comes first); every other in-page form is drawn as a secondary button. */
+export function onePrimary(blocks) {
+  let first = true;
+  return blocks.map((b) => {
+    if (b.type !== "adminForm" || b.presentation === "dialog") return b;
+    if (first && b.submitStyle !== "secondary") { first = false; return b; }
+    return { ...b, submitStyle: "secondary" };
+  });
+}
+
+/** The invite just made: its link (which carries the code) once, with one copy button, while it is open and for 15 minutes at most (the store keeps only a sealed hash). */
 function freshInvite(ctx, id, invites, now) {
   const made = stashGet(ctx, "invite", id, now);
   const row = made ? invites.find((i) => i.id === id) : null;
@@ -97,7 +111,7 @@ function freshInvite(ctx, id, invites, now) {
   return [
     { type: "heading", text: ctx.t("pairInviteTitle") },
     { type: "copy", touch: true, label: ctx.t("pairInviteLink"), text: made.link },
-    { type: "markdown", text: ctx.t("pairInviteFacts", { code: mdText(made.code), until: mdText(when(ctx, row.expiresAt)) }) },
+    { type: "markdown", text: ctx.t("pairInviteFacts", { until: mdText(when(ctx, row.expiresAt)) }) },
   ];
 }
 
@@ -147,23 +161,41 @@ function joinTerms(ctx, token) {
   ];
 }
 
-/** What waits for this person, one heading per pairing (so each form is its own section): approve, confirm again, or give the number. */
+/** New terms of a workshop, read by a person (`?terms=<token>`): the terms in this shop's words, then ONE button that accepts THAT version. */
+function newTerms(ctx, token) {
+  const j = stashGet(ctx, "terms", token);
+  if (!j) return [];
+  return [
+    { type: "heading", text: ctx.t("pairTermsTitle", { name: j.preview.name }) },
+    { type: "table", columns: [ctx.t("pairColTerm"), ctx.t("pairColAnswer")], rows: termsRows(ctx, j.preview) },
+    { type: "adminForm", touch: true, action: "netAcceptTerms", cancelHref: HERE, submitLabel: ctx.t("pairAcceptTerms"), fields: [{ name: "token", kind: "hidden", label: "token", value: token }] },
+  ];
+}
+
+/**
+ * What waits for this person, compact (one form card each, its title says who): approve, confirm again, or give the number.
+ * The WORKSHOP (role "supplier") never sees the control number: it types the number the other shop reads to it. Only the shop that asked shows it.
+ */
 function todo(ctx, pairings) {
   const out = [];
-  const facts = (p) => ctx.t("pairFacts", { host: mdText(hostOf(p.peerUrl)), control: p.control });
-  const controlField = { name: "control", label: ctx.t("pairFControl"), required: true, value: "", example: "042517", help: ctx.t("pairControlHelp") };
+  const hidden = (p) => ({ name: "id", kind: "hidden", label: "id", value: p.id });
+  const typed = { name: "control", label: ctx.t("pairFControl"), required: true, value: "", example: "042517", help: ctx.t("pairControlHelp") };
+  const give = (p) => ({ type: "markdown", text: ctx.t("pairWaitFacts", { control: p.control }) });
   for (const p of pairings) {
     if (!/^\d{6}$/.test(String(p.control ?? ""))) continue;
-    const name = p.peerName || hostOf(p.peerUrl);
-    if (p.state === "pending" && p.role === "supplier") {
-      out.push({ type: "heading", text: ctx.t("pairRequestTitle", { name }) }, { type: "markdown", text: facts(p) });
-      out.push({ type: "adminForm", touch: true, action: "netApprove", submitLabel: ctx.t("pairApprove"), fields: [{ name: "id", kind: "hidden", label: "id", value: p.id }, controlField] });
-      out.push({ type: "adminForm", touch: true, action: "netEnd", submitLabel: ctx.t("pairRefuse"), submitStyle: "secondary", fields: [{ name: "id", kind: "hidden", label: "id", value: p.id }] });
+    const name = p.peerName || hostOf(p.peerUrl), host = hostOf(p.peerUrl);
+    const workshop = p.role === "supplier";
+    if (p.state === "pending" && workshop) {
+      out.push({ type: "adminForm", touch: true, action: "netApprove", title: ctx.t("pairRequestTitle", { name, host }), submitLabel: ctx.t("pairApprove"), fields: [hidden(p), typed] });
+      out.push({ type: "adminForm", touch: true, action: "netEnd", submitLabel: ctx.t("pairRefuse"), submitStyle: "secondary", fields: [hidden(p)] });
     } else if (p.state === "pending") {
-      out.push({ type: "heading", text: ctx.t("pairWaitTitle", { name }) }, { type: "markdown", text: ctx.t("pairWaitFacts", { control: p.control }) });
+      out.push({ type: "heading", text: ctx.t("pairWaitTitle", { name }) }, give(p));
+    } else if (p.state === "paired" && Pair.termsToReview(p)) {
+      out.push({ type: "adminForm", touch: true, action: "netReadTerms", title: ctx.t("pairTermsChangedTitle", { name }), submitLabel: ctx.t("pairReadTerms"), fields: [hidden(p)] });
     } else if (p.state === "suspended" && RECHECK.has(p.suspendedBy)) {
-      out.push({ type: "heading", text: ctx.t("pairReconfirmTitle", { name }) }, { type: "markdown", text: `${ctx.t(`pairReconfirm_${p.suspendedBy}`)}\n\n${facts(p)}` });
-      out.push({ type: "adminForm", touch: true, action: "netReconfirm", submitLabel: ctx.t("pairResume"), fields: [{ name: "id", kind: "hidden", label: "id", value: p.id }, controlField] });
+      const why = { type: "markdown", text: ctx.t(`pairReconfirm_${p.suspendedBy}`) };
+      if (workshop) out.push(why, { type: "adminForm", touch: true, action: "netReconfirm", title: ctx.t("pairReconfirmTitle", { name }), submitLabel: ctx.t("pairResume"), fields: [hidden(p), typed] });
+      else out.push({ type: "heading", text: ctx.t("pairReconfirmTitle", { name }) }, why, give(p), { type: "adminForm", touch: true, action: "netReconfirm", submitLabel: ctx.t("pairResume"), fields: [hidden(p)] });
     }
   }
   return out;
