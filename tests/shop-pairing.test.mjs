@@ -197,9 +197,10 @@ test("wrong, expired and reused codes are refused; at most 10 open invites", asy
   assert.deepEqual(r1, { ok: false, reason: "peer" });
   assert.equal((await pairingsOf(S)).length, 0, "a wrong code creates nothing");
   assert.equal((await pairingsOf(C)).length, 0);
-  // expired: an invite made 8 days ago
+  // expired: an invite made 2 days ago (an invite lasts 24 hours)
+  assert.equal(Pair.INVITE_TTL_MS, DAY);
   const oldCode = Net.shortCode();
-  S.ctx.api.store.seed([{ collection: "invites", key: "oldinviteaaaaaaa", data: { id: "oldinviteaaaaaaa", codeHash: Net.hashCode(oldCode), expiresAt: Date.now() - DAY, usedAt: null, createdAt: Date.now() - 8 * DAY } }]);
+  S.ctx.api.store.seed([{ collection: "invites", key: "oldinviteaaaaaaa", data: { id: "oldinviteaaaaaaa", codeSeal: Net.hashCode(oldCode), expiresAt: Date.now() - DAY, usedAt: null, createdAt: Date.now() - 2 * DAY } }]);
   assert.equal((await Pair.requestPairing(C.ctx, `${S.base}/net/terms#${oldCode}`, { termsVersion: 1 })).ok, false);
   // reused
   assert.equal((await Pair.requestPairing(C.ctx, inv.link, { termsVersion: 1 })).ok, true);
@@ -272,6 +273,114 @@ test("authenticated abuse by the paired shop itself suspends the pairing, until 
   assert.equal((await ping(C, c)).ok, true);
 });
 
+test("a paused source or a paused whole shop never stops a SIGNED message from the paired shop: suspend and revoke always pass", async () => {
+  const S = shop("etoile_nord", "etoile.example.test", { supplier: true }), C = shop("lune_douce", "lune.example.test");
+  link([S, C]);
+  const { s, c } = await pairUp(S, C);
+  const junk = (i) => ({ v: 1, op: "pair.commit", ts: Date.now(), nonce: `nonce${String(i).padStart(16, "0")}`, body: { client: {} }, mac: "0".repeat(64) });
+  for (let i = 0; i < Guard.THRESHOLD.global; i++) await raw(S, "net/pair", junk(i), `198.51.${Math.floor(i / 4)}.${i % 4}`);
+  assert.equal((await raw(S, "net/pair", junk(9999), "203.0.113.9")).status, 429, "the whole shop is paused for unsigned messages");
+  // a forged message (not signed by the pinned key) meets the pause
+  const stranger = Net.generateKeyPair();
+  const forged = Net.makeEnvelope({ op: "suspend", from: c, to: s, body: { suspended: true, seq: Date.now() }, privateKey: stranger.privateKey });
+  assert.equal((await raw(S, "net/suspend", forged, "203.0.113.10")).status, 429);
+  assert.equal((await one(S, s)).state, "paired");
+  // the paired shop's signed messages pass: a suspension, its lifting, a ping, a revocation
+  assert.equal((await Pair.suspendPairing(C.ctx, c, true)).told, true);
+  assert.equal((await one(S, s)).suspendedBy, "peer");
+  assert.equal((await Pair.suspendPairing(C.ctx, c, false)).told, true);
+  assert.equal((await one(S, s)).state, "paired");
+  assert.equal((await ping(C, c)).ok, true);
+  assert.deepEqual(await Pair.revokeKey(C.ctx), { ok: true, count: 1, told: 1 });
+  assert.equal((await one(S, s)).suspendedBy, "revoke");
+});
+
+test("a paired shop has its own limit of signed messages: above it the fixed answer 'limit', counted as abuse, nothing more stored; closing messages still pass", async () => {
+  assert.equal(Pair.SIGNED_PER_HOUR, 120);
+  assert.equal(Pair.MAX_STORED_IDS, 2000);
+  const S = shop("etoile_nord", "etoile.example.test", { supplier: true }), C = shop("lune_douce", "lune.example.test");
+  link([S, C]);
+  const { s, c } = await pairUp(S, C);
+  for (let i = 0; i < Pair.SIGNED_PER_HOUR; i++) assert.equal((await ping(C, c)).ok, true, `ping ${i}`);
+  const priv = (await Pair.myKey(C.ctx)).privateKey;
+  const rows = () => S.ctx.api.store.dump("netMsgIds").length + S.ctx.api.store.dump("netNonces").length;
+  const before = rows();
+  const over = await raw(S, "net/pair", Net.makeEnvelope({ op: "pair.ping", from: c, to: s, body: {}, privateKey: priv }), C.ip);
+  assert.equal(over.status, 429);
+  assert.equal(over.text, JSON.stringify({ ok: false, error: "limit" }));
+  for (let i = 1; i < Pair.ABUSE_MAX; i++) await raw(S, "net/pair", Net.makeEnvelope({ op: "pair.ping", from: c, to: s, body: { i }, privateKey: priv }), C.ip);
+  assert.equal(rows(), before, "above the limit no id and no nonce is stored");
+  const sp = await one(S, s);
+  assert.equal(sp.state, "suspended");
+  assert.equal(sp.suspendedBy, "auto", "ABUSE_MAX messages above the limit suspend the pairing");
+  // stopping is still possible above the limit
+  assert.equal((await Pair.suspendPairing(C.ctx, c, true)).told, true);
+  assert.equal((await one(S, s)).holds.peer, true);
+  // the cap on ids kept for one pairing
+  const T = shop("etoile_nord", "etoile.example.test", { supplier: true }), D = shop("lune_douce", "lune.example.test");
+  link([T, D]);
+  const q = await pairUp(T, D);
+  const tp = await one(T, q.s);
+  const { _row, ...data } = tp;
+  await T.ctx.api.store.update(_row, { ...data, traffic: { since: Date.now() - 2 * 3_600_000, count: 0, idDays: { [String(Math.floor(Date.now() / DAY))]: Pair.MAX_STORED_IDS } } });
+  assert.equal((await ping(D, q.c)).ok, false, "too many ids kept: refused");
+  await T.ctx.api.store.update(_row, { ...data, traffic: { since: Date.now() - 2 * 3_600_000, count: 0, idDays: { [String(Math.floor((Date.now() - 8 * DAY) / DAY))]: Pair.MAX_STORED_IDS } } });
+  assert.equal((await ping(D, q.c)).ok, true, "ids older than their life are not counted");
+});
+
+test("state messages carry a seq that only grows: an older lifting delivered after a newer suspension changes nothing", async () => {
+  const S = shop("etoile_nord", "etoile.example.test", { supplier: true }), C = shop("lune_douce", "lune.example.test");
+  const wire = link([S, C]);
+  const { s, c } = await pairUp(S, C);
+  const priv = (await Pair.myKey(C.ctx)).privateKey;
+  const t = Date.now();
+  const lift = Net.makeEnvelope({ op: "suspend", from: c, to: s, body: { suspended: false, seq: t - 10 }, privateKey: priv });
+  const hold = Net.makeEnvelope({ op: "suspend", from: c, to: s, body: { suspended: true, seq: t - 5 }, privateKey: priv });
+  assert.equal((await raw(S, "net/suspend", hold, C.ip)).status, 200);
+  assert.equal((await one(S, s)).suspendedBy, "peer");
+  assert.equal((await raw(S, "net/suspend", lift, C.ip)).status, 401, "older than the suspension: refused");
+  assert.equal((await one(S, s)).suspendedBy, "peer", "still suspended");
+  // a seq far ahead is refused, so it can never block the later messages
+  const far = Net.makeEnvelope({ op: "suspend", from: c, to: s, body: { suspended: false, seq: t + 10 * Net.WINDOW_MS }, privateKey: priv });
+  assert.equal((await raw(S, "net/suspend", far, C.ip)).status, 401);
+  assert.equal((await one(S, s)).inSeq, t - 5);
+  assert.equal((await one(S, s)).state, "suspended");
+  // a message without seq is refused
+  const none = Net.makeEnvelope({ op: "suspend", from: c, to: s, body: { suspended: false }, privateKey: priv });
+  assert.equal((await raw(S, "net/suspend", none, C.ip)).status, 401);
+  // the shop's own lifting carries its next seq and applies
+  await Pair.suspendPairing(C.ctx, c, false);
+  assert.equal((await one(S, s)).state, "paired");
+  for (const m of wire.sent.filter((x) => ["suspend", "pair.approve"].includes(x.payload?.op))) assert.ok(Number.isSafeInteger(m.payload.body.seq), m.payload.op);
+  // a revocation is final: even a late one applies
+  const lateRevoke = Net.makeEnvelope({ op: "revoke", from: c, to: s, body: { reason: "key", seq: 1 }, privateKey: priv });
+  assert.equal((await raw(S, "net/revoke", lateRevoke, C.ip)).status, 200);
+  assert.equal((await one(S, s)).suspendedBy, "revoke");
+});
+
+test("the store alone (a backup read without the site's secrets) can neither forge a pairing request nor compute a control number", async () => {
+  const S = shop("etoile_nord", "etoile.example.test", { supplier: true }), C = shop("lune_douce", "lune.example.test");
+  link([S, C]);
+  const inv = await Pair.createInvite(S.ctx);
+  const dump = S.ctx.api.store.dump();
+  assert.ok(!JSON.stringify(dump).includes(Net.hashCode(inv.code)), "the invite secret is never in the store");
+  const [row] = S.ctx.api.store.dump("invites");
+  assert.match(row.data.codeSeal, /^[0-9a-f]{64}$/);
+  const forge = (secret) => {
+    const m = { v: 1, op: "pair.commit", ts: Date.now(), nonce: Net.newNonce(), body: { client: { id: Pair.newPairingId(), url: C.base, name: "lune_douce", commit: Net.commitTo("k", "n") }, termsVersion: 1, settlementMode: "invoice" } };
+    return { ...m, mac: Pair.macOf(secret, m) };
+  };
+  // every value the store holds is useless as the key of the HMAC
+  const values = new Set();
+  const walk = (x) => { if (typeof x === "string" && x.length >= 16) values.add(x); else if (x && typeof x === "object") for (const y of Object.values(x)) walk(y); };
+  walk(dump);
+  let i = 0;
+  for (const v of values) assert.equal((await raw(S, "net/pair", forge(v), `203.0.113.${30 + i++}`)).status, 401, v.slice(0, 8));
+  assert.ok(values.size >= 3, "the invite row, the key and the clock were tried");
+  // only the holder of the code makes it (reference)
+  assert.equal((await raw(S, "net/pair", forge(Net.hashCode(inv.code)), "203.0.113.250")).status, 200);
+});
+
 test("a message id is scoped by the sending pairing: one paired shop cannot take another's id", async () => {
   const ctx = shop("etoile_nord", "etoile.example.test").ctx;
   const a = Pair.messageStore(ctx, "aaaaaaaaaaaaaaaa"), b = Pair.messageStore(ctx, "bbbbbbbbbbbbbbbb");
@@ -312,6 +421,15 @@ test("addresses: 20+ refused, by their text or by what their name resolves to", 
     assert.deepEqual(await Addr.checkPeer("https://Etoile.Example.test/m/shop/"), { ok: true, base: "https://etoile.example.test/m/shop" });
     for (const ip of ["93.184.215.14", "2a01:4f8:c0c:1::1", "8.8.8.8"]) assert.equal(Addr.isPrivateAddress(ip), false, ip);
     for (const ip of ["not-an-ip", "", "172.16.0.1", "172.31.255.255", "::", "2001:db8::1", "ff02::1"]) assert.equal(Addr.isPrivateAddress(ip), true, ip);
+    // site-local, the old IPv4-compatible form (::/96), the 6to4 relay, AS112
+    const special = { "site-local": "fec0::1", "site-local (end)": "feff:ffff::1", "compatible": "::a00:1", "compatible (dotted)": "::10.0.0.1", "compatible public": "::5db8:d70e",
+      "zero groups": "0:0:0:0:0:0:a00:1", "6to4 relay": "192.88.99.1", "AS112 a": "192.31.196.1", "AS112 b": "192.175.48.6", "AS112 v6": "2620:4f:8000::1",
+      "Teredo": "2001::1", "ORCHID": "2001:20::1", "documentation 3fff": "3fff:123::1", "mapped hex": "::ffff:5db8:d70e" };
+    for (const [what, ip] of Object.entries(special)) assert.equal(Addr.isPrivateAddress(ip), true, `${what}: ${ip}`);
+    for (const ip of ["192.88.98.1", "192.31.197.1", "192.175.49.1", "2620:4f:8001::1", "2001:4860::1", "::ffff:93.184.215.14", "fe7f::1"]) assert.equal(Addr.isPrivateAddress(ip), false, ip);
+    const v6res = fakeResolver({ ...HOSTS, "site.example.test": "fec0::5", "compat.example.test": "::a00:1", "relay.example.test": "192.88.99.20", "as112.example.test": "192.175.48.1" });
+    Addr.hooks.resolve = v6res;
+    for (const h of ["site", "compat", "relay", "as112"]) assert.equal((await Addr.checkPeer(`https://${h}.example.test/m/shop`)).reason, "private", h);
   } finally { Addr.hooks.resolve = fakeResolver(HOSTS); }
 });
 
@@ -538,7 +656,7 @@ test("no private key, code or address in the journal, the store (backup) or any 
     assert.ok(!store.includes(inv.code) && !journal.includes(inv.code), "no code");
     for (const bad of [sKey.publicKey, cKey.publicKey, S.host, C.host, inv.code, req.control, Net.hashCode(inv.code)]) assert.ok(!journal.includes(bad), `journal: ${bad.slice(0, 12)}`);
     for (const line of x.ctx.dumpLog()) for (const k of Object.keys(line.data ?? {})) assert.ok(["pairing", "by", "count", "scope"].includes(k), k);
-    assert.deepEqual((await x.ctx.api.secrets.names()), ["netPrivateKey"]);
+    assert.deepEqual((await x.ctx.api.secrets.names()).sort(), x === S ? ["netInstanceSecret", "netPrivateKey"] : ["netPrivateKey"]);
   }
   const onWire = JSON.stringify(wire.sent);
   for (const p of privates) assert.ok(!onWire.includes(p), "no private key on the wire");
@@ -628,6 +746,6 @@ async function spoofedFailures(P, routes) {
 }
 test("mutation: counting unauthenticated failures against the pairing lets a stranger suspend it", async () => {
   assert.equal(await spoofedFailures(Pair, ROUTES), "paired");
-  const { P, routes } = await mutant("countspoof", "    await sourceFailed(ctx, fp, now);   // a copy, a bad clock, a bad signature", "    await abused(ctx, p.id, now); await sourceFailed(ctx, fp, now);   // a copy, a bad clock, a bad signature");
+  const { P, routes } = await mutant("countspoof", "    return unverified(ctx, fp, now);   // a copy, a bad clock, a bad signature", "    await abused(ctx, p.id, now); return unverified(ctx, fp, now);   // a copy, a bad clock, a bad signature");
   assert.equal(await spoofedFailures(P, routes), "suspended", "the mutant lets a stranger suspend the pairing: the real file does not");
 });

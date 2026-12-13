@@ -1,7 +1,8 @@
 // Shop (beta): the four routes of the shop network, served on /m/<key>/net/<name>. Every answer is one of a few FIXED answers: nothing the other shop sent,
 // and no detail of why a message was refused, is ever written back (the real cause stays in this shop's limiter and journal).
-// Order of the checks, the cheap ones first: method, size of the raw body (before any parsing), JSON, version, the source limit, one server, the restore check,
-// then the work of pairing.mjs (HMAC or signature, then the effect).
+// Order of the checks, the cheap ones first: method, size of the raw body (before any parsing), JSON, version, one server, the restore check, then the work of
+// pairing.mjs. The source and whole-shop pause is checked here only for the two pairing steps made before any key is pinned (`pair.commit`, `pair.reveal`);
+// a message that names a pinned pairing is verified first (pairing.mjs onSigned): a valid signature always passes, only a failure meets the pause.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const L = await import(`./lib.mjs${v}`);
 const Net = await import(`./net.mjs${v}`);
@@ -21,9 +22,10 @@ const ANSWERS = {
   too_large: () => json({ ok: false, error: "too_large" }, 413),
   invalid: () => json({ ok: false, error: "invalid" }, 400),
   rate: (until) => json({ ok: false, error: "rate" }, 429, { "retry-after": String(Math.max(1, Math.ceil((until - Date.now()) / 1000))) }),
+  limit: () => json({ ok: false, error: "limit" }, 429),
   method: () => new Response("Method not allowed", { status: 405, headers: { allow: "POST" } }),
 };
-const answer = (r) => (r.ok ? json(r.json) : (ANSWERS[r.code] ?? ANSWERS.refused)());
+const answer = (r) => (r.ok ? json(r.json) : (ANSWERS[r.code] ?? ANSWERS.refused)(r.until));
 
 /** The raw body, at most `max` bytes, or null when it is larger (the declared length is checked first, then the bytes as they come). */
 export async function readBounded(request, max = RAW_MAX_BYTES) {
@@ -43,7 +45,7 @@ export async function readBounded(request, max = RAW_MAX_BYTES) {
   return Buffer.concat(parts.map((p) => Buffer.from(p))).toString("utf8");
 }
 
-/** Common front of the three POST routes. → { msg, fp } or a Response. */
+/** Common front of the three POST routes. → { msg, fp } or a Response. The source pause is NOT checked here (see `unsigned`). */
 async function front(request, ctx) {
   if (request.method !== "POST") return ANSWERS.method();
   const raw = await readBounded(request);
@@ -53,11 +55,14 @@ async function front(request, ctx) {
   if (msg === null || typeof msg !== "object" || Array.isArray(msg)) return ANSWERS.invalid();
   if (!Net.SUPPORTED_VERSIONS.includes(msg.v)) return ANSWERS.version();   // an unknown version is never interpreted
   const fp = Pair.sourceOf(ctx, request);
-  const blocked = await Pair.sourceBlocked(ctx, fp);
-  if (blocked.blocked) return ANSWERS.rate(blocked.until);
   if (!Net.requireSingleServer(ctx).ok) return ANSWERS.unavailable();
   await Pair.startNetwork(ctx);
   return { msg, fp };
+}
+/** The pairing steps before a key is pinned: a paused source (or a paused shop-wide count) is refused before any work. → a Response or null. */
+async function unsigned(ctx, fp) {
+  const blocked = await Pair.sourceBlocked(ctx, fp);
+  return blocked.blocked ? ANSWERS.rate(blocked.until) : null;
 }
 
 /** GET: the workshop's name, terms version, terms (by schema) and the hash of its key. Public, no signature, limited per source and for the whole shop. */
@@ -74,7 +79,11 @@ async function terms(request, ctx) {
 async function pair(request, ctx) {
   const f = await front(request, ctx);
   if (f instanceof Response) return f;
-  if (f.msg.op === "pair.commit") return answer(await Pair.onCommit(ctx, f.msg, f.fp));
+  if (f.msg.op === "pair.commit" || f.msg.op === "pair.reveal") {
+    const r = await unsigned(ctx, f.fp);
+    if (r) return r;
+    if (f.msg.op === "pair.commit") return answer(await Pair.onCommit(ctx, f.msg, f.fp));
+  }
   return answer(await Pair.onSigned(ctx, f.msg, f.fp, "pair"));
 }
 async function suspend(request, ctx) {

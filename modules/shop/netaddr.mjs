@@ -15,6 +15,22 @@ const Net = await import(`./net.mjs${v}`);
 export const hooks = { resolve: null };
 const LOOKUP_MS = 3000;
 
+/** The eight 16-bit groups of a valid IPv6 address (a dotted IPv4 tail becomes two groups), or null. */
+function groups6(a) {
+  let s = a;
+  const tail = /^(.*:)(\d+\.\d+\.\d+\.\d+)$/.exec(s);
+  if (tail) {
+    const [p, q, r, t] = tail[2].split(".").map(Number);
+    s = `${tail[1]}${((p << 8) | q).toString(16)}:${((r << 8) | t).toString(16)}`;
+  }
+  const [head, rest] = s.includes("::") ? s.split("::") : [s, null];
+  const h = head ? head.split(":") : [];
+  const t = rest ? rest.split(":") : [];
+  const fill = rest === null ? [] : Array(8 - h.length - t.length).fill("0");
+  const g = [...h, ...fill, ...t].map((x) => parseInt(x, 16));
+  return g.length === 8 && g.every((x) => Number.isInteger(x) && x >= 0 && x <= 0xffff) ? g : null;
+}
+
 /** A numeric address that is private, local, shared, reserved, documentation, multicast or mapped: refused. Anything that is not a readable address is refused too. */
 export function isPrivateAddress(ip) {
   const a = String(ip ?? "").toLowerCase().replace(/%.*$/, "");
@@ -22,13 +38,30 @@ export function isPrivateAddress(ip) {
   if (kind === 4) {
     const [p, q, r] = a.split(".").map(Number);
     return p === 0 || p === 10 || p === 127 || (p === 100 && q >= 64 && q <= 127) || (p === 169 && q === 254) || (p === 172 && q >= 16 && q <= 31) || (p === 192 && q === 168)
-      || (p === 192 && q === 0 && (r === 0 || r === 2)) || (p === 198 && (q === 18 || q === 19)) || (p === 198 && q === 51 && r === 100) || (p === 203 && q === 0 && r === 113) || p >= 224;
+      || (p === 192 && q === 0 && (r === 0 || r === 2)) || (p === 198 && (q === 18 || q === 19)) || (p === 198 && q === 51 && r === 100) || (p === 203 && q === 0 && r === 113)
+      || (p === 192 && q === 88 && r === 99)                                     // 6to4 relay (192.88.99.0/24)
+      || (p === 192 && q === 31 && r === 196) || (p === 192 && q === 175 && r === 48)   // AS112 (192.31.196.0/24, 192.175.48.0/24)
+      || p >= 224;
   }
   if (kind === 6) {
-    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(a);
-    if (mapped) return isPrivateAddress(mapped[1]);
-    if (/^::ffff:/.test(a) || /^::(\d|$)/.test(a)) return true;   // mapped in hex form, unspecified, loopback, the old compatible form
-    return /^f[cd]/.test(a) || /^fe[89ab]/.test(a) || /^ff/.test(a) || /^64:ff9b:/.test(a) || /^100:/.test(a) || /^2001:db8/.test(a) || /^2001:0?:/.test(a) || /^2001:1?0:/.test(a) || /^2002:/.test(a);
+    const g = groups6(a);
+    if (!g) return true;
+    if (g.slice(0, 5).every((x) => x === 0)) {
+      // ::ffff:a.b.c.d (mapped) is judged by its IPv4 address; the rest of ::/80 (unspecified, loopback, ::a.b.c.d the old compatible form...) is refused
+      if (g[5] === 0xffff && /^::ffff:\d+\.\d+\.\d+\.\d+$/.test(a)) return isPrivateAddress(`${g[6] >> 8}.${g[6] & 255}.${g[7] >> 8}.${g[7] & 255}`);
+      return true;
+    }
+    const [g0, g1, g2] = g;
+    return (g0 & 0xfe00) === 0xfc00                       // unique local fc00::/7
+      || (g0 & 0xff80) === 0xfe80                         // link-local fe80::/10 and site-local fec0::/10
+      || (g0 & 0xff00) === 0xff00                         // multicast
+      || (g0 === 0x64 && g1 === 0xff9b)                   // NAT64 64:ff9b::/96 and 64:ff9b:1::/48
+      || g0 === 0x100                                     // discard 100::/64
+      || (g0 === 0x2001 && g1 < 0x200)                    // IETF protocol assignments 2001::/23 (Teredo, benchmarking, ORCHID...)
+      || (g0 === 0x2001 && g1 === 0xdb8)                  // documentation
+      || (g0 === 0x3fff && g1 < 0x1000)                   // documentation 3fff::/20
+      || g0 === 0x2002                                    // 6to4
+      || (g0 === 0x2620 && g1 === 0x4f && g2 === 0x8000); // AS112 2620:4f:8000::/48
   }
   return true;
 }
