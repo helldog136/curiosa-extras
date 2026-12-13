@@ -16,7 +16,8 @@ const Ret = await import(`./retention.mjs${v}`);
 const PA = await import(`./promoadmin.mjs${v}`);
 const SA = await import(`./supplieradmin.mjs${v}`);
 const Sup = await import(`./supplier.mjs${v}`);
-const NA = await import(`./netadmin.mjs${v}`);   // the shop network: pairing actions (no screen yet)
+const NA = await import(`./netadmin.mjs${v}`);   // the shop network: pairing actions
+const PRA = await import(`./pairadmin.mjs${v}`);   // the shop network: the tab "Paired shops"
 
 const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
 const one = (x) => (typeof x === "string" ? x : Array.isArray(x) ? String(x[0] ?? "") : "");
@@ -32,7 +33,7 @@ export async function adminPanel(ctx, { query } = {}) {
   if (idOk(one(q.variants))) return variantsPage(ctx, one(q.variants), one(q.variant));
   // A product or its stock is edited in a window above the list (the list keeps its search and place); the address stays the source of truth.
   const dialog = idOk(one(q.order)) ? await orderDialog(ctx, one(q.order)) : idOk(one(q.refund)) ? await refundDialog(ctx, one(q.refund), one(q.payment)) : one(q.seller) === "1" ? await sellerDialog(ctx) : one(q.payment) === "1" ? await paymentDialog(ctx) : Legal.DOCS.includes(one(q.legal)) ? await legalDialog(ctx, one(q.legal), one(q.fresh) === "1") : one(q.edit) === "new" || idOk(one(q.edit)) ? await productDialog(ctx, one(q.edit)) : idOk(one(q.stock)) ? await stockDialog(ctx, one(q.stock)) : Ship.MODES.includes(one(q.shipping)) ? await shippingDialog(ctx, one(q.shipping)) : idOk(one(q.supplier)) ? await SA.productDialog(ctx, one(q.supplier)) : [];
-  return [...dialog, ...(await overview(ctx)), ...(await PA.promoBlocks(ctx, q)), ...(await SA.workshopBlocks(ctx, q))];   // the "Promo codes" tab: its blocks carry `tab`, and its window opens from its own address (`?tab=promos&promo=…`)
+  return [...dialog, ...(await overview(ctx)), ...(await PA.promoBlocks(ctx, q)), ...(await SA.workshopBlocks(ctx, q)), ...(await PRA.pairingBlocks(ctx, q))];   // the "Promo codes" tab: its blocks carry `tab`, and its window opens from its own address (`?tab=promos&promo=…`)
 }
 
 async function overview(ctx) {
@@ -682,7 +683,7 @@ actions.refund = async (ctx, values) => {
   return fail(ctx, r.reason === "unknown" ? "notFound" : `errRefund_${r.reason}`);
 };
 Object.assign(actions, PA.actions, SA.actions);   // the discount-code screen: create / change, preview, switch, delete (all asked of the right to manage the shop)
-for (const name of Object.keys(NA.actions)) RIGHT[name] = "network.pair";   // the shop network: the sensitive right of the Administration (no screen yet, see netadmin.mjs)
+for (const name of Object.keys(NA.actions)) RIGHT[name] = "network.pair";   // the shop network: the sensitive right of the Administration (netadmin.mjs, screens in pairadmin.mjs)
 Object.assign(actions, NA.actions);
 export const adminActions = Object.fromEntries(Object.entries(actions).map(([name, run]) => [name, { right: RIGHT[name] ?? "manage", run }]));
 export async function adminBadge(ctx) {

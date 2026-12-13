@@ -15,6 +15,19 @@
   "author": "Helldog136",
   "license": "Curiosa License 1.0",
   "icon": "🛍️",
+  "dashboard": {
+    "tasks": [
+      {
+        "id": "pairings",
+        "label": {
+          "en": "Pairings to check ({n})",
+          "fr": "Jumelages à vérifier ({n})"
+        },
+        "href": "?tab=pairings",
+        "right": "network.pair"
+      }
+    ]
+  },
   "main": "index.mjs",
   "type": "widget",
   "instances": "single",
@@ -38,6 +51,14 @@
       "label": {
         "en": "Workshop",
         "fr": "Atelier"
+      },
+      "panel": true
+    },
+    {
+      "id": "pairings",
+      "label": {
+        "en": "Paired shops",
+        "fr": "Boutiques jumelées"
       },
       "panel": true
     }
