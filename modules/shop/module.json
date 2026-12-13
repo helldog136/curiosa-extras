@@ -25,6 +25,15 @@
         },
         "href": "?tab=pairings",
         "right": "network.pair"
+      },
+      {
+        "id": "workshop-price",
+        "label": {
+          "en": "Workshop price changed ({n})",
+          "fr": "Prix de l'atelier changé ({n})"
+        },
+        "href": "?",
+        "right": "manage"
       }
     ]
   },
@@ -224,6 +233,23 @@
       "help": {
         "en": "Needed for codes with limited uses.",
         "fr": "Requis pour les codes à usages limités."
+      }
+    },
+    {
+      "key": "paymentFeesWorstCase",
+      "type": "text",
+      "optional": true,
+      "label": {
+        "en": "Payment fees, worst case",
+        "fr": "Frais de paiement, au pire"
+      },
+      "help": {
+        "en": "Amount + percent. Needed to sell workshop products.",
+        "fr": "Montant + pourcentage. Requis pour les produits d'atelier."
+      },
+      "example": {
+        "en": "1.00 + 1 %",
+        "fr": "1,00 + 1 %"
       }
     },
     {
@@ -603,6 +629,19 @@
       "label": {
         "en": "Pairing requests paused after repeated refusals ({scope})",
         "fr": "Demandes de jumelage en pause après des refus répétés ({scope})"
+      }
+    },
+    {
+      "key": "shop.net.paused",
+      "fields": [
+        {
+          "key": "product",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Product {product} paused: the workshop price changed",
+        "fr": "Produit {product} en pause : le prix de l'atelier a changé"
       }
     }
   ]

@@ -23,6 +23,7 @@
 //  - The source and whole-shop pause (sourceBlocked) applies only to what is not signed by a pinned key: `pair.commit`, `pair.reveal`, and messages whose signature
 //    fails. A message signed by the pinned key is checked first and never refused because of those counters: an unknown party must not stop a shop from signalling.
 //  - Signed messages have their own limit per pairing (SIGNED_PER_HOUR, MAX_STORED_IDS): above it, only messages that close things are still applied.
+//  - The catalogue and the quotes (`catalog.list`, `quote.ask`) go through the same checks; their effect is in netcatalog.mjs, given to onSigned by the route.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const L = await import(`./lib.mjs${v}`);
@@ -53,8 +54,14 @@ const SEQUENCED = new Set(["suspend", "revoke", "pair.end", "pair.approve"]);
 const FINAL_OPS = new Set(["revoke", "pair.end"]);
 /** Signed messages one paired shop may send per hour. Above it, a message is refused with the fixed answer "limit" and counts as abuse (ABUSE_MAX). */
 export const SIGNED_PER_HOUR = 120;
-/** Message ids kept for one sending pairing (each is kept Net.MSG_ID_TTL_MS). Above it, same as SIGNED_PER_HOUR. */
-export const MAX_STORED_IDS = 2000;
+/**
+ * Message ids kept for one sending pairing (each is kept Net.MSG_ID_TTL_MS = 7 days). Above it, same as SIGNED_PER_HOUR. An active workshop exchanges catalogue pages,
+ * quotes and order messages every day: the old cap (2000 in 7 days, under 12 an hour) throttled it long before SIGNED_PER_HOUR did. The cap is now what a pairing
+ * can send at IDS_PER_DAY for the whole life of an id, and never above the HARD ceiling: a pairing at its hourly limit all week long stays below it anyway.
+ */
+export const IDS_PER_DAY = 2000;
+export const MAX_STORED_IDS_CEILING = 20_000;
+export const MAX_STORED_IDS = Math.min(MAX_STORED_IDS_CEILING, IDS_PER_DAY * Math.ceil(Net.MSG_ID_TTL_MS / L.DAY));
 const SECRET = "netPrivateKey";
 /** A random value of this site, in the sealed secrets: the invite secrets are kept in the store only sealed with it. */
 const INSTANCE_SECRET = "netInstanceSecret";
@@ -123,6 +130,8 @@ async function change(ctx, id, fn) {
     return next;
   });
 }
+/** The same, for the network files next to this one (netcatalog.mjs keeps its per-day count of quotes on the pairing). */
+export const changePairing = (ctx, id, fn) => change(ctx, id, fn);
 /** The state of a pairing that reached "paired" follows its holds: any hold → suspended. */
 function settle(p) {
   if (!["paired", "suspended"].includes(p.state)) return p;
@@ -295,6 +304,12 @@ function counted(x, fresh, now) {
   if (fresh) idDays[today] = Number(idDays[today] ?? 0) + 1;
   return { ...x, traffic: { since: inHour ? Number(t.since) : now, count: inHour ? Number(t.count) + 1 : 1, idDays } };
 }
+/** Is the state a (late) state message asks for already the state of this pairing? Then answering OK changes nothing (idempotent). */
+function alreadyTrue(p, op, b) {
+  if (op === "suspend") return typeof b?.suspended === "boolean" && Boolean(p.holds?.peer) === b.suspended && ["paired", "suspended"].includes(p.state);
+  if (op === "pair.approve") return p.role === "client" && ["paired", "suspended"].includes(p.state);
+  return false;
+}
 /** A nonce store that reads but never writes: used above the limit, so a flood of signed messages adds no row. */
 const readOnly = (store) => ({ get: store.get, put: async () => {} });
 
@@ -399,11 +414,13 @@ const nextSeq = (p, now) => Math.max((Number(p?.outSeq) || 0) + 1, now);
 
 // ── Outgoing requests ─────────────────────────────────────────────────────────────────────────────────────────
 const NET_OPTS = { method: "POST", timeoutMs: 8000, maxBytes: 64 * 1024, retry: 0 };
+/** The largest answer read at all (a catalogue page); a signed body is never larger (Net.MAX_BODY_BYTES) plus its envelope. */
+export const MAX_ANSWER_BYTES = Net.MAX_BODY_BYTES + 4096;
 /** POST a JSON body to `<base>/net/<route>` of another shop, after the full address check. The answer is returned only as parsed JSON; nothing of it is ever shown or sent back. */
-async function post(ctx, base, route, payload) {
+async function post(ctx, base, route, payload, { maxBytes = NET_OPTS.maxBytes } = {}) {
   const addr = await Addr.checkPeer(base);
   if (!addr.ok) return { ok: false, reason: addr.reason };
-  const r = await ctx.api.net.request({ ...NET_OPTS, url: `${addr.base}/net/${route}`, body: payload });
+  const r = await ctx.api.net.request({ ...NET_OPTS, maxBytes: Math.min(maxBytes, MAX_ANSWER_BYTES), url: `${addr.base}/net/${route}`, body: payload });
   if (!r?.ok || r.status !== 200 || !isObj(r.json)) return { ok: false, reason: "peer" };
   return { ok: true, json: r.json };
 }
@@ -411,7 +428,7 @@ async function post(ctx, base, route, payload) {
  * Send one signed message to the paired shop and check its signed answer. Kill switches first, then the address (text and DNS), then the key.
  * → { ok: true, body } | { ok: false, reason: "single_server" | "closed" | "address" | "private" | "dns" | "key_lost" | "no_key" | "peer" | ... }
  */
-export async function sendSigned(ctx, p, route, op, body, now = Date.now()) {
+export async function sendSigned(ctx, p, route, op, body, now = Date.now(), { maxBytes } = {}) {
   if (!Net.requireSingleServer(ctx).ok) return { ok: false, reason: "single_server" };
   if (!p?.peerKey || !p.peerId) return { ok: false, reason: "closed" };
   if ((await startNetwork(ctx, now)).restored) p = await getPairing(ctx, p.id);   // a restore found now suspends before anything leaves
@@ -424,7 +441,7 @@ export async function sendSigned(ctx, p, route, op, body, now = Date.now()) {
     body = { ...body, seq: q?.outSeq ?? nextSeq(p, now) };
   }
   const env = Net.makeEnvelope({ op, from: p.id, to: p.peerId, body, privateKey: key.privateKey, now });
-  const r = await post(ctx, p.peerUrl, route, env);
+  const r = await post(ctx, p.peerUrl, route, env, { maxBytes });
   if (!r.ok) return r;
   const vr = await Net.verifyResponse(r.json, env, { ctx, pairing: pinOf(p), nonceStore: nonceStore(ctx), now });
   if (!vr.ok) return { ok: false, reason: "peer" };
@@ -645,11 +662,15 @@ async function onReveal(ctx, env, fp, now) {
  * (unverified: a paused source gets "rate"), NEVER the pairing. A VERIFIED message is never refused because of the source or whole-shop counters.
  * Then the limit of this pairing (SIGNED_PER_HOUR, MAX_STORED_IDS: above it only closing messages pass, and nothing is stored), the id register (scoped by the
  * sending pairing), the kill switches, the order of `seq`, then the effect. Every effect only sets a state, so a duplicate (a retry already handled) is applied
- * again rather than skipped: nothing is lost when the process stops between the register and the effect.
+ * again rather than skipped: nothing is lost when the process stops between the register and the effect. Also `catalog.list` (route `catalog`) and `quote.ask` (route `quote`).
+ * `handle` (catalogue and quotes, given by the route): `handle(ctx, p, env, now)` → { ok: true, body } | { ok: false, code, abuse? }, called after every check above;
+ * its refusals are fixed codes too ("refused", "closed", "limit"), and `abuse` counts a broken rule against the pairing.
+ * A state message older than the last one applied answers OK with the current state when that state is the one it asks for (a retry of the outbox, or a message
+ * that says what is already true: idempotent), and is refused only when it asks for something else (reserve N-1).
  */
-export async function onSigned(ctx, env, fp, route, now = Date.now()) {
+export async function onSigned(ctx, env, fp, route, now = Date.now(), { handle = null } = {}) {
   if (route === "pair" && env.op === "pair.reveal") return onReveal(ctx, env, fp, now);
-  const ops = { pair: ["pair.approve", "pair.end", "pair.ping"], suspend: ["suspend"], revoke: ["revoke"] }[route] ?? [];
+  const ops = { pair: ["pair.approve", "pair.end", "pair.ping"], suspend: ["suspend"], revoke: ["revoke"], catalog: handle ? ["catalog.list"] : [], quote: handle ? ["quote.ask"] : [] }[route] ?? [];
   const p = typeof env.to === "string" ? await getPairing(ctx, env.to) : null;
   if (!p || p.peerId !== env.from || !p.peerKey || p.state === "ended") return unverified(ctx, fp, now);
   const over = overLimit(p, now);
@@ -661,22 +682,26 @@ export async function onSigned(ctx, env, fp, route, now = Date.now()) {
   // from here on only the paired shop could have made this message
   if (!ops.includes(env.op)) { await abused(ctx, p.id, now); return no(); }
   if (over && !CLOSING.has(env.op)) { await abused(ctx, p.id, now); return no("limit"); }
+  let duplicate = false;
   if (!over) {
     const claim = await Net.claimMessage(messageStore(ctx, env.from), env.id, env.digest, { ctx, scope: env.from, now });
     if (!claim.ok) { await abused(ctx, p.id, now); return no(); }
+    duplicate = claim.duplicate === true;
     await change(ctx, p.id, (x) => counted(x, claim.fresh, now));
   }
   const g = await gateFor(ctx, p, env.op);
   if (!g.open) return no("closed");
   const b = env.body;
-  if (SEQUENCED.has(env.op)) {
-    // `seq` only grows (nextSeq); at most the clock window ahead, so a message can never push it far into the future
-    if (!Number.isSafeInteger(b.seq) || b.seq < 1 || b.seq > now + Net.WINDOW_MS) { await abused(ctx, p.id, now); return no(); }
-    if (!FINAL_OPS.has(env.op) && b.seq <= (Number(p.inSeq) || 0)) return no();   // older than a state already applied: a late or replayed message changes nothing
-  }
   const key = await myKey(ctx);
   if (!key.ok) return no("unavailable");
   const reply = (body) => ({ ok: true, json: Net.makeResponse(env, { op: `${env.op}.ok`, body, privateKey: key.privateKey, now }) });
+  if (SEQUENCED.has(env.op)) {
+    // `seq` only grows (nextSeq); at most the clock window ahead, so a message can never push it far into the future
+    if (!Number.isSafeInteger(b.seq) || b.seq < 1 || b.seq > now + Net.WINDOW_MS) { await abused(ctx, p.id, now); return no(); }
+    // older than a state already applied: a late or replayed message changes nothing. When what it asks is already true (the same message sent again by the outbox,
+    // or the same state), the answer is OK with the current state, so the sender stops retrying; otherwise it is refused.
+    if (!FINAL_OPS.has(env.op) && b.seq <= (Number(p.inSeq) || 0)) return duplicate || alreadyTrue(p, env.op, b) ? reply({ state: p.state }) : no();
+  }
   const seqOf = (y) => (SEQUENCED.has(env.op) ? { inSeq: Math.max(Number(y.inSeq) || 0, b.seq) } : {});
   let out;
   switch (env.op) {
@@ -694,6 +719,12 @@ export async function onSigned(ctx, env, fp, route, now = Date.now()) {
       break;
     }
     case "pair.ping": out = reply({ pong: true }); break;
+    case "catalog.list": case "quote.ask": {
+      const r = await handle(ctx, p, env, now);
+      if (!r?.ok) { if (r?.abuse) await abused(ctx, p.id, now); return no(r?.code ?? "refused"); }
+      out = reply(r.body);
+      break;
+    }
     case "suspend": {
       if (typeof b.suspended !== "boolean" || !["paired", "suspended"].includes(p.state)) { await abused(ctx, p.id, now); return no(); }
       // the order is checked again under the lock: two messages handled at once apply in the order of their seq
@@ -715,9 +746,9 @@ export async function onSigned(ctx, env, fp, route, now = Date.now()) {
 }
 
 // ── Housekeeping ──────────────────────────────────────────────────────────────────────────────────────────────
-/** Expired nonces and ids, old invites, requests never revealed, approvals not yet delivered. Bounded, safe to replay. */
+/** Expired nonces, ids and quote digests (netcatalog.mjs: kept until validUntil + 30 days), old invites, requests never revealed, approvals not yet delivered. Bounded, safe to replay. */
 export async function cleanupNetwork(ctx, now = Date.now()) {
-  const out = { nonces: await purgeExpired(ctx, "netNonces", now, 200), ids: await purgeExpired(ctx, "netMsgIds", now, 200), invites: 0, flows: 0, told: 0 };
+  const out = { nonces: await purgeExpired(ctx, "netNonces", now, 200), ids: await purgeExpired(ctx, "netMsgIds", now, 200), quotes: await purgeExpired(ctx, "netQuotes", now, 200), invites: 0, flows: 0, told: 0 };
   for (const i of await listInvites(ctx)) if (Number(i.expiresAt) + INVITE_TTL_MS < now || (i.usedAt && Number(i.usedAt) + INVITE_TTL_MS < now)) { await ctx.api.store.remove(i._row); out.invites++; }
   if (!Net.requireSingleServer(ctx).ok) return out;
   for (const p of await listPairings(ctx)) {
