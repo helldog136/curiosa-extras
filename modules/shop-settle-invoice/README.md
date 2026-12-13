@@ -11,11 +11,11 @@ It offers the service `shop.settlement` (contract v1, mode `invoice`), which the
 ## What it does
 
 - **One line per network order**, made when the workshop accepts it: the order's number and date, the product's title, the quantity, the unit price, the items, the shipping, the total, the currency, and what the workshop's conditions say about VAT ("VAT charged" or "No VAT charged", as the workshop stated it; nothing is computed or checked about tax). The amounts come ONLY from the frozen quote the Shop checked again: unit price × quantity, plus the quote's own shipping to the order's delivery zone. Any other number given to the module is ignored.
-- **A monthly statement per paired shop**, issued by the hourly task on the first pass of a month for the lines of the month before. Numbers are continuous for your site, from 1 (000001), never reused, never skipped.
+- **A monthly statement per paired shop**, issued by the hourly task on the first pass of a month for the lines of the month before. Statements are numbered in order for your site, from 1 (000001), and a number is never used twice. A stop of the server between the writing of a statement and the update of its number is caught up by the next statement.
 - **An issued statement never changes.** It is written once, with a frozen copy of its lines and its total, and no code of the module updates it. A correction is a **credit line** (the same amounts, negative): an order refused or cancelled after it entered a statement, or after it was marked as paid, gets one, and it goes into the next statement. An order cancelled before any statement simply never enters one.
-- **"Mark as paid"**, on a line that is "To be paid", with a confirmation. The Shop is asked first whether the pairing is open: a paused shop or a suspended pairing refuses it, with the way to fix it. The Shop then reads the new state back and tells the other shop, which sees the order as paid.
+- **"Mark as paid"**, only on a line that is "To be paid" (column "To do"), in a window that names the order and its amount. The Shop is asked first whether the pairing is open: a paused shop or a suspended pairing refuses it, with the way to fix it. The Shop then reads the new state back and tells the other shop, which sees the order as paid.
 - **Files**: one statement (`?statement=<number>`, "Download the statement (CSV)") and every line ("Download all lines (CSV)"). Plain text, amounts as plain numbers, cells safe for a spreadsheet.
-- **The page** (right "handle statements between shops", `settlement.manage`: sensitive, Administration yes, Editorial no): one sentence, ONE table of the lines (live search, a filter on the state, the state as a pill: To be paid, Paid, Cancelled, Credit; "Mark as paid" in each row), the table of the statements ("Open" shows one, with its file), and the file of all lines. Without the right, the page says who can help.
+- **The page** (right "handle statements between shops", `settlement.manage`: sensitive, Administration yes, Editorial no): one sentence, ONE table of the lines (live search, a filter on the state, the state as a pill: To be paid, Paid, Cancelled, Credit; "Mark as paid" only on the rows "To be paid"), the table of the statements ("Open" shows one, with its file), and the file of all lines. Without the right, the page says who can help.
 
 ## What you need
 
@@ -23,12 +23,12 @@ It offers the service `shop.settlement` (contract v1, mode `invoice`), which the
 
 ## Limits
 
-- **A list of orders, nothing more.** The statement lists orders and amounts as this module keeps them. It is not checked against any rule, and it is not sent anywhere.
+- **A list of orders, nothing more.** The statement lists orders and amounts as this module keeps them. It is not an invoice, it is not checked against any rule, and it is not sent anywhere.
 - **Settled by hand.** "Mark as paid" is what a person says; the module never sees a payment. A line cannot be marked back as "To be paid".
 - **Months in UTC.** A statement's month is the calendar month in UTC, the same on every server.
 - **One currency per statement.** The lines of one paired shop come from your own quotes, in your shop's currency; lines in two currencies are not put in one statement.
-- **One server only.** The locks that keep the numbers continuous live in one process (like the shop network itself).
-- **The shop that sells keeps no statement.** It sees the state of each order (to be paid, paid) in the Shop; the file is the workshop's.
+- **One server only.** The locks that keep the numbers in order live in one process (like the shop network itself).
+- **The shop that sells keeps no statement.** It sees the state of each order in the Shop ("to be paid", or "Paid, according to the workshop": it cannot check it); the file is the workshop's.
 - No reminder, no due date, no partial payment, no e-mail of the statement.
 
 ## The contract

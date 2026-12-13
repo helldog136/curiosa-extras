@@ -123,6 +123,7 @@ const NOT_PLACED = {
   "blog-cards": "one optional setting (the sentence of the closing card) and a section in the editor of a blog article: no page of the vocabulary is about the blog, so it keeps its own entry",
   "payment-sumup": "in beta (catalogue/beta.json): one status card of its own; it joins a shared page when the payment screens of the shop are shared",
   "shop-settle-invoice": "in beta (catalogue/beta.json): the statements of a workshop are one page of their own; they join a shared page when the shop screens are shared",
+  "shop-settle-paylink": "in beta (catalogue/beta.json), test mode only: the payment links of a workshop are one page of their own; they join a shared page when the shop screens are shared",
 };
 
 const L = (t, lang) => t[lang];

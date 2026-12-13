@@ -5,13 +5,15 @@
 // The contract, version 1 (every method gets one object and answers one object; nothing throws):
 //   describe()                              → { mode, name { en, fr }, ready, testOnly, sandbox, conditions { en, fr } }
 //   open({ netOrder, quote, role })         → { ok: true, ref, state, action?: { label, href } } | { ok: false, reason }   (the same netOrder.id again: the same ref)
-//   status({ ref })                         → { ok: true, ref, state, totalCents, currency } | { ok: false, reason: "unknown" }
+//   status({ ref })                         → { ok: true, ref, state, totalCents, currency, action?: { label, href } } | { ok: false, reason: "unknown" }
 //   onEvent({ ref, event })                 → { ok: true, state } | { ok: false, reason }        event: shipped | delivered | refused | cancelled
 //   cancel({ ref })                         → { ok: true, state } | { ok: false, reason }
 //   states: due | pending | paid | held | released | cancelled | failed
 // The AMOUNT always comes from the frozen quote this shop stored when the order arrived (netcatalog.mjs: its digest was kept when the quote was issued), checked
 // again here against that digest before every `open`: never from the other shop, never from a browser, never from an argument of a screen. The mode module computes
 // the total from the quote it receives (unit price × quantity, plus the quote's own shipping for the order's zone) and takes no amount from anywhere else.
+// And the other way (N9-2): every total a mode answers (`status`, read right after `open` and on every refresh) is compared with the total computed HERE from that
+// digest-checked quote before any state changes; a different total changes nothing, is counted on the order (`settleMismatch`) and written in the journal.
 //
 // In this beta the shop opens a settlement on the WORKSHOP (`role: "workshop"`), when a network order is accepted (in one click, or when its proof is approved).
 // `role: "client"` is reserved for a mode where the shop that sells acts itself (a payment link); a mode with nothing to do for a role answers { ok: false, reason: "role" }.
@@ -26,7 +28,9 @@ const Net = await import(`./net.mjs${v}`);
 const Pair = await import(`./pairing.mjs${v}`);
 const NP = await import(`./netprice.mjs${v}`);
 const Ship = await import(`./shipping.mjs${v}`);
+const D = await import(`./data.mjs${v}`);
 const orders = () => import(`./netorder.mjs${v}`);   // read when needed: netorder.mjs reaches this file the same way
+const catalog = () => import(`./netcatalog.mjs${v}`);
 
 export const SERVICE = "shop.settlement";
 export const CONSUMER = "shop.settlement.consumer";
@@ -48,21 +52,25 @@ export function describeOf(x) {
   const name = pair(x.name, 60), conditions = pair(x.conditions, 200);
   return name && conditions ? { mode: x.mode, name, ready: x.ready, testOnly: x.testOnly, sandbox: x.sandbox, conditions } : null;
 }
-/** An answer of `open`: a ref, a known state, an optional action (a label and an https address, or a relative one of this site). */
+/** An action of a mode (a label and an https address, or a relative one of this site), or null. */
+export function actionOf(a) {
+  if (!isObj(a)) return null;
+  const label = text(a.label, 60), href = String(a.href ?? "");
+  let okHref = href.length <= 500 && /^\/[A-Za-z0-9/_?=&.-]{0,300}$/.test(href) && !href.startsWith("//");
+  if (!okHref && href.length <= 500) { try { const u = new URL(href); okHref = u.protocol === "https:" && !u.username && !u.password; } catch { okHref = false; } }
+  return label && okHref ? { label, href } : null;
+}
+/** An answer of `open`: a ref, a known state, an optional action. */
 export function openAnswerOf(x) {
   if (!isObj(x) || x.ok !== true || !REF.test(String(x.ref)) || !STATES.includes(x.state)) return null;
-  let action = null;
-  if (isObj(x.action)) {
-    const label = text(x.action.label, 60), href = String(x.action.href ?? "");
-    let okHref = /^\/[A-Za-z0-9/_?=&.-]{0,300}$/.test(href) && !href.startsWith("//");
-    if (!okHref) { try { const u = new URL(href); okHref = u.protocol === "https:" && !u.username && !u.password; } catch { okHref = false; } }
-    if (label && okHref) action = { label, href };
-  }
+  const action = actionOf(x.action);
   return { ref: x.ref, state: x.state, ...(action ? { action } : {}) };
 }
-/** An answer of `status`: the ref asked, a known state, a whole amount and a currency. */
+/** An answer of `status`: the ref asked, a known state, a whole amount and a currency, an optional action (a mode that gives a new payment page, for example). */
 export function statusAnswerOf(x, ref) {
-  return isObj(x) && x.ok === true && x.ref === ref && STATES.includes(x.state) && Number.isSafeInteger(x.totalCents) && /^[A-Z]{3}$/.test(String(x.currency)) ? { state: x.state, totalCents: x.totalCents, currency: x.currency } : null;
+  if (!(isObj(x) && x.ok === true && x.ref === ref && STATES.includes(x.state) && Number.isSafeInteger(x.totalCents) && /^[A-Z]{3}$/.test(String(x.currency)))) return null;
+  const action = actionOf(x.action);
+  return { state: x.state, totalCents: x.totalCents, currency: x.currency, ...(action ? { action } : {}) };
 }
 /** The total a mode must compute from a quote (pure, the same rule for every mode): unit price × quantity + the quote's shipping for the order's zone. Null when it cannot. */
 export function totalOf(quote, { qty, shipZone }) {
@@ -105,6 +113,12 @@ export async function gateOpen(ctx, pairingId) {
   return (await Pair.gateFor(ctx, p, "order.settle")).open === true;
 }
 
+/** The workshop's product of this order is still offered to other shops (its « For other shops » off is its pause). */
+export async function productOpen(ctx, x) {
+  const p = x?.productId ? await D.getProduct(ctx, x.productId) : null;
+  return Boolean(p && (await catalog()).offeredOf(p));
+}
+
 // ── The frozen quote, checked again ────────────────────────────────────────────────────────────────────────────
 /**
  * The quote of a workshop's network order, checked against the DIGEST this shop kept when it issued it (collection `netQuotes`): same id, same pairing, same content.
@@ -127,23 +141,51 @@ export function netOrderFor(x, b, peerName) {
 }
 
 /**
+ * The total a settlement must have (N9-2): computed HERE from the frozen quote, checked again against its digest, and the delivery zone kept when the settlement
+ * was opened. Null when the quote does not hold any more (then nothing is applied).
+ */
+export async function expectedOf(ctx, x, zone = x?.settlement?.zone) {
+  const b = await frozenQuote(ctx, x);
+  const z = zone ?? (b ? shipZoneOf(b, x?.delivery?.country) : null);   // a settlement opened before its zone was kept: the zone of the delivery
+  const total = b && z ? totalOf(b, { qty: x.qty, shipZone: z }) : null;
+  return total === null ? null : { totalCents: total, currency: b.currency };
+}
+/** A total read from a mode is the expected one? A different one is refused (nothing changes), counted on the order and in the journal. */
+async function sameTotal(ctx, x, s, expected) {
+  if (expected && s.totalCents === expected.totalCents && s.currency === expected.currency) return true;
+  const N = await orders();
+  await N.changeOrder(ctx, x, (z) => ({ ...z, settleMismatch: (Number(z.settleMismatch) || 0) + 1 }));
+  await log(ctx, "shop.net.order", { order: x.id, state: "settle_mismatch" });
+  return false;
+}
+
+/**
  * Open the settlement of a workshop's accepted order (idempotent: an order that has its ref keeps it). Refused, and kept for a later pass, while the shop is paused,
  * the pairing is not paired, or the mode is not ready. → { ok: true, ref, state } | { ok: false, reason: "closed" | "mode" | "quote" | "refused" }
  */
 export async function openFor(ctx, x, now = Date.now()) {
   if (x?.role !== "workshop" || !["accepted", "shipped", "delivered"].includes(x.state)) return { ok: false, reason: "refused" };
   if (x.settlement?.ref) return { ok: true, ref: x.settlement.ref, state: x.settlement.state };
-  if (!(await gateOpen(ctx, x.pairing))) return { ok: false, reason: "closed" };
+  if (!(await gateOpen(ctx, x.pairing)) || !(await productOpen(ctx, x))) return { ok: false, reason: "closed" };
   const p = await Pair.getPairing(ctx, x.pairing);
   const m = await modeState(ctx, p.settlementMode);
   if (m.state !== "ready") return { ok: false, reason: "mode" };
   const b = await frozenQuote(ctx, x);
   if (!b) { await log(ctx, "shop.net.order", { order: x.id, state: "settle_quote" }); return { ok: false, reason: "quote" }; }
-  const r = await ctx.api.services.call(SERVICE, "open", { netOrder: netOrderFor(x, b, p.peerName), quote: b, role: "workshop" }, { provider: m.provider.id });
+  const netOrder = netOrderFor(x, b, p.peerName);
+  const r = await ctx.api.services.call(SERVICE, "open", { netOrder, quote: b, role: "workshop" }, { provider: m.provider.id });
   const a = r.ok ? openAnswerOf(r.value) : null;
   if (!a) return { ok: false, reason: "refused" };
+  // N9-2: what the mode opened is read back at once and its total compared with the frozen quote's; a different total keeps nothing and cancels it at the mode
+  const st = await ctx.api.services.call(SERVICE, "status", { ref: a.ref }, { provider: m.provider.id });
+  const s = st.ok ? statusAnswerOf(st.value, a.ref) : null;
+  if (!s || !(await sameTotal(ctx, x, s, await expectedOf(ctx, x, netOrder.shipZone)))) {
+    await ctx.api.services.call(SERVICE, "cancel", { ref: a.ref }, { provider: m.provider.id });
+    return { ok: false, reason: "mismatch" };
+  }
+  const action = a.state === "pending" ? (s.action ?? a.action ?? null) : null;
   const N = await orders();
-  const y = await N.changeOrder(ctx, x, (z) => (z.settlement?.ref ? null : { ...z, settlement: { mode: p.settlementMode, provider: m.provider.id, ref: a.ref, state: a.state, at: now } }));
+  const y = await N.changeOrder(ctx, x, (z) => (z.settlement?.ref ? null : { ...z, settlement: { mode: p.settlementMode, provider: m.provider.id, ref: a.ref, state: a.state, zone: netOrder.shipZone, ...(action ? { action } : {}), at: now } }));
   if (y?.settlement?.ref !== a.ref) return { ok: true, ref: y?.settlement?.ref ?? a.ref, state: y?.settlement?.state ?? a.state };
   if (!(await ctx.api.store.getByKey("netSettleRefs", a.ref))) await ctx.api.store.add("netSettleRefs", { pairing: x.pairing, netOrderId: x.id }, { key: a.ref });
   await log(ctx, "shop.net.order", { order: x.id, state: `settle_${a.state}` });
@@ -170,9 +212,12 @@ export async function refresh(ctx, x, now = Date.now()) {
   const r = await ctx.api.services.call(SERVICE, "status", { ref: x.settlement.ref }, { provider: x.settlement.provider });
   const s = r.ok ? statusAnswerOf(r.value, x.settlement.ref) : null;
   if (!s) return { ok: false, reason: "unavailable" };
-  if (s.state === x.settlement.state) return { ok: true, state: s.state };
+  // N9-2: the total the mode says is compared with the frozen quote's (digest checked again) BEFORE anything changes; a different one changes nothing
+  if (!(await sameTotal(ctx, x, s, await expectedOf(ctx, x)))) return { ok: false, reason: "mismatch" };
+  const action = s.state === "pending" ? (s.action ?? null) : null;
+  if (s.state === x.settlement.state && (action?.href ?? "") === (x.settlement.action?.href ?? "")) return { ok: true, state: s.state };
   const N = await orders();
-  const y = await N.changeOrder(ctx, x, (z) => ({ ...z, settlement: { ...z.settlement, state: s.state, at: now } }));
+  const y = await N.changeOrder(ctx, x, (z) => { const { action: _old, ...rest } = z.settlement ?? {}; return { ...z, settlement: { ...rest, state: s.state, ...(action ? { action } : {}), at: now }, ...(s.state === "paid" && z.settlement?.state !== "paid" ? { stamps: { ...(z.stamps ?? {}), paid: now } } : {}) }; });
   await log(ctx, "shop.net.order", { order: x.id, state: `settle_${s.state}` });
   await tell(ctx, y, now);
   return { ok: true, state: s.state };
@@ -180,7 +225,7 @@ export async function refresh(ctx, x, now = Date.now()) {
 /** The shop that sells learns the state by a signed `order.settle` (through the outbox, its own seq). */
 async function tell(ctx, y, now) {
   const N = await orders();
-  await N.queueSettle(ctx, y, { mode: y.settlement.mode, state: y.settlement.state }, now);
+  await N.queueSettle(ctx, y, { mode: y.settlement.mode, state: y.settlement.state, ...(y.settlement.action ? { action: y.settlement.action } : {}) }, now);
 }
 
 /** One pass (task `netOrders`): open what was accepted while the gate or the mode was closed, send the events that waited, read the states back. Bounded. */
@@ -191,7 +236,7 @@ export async function sync(ctx, now = Date.now()) {
     let n = 0;
     for (const x of await N.listNetOrders(ctx)) {
       if (x.role !== "workshop" || n >= 50) continue;
-      if (!x.settlement?.ref) { if (["accepted", "shipped", "delivered"].includes(x.state)) { n++; if ((await openFor(ctx, x, now)).ok) out.opened++; } continue; }
+      if (!x.settlement?.ref) { if (["accepted", "shipped", "delivered"].includes(x.state) && !(Number(x.settleMismatch) > 0)) { n++; if ((await openFor(ctx, x, now)).ok) out.opened++; } continue; }   // a total that did not match is not opened again by the pass
       if (FINAL.includes(x.settlement.state) && !Object.values(x.settlement.events ?? {}).includes(false)) continue;
       n++;
       for (const [event, done] of Object.entries(x.settlement.events ?? {})) if (done === false) await forward(ctx, x, event, now);
@@ -210,11 +255,11 @@ async function byRef(ctx, ref) {
   return x?.settlement?.ref === ref ? x : null;
 }
 export const consumer = {
-  /** May the mode module change this settlement now (a person clicked "Mark as paid")? Only while the shop is open and the pairing paired. → { ok, open } */
+  /** May the mode module change this settlement now (a person clicked "Mark as paid")? Only while the shop is open and the pairing paired. `productOpen`: the workshop's product is still offered. → { ok, open, productOpen } */
   async check(ctx, args) {
     const x = await byRef(ctx, args?.ref);
     if (!x) return { ok: false, reason: "unknown" };
-    return { ok: true, open: await gateOpen(ctx, x.pairing) };
+    return { ok: true, open: await gateOpen(ctx, x.pairing), productOpen: await productOpen(ctx, x) };
   },
   /** A settlement changed in the mode module: its state is READ BACK through `status` (never taken from this call), then the shop that sells is told. */
   async notify(ctx, args) {

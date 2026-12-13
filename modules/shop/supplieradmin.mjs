@@ -50,6 +50,8 @@ async function workshopDialog(ctx, enabled, terms) {
       { name: "vatStatus", label: ctx.t("fWorkshopVat"), kind: "segmented", value: t.vatStatus ?? "", options: segmented(ctx, "workshopVat", Sup.VAT_STATUSES), folded: true },
       { name: "reprintPolicy", label: ctx.t("fReprint"), kind: "segmented", value: t.reprintPolicy, options: segmented(ctx, "reprint", Sup.REPRINT_POLICIES), folded: true },
       { name: "artworkResponsibility", label: ctx.t("fArtwork"), kind: "segmented", value: t.artworkResponsibility, options: segmented(ctx, "artwork", Sup.ARTWORK_RESPONSIBILITY), folded: true },
+      // the ways of settling other shops may choose (« Payment link » is a test-only beta); one field, three choices: one, the other, or both
+      { name: "settlementModes", label: ctx.t("fSettleModes"), kind: "segmented", value: t.settlementModes.join(","), options: [...Sup.SETTLEMENT_MODES.map((m) => ({ value: m, label: ctx.t(`settle_${m}`) })), { value: Sup.SETTLEMENT_MODES.join(","), label: ctx.t("settleBoth") }], folded: true },
     ],
   };
 }

@@ -24,7 +24,8 @@
   "requires": [],
   "worksWith": [
     "payment-mollie",
-    "shop-settle-invoice"
+    "shop-settle-invoice",
+    "shop-settle-paylink"
   ],
   "status": "beta",
   "screenshots": [],

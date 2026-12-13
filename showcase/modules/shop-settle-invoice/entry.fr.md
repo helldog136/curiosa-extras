@@ -3,7 +3,7 @@
 Tient un relevé des commandes que d'autres boutiques passent à votre atelier. Pas encore publié : il est encore en construction.
 
 - Une ligne par commande, avec les montants du prix donné par votre atelier.
-- Un relevé par boutique chaque mois, numéroté sans trou.
+- Un relevé par boutique chaque mois, numéroté dans l'ordre.
 - Marquez une commande comme payée : l'autre boutique la voit payée.
 
 ## Pourquoi vous allez l'aimer

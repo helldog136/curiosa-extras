@@ -7,8 +7,8 @@
 
 - **EN: a workshop takes an order only when the way of settling the other shop chose is ready.** The tab « Paired shops » says which one is missing and how to fix it.
 - **FR : un atelier ne prend une commande que si le mode de règlement choisi par l'autre boutique est prêt.** L'onglet « Boutiques jumelées » dit lequel manque et comment y remédier.
-- **EN: the way of settling « Invoice » is now called « Statement of orders ».**
-- **FR : le mode de règlement « Facture » s'appelle désormais « Relevé de commandes ».**
+- **EN: the way of settling is shown as « Statement of orders »: a list of orders, not an invoice.**
+- **FR : le mode de règlement s'affiche « Relevé de commandes » : une liste de commandes, pas une facture.**
 - **EN: a reused proof needs the same option and the same print zone; on the proof page, one card with two buttons; one row of filters in Messages.**
 - **FR : une épreuve réutilisée demande la même option et la même zone d'impression ; sur la page de l'épreuve, une seule carte à deux boutons ; une seule rangée de filtres dans Messages.**
 

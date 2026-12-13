@@ -29,7 +29,6 @@
   "vat_charged": "TVA facturée",
   "vat_notCharged": "Sans TVA facturée",
   "markPaid": "Marquer comme payé",
-  "markPaidConfirm": "Marquer cette commande comme payée ? L'autre boutique la voit payée.",
   "markedPaid": "Marquée comme payée.",
   "notDue": "Cette commande n'attend pas de paiement.",
   "pairingClosed": "Le jumelage avec cette boutique est suspendu, ou la boutique est en pause. Reprenez-le d'abord dans la Boutique.",
@@ -43,5 +42,7 @@
   "downloadLines": "Télécharger toutes les lignes (CSV)",
   "downloadStatement": "Télécharger le relevé (CSV)",
   "statementTitle": "Relevé {no} · {name} · {month} · {total}",
-  "statementGone": "Ce relevé n'existe pas. Revenez à la liste."
+  "statementGone": "Ce relevé n'existe pas. Revenez à la liste.",
+  "colTodo": "À faire",
+  "markPaidTitle": "Marquer comme payé · {what}"
 }
