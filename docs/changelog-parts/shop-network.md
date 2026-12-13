@@ -1,7 +1,7 @@
 ## Shop 0.5.0 (beta): a network of shops / Boutique 0.5.0 (bêta) : un réseau de boutiques
 
-*EN: Shop 0.5.0, still in beta, for test payments only. Nothing changes until you turn the workshop on or pair your shop. Read « Beta limits » in the module's description before you try it.*
-*FR : Boutique 0.5.0, toujours en bêta, pour des paiements de test seulement. Rien ne change tant que vous n'activez pas l'atelier ou ne jumelez pas votre boutique. Lisez « Beta limits » dans la description du module avant de l'essayer.*
+*EN: Shop 0.5.0, still in beta, for test payments only. The shop network stays off until you declare the site runs on one server and set up a workshop, and no real payment is possible. Read « Beta limits » in the module's description before you try it.*
+*FR : Boutique 0.5.0, toujours en bêta, pour des paiements de test seulement. Le réseau de boutiques reste éteint tant que vous ne déclarez pas que le site tourne sur un seul serveur et que vous ne mettez pas un atelier en place, et aucun paiement réel n'est possible. Lisez « Beta limits » dans la description du module avant de l'essayer.*
 
 ### What changes for you / Ce qui change pour vous
 
@@ -15,8 +15,7 @@
 - **EN: Your shop can now exchange text messages with a paired shop, in « Messages ».** **FR : Votre boutique peut maintenant échanger des messages écrits avec une boutique jumelée, dans « Messages ».**
 - **EN: Your shop can now suspend or end a pairing; what waited during a suspension leaves only after you click « Send again ».** **FR : Votre boutique peut maintenant suspendre ou terminer un jumelage ; ce qui attendait pendant une suspension ne repart qu'après un clic sur « Envoyer de nouveau ».**
 - **EN: Your shop can now pass on the erasure of a customer's details to the other shop, even after a pairing ends.** **FR : Votre boutique peut maintenant transmettre l'effacement des données d'une personne à l'autre boutique, même après la fin d'un jumelage.**
-- **EN: The update asks for one more permission: keeping a sealed secret.** **FR : La mise à jour demande une permission de plus : garder un secret scellé.**
-- **EN: Three new rights, for the Administration by default: make products for other shops, pair the shop, handle orders between shops.** **FR : Trois nouveaux droits, pour l'Administration par défaut : fabriquer pour d'autres boutiques, jumeler la boutique, traiter les commandes entre boutiques.**
+- **EN: On update, the shop asks for one more permission (keeping a sealed secret), adds three rights for the Administration (make products for other shops, pair the shop, handle orders between shops), and its public privacy summary now says a workshop receives the customer's name, address and country for workshop orders.** **FR : À la mise à jour, la boutique demande une permission de plus (garder un secret scellé), ajoute trois droits pour l'Administration (fabriquer pour d'autres boutiques, jumeler la boutique, traiter les commandes entre boutiques), et son résumé public de confidentialité dit maintenant qu'un atelier reçoit le nom, l'adresse et le pays de la personne pour les commandes d'atelier.**
 
 ### Known limits / Limites connues
 

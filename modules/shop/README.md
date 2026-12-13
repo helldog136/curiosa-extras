@@ -18,6 +18,10 @@ Read this before you install the shop. Each line says what the limit means for y
 - **A protection against address tricks is not complete (DNS rebinding).** The other shop's address is checked, but the core looks it up again when it connects; only the core can close that gap. What it means: pair only with shops you know.
 - **The shop's signing key cannot be replaced in place.** "My key leaked" ends every pairing for good and makes a new key; there is no planned rotation. What it means: if you use it, every pairing must be made again.
 - **The statement of orders is not an invoice.** It lists the network orders and their amounts, nothing more. What it means: keep your own records with your usual tools.
+- **Only tried in tests, with simulated shops.** The whole network flow (pairing, workshop orders, proofs, messages, erasure) has so far run only in automated tests, never between two real shops and never with a real payment module. What it means: expect rough edges and report them.
+- **The workshop receives the customer's name, address and country, nothing else,** for workshop orders, and erases them after the delay. What it means: say so in your privacy text; the public summary of the shop already does.
+- **An open ticket with no activity does not expire yet.** What it means: close the tickets you no longer need.
+- **An erasure relayed to the workshop ignores a dispute hold on the workshop side.** What it means: the workshop may erase the customer's details even while it keeps a dispute open.
 
 The full list, with the technical details, follows.
 
