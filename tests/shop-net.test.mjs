@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
+import { makeTempDir, removeTempDir } from "./helpers/tmp.mjs";
 import { memStore } from "./helpers/contactsStore.mjs";
 
 const SRC = new URL("../modules/shop/net.mjs", import.meta.url);
@@ -389,12 +390,12 @@ async function mutant(name, from, to) {
   let src = fs.readFileSync(SRC, "utf8");
   assert.ok(src.includes(from), `mutation target for "${name}" not found: the test must follow the code`);
   src = src.replace(from, to);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "net-mutant-"));
+  const dir = makeTempDir("net-mutant-");
   const here = path.dirname(SRC.pathname);
   src = src.replace(/import\(`\.\/(\w+)\.mjs\$\{v\}`\)/g, (_m, f) => `import(${JSON.stringify(pathToFileURL(path.join(here, `${f}.mjs`)).href)})`);
   const file = path.join(dir, `${name}.mjs`);
   fs.writeFileSync(file, src);
-  try { return await import(pathToFileURL(file).href); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  try { return await import(pathToFileURL(file).href); } finally { removeTempDir(dir); }
 }
 
 test("mutation: without the digest check the battery fails", async () => {
