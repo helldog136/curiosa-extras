@@ -11,6 +11,12 @@
 - **FR : la boutique qui vend voit « Payer » sur la page de la commande, dans son ticket et dans « À faire par vous ».**
 - **EN: with a statement of orders, the shop that sells reads « Paid, according to the workshop »; « Mark as paid » is shown only on the lines to be paid; « Degraded » is said once, on its card, with one main button.**
 - **FR : avec un relevé de commandes, la boutique qui vend lit « Payé, selon l'atelier » ; « Marquer comme payé » n'apparaît que sur les lignes à payer ; « Dégradé » n'est dit qu'une fois, sur sa carte, avec un seul bouton principal.**
+- **EN: « Pay » writes the host of the payment page in clear (« You will leave this site for … ») and opens it in a new tab; on the order's ticket it is the one main button. An address that is not https on a public name is refused; a payment module that declares the hosts of its pages is held to them.**
+- **FR : « Payer » écrit en clair l'hôte de la page de paiement (« Vous quitterez ce site pour … ») et l'ouvre dans un nouvel onglet ; sur le ticket de la commande, c'est le seul bouton principal. Une adresse qui n'est pas en https sur un nom public est refusée ; un module de paiement qui déclare les hôtes de ses pages y est tenu.**
+- **EN: « Degraded » says why: a payment module in real-payment mode, or a set-up not finished, each with its own way to fix it. The window « New payment link » has a short title.**
+- **FR : « Dégradé » dit pourquoi : un module de paiement en mode réel, ou une mise en place inachevée, chacun avec sa marche à suivre. La fenêtre « Nouveau lien de paiement » a un titre court.**
+- **EN: messages about orders met while a pairing is suspended are put aside: they leave again only after a click on « Send again » in « To do by you », never by themselves when the suspension is lifted. An erasure of a customer's details always goes.**
+- **FR : les messages de commande rencontrés pendant une suspension sont mis de côté : ils repartent seulement après un clic sur « Envoyer de nouveau » dans « À faire par vous », jamais seuls à la levée. L'effacement des données d'un client part toujours.**
 
 ### For developers
 

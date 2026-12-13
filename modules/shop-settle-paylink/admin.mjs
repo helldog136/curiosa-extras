@@ -8,6 +8,8 @@ const L = await import(`./lib.mjs${v}`);
 const S = await import(`./service.mjs${v}`);
 
 export const RIGHT = "settlement.manage";
+/** The title of a window: 40 characters at most (N10 visuals: a longer one was cut). */
+export const TITLE_MAX = 40;
 const can = (ctx) => typeof ctx.can === "function" && ctx.can(RIGHT) === true;
 const one = (x) => (typeof x === "string" ? x : Array.isArray(x) ? String(x[0] ?? "") : "");
 const rowOk = (x) => /^[A-Za-z0-9_-]{1,80}$/.test(x);
@@ -20,7 +22,7 @@ const pillOf = (ctx, l) => {
   return { text: ctx.t(k), badge: tone, ...(tip ? { title: tip } : {}) };
 };
 /** The one thing to do on this row, or an empty cell. */
-const todoOf = (ctx, l) => (S.canRedo(l) ? { text: ctx.t("redo"), href: `?redo=${l._row}` } : l.state === "pending" ? { text: ctx.t("checkNow"), href: `?check=${l._row}` } : "");
+const todoOf = (ctx, l) => (S.canRedo(l) ? { text: ctx.t("redo"), href: `?redo=${l._row}`, title: ctx.t("redoTip") } : l.state === "pending" ? { text: ctx.t("checkNow"), href: `?check=${l._row}` } : "");
 
 /** What blocks this mode now, as ONE card (nothing when all is well: R33). */
 async function stateCard(ctx) {
@@ -59,9 +61,11 @@ export async function adminPanel(ctx, { query } = {}) {
 async function rowDialog(ctx, rowId, kind) {
   const l = await S.lineOfRow(ctx, rowId);
   if (!l) return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }];
-  const what = `${l.number} · ${ctx.t("lineWhat", { qty: l.qty, title: l.title || "—" })} · ${L.money(l.totalCents, l.currency, ctx.locale)}`;
+  // N10 visuals: a short title (40 characters at most, never cut on a phone): the verb and the order number; the longer what (items, amount) is in the row of the list
+  const full = ctx.t(kind === "redo" ? "redoTitle" : "checkTitle", { number: L.clean(l.number, 20) });
+  const title = full.length <= TITLE_MAX ? full : ctx.t(kind === "redo" ? "redo" : "checkNow");
   return [{
-    type: "adminForm", touch: true, presentation: "dialog", cancelHref: "?", action: kind === "redo" ? "redo" : "check", title: ctx.t(kind === "redo" ? "redoTitle" : "checkTitle", { what }),
+    type: "adminForm", touch: true, presentation: "dialog", cancelHref: "?", action: kind === "redo" ? "redo" : "check", title,
     submitLabel: ctx.t(kind === "redo" ? "redo" : "checkNow"), fields: [{ name: "id", kind: "hidden", value: l._row }],
   }];
 }

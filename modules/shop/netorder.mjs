@@ -5,7 +5,8 @@
 //  - When the payment of an order is confirmed (orders.mjs markPaid), every product made by a workshop becomes ONE network order per option: a random id, the pairing,
 //    the customer order, a COPY of the frozen quote, the lines, state "requested". The message `order` waits in a durable outbox (collection `netOutbox`, key
 //    `<kind>:<id>`, like the e-mail outbox): retries with growing delays, the SAME message id with a fresh time and nonce (net.mjs retry), removed on the answer.
-//    A suspended pairing sends nothing and keeps the entry; after OUTBOX_MAX_AGE_MS the entry is dropped, never sent again, and the order says "not sent".
+//    A suspended pairing sends nothing: the entry is put aside (`held`) and leaves again only when a person clicks « Send again » (T12, never by itself on the
+//    lifting); after OUTBOX_MAX_AGE_MS the entry is dropped, never sent again, and the order says "not sent". Erasure messages always go (ERASE_OPS).
 //  - A quote is one order: a quote already used by an earlier network order of this shop is replaced by a fresh one before sending (one signed question); a fresh
 //    quote above the price the customer paid on is never sent (the order says "not sent").
 //  - The body: { netOrderId, quote (the copy), lines [{ workshopProductId, optionId, qty }], artwork { path, token, expiresAt }, delivery { name, address, country },
@@ -143,7 +144,7 @@ export const changeOrder = (ctx, x, fn) => change(ctx, x, fn);
 export async function queueSettle(ctx, x, settlement, now = Date.now()) {
   const y = await change(ctx, x, (z) => ({ ...z, outSeq: nextSeq(z, now) }));
   if (!y) return;
-  await enqueue(ctx, `settle-${y.outSeq}`, y, { op: "order.settle", body: { netOrderId: y.id, seq: y.outSeq, settlement: { mode: String(settlement.mode), state: String(settlement.state), ...(settlement.action?.href ? { action: { href: String(settlement.action.href) } } : {}) } } }, now);
+  await enqueue(ctx, `settle-${y.outSeq}`, y, { op: "order.settle", body: { netOrderId: y.id, seq: y.outSeq, settlement: { mode: String(settlement.mode), state: String(settlement.state), ...(payHref(settlement.action?.href) ? { action: { href: payHref(settlement.action.href) } } : {}) } } }, now);
   flushSoon(ctx);
 }
 
@@ -194,10 +195,14 @@ async function flushNow(ctx, now) {
     if (now - Number(e.at) > OUTBOX_MAX_AGE_MS) { await drop("old"); continue; }
     if (Number(e.nextAt) > now) { out.waiting++; continue; }
     const p = await Pair.getPairing(ctx, e.pairing);
+    const erasing = ERASE_OPS.includes(e.op);
     if (!p || p.state === "ended" || !p.peerKey) { await drop("pairing"); continue; }
     let entry = {};
     const later = (ms) => ctx.api.store.update(row.id, { ...e, ...entry, nextAt: now + ms });
-    if (p.state !== "paired") { await later(PAUSED_RETRY_MS); out.waiting++; continue; }   // suspended: nothing leaves, nothing is counted
+    // T12: an entry met while the pairing is suspended is PUT ASIDE (`held`): nothing leaves, nothing is counted, and it leaves again only when a person clicks
+    // « Send again » once the pairing runs (releaseHeld); never by itself on the lifting. A message that only erases a customer's details always goes.
+    if (e.held) { out.waiting++; continue; }
+    if (p.state !== "paired" && !erasing) { await ctx.api.store.update(row.id, { ...e, held: true }); out.held = (out.held ?? 0) + 1; out.waiting++; continue; }
     if (!e.body) {
       const built = await buildOrder(ctx, e, now);
       if (built.drop) { await drop(built.drop); continue; }
@@ -220,6 +225,27 @@ async function flushNow(ctx, now) {
   }
   if (out.dropped) await log(ctx, "shop.net.order.dropped", { count: out.dropped });
   return out;
+}
+/** The messages that only ERASE a customer's details (and their receipt): they pass a suspension and an ended pairing, like the other messages that only stop things. */
+export const ERASE_OPS = ["erase.request", "erase.receipt"];
+/** The entries put aside during a suspension, per pairing: Map pairingId → count. */
+export async function heldByPairing(ctx) {
+  const out = new Map();
+  for (const r of (await ctx.api.store.page("netOutbox", { order: "asc", limit: 500 })).items) if (r.data?.held === true) out.set(r.data.pairing, (out.get(r.data.pairing) ?? 0) + 1);
+  return out;
+}
+/** « Send again » (a person, right network.orders): the entries of this pairing put aside during its suspension leave on the next pass. Only while it runs. → { ok, count } */
+export async function releaseHeld(ctx, pairingId) {
+  const p = await Pair.getPairing(ctx, pairingId);
+  if (!p || p.state !== "paired") return { ok: false, reason: "closed" };
+  let count = 0;
+  await L.withLock(`${ctx.instance.key}|netoutbox`, async () => {
+    for (const r of (await ctx.api.store.page("netOutbox", { order: "asc", limit: 500 })).items) {
+      if (r.data?.held === true && r.data.pairing === pairingId) { await ctx.api.store.update(r.id, { ...r.data, held: false, nextAt: 0 }); count++; await log(ctx, "shop.net.order", { order: r.data.netOrderId, state: "resent" }); }
+    }
+  });
+  if (count) flushSoon(ctx);
+  return { ok: true, count };
 }
 /** Send what can go now, without making anybody wait (an order paid, an answer given). */
 const pending = (globalThis[Symbol.for("curiosa.shop.netPending")] ??= new Set());
@@ -583,10 +609,33 @@ async function move(ctx, x, from, to, extra, body, now, guard = () => true) {
   flushSoon(ctx);
   return { ok: true, order: y };
 }
-/** The address of a payment page given by the workshop: https, no user name or password, bounded; "" otherwise. */
+/**
+ * The address of a payment page given by the workshop (P-1): https on the default port, no user name or password, a public DNS name, bounded; "" otherwise. The shop that
+ * sells cannot know which payment module the workshop uses: the WORKSHOP's payment-link module holds the address to the hosts its payment module declares
+ * (`describe().checkoutHosts`), and the shop that sells always writes the host in clear next to « Pay », opened in a new tab, never fetched (so no redirect is followed here).
+ */
 export function payHref(u) {
-  if (typeof u !== "string" || u.length > 500) return "";
-  try { const x = new URL(u); return x.protocol === "https:" && !x.username && !x.password ? x.toString() : ""; } catch { return ""; }
+  if (typeof u !== "string" || u.length > 500 || /[\s\u0000-\u001f]/.test(u)) return "";
+  let x;
+  try { x = new URL(u); } catch { return ""; }
+  // P-1: https on the default port, no user name or password, a public DNS name (never an IP literal, `localhost` or a local name): the rules of a peer's address
+  if (x.protocol !== "https:" || x.username || x.password || !Net.checkPeerAddress(`https://${x.host}`).ok) return "";
+  return x.toString();
+}
+/**
+ * The « Pay » block (the shop that sells, P-1): the host written in clear, then ONE link that opens in a new tab with no referrer, drawn as the page's main button
+ * (R3: when a payment is due it is THE thing to do), 44 px tall (R27). Null when the address does not hold. Every text is escaped.
+ */
+export function payLinkBlock(ctx, u) {
+  const href = payHref(u);
+  if (!href) return null;
+  const host = new URL(href).hostname;
+  return { type: "html", html: `<p class="text-sm">${L.esc(ctx.t("netPayLeave", { host }))}</p><p><a href="${L.esc(href)}" target="_blank" rel="noopener noreferrer" data-primary="" class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-chip bg-accent px-4 py-2 text-sm font-medium text-accent-fg">${L.esc(ctx.t("netPay"))}</a></p>` };
+}
+/** The host of a payment address, written in clear next to « Pay » (the person sees where they go before leaving this site). "" when the address does not hold. */
+export function payHost(u) {
+  const href = payHref(u);
+  return href ? new URL(href).hostname : "";
 }
 /**
  * May the workshop make (ship, deliver) this order? With the way of settling « paylink » only once its settlement is PAID (read back from the payment module by

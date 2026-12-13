@@ -46,11 +46,15 @@ const log = (ctx, action, data) => ctx.api.log?.write?.(data ? { action, data } 
 
 // ── Pure: what a mode module answers ─────────────────────────────────────────────────────────────────────────
 /** `describe()` read with bounds, or null when it does not hold (a module that answers anything else is not a mode the shop can use). */
+/** Why a mode is not ready, when it says it (`describe().blocked`): each has its own reason and its own way to fix it on the screens. */
+export const BLOCKED = ["live", "setup"];
 export function describeOf(x) {
   if (!isObj(x) || !MODE.test(String(x.mode)) || typeof x.ready !== "boolean" || typeof x.testOnly !== "boolean" || typeof x.sandbox !== "boolean") return null;
   const pair = (y, max) => (isObj(y) && text(y.en, max) && text(y.fr, max) ? { en: text(y.en, max), fr: text(y.fr, max) } : null);
   const name = pair(x.name, 60), conditions = pair(x.conditions, 200);
-  return name && conditions ? { mode: x.mode, name, ready: x.ready, testOnly: x.testOnly, sandbox: x.sandbox, conditions } : null;
+  // `blocked` (optional, v1-compatible): why a mode that is not ready is not, in one known word: "live" (a payment module is in real-payment mode) or "setup" (unfinished)
+  const blocked = !x.ready && BLOCKED.includes(x.blocked) ? { blocked: x.blocked } : {};
+  return name && conditions ? { mode: x.mode, name, ready: x.ready, testOnly: x.testOnly, sandbox: x.sandbox, conditions, ...blocked } : null;
 }
 /** An action of a mode (a label and an https address, or a relative one of this site), or null. */
 export function actionOf(a) {
@@ -89,7 +93,7 @@ export async function modes(ctx) {
   for (const p of list.slice(0, 10)) {
     let d = null;
     try { const r = await ctx.api.services.call(SERVICE, "describe", {}, { provider: p.id }); d = r.ok ? describeOf(r.value) : null; } catch { d = null; }
-    if (d) out.push({ id: String(p.id), mode: d.mode, name: d.name, ready: d.ready, testOnly: d.testOnly });
+    if (d) out.push({ id: String(p.id), mode: d.mode, name: d.name, ready: d.ready, testOnly: d.testOnly, ...(d.blocked ? { blocked: d.blocked } : {}) });
   }
   return out;
 }

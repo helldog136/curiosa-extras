@@ -186,7 +186,8 @@ test("approve: the workshop sends a proof (preview + note, size folded); the sho
   const page = await panel(w.C, { no: cx._row });
   const html = htmlOf(page);
   assert.deepEqual(stepsIn(html), ["requested:done", "proof:current", "production:next", "shipped:next", "delivered:next"]);
-  const href = /<a href="([^"]+)" target="_blank" rel="noopener noreferrer">/.exec(html)?.[1].replace(/&amp;/g, "&");
+  const href = /<a href="([^"]+)" target="_blank" rel="noopener noreferrer"[^>]*>/.exec(html)?.[1].replace(/&amp;/g, "&");
+  assert.match(html, /rel="noopener noreferrer" class="[^"]*min-h-\[44px\]/, "a 44 px tall target (R27, N10 visuals)");
   assert.ok(href?.startsWith(`https://etoile.example.test/m/${w.S.key}/net/proof?t=`), href);
   assert.ok(!/<img\b/i.test(html), "never an image of another site inside the page");
   assert.ok(html.includes("4 thread colours on ecru fabric") && html.includes("8 cm wide"));

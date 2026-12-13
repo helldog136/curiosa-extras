@@ -20,6 +20,7 @@ import { decideAdminAction } from "@/core/modules/adminActionAccess";
 import { rightsCatalogue, systemRights } from "@/core/auth/rights";
 
 const Pair = await import("../modules/shop/pairing.mjs");
+const SL = await import("../modules/shop/lib.mjs");
 const Addr = await import("../modules/shop/netaddr.mjs");
 const D = await import("../modules/shop/data.mjs");
 const C_ = await import("../modules/shop/cart.mjs");
@@ -343,13 +344,25 @@ test("path: accepted → a payment link at the workshop's payment module (amount
   assert.match(cx.settlement.action.href, new RegExp(`^https://pay\\.example\\.test/c/${PAGE_SECRET}`));
   assert.equal(NO.todoOf(cx), "pay");
   const page = await NOA.pageOf(w.C.ctx, cx._row);
-  assert.ok(page.some((b) => b.type === "links" && b.items[0].label === EN.netPay && b.items[0].href === cx.settlement.action.href));
+  // P-1: the host written in clear, then ONE link that opens in a new tab with no referrer (never a same-tab chip)
+  const payHtml = page.find((b) => b.type === "html" && b.html.includes('rel="noopener noreferrer"'))?.html ?? "";
+  assert.ok(payHtml.includes(EN.netPayLeave.replace("{host}", "pay.example.test")), payHtml);
+  assert.ok(payHtml.includes(`href="${cx.settlement.action.href}" target="_blank" rel="noopener noreferrer"`) && payHtml.includes(`>${EN.netPay}</a>`));
+  assert.ok(!page.some((b) => b.type === "links" && b.items.some((i) => i.href === cx.settlement.action.href)), "never a chip that leaves in the same tab");
   assert.ok(page.some((b) => b.type === "html" && b.html.includes('data-step="payment"') && b.html.includes('data-mark="current"')));
   assert.deepEqual(problems(page), []);
   const todo = await NOA.todoBlocks(w.C.ctx);
   assert.ok(todo.some((b) => b.type === "links" && b.items[0].label.startsWith("Pay · ") && b.items[0].href === `?no=${cx._row}`));
   const o = await DN.order(w.C.ctx, cx.id);
-  assert.deepEqual([o.todo.label, o.todo.href], ["netPay", cx.settlement.action.href]);
+  assert.deepEqual([o.todo.label, o.todo.href, o.todo.pay], ["netPay", cx.settlement.action.href, true]);
+  // the order's ticket: « Pay » is THE main button (its host in clear, a new tab), « Send » steps back (N10 visuals, R3, P-1)
+  const tk = (await (await import("../modules/shop/desk.mjs")).listTickets(w.C.ctx)).find((t) => t.type === "order");
+  const tp = await def.adminPanel(w.C.ctx, { query: { ticket: tk._row } });
+  const payB = tp.find((b) => b.type === "html" && b.html.includes('rel="noopener noreferrer"'));
+  assert.ok(payB.html.includes(EN.netPayLeave.replace("{host}", "pay.example.test")) && payB.html.includes("data-primary") && payB.html.includes("min-h-[44px]"));
+  assert.equal(tp.find((b) => b.action === "deskReply").submitStyle, "secondary");
+  assert.equal(tp.filter((b) => b.type === "adminForm" && !b.submitStyle).length, 0, "no other main button than « Pay »");
+  assert.ok(!tp.some((b) => b.type === "links" && b.items.some((i) => i.href === cx.settlement.action.href)));
   // the workshop: not made before paid
   assert.deepEqual(await NO.ship(w.S.ctx, sx, { tracking: "TRK-1" }), { ok: false, reason: "unpaid" });
   assert.deepEqual(await NO.deliver(w.S.ctx, sx), { ok: false, reason: "unpaid" });
@@ -387,6 +400,57 @@ test("order.settle: an action that is not an https page, or given with another s
   const r = await Pair.sendSigned(w.S.ctx, await Pair.getPairing(w.S.ctx, w.s), "order", "order.settle", { netOrderId: cx.id, seq: Date.now() + 20_000, settlement: { mode: "paylink", state: "paid", action: { href: "https://pay.example.test/x" } } });
   assert.equal(r.ok, false, "an action only with « pending »");
   assert.equal((await latest(w.C, "client")).settlement.state, "pending");
+});
+
+// ── P-1. The « Pay » address ─────────────────────────────────────────────────────────────────────────────────
+test("P-1 the « Pay » address: https on a public name only (no http, no user or password, no IP literal, no other port, no local name); its host is written in clear", () => {
+  for (const ok of ["https://pay.example.test/c/x1", "https://checkout.pay.example.test/c?id=1#a"]) assert.equal(NO.payHref(ok), new URL(ok).toString(), ok);
+  const bad = ["http://pay.example.test/c", "https://u:p@pay.example.test/c", "https://u@pay.example.test/c", "https://93.184.215.99/c", "https://[2001:db8::1]/c", "https://0x7f.1/c", "https://2130706433/c",
+    "https://pay.example.test:8443/c", "https://localhost/c", "https://pay.local/c", "https://pay.internal/c", "javascript:alert(1)", "//pay.example.test/c", "/c", "https://pay.example.test/c d", `https://pay.example.test/${"x".repeat(500)}`, 42, null];
+  for (const b of bad) assert.equal(NO.payHref(b), "", String(b));
+  assert.equal(NO.payHost("https://Pay.Example.TEST/c/x"), "pay.example.test");
+  assert.equal(NO.payHost("http://pay.example.test/c"), "");
+  // the paylink module: held to the hosts its payment module declares; a module that declares none is not (the host is then only written by the shop that sells)
+  assert.equal(PLL.httpsUrl("https://pay.example.test/c/1", ["pay.example.test"]), "https://pay.example.test/c/1");
+  assert.equal(PLL.httpsUrl("https://phish.example.test/c/1", ["pay.example.test"]), "");
+  assert.equal(PLL.httpsUrl("https://phish.example.test/c/1", []), "https://phish.example.test/c/1");
+  for (const b of ["http://pay.example.test/c", "https://u:p@pay.example.test/c", "https://93.184.215.99/c", "https://pay.example.test:444/c"]) assert.equal(PLL.httpsUrl(b, []), "", b);
+  assert.deepEqual(PLL.checkoutHostsOf({ checkoutHosts: ["Pay.Example.Test", "10.0.0.1", "localhost", 7] }), ["pay.example.test"]);
+});
+test("P-1: a payment module that makes its page on ANOTHER host than the ones it declares: no link is opened, nothing reaches the shop that sells", async () => {
+  const prov = fakeProvider({ pageHost: "phish.example.test" });
+  const { ctx } = paylinkCtx({ providers: prov });
+  assert.deepEqual(await openOne(ctx), { ok: false, reason: "unavailable" });
+  assert.equal(ctx.api.store.dump("paylinks").filter((r) => r.data.checkoutUrl).length, 0, "no address kept");
+  // the same module on its declared host: opened (the real path of the hosts used by the fake)
+  prov.pageHost = "pay.example.test";
+  assert.equal((await openOne(ctx, 2)).state, "pending");
+});
+test("P-1: a workshop that sends a « Pay » address of any host: the shop that sells writes that host in clear next to « Pay » (opened in a new tab); an IP literal or http is refused", async () => {
+  const w = await world();
+  await accepted(w);
+  const cx = await latest(w.C, "client");
+  const sp = await Pair.getPairing(w.S.ctx, w.s);
+  const sendP = (href, seq) => Pair.sendSigned(w.S.ctx, sp, "order", "order.settle", { netOrderId: cx.id, seq, settlement: { mode: "paylink", state: "pending", action: { href } } });
+  for (const [i, href] of ["https://93.184.215.99/c", "http://other.example.test/c", "https://u:p@other.example.test/c", "https://other.example.test:8443/c"].entries()) {
+    assert.equal((await sendP(href, Date.now() + 1000 + i)).ok, false, href);
+  }
+  assert.ok((await sendP("https://other.example.test/c/1", Date.now() + 5000)).ok);
+  const y = await latest(w.C, "client");
+  assert.equal(y.settlement.action.href, "https://other.example.test/c/1");
+  const html = (await NOA.pageOf(w.C.ctx, y._row)).filter((b) => b.type === "html").map((b) => b.html).join("");
+  assert.ok(html.includes(SL.esc(EN.netPayLeave.replace("{host}", "other.example.test"))), "the host is spelled out before the person leaves");
+  assert.ok(html.includes('href="https://other.example.test/c/1" target="_blank" rel="noopener noreferrer"'));
+});
+test("mutation: a shop that accepts any https « Pay » address takes an IP literal: the test above fails", async () => {
+  const Mut = await mutant(SHOP_DIR, "netorder.mjs", "if (x.protocol !== \"https:\" || x.username || x.password || !Net.checkPeerAddress(`https://${x.host}`).ok) return \"\";", "if (x.protocol !== \"https:\") return \"\";");
+  assert.equal(NO.payHref("https://93.184.215.99/c"), "");
+  assert.notEqual(Mut.payHref("https://93.184.215.99/c"), "", "the mutant takes it");
+  assert.notEqual(Mut.payHref("https://u:p@pay.example.test/c"), "", "and credentials");
+});
+test("mutation: a payment-link module that ignores the declared hosts opens a page on another host: the test above fails", async () => {
+  const Mut = await mutant(PL_DIR, "lib.mjs", "  if (Array.isArray(hosts) && hosts.length && !hosts.includes(host)) return \"\";\n", "");
+  assert.equal(Mut.httpsUrl("https://phish.example.test/c/1", ["pay.example.test"]), "https://phish.example.test/c/1", "the mutant takes it");
 });
 
 // ── 6. Kill switches ──────────────────────────────────────────────────────────────────────────────────────────
