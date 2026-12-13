@@ -24,7 +24,8 @@
 //    fails. A message signed by the pinned key is checked first and never refused because of those counters: an unknown party must not stop a shop from signalling.
 //  - Signed messages have their own limit per pairing (SIGNED_PER_HOUR, MAX_STORED_IDS): above it, only messages that close things are still applied.
 //  - The catalogue and the quotes (`catalog.list`, `quote.ask`) go through the same checks; their effect is in netcatalog.mjs, given to onSigned by the route.
-//  - So do the network orders (`order`, `order.answer`, `order.state`, `erase.receipt`, route `order`): their effect is in netorder.mjs, and they count against the same limits.
+//  - So do the network orders (`order`, `order.answer`, `order.state`, `erase.receipt`, `erase.request`, route `order`): their effect is in netorder.mjs, and they count against the same limits.
+//  - And the messages (`desk.*`, route `desk`): their effect is in desk.mjs, reached only through desknet.mjs.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const L = await import(`./lib.mjs${v}`);
@@ -48,13 +49,15 @@ export const STATES = ["invited", "pending", "paired", "suspended", "ended"];
 export const HOLDS = ["revoke", "keylost", "restore", "auto", "peer", "self"];
 const FINAL_HOLDS = ["revoke", "keylost"];
 /** Messages that only close: they pass the kill switches, and the limit of signed messages per pairing. */
-const CLOSING = new Set(["suspend", "revoke", "pair.end"]);
+const CLOSING = new Set(["suspend", "revoke", "pair.end", "desk.erase"]);
 /** Messages that change a state carry `seq` in their signed body: it only grows, per pairing and per direction (see nextSeq). */
 const SEQUENCED = new Set(["suspend", "revoke", "pair.end", "pair.approve"]);
 /** Final effects (a revocation, an end) cannot be undone by order: a late one still applies. The others need a `seq` greater than the last one applied. */
 const FINAL_OPS = new Set(["revoke", "pair.end"]);
 /** The network orders (netorder.mjs, route `order`): an order, the workshop's answer, a later state, the receipt of an erasure. Each one carries its own order of `seq` per order. */
-export const ORDER_OPS = ["order", "order.answer", "order.state", "erase.receipt"];
+export const ORDER_OPS = ["order", "order.answer", "order.state", "erase.receipt", "erase.request"];
+/** The messages and tickets (desk.mjs through desknet.mjs, route `desk`). `desk.erase` only closes (CLOSING). */
+export const DESK_OPS = ["desk.open", "desk.msg", "desk.state", "desk.erase"];
 /** Signed messages one paired shop may send per hour. Above it, a message is refused with the fixed answer "limit" and counts as abuse (ABUSE_MAX). */
 export const SIGNED_PER_HOUR = 120;
 /**
@@ -539,6 +542,7 @@ export async function approvePairing(ctx, id, { control } = {}, now = Date.now()
 export async function endPairing(ctx, id, now = Date.now()) {
   const p = await getPairing(ctx, id);
   if (!p || p.state === "ended") return { ok: false, reason: "unknown" };
+  if (p.peerKey && p.state !== "invited" && p.state !== "pending") await (await import(`./desknet.mjs${v}`)).beforeEnd(ctx, p, now);   // the messages: ask the other shop to erase them after the delay
   const told = p.peerKey ? (await sendSigned(ctx, p, "pair", "pair.end", {}, now)).ok : false;
   await change(ctx, id, (x) => ({ ...x, state: "ended", endedAt: now }));
   await log(ctx, "shop.net.ended", { pairing: id });
@@ -719,7 +723,7 @@ async function onReveal(ctx, env, fp, now) {
  */
 export async function onSigned(ctx, env, fp, route, now = Date.now(), { handle = null } = {}) {
   if (route === "pair" && env.op === "pair.reveal") return onReveal(ctx, env, fp, now);
-  const ops = { pair: ["pair.approve", "pair.end", "pair.ping"], suspend: ["suspend"], revoke: ["revoke"], catalog: handle ? ["catalog.list"] : [], quote: handle ? ["quote.ask"] : [], order: handle ? ORDER_OPS : [] }[route] ?? [];
+  const ops = { pair: ["pair.approve", "pair.end", "pair.ping"], suspend: ["suspend"], revoke: ["revoke"], catalog: handle ? ["catalog.list"] : [], quote: handle ? ["quote.ask"] : [], order: handle ? ORDER_OPS : [], desk: handle ? DESK_OPS : [] }[route] ?? [];
   const p = typeof env.to === "string" ? await getPairing(ctx, env.to) : null;
   if (!p || p.peerId !== env.from || !p.peerKey || p.state === "ended") return unverified(ctx, fp, now);
   const over = overLimit(p, now);
@@ -768,7 +772,8 @@ export async function onSigned(ctx, env, fp, route, now = Date.now(), { handle =
       break;
     }
     case "pair.ping": out = reply({ pong: true }); break;
-    case "catalog.list": case "quote.ask": case "order": case "order.answer": case "order.state": case "erase.receipt": {
+    case "catalog.list": case "quote.ask": case "order": case "order.answer": case "order.state": case "erase.receipt": case "erase.request":
+    case "desk.open": case "desk.msg": case "desk.state": case "desk.erase": {
       const r = await handle(ctx, p, env, now);
       if (!r?.ok) { if (r?.abuse) await abused(ctx, p.id, now); return no(r?.code ?? "refused"); }
       out = reply(r.body);

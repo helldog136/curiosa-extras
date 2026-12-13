@@ -1,4 +1,4 @@
-// Shop (beta): the eight routes of the shop network, served on /m/<key>/net/<name>. Every answer is one of a few FIXED answers: nothing the other shop sent,
+// Shop (beta): the nine routes of the shop network, served on /m/<key>/net/<name>. Every answer is one of a few FIXED answers: nothing the other shop sent,
 // and no detail of why a message was refused, is ever written back (the real cause stays in this shop's limiter and journal).
 // Order of the checks, the cheap ones first: method, size of the raw body (before any parsing), JSON, version, one server, the restore check, then the work of
 // pairing.mjs. The source and whole-shop pause is checked here only for the two pairing steps made before any key is pinned (`pair.commit`, `pair.reveal`);
@@ -9,6 +9,8 @@ const Net = await import(`./net.mjs${v}`);
 const Pair = await import(`./pairing.mjs${v}`);
 const Cat = await import(`./netcatalog.mjs${v}`);   // the catalogue and the quotes: their effect, called by pairing.mjs onSigned after every check
 const NO = await import(`./netorder.mjs${v}`);   // the network orders: their effect, the same way; and the path of a visual behind its token
+const DeskNet = await import(`./desknet.mjs${v}`);   // the messages: their effect is in desk.mjs, which registers itself on desknet.mjs
+await import(`./desk.mjs${v}`);
 
 /** These routes only carry small messages (a pairing step, a question for the catalogue or a quote): their raw body is refused above this size, before it is read in full or parsed. */
 export const RAW_MAX_BYTES = 16 * 1024;
@@ -111,4 +113,9 @@ async function order(request, ctx) {
   const f = await front(request, ctx);
   return f instanceof Response ? f : answer(await Pair.onSigned(ctx, f.msg, f.fp, "order", Date.now(), { handle: NO.onMessage }));
 }
-export default { "net/terms": terms, "net/pair": pair, "net/suspend": suspend, "net/revoke": revoke, "net/catalog": catalog, "net/quote": quote, "net/order": order, "net/artwork": NO.artworkRoute };
+/** POST: the messages and tickets (signed `desk.open`, `desk.msg`, `desk.state`, `desk.erase`), both ways. */
+async function desk(request, ctx) {
+  const f = await front(request, ctx);
+  return f instanceof Response ? f : answer(await Pair.onSigned(ctx, f.msg, f.fp, "desk", Date.now(), { handle: DeskNet.receive }));
+}
+export default { "net/desk": desk, "net/terms": terms, "net/pair": pair, "net/suspend": suspend, "net/revoke": revoke, "net/catalog": catalog, "net/quote": quote, "net/order": order, "net/artwork": NO.artworkRoute };

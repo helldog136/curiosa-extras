@@ -21,8 +21,9 @@
 //    written back. The amounts are those of the quote checked against the workshop's own digest, never a number of the message.
 //  - Accept (one click) or refuse (a reason and at least one idea of what can be done instead), then « Shipped » (tracking bounded) and « Delivered »: each one is a
 //    signed message through the same outbox, with `seq` per order (greater than the last one; an older one that asks the current state answers OK).
-//  - The customer's name and address are erased RETENTION after the order ends (setting `retentionDays`, 14 days at least), unless it is kept for a dispute; then
-//    a signed `erase.receipt` tells the client. The journal lines carry ids and counters only.
+//  - The customer's name and address are erased RETENTION after the order ends (setting `retentionDays`, 14 days at least), and NET_MAX_KEEP_MS after the order
+//    arrived whatever its state, unless a dispute hold is on (it ends by itself after DISPUTE_HOLD_MS); also as soon as the shop that sold erased its customer's
+//    details (signed `erase.request`). Then a signed `erase.receipt` tells the client. The journal lines carry ids and counters only.
 // LIMITS (honest):
 //  - The core gives a module no way to keep a copy of a file read from another site (`ctx.api.net` returns text, `ctx.api.files` only keeps files sent to this
 //    site): the workshop reads the visual ONCE to check it, and keeps its checked address, not a copy. The token gates the path only: the file itself is served
@@ -39,11 +40,18 @@ const Cat = await import(`./netcatalog.mjs${v}`);
 const NP = await import(`./netprice.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const M = await import(`./mail.mjs${v}`);
+const deskOf = () => import(`./desk.mjs${v}`);   // the ticket of each network order (read when needed: desk.mjs reaches the network through desknet.mjs only)
 
 export const TOKEN_TTL_MS = 7 * L.DAY;
 export const ARTWORK_MAX_BYTES = 8 * 1024 * 1024;
 /** An entry not sent after this long is dropped, never sent again (under the 7 days the other shop remembers a message id). */
 export const OUTBOX_MAX_AGE_MS = 6 * L.DAY;
+/** The workshop never keeps a customer's name and address longer than this after the order arrived, whatever its state (an order that never ends), unless a dispute hold is on. */
+export const NET_MAX_KEEP_MS = 90 * L.DAY;
+/** A dispute hold ends by itself after this long (it can be put on again): a hold never keeps the details for ever. */
+export const DISPUTE_HOLD_MS = 90 * L.DAY;
+/** Is the dispute hold of a workshop's order on now? An old hold without its end date ends DISPUTE_HOLD_MS after it was put (or after the order arrived). */
+export const holdActive = (x, now = Date.now()) => x?.hold === true && now < (Number(x.holdUntil) || Number(x.holdAt ?? x.createdAt ?? 0) + DISPUTE_HOLD_MS);
 const BACKOFF_MS = [L.MIN, 5 * L.MIN, 30 * L.MIN, 2 * L.HOUR, 12 * L.HOUR, 24 * L.HOUR];
 const PAUSED_RETRY_MS = 10 * L.MIN;
 export const REFUSAL_REASONS = ["rights", "feasibility", "capacity", "other"];
@@ -207,6 +215,7 @@ export async function onPaid(ctx, orderId, now = Date.now()) {
         await enqueue(ctx, "order", { ...x, _row: rowId }, { op: "order", delivery, token: art?.token ?? "", tokenUntil: art?.expiresAt ?? 0 }, now);
         ids.push(id);
         await log(ctx, "shop.net.order", { order: id, state: "requested" });
+        await (await deskOf()).orderTicket(ctx, { pairingId: n.pairing, netOrderId: id, title: `${x.qty} × ${title}` }, now);
       }
       await D.saveOrder(ctx, { ...order, netOrders: ids });
       return ids.length;
@@ -374,6 +383,7 @@ async function onOrder(ctx, p, env, now) {
       state: "requested", outSeq: 0, createdAt: now, tracking: "", reason: "", ideas: "", hold: false, erasedAt: null };
     await ctx.api.store.add("netOrders", x, { key: keyOf("workshop", p.id, x.id) });
     await log(ctx, "shop.net.order", { order: x.id, state: "requested" });
+    await (await deskOf()).orderTicket(ctx, { pairingId: p.id, netOrderId: x.id, title: `${qty} × ${x.title}` }, now);
     await M.ownerNotice(ctx, `netorder:${x.id}`, "netMailSubject", "netMailBody", { url: `${String(ctx.api.siteUrl ?? "").replace(/\/+$/, "")}/admin/instances/${ctx.instance.id}` }, now);
     M.flushSoon(ctx);
     return { ok: true, body: { netOrderId: x.id, state: "requested" } };
@@ -383,6 +393,7 @@ async function onOrder(ctx, p, env, now) {
 /** The route `net/order` gives this to pairing.mjs onSigned. */
 export async function onMessage(ctx, p, env, now = Date.now()) {
   if (env.op === "order") return onOrder(ctx, p, env, now);
+  if (env.op === "erase.request") return onEraseRequest(ctx, p, env, now);
   if (p.role !== "client") return no("refused", true);
   return onClient(ctx, p, env, now);
 }
@@ -418,7 +429,45 @@ export function ship(ctx, x, { tracking = "" } = {}, now = Date.now()) {
   return move(ctx, x, ["accepted"], "shipped", { tracking: t }, { state: "shipped", tracking: t }, now);
 }
 export const deliver = (ctx, x, now = Date.now()) => move(ctx, x, ["accepted", "shipped"], "delivered", { deliveredAt: now }, { state: "delivered" }, now);
-export const setHold = (ctx, x, on) => change(ctx, x, (z) => ({ ...z, hold: on === true }));
+/** Keep (or stop keeping) a workshop's order for a dispute: a hold ends by itself DISPUTE_HOLD_MS later. */
+export const setHold = (ctx, x, on, now = Date.now()) => change(ctx, x, (z) => (on === true ? { ...z, hold: true, holdAt: now, holdUntil: now + DISPUTE_HOLD_MS } : { ...z, hold: false, holdUntil: null }));
+
+/** Erase the customer's name and address of one workshop's order, then tell the shop that sold (signed `erase.receipt`). → the order, or null when nothing changed. */
+async function eraseDelivery(ctx, x, now) {
+  const y = await change(ctx, x, (z) => (z.erasedAt || holdActive(z, now) ? null : { ...z, delivery: { name: "", address: "", country: z.delivery?.country ?? "" }, erasedAt: now }));
+  if (y?.erasedAt !== now) return null;
+  await enqueue(ctx, "receipt", y, { op: "erase.receipt", body: { netOrderId: y.id, erasedAt: now } }, now);
+  return y;
+}
+/** `erase.request` on the workshop: the customer's details were erased at the shop that sold; erase them here now (or when the dispute hold ends). */
+async function onEraseRequest(ctx, p, env, now) {
+  if (p.role !== "supplier" || !isObj(env.body)) return no("refused", true);
+  const x = await getNetOrder(ctx, "workshop", p.id, env.body.netOrderId);
+  if (!x) return no("refused");
+  if (!x.erasedAt) {
+    await change(ctx, x, (z) => (z.eraseRequested ? null : { ...z, eraseRequested: true }));
+    if (await eraseDelivery(ctx, { ...x, eraseRequested: true }, now)) { await log(ctx, "shop.net.erased", { orders: 1 }); flushSoon(ctx); }
+  }
+  const y = await getNetOrder(ctx, "workshop", p.id, x.id);
+  return { ok: true, body: { netOrderId: x.id, erased: Boolean(y?.erasedAt) } };
+}
+/**
+ * The shop that sold erased its customer's details (retention.mjs): every network order of that customer order asks its workshop to erase them too (signed
+ * `erase.request`, through the outbox). The workshop answers with its receipt. Never throws.
+ */
+export async function requestErase(ctx, orderId, now = Date.now()) {
+  try {
+    let n = 0;
+    for (const x of await listNetOrders(ctx)) {
+      if (x.role !== "client" || x.orderId !== orderId || x.workshopErasedAt || x.eraseRequestedAt || !x.sentAt) continue;
+      await change(ctx, x, (z) => ({ ...z, eraseRequestedAt: now }));
+      await enqueue(ctx, "erasereq", x, { op: "erase.request", body: { netOrderId: x.id } }, now);
+      n++;
+    }
+    if (n) flushSoon(ctx);
+    return n;
+  } catch { return 0; }
+}
 
 /**
  * The workshop's erasure: RETENTION days (setting `retentionDays`) after an order ended, unless it is kept for a dispute, the customer's name and address go; the
@@ -429,11 +478,11 @@ export async function runRetention(ctx, now = Date.now()) {
   let erased = 0;
   for (const x of await listNetOrders(ctx)) {
     if (erased >= L.LIMITS.erasePerPass) break;
-    if (x.role !== "workshop" || x.erasedAt || x.hold || !["refused", "delivered", "cancelled"].includes(x.state) || Number(x.endedAt ?? x.deliveredAt ?? now) + delay > now) continue;
-    const y = await change(ctx, x, (z) => (z.erasedAt || z.hold ? null : { ...z, delivery: { name: "", address: "", country: z.delivery?.country ?? "" }, erasedAt: now }));
-    if (y?.erasedAt !== now) continue;
-    await enqueue(ctx, "receipt", y, { op: "erase.receipt", body: { netOrderId: y.id, erasedAt: now } }, now);
-    erased++;
+    if (x.role !== "workshop" || x.erasedAt || holdActive(x, now)) continue;
+    const ended = ["refused", "delivered", "cancelled"].includes(x.state) && Number(x.endedAt ?? x.deliveredAt ?? now) + delay <= now;
+    const tooOld = Number(x.createdAt) + NET_MAX_KEEP_MS <= now;   // an order that never ends: its details go anyway
+    if (!ended && !tooOld && !x.eraseRequested) continue;
+    if (await eraseDelivery(ctx, x, now)) erased++;
   }
   if (erased) { await log(ctx, "shop.net.erased", { orders: erased }); flushSoon(ctx); }
   return { erased };

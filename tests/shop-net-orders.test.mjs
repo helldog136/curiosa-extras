@@ -205,14 +205,16 @@ test("happy path: paid → sent through the outbox → accepted in one click →
   }
 });
 
-test("dispute: an order kept for a dispute is never erased, whatever the delay", async () => {
+test("dispute: an order kept for a dispute is not erased while its hold lasts; the hold ends by itself after DISPUTE_HOLD_MS (N6 review R1)", async () => {
   const w = await world();
   await buy(w); await flushBoth(w);
   const [sx] = await netOrders(w.S, "workshop");
   await run(w.S, "netOrderAccept", { id: sx._row }); await run(w.S, "netOrderDeliver", { id: sx._row });
   assert.deepEqual(await run(w.S, "netOrderHold", { id: sx._row, hold: "on" }), { ok: EN.saved });
-  await at(Date.now() + 400 * L.DAY, () => NO.runRetention(w.S.ctx));
+  await at(Date.now() + NO.DISPUTE_HOLD_MS - L.DAY, () => NO.runRetention(w.S.ctx));
   assert.equal((await netOrders(w.S, "workshop"))[0].delivery.name, "Camille Sentinelle");
+  await at(Date.now() + NO.DISPUTE_HOLD_MS + L.DAY, () => NO.runRetention(w.S.ctx));
+  assert.equal((await netOrders(w.S, "workshop"))[0].delivery.name, "", "a hold never keeps the details for ever");
 });
 
 // ── 2. Refusal ────────────────────────────────────────────────────────────────────────────────────────────────

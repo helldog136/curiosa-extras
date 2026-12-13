@@ -596,10 +596,10 @@ test("privacy text: who is responsible, why, who receives the data, how long (th
   for (const k of ["lg_data_controller", "lg_data_purposes", "lg_data_recipients", "lg_data_recipients_pickup", "lg_data_rights", "lg_data_authority", "lg_dispute", "lg_t_wf_intro", "lg_t_wf"]) assert.ok(en[k] && fr[k], k);
   assert.doesNotMatch(JSON.stringify([en, fr]), /lawyer|accountant|avocat\b|comptable\b/i, "no named role in a public repository");
 });
-test("public privacy text (module.json): the same facts in both languages, the cart cookie holds no personal data, a payment waiting for a refund holds the data", () => {
+test("public privacy text (module.json): the same facts in both languages, the cart cookie holds no personal data, a refund still open holds the data", () => {
   const { en: pe, fr: pf } = manifest.privacy;
   assert.match(pe, /holds no personal data/); assert.match(pf, /sans donnée personnelle/, "the French text keeps the sentence the English one has");
-  assert.match(pe, /a payment waiting for a refund/); assert.match(pf, /un paiement qui attend un remboursement/);
+  assert.match(pe, /later while a dispute or a refund is open/); assert.match(pf, /plus tard si un litige ou un remboursement est en cours/, "a refund still open (to confirm, or a payment to give back) holds the data");
   assert.match(pe, /dispute/); assert.match(pf, /litige/);
   assert.doesNotMatch(JSON.stringify([en, fr, manifest.privacy]), /pour de vrai|for real\b/i, "a neutral phrase, not a familiar one");
 });
@@ -677,11 +677,12 @@ test("texts: English and French have the same keys and the same {variables}; eve
 });
 
 // ── 9. Phase review (A8): the privacy text, two helps, the README limits ─────────────────────────────────────────
-test("privacy text: the time of acceptance in both languages, an unconfirmed refund holds the data, 500 characters at most", () => {
+test("privacy text: the time of acceptance in both languages, an open refund holds the data, the workshop receives the delivery details, 500 characters at most", () => {
   const { en: pe, fr: pf } = manifest.privacy;
   assert.ok(pe.length <= 500 && pf.length <= 500, `${pe.length} / ${pf.length}`);
   assert.match(pe, /terms version and time/); assert.match(pf, /version des conditions acceptée et heure/, "the French text says the time too");
-  assert.match(pe, /an unconfirmed refund/); assert.match(pf, /un remboursement non confirmé/);
+  assert.match(pe, /a refund is open/); assert.match(pf, /un remboursement est en cours/);
+  assert.match(pe, /For a workshop product, the workshop receives name, address and country\./); assert.match(pf, /Produit d'atelier : l'atelier reçoit nom, adresse et pays\./);
 });
 test("the helps of the seller window: the dispute body is often required to be confirmed, a person who sells regularly is a business; no named role", () => {
   assert.match(en.mediationHelp, /often required for online sales\. To be confirmed before any real use\./);
