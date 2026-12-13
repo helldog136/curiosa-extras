@@ -9,6 +9,7 @@ A small shop for your site: products with their stock, a cart, an order without 
 Read this before you install the shop. Each line says what the limit means for you.
 
 - **Test payments only: no real money in this beta.** Mollie payments refuses a real-money access code; SumUp payments has a switch for real payments that stays off for this beta. What it means: try the shop with the test account of your payment provider, and do not take orders from real customers.
+- **Some lines in windows are text boxes you could edit.** The core has no text-only line for a form window, so a few read-only lines (the customer's text, the delivery, the total) are text boxes that the action ignores, and the warning tick box is small. What it means: they add stops when you press Tab and a screen reader reads them as fields; nothing you type there is saved.
 - **Messages between shops are text only.** A message holds words and nothing else. What it means: share a picture with the other shop another way, without any customer detail in it.
 - **Pictures in messages come later**, once the Curiosa core can safely re-encode an image. What it means: nothing to do for now.
 - **The artwork stays on the selling shop's public site.** The workshop reads it there and does not copy it; its address is hard to guess but anyone who has it can open it. What it means: send only your own artwork to a workshop.
