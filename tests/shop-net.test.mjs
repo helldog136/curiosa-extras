@@ -68,7 +68,7 @@ test("round trip: a message made by one shop is accepted by the other, both ways
   const { camille, lune } = twoShops();
   const out = send(Net, camille, "quote.ask", { sku: "mug", qty: 3 });
   assert.equal(out.v, 1);
-  assert.deepEqual(Object.keys(out).sort(), ["body", "digest", "from", "nonce", "op", "sig", "to", "ts", "v"]);
+  assert.deepEqual(Object.keys(out).sort(), ["body", "digest", "from", "id", "nonce", "op", "sig", "to", "ts", "v"]);
   const got = await receive(Net, lune, out);
   assert.equal(got.ok, true);
   assert.deepEqual(got.envelope.body, { sku: "mug", qty: 3 });
@@ -101,8 +101,8 @@ test("wrong signature: another key, a flipped signature, a changed field", async
   const e = send(Net, camille, "ping", {});
   const flipped = { ...e, sig: (sigOf(e)[0] === "A" ? "B" : "A") + sigOf(e).slice(1) };
   assert.equal((await receive(Net, lune, flipped)).reason, "bad_signature");
-  for (const field of ["op", "nonce", "ts"]) {
-    const changed = { ...send(Net, camille, "ping", {}), [field]: field === "ts" ? NOW + 1 : field === "op" ? "refund" : "AAAAAAAAAAAAAAAAAAAAAA" };
+  for (const field of ["op", "nonce", "ts", "id"]) {
+    const changed = { ...send(Net, camille, "ping", {}), [field]: field === "ts" ? NOW + 1 : field === "op" ? "refund" : field === "id" ? "other-id" : "AAAAAAAAAAAAAAAAAAAAAA" };
     assert.equal((await receive(Net, lune, changed)).reason, "bad_signature", field);
   }
   assert.equal(lune.nonces.size(), 0, "a refused message never uses up a nonce");
@@ -422,7 +422,7 @@ test("mutation: skipping the signature check or the pairing check fails too", as
 test("domain separation: a signature over the bare fields (no domain prefix) is refused", async () => {
   const { camille, lune } = twoShops(Net);
   const e = Net.makeEnvelope({ op: "ping", from: "etoile_nord", to: "lune_douce", body: {}, privateKey: camille.mine.privateKey, now: NOW });
-  const bare = `${e.v}|${e.op}|${e.from}|${e.to}|${e.ts}|${e.nonce}|${e.digest}`;
+  const bare = `${e.v}|${e.op}|${e.id}|${e.from}|${e.to}|${e.ts}|${e.nonce}|${e.digest}`;
   const forged = { ...e, sig: Net.sign(camille.mine.privateKey, bare) };
   assert.equal((await receive(Net, lune, forged)).reason, "bad_signature");
   assert.ok(Net.signedText(e).startsWith(`${Net.SIGN_DOMAIN}|`));
@@ -431,7 +431,90 @@ test("mutation: without the domain prefix the domain-separation test fails", asy
   const M = await mutant("nodomain", "`${SIGN_DOMAIN}|${e.v}|", "`${e.v}|");
   const { camille, lune } = twoShops(M);
   const e = M.makeEnvelope({ op: "ping", from: "etoile_nord", to: "lune_douce", body: {}, privateKey: camille.mine.privateKey, now: NOW });
-  const bare = `${e.v}|${e.op}|${e.from}|${e.to}|${e.ts}|${e.nonce}|${e.digest}`;
+  const bare = `${e.v}|${e.op}|${e.id}|${e.from}|${e.to}|${e.ts}|${e.nonce}|${e.digest}`;
   const forged = { ...e, sig: M.sign(camille.mine.privateKey, bare) };
   assert.equal((await receive(M, lune, forged)).ok, true, "the mutant accepts a bare signature: the real file does not");
+});
+
+// ── Stable message id ─────────────────────────────────────────────────────────────────────────────────────────
+test("retry: same id and body, fresh nonce and time: passes verify, and is the same message", async () => {
+  const { camille, lune } = twoShops();
+  const first = send(Net, camille, "order.push", { order: "N-7", qty: 2 });
+  assert.equal((await receive(Net, lune, first)).ok, true);
+  assert.equal((await receive(Net, lune, first)).reason, "replay", "the very same copy is still a replay");
+  const later = NOW + 20 * MIN;
+  assert.equal((await receive(Net, lune, first, later)).reason, "clock", "and too old after the window");
+  const again = Net.retry(first, { privateKey: camille.mine.privateKey, now: later });
+  assert.equal(again.id, first.id);
+  assert.equal(again.digest, first.digest);
+  assert.deepEqual(again.body, first.body);
+  assert.notEqual(again.nonce, first.nonce);
+  assert.equal(again.ts, later);
+  const got = await receive(Net, lune, again, later);
+  assert.equal(got.ok, true);
+  assert.equal(got.id, first.id, "the ok result carries the id");
+  assert.equal(got.envelope.id, first.id);
+  assert.equal((await receive(Net, lune, again, later)).reason, "replay", "a retry is itself a one-shot copy");
+  assert.equal(Net.makeEnvelope({ op: "ping", from: "etoile_nord", to: "lune_douce", body: {}, privateKey: camille.mine.privateKey }).id.length, 22, "default id: 16 random bytes");
+});
+
+test("claimMessage: first time fresh, a retry is a duplicate, other content under the same id is a conflict", async () => {
+  const { camille } = twoShops();
+  const store = Net.memoryMessageStore();
+  const first = send(Net, camille, "order.push", { order: "N-7" });
+  assert.deepEqual(await Net.claimMessage(store, first.id, first.digest, { now: NOW }), { ok: true, fresh: true });
+  const again = Net.retry(first, { privateKey: camille.mine.privateKey, now: NOW + 10 * MIN });
+  assert.deepEqual(await Net.claimMessage(store, again.id, again.digest, { now: NOW + 10 * MIN }), { ok: true, fresh: false, duplicate: true });
+  const other = send(Net, camille, "order.push", { order: "N-8" }, NOW, { id: first.id });
+  assert.deepEqual(await Net.claimMessage(store, other.id, other.digest, { now: NOW + 11 * MIN }), { ok: false, reason: "id_conflict" });
+  // a conflict does not overwrite what was stored: the original is still a duplicate
+  assert.equal((await Net.claimMessage(store, first.id, first.digest, { now: NOW + 12 * MIN })).duplicate, true);
+  // concurrent copies: exactly one is fresh
+  const s2 = Net.memoryMessageStore();
+  const all = await Promise.all(Array.from({ length: 6 }, () => Net.claimMessage(s2, first.id, first.digest, { now: NOW })));
+  assert.equal(all.filter((r) => r.fresh).length, 1);
+  assert.equal(all.filter((r) => r.duplicate).length, 5);
+  // bad input is refused, not stored
+  assert.equal((await Net.claimMessage(s2, "a|b", first.digest)).reason, "malformed");
+  assert.equal((await Net.claimMessage(s2, "okid", "zz")).reason, "malformed");
+  // after its life the id is forgotten
+  const s3 = Net.memoryMessageStore();
+  await Net.claimMessage(s3, "short-lived", first.digest, { ttlMs: MIN, now: NOW });
+  assert.equal((await Net.claimMessage(s3, "short-lived", first.digest, { ttlMs: MIN, now: NOW + MIN })).duplicate, true);
+  assert.equal((await Net.claimMessage(s3, "short-lived", first.digest, { ttlMs: MIN, now: NOW + MIN + 1 })).fresh, true);
+});
+
+test("message id lives longer than the nonce: at least 7 days", () => {
+  assert.ok(Net.MSG_ID_TTL_MS > Net.NONCE_TTL_MS);
+  assert.ok(Net.MSG_ID_TTL_MS >= 7 * 24 * 60 * MIN);
+});
+
+test("message id: part of the signature, same charset rule as the pairing names", async () => {
+  const { camille, lune } = twoShops();
+  const e = send(Net, camille, "ping", {}, NOW, { id: "msg-1" });
+  const tampered = { ...e, id: "msg-2" };
+  assert.equal((await receive(Net, lune, tampered)).reason, "bad_signature");
+  assert.ok(Net.signedText(e).includes("|ping|msg-1|etoile_nord|"));
+  for (const bad of ["", "a|b", " x", "-x", "a b", "x".repeat(121), null, 5]) {
+    assert.throws(() => send(Net, camille, "ping", {}, NOW, { id: bad }), /bad id/, String(bad));
+    assert.equal((await receive(Net, lune, { ...e, id: bad })).reason, "malformed", String(bad));
+  }
+  assert.equal((await receive(Net, lune, { ...e, id: undefined })).reason, "malformed", "an envelope without id");
+  assert.equal((await receive(Net, lune, send(Net, camille, "ping", {}, NOW, { id: "x".repeat(120) }))).ok, true, "120 characters is allowed");
+  for (let i = 0; i < 200; i++) assert.match(Net.newMessageId(), /^[A-Za-z0-9][A-Za-z0-9_-]{21}$/);
+});
+
+test("mutation: without the id in the signed text, changing the id is not detected", async () => {
+  const M = await mutant("noidsigned", "${e.op}|${e.id}|${e.from}", "${e.op}|${e.from}");
+  const { camille, lune } = twoShops(M);
+  const e = M.makeEnvelope({ op: "ping", from: "etoile_nord", to: "lune_douce", body: {}, privateKey: camille.mine.privateKey, now: NOW, id: "msg-1" });
+  assert.equal((await receive(M, lune, { ...e, id: "msg-2" })).ok, true, "the mutant accepts a changed id: the real file does not (see the tamper test)");
+});
+test("mutation: without the digest comparison in claimMessage, an id conflict goes unnoticed", async () => {
+  const M = await mutant("nocompare", "seen.digest === digest ?", "true ?");
+  const store = M.memoryMessageStore();
+  const a = "a".repeat(64), b = "b".repeat(64);
+  await M.claimMessage(store, "msg-1", a, { now: NOW });
+  assert.equal((await M.claimMessage(store, "msg-1", b, { now: NOW })).duplicate, true, "the mutant calls different content a duplicate: the real file refuses it (see the conflict test)");
+  assert.equal((await Net.claimMessage(Net.memoryMessageStore(), "msg-1", a, { now: NOW })).fresh, true);
 });
