@@ -23,6 +23,7 @@ const NM = await import(`./netproduct.mjs${v}`);   // create a product with a wo
 const NOA = await import(`./netorderadmin.mjs${v}`);   // the network orders: the section "Orders between shops"
 const Desk = await import(`./desk.mjs${v}`);   // the messages and tickets between paired shops: the section "Messages", a ticket's page
 const ND = await import(`./netdesign.mjs${v}`);   // the design of a product made by a workshop, validated by the workshop before « Put on sale »
+const DA = await import(`./designadmin.mjs${v}`);   // its screens: the section « Design » of the product's page, the workshop's table « Designs » and design page
 
 const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
 const one = (x) => (typeof x === "string" ? x : Array.isArray(x) ? String(x[0] ?? "") : "");
@@ -37,7 +38,8 @@ export async function adminPanel(ctx, { query } = {}) {
   if (idOk(one(q.export))) return exportPage(ctx, one(q.export));
   if (idOk(one(q.variants))) return variantsPage(ctx, one(q.variants), one(q.variant));
   if (one(q.make) === "1") return NM.makePage(ctx, q);
-  if (idOk(one(q.preview))) return NM.previewPage(ctx, one(q.preview));
+  if (idOk(one(q.preview))) return NM.previewPage(ctx, one(q.preview), { change: one(q.change) === "1" });
+  if (idOk(one(q.design))) return DA.workshopPage(ctx, one(q.design), one(q.answer));
   if (idOk(one(q.art))) return NOA.artworkPage(ctx, one(q.art));
   if (idOk(one(q.ticket))) return Desk.ticketPage(ctx, one(q.ticket), { closing: one(q.close) === "1" });
   // A network order whose next step is a page: the payment of an order (way of settling « paylink »).
@@ -106,6 +108,7 @@ async function overview(ctx, q = {}) {
       ...(can(ctx, "manage") ? [{ label: ctx.t("resendLink"), action: "resendLink", inMenu: true, confirm: ctx.t("resendLinkConfirm") }, { label: ctx.t("markPaid"), action: "markPaid", inMenu: true, confirm: ctx.t("markPaidConfirm") }] : [])],
   });
   }
+  blocks.push(...(await DA.workshopSection(ctx)));   // the designs shops sent to this workshop (right network.orders), once there is one
   blocks.push(...(await NOA.sectionBlocks(ctx)));   // the orders between shops (right network.orders), once there is one
   blocks.push(...(await Desk.sectionBlocks(ctx, q)));   // the messages with the paired shops (right network.orders), once there is a ticket or a paired shop
   blocks.push(...(await shippingSection(ctx, manage, currency)));
@@ -741,6 +744,8 @@ for (const name of Object.keys(Desk.actions)) RIGHT[name] = Desk.RIGHT;   // the
 Object.assign(actions, Desk.actions);
 for (const name of Object.keys(ND.actions)) RIGHT[name] = ND.RIGHTS[name];   // the designs: the shop that sells prepares them (manage), the workshop answers them (network.orders)
 Object.assign(actions, ND.actions);
+for (const name of Object.keys(DA.actions)) RIGHT[name] = DA.RIGHTS[name];   // « Send the changed design »: the shop that sells (manage)
+Object.assign(actions, DA.actions);
 export const adminActions = Object.fromEntries(Object.entries(actions).map(([name, run]) => [name, { right: RIGHT[name] ?? "manage", run }]));
 export async function adminBadge(ctx) {
   return (await D.listOrders(ctx)).filter((o) => o.state === "paid" || o.state === "paid_to_resolve" || o.flag || R.secondDue(o)).length;

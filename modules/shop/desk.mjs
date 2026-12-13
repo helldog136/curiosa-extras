@@ -620,6 +620,11 @@ export async function ticketPage(ctx, rowId, { closing = false } = {}) {
   const msgs = await messagesOf(ctx, t);
   const blocks = [{ type: "heading", text: `${ctx.t("deskNumber", { n: t.number })} · ${t.subject}` }, back];
   let payDue = false;
+  // a design ticket: the way to the design's own page (answer it, or change it), for the people who may open that page (R25, R35)
+  if (t.type === "design" && /^g/.test(t.id)) {
+    const g = await Net.design(ctx, t.id.slice(1));
+    if (g?.href && typeof ctx.can === "function" && ctx.can(g.right) === true) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("designOpen"), href: g.href }] });
+  }
   // an order ticket: where the order is (the frieze), then the ONE next step of this shop, before the messages
   if (t.type === "order") {
     const o = await Net.order(ctx, t.orderId);

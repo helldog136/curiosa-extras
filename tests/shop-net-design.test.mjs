@@ -144,7 +144,6 @@ const abuseOf = async (s, id) => Number((await Pair.getPairing(s.ctx, id)).abuse
 const artworkRoute = (w, token) => ROUTES["net/artwork"](new Request(`https://lune.example.test/m/${w.C.key}/net/artwork?t=${token}`), w.C.ctx);
 /** The token of the design's visual, as it travelled in the last `design.submit`. */
 const lastToken = (w) => w.net.sent.filter((m) => m.body?.op === "design.submit").pop()?.body.body.artwork.token;
-const banner = async (w) => (await panel(w.C, { preview: w.cid })).find((b) => b.type === "banner")?.text;
 
 // ── 1. The whole negotiation ──────────────────────────────────────────────────────────────────────────────────
 test("negotiation: sent → change requested (ideas required) → sent again (version 2) → validated → on sale → a customer buys → accepted WITHOUT any preview → shipped → delivered", async () => {
@@ -153,7 +152,7 @@ test("negotiation: sent → change requested (ideas required) → sent again (ve
   // a draft, its design a draft: « Put on sale » says the way forward
   assert.equal((await shopDesign(C, w.cid)).state, "draft");
   assert.deepEqual(await putOnSale(w), { error: EN.designGate_send });
-  assert.equal(await banner(w), EN.designGate_send);
+  assert.equal((await panel(C, { preview: w.cid })).find((b) => b.type === "adminForm")?.action, "designSubmit", "the page's one way forward: send the design");
   assert.ok(!(await panel(C, { preview: w.cid })).some((b) => b.action === "setPublished"), "no button that cannot work");
   // sent: pending on both shops, the visual read ONCE under the pinned address, a ticket « design » on both sides
   const sd = await submitted(S, C, w.cid, { note: "Logo centred, white ink" });
@@ -165,7 +164,7 @@ test("negotiation: sent → change requested (ideas required) → sent again (ve
   for (const s of [S, C]) assert.equal((await Desk.listTickets(s.ctx)).filter((t) => t.type === "design" && t.id === `g${cd.id}`).length, 1, `${s.name}: the design's ticket`);
   assert.deepEqual(await putOnSale(w), { error: EN.designGate_waiting });
   assert.equal(await def.dashboard.tasks["net-designs"](S.ctx), 1, "the workshop's dashboard: a design to validate");
-  assert.ok((await panel(S)).some((b) => b.type === "links" && b.items[0].label.startsWith(EN.designTodoValidate.split(" ·")[0]) && b.items[0].href.startsWith("?ticket=")), "« To do by you » on the workshop");
+  assert.ok((await panel(S)).some((b) => b.type === "links" && b.items[0].label.startsWith(EN.designTodoValidate.split(" ·")[0]) && b.items[0].href.startsWith("?design=")), "« To do by you » on the workshop: the design's page");
   const token = lastToken(w);
   assert.equal((await artworkRoute(w, token)).status, 200, "the token opens the visual's path while the workshop reads it");
   // a change asked without an idea: said under its field, nothing changes
@@ -193,7 +192,7 @@ test("negotiation: sent → change requested (ideas required) → sent again (ve
   await buy(w); await sync(w);
   const orderMsg = w.net.sent.find((m) => m.body?.op === "order");
   assert.deepEqual(orderMsg.body.body.design, { id: validated.id, key: validated.key });
-  assert.equal(orderMsg.body.body.artwork, undefined, "no visual per order");
+  assert.deepEqual(Object.keys(orderMsg.body.body.artwork).sort(), ["expiresAt", "token"], "no visual per order: only a read token of the validated design's visual (R-D1)");
   const sx = await latest(S, "workshop");
   assert.deepEqual([sx.state, sx.designId, sx.designKey], ["requested", validated.id, validated.key]);
   assert.deepEqual(Fz.stepsOf(sx).map((s) => s.key), ["requested", "production", "shipped", "delivered"], "four points");
@@ -504,7 +503,7 @@ test("rights: the shop that sells prepares and sends with « manage the shop »;
   const w = await world();
   const sd = await submitted(w.S, w.C, w.cid);
   w.S.ctx.can = (x) => x === "manage";
-  assert.ok(!(await panel(w.S)).some((b) => b.type === "links" && b.items[0].href?.startsWith("?ticket=")), "no line without the right (R35)");
+  assert.ok(!(await panel(w.S)).some((b) => b.type === "links" && b.items[0].href?.startsWith("?design=")), "no line without the right (R35)");
   assert.deepEqual(await run(w.S, "designAnswer", { id: sd._row, result: "validated" }), { error: EN.noRightOrders }, "each action checks again");
   w.S.ctx.can = () => true;
   await answered(w.S, w.C, w.cid, { result: "change_requested", reason: "other", ideas: "Darker ink" });

@@ -13,7 +13,8 @@
 //  - The body: { netOrderId, quote (the copy), lines [{ workshopProductId, optionId, qty }], design { id, key }, delivery { name, address, country }, artworkRights }.
 //    The delivery is MINIMAL (no e-mail, no phone) and lives only in the outbox entry until it is acknowledged: the network order keeps no copy.
 //  - The visual is NOT sent with an order any more: the design the workshop validated before the product went on sale (netdesign.mjs) carries it; the order names
-//    that design by its id and key. `net/artwork?t=<token>` answers the path of a design's visual while its token holds (netdesign.mjs gives and withdraws it).
+//    that design by its id and key, and carries a read token of the design's visual for this order only (`artwork { token, expiresAt }`, withdrawn when the
+//    workshop answers): `net/artwork?t=<token>` answers the path of a design's visual while its token holds (netdesign.mjs gives and withdraws the design's own).
 //  - The workshop's answer (`order.answer`), its states (`order.state`: shipped, delivered, cancelled) and its receipt of erasure (`erase.receipt`) come back signed.
 //    A refusal after the payment never moves money: the customer order is flagged and the task « Refund to make » leads to the existing refund window.
 // On the WORKSHOP:
@@ -22,7 +23,9 @@
 //    designForOrder; else the fixed answer « design », and the shop that sells gets the task « Refund to make »), then the quote is marked used and the order kept,
 //    state "requested". The same id again answers the same (idempotent). Every refusal is a fixed answer: nothing the other shop sent is written back. The
 //    amounts are those of the quote checked against the workshop's own digest, never a number of the message.
-//  - Accept (one click: no preview per order, the design was validated before the sale; accepted only while that design is still validated with the same key) or
+//  - Accept (one click: no preview per order, the design was validated before the sale; accepted only while that design is still validated with the same key,
+//    AND once the visual, read again with the order's token, has the very content the design was validated with: another file under the same address refuses
+//    the order with a fixed reason, and the shop that sells gets the task « Refund to make »; a site that does not answer lets the person try later) or
 //    refuse (a reason and at least one idea of what can be done instead), then « Shipped » (tracking bounded) and « Delivered »: each one is a
 //    signed message through the same outbox, with `seq` per order (greater than the last one; an older one that asks the current state answers OK).
 //  - The customer's name and address are erased RETENTION after the order ends (setting `retentionDays`, 14 days at least), and NET_MAX_KEEP_MS after the order
@@ -30,7 +33,8 @@
 //    details (signed `erase.request`). Then a signed `erase.receipt` tells the client. The journal lines carry ids and counters only.
 // LIMITS (honest):
 //  - The core gives a module no way to keep a copy of a file read from another site (`ctx.api.net` returns text, `ctx.api.files` only keeps files sent to this
-//    site): the workshop reads a design's visual ONCE to check it (`fetchArtwork`), and keeps its checked address, not a copy. The token gates the path only: the
+//    site): the workshop reads a design's visual to check it (`fetchArtwork`) when the design arrives and again when it accepts an order, and keeps its checked
+//    address, not a copy. Between those two reads the file is not watched. The token gates the path only: the
 //    file itself is served by the client's site like every file sent to it.
 //  - The type is checked on the first bytes as the core decodes them (text): a forged file that starts like an image passes that check.
 //  - One process (the whole network: see net.mjs).
@@ -302,9 +306,15 @@ async function buildOrder(ctx, e, now) {
     if (!(await ctx.api.store.getByKey("netQuoteUse", quote.quoteId))) await ctx.api.store.add("netQuoteUse", { netOrderId: x.id, expiresAt: Number(quote.validUntil) + Cat.QUOTE_KEEP_MS }, { key: quote.quoteId });
     await change(ctx, x, (y) => ({ ...y, quote }));
   }
+  // R-D1: a read token of the design's visual for THIS order (TOKEN_TTL_MS at most), so the workshop reads the file again when it accepts and compares its content
+  const dz = await (await designOf()).getShopDesign(ctx, x.design.id);
+  const path = String(dz?.artwork?.path ?? "");
+  if (!ART_PATH.test(path)) return { drop: "incomplete" };
+  const art = await newArtToken(ctx, path, x.id, now);
+  await change(ctx, x, (y) => ({ ...y, artTokenHash: hashOf(art.token) }));
   return { ok: true, body: {
     netOrderId: x.id, quote, lines: [{ workshopProductId: x.productId, optionId: x.variantId, qty: x.qty }],
-    design: { id: x.design.id, key: x.design.key }, delivery: e.delivery, artworkRights: x.rights === true,
+    design: { id: x.design.id, key: x.design.key }, artwork: { token: art.token, expiresAt: art.expiresAt }, delivery: e.delivery, artworkRights: x.rights === true,
   } };
 }
 async function sent(ctx, id, now) {
@@ -315,6 +325,7 @@ async function failed(ctx, id, why, now) {
   const x = await getNetOrder(ctx, "client", "", id);
   if (!x || x.state !== "requested") return;
   await change(ctx, x, (y) => ({ ...y, state: "failed", failed: String(why).slice(0, 20), endedAt: now }));
+  if (x.artTokenHash) await revokeToken(ctx, x.artTokenHash);
   await flagOrder(ctx, x.orderId, "net_failed", now);
   await log(ctx, "shop.net.order", { order: id, state: "failed" });
 }
@@ -371,6 +382,7 @@ async function onClient(ctx, p, env, now) {
   const y = await change(ctx, x, (z) => (b.seq <= (Number(z.inSeq) || 0) ? null : { ...z, ...extra, state: want, inSeq: b.seq, stamps: stamp(z, want, now), ...(ENDED.includes(want) ? { endedAt: now } : {}) }));
   if (y?.state === want && y.inSeq === b.seq) {
     if (want === "refused" || want === "cancelled") await flagOrder(ctx, x.orderId, "net_refused", now);
+    if (x.artTokenHash) await revokeToken(ctx, x.artTokenHash);   // read again at acceptance (or never: refused, cancelled): the order's token is no longer needed
     await log(ctx, "shop.net.order", { order: x.id, state: want });
   }
   return { ok: true, body: { netOrderId: x.id, state: want } };
@@ -400,16 +412,17 @@ async function onSettle(ctx, x, b, now) {
 
 // ── The workshop ──────────────────────────────────────────────────────────────────────────────────────────────
 /** The only fields of an order message: anything else refuses it (and counts against the pairing). */
-export const ORDER_FIELDS = ["netOrderId", "quote", "lines", "design", "delivery", "artworkRights"];
+export const ORDER_FIELDS = ["netOrderId", "quote", "lines", "design", "artwork", "delivery", "artworkRights"];
 /** What the workshop reads of an order message: known fields only (strict), bounded. Null when anything is missing, unknown or out of bounds. */
 function orderBody(b) {
   if (!isObj(b) || Object.keys(b).some((k) => !ORDER_FIELDS.includes(k)) || !NOID.test(String(b.netOrderId)) || !isObj(b.quote) || !Array.isArray(b.lines) || b.lines.length < 1 || b.lines.length > MAX_LINES) return null;
   const lines = b.lines.map((l) => (isObj(l) && L.idOk(l.workshopProductId) && L.idOk(l.optionId) && Number.isSafeInteger(l.qty) && l.qty >= 1 && l.qty <= MAX_QTY ? { productId: l.workshopProductId, variantId: l.optionId, qty: l.qty } : null));
-  const g = b.design, d = b.delivery;
+  const g = b.design, d = b.delivery, a = b.artwork;
   if (lines.includes(null) || !isObj(g) || typeof g.id !== "string" || typeof g.key !== "string" || !isObj(d) || typeof b.artworkRights !== "boolean") return null;
+  if (!isObj(a) || Object.keys(a).some((k) => !["token", "expiresAt"].includes(k)) || !TOKEN.test(String(a.token)) || !Number.isSafeInteger(a.expiresAt)) return null;
   const delivery = { name: L.clean(d.name, L.LIMITS.name), address: L.clean(d.address, L.LIMITS.address, true), country: String(d.country ?? "") };
   if (!delivery.name || delivery.address.length < 5 || !/^[A-Z]{2}$/.test(delivery.country)) return null;
-  return { netOrderId: b.netOrderId, quote: b.quote, lines, design: g, delivery, rights: b.artworkRights };
+  return { netOrderId: b.netOrderId, quote: b.quote, lines, design: g, artwork: { token: a.token, expiresAt: a.expiresAt }, delivery, rights: b.artworkRights };
 }
 
 /** The first characters of an image as the core decodes the bytes (text, invalid bytes as U+FFFD). → "png" | "jpg" | "webp" | null */
@@ -472,7 +485,7 @@ async function onOrder(ctx, p, env, now) {
     const x = { id: b.netOrderId, role: "workshop", pairing: p.id, productId: q.productId, variantId: q.variantId, title: L.clean(product.title, L.LIMITS.title), qty,
       unitCents: used.quote.unitCents, currency: used.quote.currency, quoteId: used.quote.quoteId, quote: used.quote, zone: design.zone, placement: design.placement,
       artwork: { url: design.artwork.url, type: design.artwork.type, size: design.artwork.size, checkedAt: design.artwork.checkedAt }, rights: b.rights, delivery: b.delivery,
-      designId: design.id, designKey: design.key, artworkHash: design.artwork.hash, contentHash: design.artwork.contentHash, inSeq: 0, stamps: { requested: now },
+      designId: design.id, designKey: design.key, artworkHash: design.artwork.hash, contentHash: design.artwork.contentHash, artToken: b.artwork.token, artExpiresAt: b.artwork.expiresAt, inSeq: 0, stamps: { requested: now },
       state: "requested", outSeq: 0, createdAt: now, tracking: "", reason: "", ideas: "", hold: false, erasedAt: null };
     await ctx.api.store.add("netOrders", x, { key: keyOf("workshop", p.id, x.id) });
     await log(ctx, "shop.net.order", { order: x.id, state: "requested" });
@@ -551,6 +564,13 @@ export async function productionAllowed(ctx, x) {
 export async function accept(ctx, x, now = Date.now()) {
   if (!(await settleReady(ctx, x))) return { ok: false, reason: "settle" };
   if (!(await designStill(ctx, x))) return { ok: false, reason: "design" };
+  // R-D1: the file behind the validated address is read again, with this order's token, and must be the very file the design was validated with
+  const again = await artworkAgain(ctx, x, now);
+  if (again === "unavailable") return { ok: false, reason: "artwork" };
+  if (again !== "same") {
+    const r = await refuse(ctx, x, { reason: "feasibility", ideas: ctx.t("designIdeaFileChanged") }, now);
+    return { ok: false, reason: r.ok ? "designFile" : "state" };
+  }
   const r = await move(ctx, x, ["requested"], "accepted", {}, { decision: "accepted" }, now);
   if (r.ok) await (await settleOf()).openFor(ctx, r.order, now);
   return r;
@@ -558,6 +578,18 @@ export async function accept(ctx, x, now = Date.now()) {
 /** Is the design a workshop's order names still validated here, with the same key, for the same product, option and print zone? */
 export async function designStill(ctx, x) {
   return Boolean(x?.role === "workshop" && (await (await designOf()).designForOrder(ctx, { id: x.pairing }, { id: String(x.designId ?? ""), key: String(x.designKey ?? "") }, { productId: x.productId, variantId: x.variantId })));
+}
+/**
+ * The design's visual read again at acceptance (R-D1: the path is in the key, its bytes are not): the order's own token, the pinned address, the same checks as the
+ * first read (fetchArtwork). → "same" | "changed" (another file, or a token the shop no longer answers) | "unavailable" (the shop's site does not answer: try later)
+ */
+export async function artworkAgain(ctx, x, now = Date.now()) {
+  const p = await Pair.getPairing(ctx, x.pairing);
+  const d = await (await designOf()).getWorkshopDesign(ctx, x.pairing, String(x.designId ?? ""));
+  if (!p || !d?.artwork?.contentHash || typeof x.artToken !== "string") return "changed";
+  const r = await fetchArtwork(ctx, p, { path: d.artwork.path, token: x.artToken, expiresAt: Number(x.artExpiresAt) || 0 }, now);
+  if (!r.ok) return r.code === "unavailable" ? "unavailable" : "changed";
+  return L.sameHash(r.contentHash, d.artwork.contentHash) ? "same" : "changed";
 }
 /** The way of settling of the order's pairing is ready on this workshop (else nothing is accepted: the order waits). */
 async function settleReady(ctx, x) {
