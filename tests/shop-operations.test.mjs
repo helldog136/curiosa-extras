@@ -451,10 +451,17 @@ test("source: kept by every change of a product that has one, copied to the orde
   const r = await O.checkout(ctx, c.token, good, Date.now());
   const line = (await D.getOrder(ctx, r.orderId)).lines[0];
   assert.deepEqual(line.source, SRC);
-  // N5: only the NAME is shown, « by <name> », where a customer reads (the shop page, the cart, the order page, the e-mail); never its address or origin, and not in the admin lists
+  // N5: only the NAME is shown, « by <name> », where a customer reads (the shop page, the cart, the order page, the e-mail); never its address or origin. In the admin,
+  // the products list says it as its « Origin » pill once the list mixes origins (T-082), and nowhere else
   await O.afterPlaced(ctx, r.orderId, r.token); await M.settle();
-  const admin = [JSON.stringify(await blocksOf(ctx)), JSON.stringify(await blocksOf(ctx, { order: r.orderId })), JSON.stringify(await blocksOf(ctx, { edit: id }))].join("\n");
-  assert.doesNotMatch(admin, /Atelier Etoile Nord|shop\.example\.org\/partner|"origin"/);
+  const main = await blocksOf(ctx);
+  const admin = [JSON.stringify(main), JSON.stringify(await blocksOf(ctx, { order: r.orderId })), JSON.stringify(await blocksOf(ctx, { edit: id }))].join("\n");
+  assert.doesNotMatch(admin, /shop\.example\.org\/partner|"origin"/);
+  const pill = en.madeBy.replace("{name}", SRC.name);
+  const list = main.find((b) => b.type === "table" && b.rowIds?.includes(id));
+  assert.deepEqual(list.rows[list.rowIds.indexOf(id)][1], { text: pill, badge: "info" }, "the « Origin » pill of the products list");
+  // the pages that draw the products list (the main one, and the windows above it) carry the pill; nothing else names the workshop
+  assert.doesNotMatch(admin.split(JSON.stringify({ text: pill, badge: "info" })).join(""), /Atelier Etoile Nord/, "nowhere else in the admin");
   const cart = await C.viewCart(ctx, (await C.addToCart(ctx, null, { productId: id, variantId: "v1", qty: 1 }, Date.now())).token);
   const customer = { page: await html(ctx), track: await html(ctx, ["track", r.token]), cart: JSON.stringify(cart.lines), mail: JSON.stringify(ctx.calls.mail) };
   for (const [where, text] of Object.entries(customer)) {
