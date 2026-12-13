@@ -273,7 +273,9 @@ test("SENTINEL: no customer detail, key, secret, token, code or cost where it mu
       adminPages: [pages, [...secrets, ...tokens, ...codes, ...pageSecret, "470 99 88 77", CUSTOMER.email]],
       stores: [JSON.stringify([w.S.ctx.api.store.dump(), w.C.ctx.api.store.dump()]), [...secrets, ...codes, "470 99 88 77"]],
     };
-    for (const [where, [text, list]] of Object.entries(surfaces)) for (const s of list) assert.ok(!text.toLowerCase().includes(String(s).toLowerCase()), `${mode} ${where} carries « ${String(s).slice(0, 14)} »`);
+    // a plain number (the cost in cents) is searched as a WHOLE number: random ids can contain its digits by chance
+    const found = (text, s) => /^\d+$/.test(String(s)) ? new RegExp(`(^|[^0-9A-Za-z_-])${s}([^0-9A-Za-z_-]|$)`).test(text) : text.toLowerCase().includes(String(s).toLowerCase());
+    for (const [where, [text, list]] of Object.entries(surfaces)) for (const s of list) assert.ok(!found(text, s), `${mode} ${where} carries « ${String(s).slice(0, 14)} »`);
     // the control number: stored on both pairings by design, never in a journal, a mail, a page of the workshop or a message after the pairing
     for (const text of [JSON.stringify(journals), ownerMails, JSON.stringify(await PA.pairingBlocks(w.S.ctx, {})), tickets]) assert.equal(hasNumber(text, w.control), false, `${mode}: the control number`);
     // the journal: every value is an id, a state or a count

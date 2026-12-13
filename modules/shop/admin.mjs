@@ -484,9 +484,10 @@ async function orderDialog(ctx, id) {
   // What the window must say stays in its BODY (the core truncates a title): the customer's text, one line per product (a text box, set as text, never HTML), and the delivery.
   if (typed.length) fields.unshift({ name: "customerText", label: ctx.t("orderCustomText"), kind: "textarea", value: typed.join("\n") });
   if (o.shipping) fields.push({ name: "shippingInfo", label: ctx.t("shipLabel"), value: o.shipping.pickup ? ctx.t("shipPickup") : `${o.shipping.price === 0 ? ctx.t("shipFree") : money(o.shipping.price)}${o.shipping.country ? ` (${Ship.countryName(o.shipping.country, ctx.locale)})` : ""}` });
+  fields.push({ name: "totalInfo", label: ctx.t("colTotal"), value: money(o.total) });
   const erasable = can(ctx, "setup") && !o.erased && Ret.ENDED.includes(o.state) && !Ret.holdReason(o);
   return [{
-    type: "adminForm", touch: true, presentation: "dialog", action: "saveOrder", cancelHref: "?", title: `${ctx.t("orderNumber", { n: o.number })} · ${money(o.total)}`, submitLabel: ctx.t("saveOrder"),
+    type: "adminForm", touch: true, presentation: "dialog", action: "saveOrder", cancelHref: "?", title: ctx.t("orderNumber", { n: o.number }), submitLabel: ctx.t("saveOrder"),
     ...(erasable ? { secondaryAction: { label: ctx.t("eraseNow"), action: "eraseNow", confirm: ctx.t("eraseConfirm") } } : {}),
     fields,
   }];

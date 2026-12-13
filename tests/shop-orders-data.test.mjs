@@ -105,11 +105,11 @@ test("an order opens in a window above the list: the status and the tracking num
   assert.match(table.rows[0][0].title, /1 × Plush fox/, "what to pack is in the list (in full in the tooltip)");
   const blocks = await def.adminPanel(ctx, { query: { order: r.orderId } });
   const f = dialog(blocks);
-  assert.equal(f.presentation, "dialog"); assert.equal(f.cancelHref, "?"); assert.match(f.title, /^Order N-\d{6}-\d{4} · €17\.50$/, "a short title"); assert.match(f.fields.find((x) => x.name === "shippingInfo").value, /^€5\.00/, "the delivery is in the body");
+  assert.equal(f.presentation, "dialog"); assert.equal(f.cancelHref, "?"); assert.match(f.title, /^Order N-\d{6}-\d{4}$/, "a short title: the number only (the core truncates a title)"); assert.match(f.fields.find((x) => x.name === "totalInfo").value, /^€17\.50$/, "the total is in the body"); assert.match(f.fields.find((x) => x.name === "shippingInfo").value, /^€5\.00/, "the delivery is in the body");
   assert.equal(f.submitLabel, "Save the order");
   assert.equal(f.extraActions, undefined, "one main button: the secondary actions are in the row menu");
   const visible = f.fields.filter((x) => x.kind !== "hidden" && !x.folded).map((x) => x.name);
-  assert.deepEqual(visible, ["state", "tracking", "address", "shippingInfo"]);
+  assert.deepEqual(visible, ["state", "tracking", "address", "shippingInfo", "totalInfo"]);
   assert.deepEqual(f.fields.filter((x) => x.folded).map((x) => x.name), ["firstName", "lastName", "email", "note", "hold"]);
   assert.equal(f.secondaryAction, undefined, "an order still going on cannot be erased");
   assert.deepEqual(problems(blocks), []);
