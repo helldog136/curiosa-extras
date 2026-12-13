@@ -96,7 +96,8 @@ test("the manifest: a tab « Paired shops » with blocks only, one dashboard tas
   assert.deepEqual(manifest.dashboard, { tasks: [{ id: "pairings", label: { en: "Pairings to check ({n})", fr: "Jumelages à vérifier ({n})" }, href: "?tab=pairings", right: "network.pair" },
     { id: "workshop-price", label: { en: "Workshop price changed ({n})", fr: "Prix de l'atelier changé ({n})" }, href: "?", right: "manage" },
     { id: "net-accept", label: { en: "Orders to accept ({n})", fr: "Commandes à accepter ({n})" }, href: "?", right: "network.orders" },
-    { id: "net-refund", label: { en: "Refund to make ({n})", fr: "Remboursement à faire ({n})" }, href: "?", right: "setup" }] });
+    { id: "net-refund", label: { en: "Refund to make ({n})", fr: "Remboursement à faire ({n})" }, href: "?", right: "setup" },
+    { id: "desk-waiting", label: { en: "Messages waiting for you ({n})", fr: "Messages en attente de vous ({n})" }, href: "?", right: "network.orders" }] });
   assert.equal(typeof def.dashboard.tasks.pairings, "function");
 });
 

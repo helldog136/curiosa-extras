@@ -21,6 +21,7 @@ const PRA = await import(`./pairadmin.mjs${v}`);   // the shop network: the tab 
 const NP = await import(`./netprice.mjs${v}`);   // never at a loss: the floor of a product made by a workshop
 const NM = await import(`./netproduct.mjs${v}`);   // create a product with a workshop (its list, its window, its preview)
 const NOA = await import(`./netorderadmin.mjs${v}`);   // the network orders: the section "Orders between shops"
+const Desk = await import(`./desk.mjs${v}`);   // the messages and tickets between paired shops: the section "Messages", a ticket's page
 
 const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
 const one = (x) => (typeof x === "string" ? x : Array.isArray(x) ? String(x[0] ?? "") : "");
@@ -37,15 +38,16 @@ export async function adminPanel(ctx, { query } = {}) {
   if (one(q.make) === "1") return NM.makePage(ctx, q);
   if (idOk(one(q.preview))) return NM.previewPage(ctx, one(q.preview));
   if (idOk(one(q.art))) return NOA.artworkPage(ctx, one(q.art));
+  if (idOk(one(q.ticket))) return Desk.ticketPage(ctx, one(q.ticket), { closing: one(q.close) === "1" });
   // A network order of this shop (the one that sells) opens the window of its customer order: that is where it is followed.
   const netOrder = idOk(one(q.no)) ? await NOA.clientOrderOf(ctx, one(q.no)) : null;
   if (netOrder) q.order = netOrder;
   // A product or its stock is edited in a window above the list (the list keeps its search and place); the address stays the source of truth.
-  const dialog = idOk(one(q.order)) ? await orderDialog(ctx, one(q.order)) : idOk(one(q.refund)) ? await refundDialog(ctx, one(q.refund), one(q.payment)) : one(q.seller) === "1" ? await sellerDialog(ctx) : one(q.payment) === "1" ? await paymentDialog(ctx) : Legal.DOCS.includes(one(q.legal)) ? await legalDialog(ctx, one(q.legal), one(q.fresh) === "1") : one(q.edit) === "new" || idOk(one(q.edit)) ? await productDialog(ctx, one(q.edit)) : idOk(one(q.stock)) ? await stockDialog(ctx, one(q.stock)) : Ship.MODES.includes(one(q.shipping)) ? await shippingDialog(ctx, one(q.shipping)) : idOk(one(q.supplier)) ? await SA.productDialog(ctx, one(q.supplier)) : await NOA.dialogBlocks(ctx, q);
-  return [...dialog, ...(await overview(ctx)), ...(await PA.promoBlocks(ctx, q)), ...(await SA.workshopBlocks(ctx, q)), ...(await PRA.pairingBlocks(ctx, q))];   // the "Promo codes" tab: its blocks carry `tab`, and its window opens from its own address (`?tab=promos&promo=…`)
+  const dialog = idOk(one(q.order)) ? await orderDialog(ctx, one(q.order)) : idOk(one(q.refund)) ? await refundDialog(ctx, one(q.refund), one(q.payment)) : one(q.seller) === "1" ? await sellerDialog(ctx) : one(q.payment) === "1" ? await paymentDialog(ctx) : Legal.DOCS.includes(one(q.legal)) ? await legalDialog(ctx, one(q.legal), one(q.fresh) === "1") : one(q.edit) === "new" || idOk(one(q.edit)) ? await productDialog(ctx, one(q.edit)) : idOk(one(q.stock)) ? await stockDialog(ctx, one(q.stock)) : Ship.MODES.includes(one(q.shipping)) ? await shippingDialog(ctx, one(q.shipping)) : idOk(one(q.supplier)) ? await SA.productDialog(ctx, one(q.supplier)) : one(q.newmsg) === "1" ? await Desk.newDialog(ctx, q) : await NOA.dialogBlocks(ctx, q);
+  return [...dialog, ...(await overview(ctx, q)), ...(await PA.promoBlocks(ctx, q)), ...(await SA.workshopBlocks(ctx, q)), ...(await PRA.pairingBlocks(ctx, q))];   // the "Promo codes" tab: its blocks carry `tab`, and its window opens from its own address (`?tab=promos&promo=…`)
 }
 
-async function overview(ctx) {
+async function overview(ctx, q = {}) {
   const manage = can(ctx, "manage"), setupRight = can(ctx, "setup"), currency = currencyOf(ctx);
   const [products, orders, setup] = await Promise.all([D.listProducts(ctx), D.listOrders(ctx), St.setup(ctx, { fresh: true })]);
   const status = await St.openState(ctx, setup);
@@ -98,6 +100,7 @@ async function overview(ctx) {
   });
   }
   blocks.push(...(await NOA.sectionBlocks(ctx)));   // the orders between shops (right network.orders), once there is one
+  blocks.push(...(await Desk.sectionBlocks(ctx, q)));   // the messages with the paired shops (right network.orders), once there is a ticket or a paired shop
   blocks.push(...(await shippingSection(ctx, manage, currency)));
   if (setupRight && setup.complete) blocks.push(...(await paymentBlocks(ctx, setup, ctx.t("step_payment"), "payment")));   // once set up, the choice stays one card with the core's « Edit » (during the setup it is step 2)
   if (setupRight) blocks.push(...(await legalSection(ctx)));
@@ -719,6 +722,8 @@ for (const name of Object.keys(NA.actions)) RIGHT[name] = "network.pair";   // t
 Object.assign(actions, NA.actions);
 for (const name of Object.keys(NOA.actions)) RIGHT[name] = NOA.RIGHT;   // the network orders: their own sensitive right (customer's delivery details), Administration by default
 Object.assign(actions, NOA.actions);
+for (const name of Object.keys(Desk.actions)) RIGHT[name] = Desk.RIGHT;   // the messages: the same right as the orders between shops (a « problem » ticket names an order)
+Object.assign(actions, Desk.actions);
 export const adminActions = Object.fromEntries(Object.entries(actions).map(([name, run]) => [name, { right: RIGHT[name] ?? "manage", run }]));
 export async function adminBadge(ctx) {
   return (await D.listOrders(ctx)).filter((o) => o.state === "paid" || o.state === "paid_to_resolve" || o.flag || R.secondDue(o)).length;

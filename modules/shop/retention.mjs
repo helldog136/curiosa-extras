@@ -68,6 +68,7 @@ async function eraseNow(ctx, orderId, { now = Date.now(), manual = false } = {})
   if (!(await D.rotateOrderToken(ctx, { id, ...next }, newToken()))) return { ok: false, reason: "unknown" };
   await dropOutbox(ctx, id);
   await (await netOrders()).dropForOrder(ctx, id);
+  await (await netOrders()).requestErase(ctx, id, now);   // the workshop that made it erases its copy of the name and address too (signed erase.request, then its receipt)
   if (order.promoUseId) await Promo.forgetPerson(ctx, order.promoUseId);   // the key made from the e-mail address goes with it; the code, the date and the amount stay
   return { ok: true, erased: true };
 }
