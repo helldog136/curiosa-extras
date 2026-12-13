@@ -122,6 +122,15 @@ async function world({ locale = "en", order = false, uploads = [] } = {}) {
   }
   return w;
 }
+/** The first order of a visual goes through its proof (N8): the workshop sends it, the shop that sells approves it, then the workshop delivers. */
+async function approvedAndDelivered(w) {
+  const sx = (await NO.listNetOrders(w.S.ctx)).find((x) => x.role === "workshop");
+  assert.equal((await NO.sendProof(w.S.ctx, sx, { preview: "/uploads/00000000-0000-4000-8000-0000000000a1.png" })).ok, true);
+  await NO.settle(); await NO.flush(w.S.ctx); await NO.settle();
+  assert.equal((await NO.approveProof(w.C.ctx, (await NO.listNetOrders(w.C.ctx)).find((x) => x.id === sx.id))).ok, true);
+  await NO.settle(); await NO.flush(w.C.ctx); await NO.settle();
+  assert.equal((await NO.deliver(w.S.ctx, (await NO.listNetOrders(w.S.ctx)).find((x) => x.id === sx.id))).ok, true);
+}
 async function buy(w, qty = 1) {
   const add = await C_.addToCart(w.C.ctx, null, { productId: w.cid, variantId: "v1", qty });
   const placed = await O.checkout(w.C.ctx, add.token, { ...CUSTOMER, terms: TERMS_ID });
@@ -642,7 +651,7 @@ test("N6 R1: the workshop erases the name and address 90 days after the order ar
   const w = await world({ order: true });
   await buy(w); await buy(w);
   const [a, b] = await NO.listNetOrders(w.S.ctx);
-  await NO.accept(w.S.ctx, a);   // in progress, never ends
+  assert.equal((await NO.sendProof(w.S.ctx, a, { preview: "/uploads/00000000-0000-4000-8000-0000000000a1.png" })).ok, true);   // in progress (a proof waits), never ends
   const t0 = Date.now();
   await NO.setHold(w.S.ctx, b, true, t0 + 60 * L.DAY);   // put on later: it ends 150 days after the order arrived
   await at(t0 + 89 * L.DAY, () => NO.runRetention(w.S.ctx));
@@ -660,7 +669,7 @@ test("N6 R2: the shop that sold erases its customer's details; it relays a signe
   const w = await world({ order: true });
   const orderId = await buy(w);
   const [sx] = await NO.listNetOrders(w.S.ctx);
-  await NO.accept(w.S.ctx, sx); await NO.deliver(w.S.ctx, (await NO.listNetOrders(w.S.ctx))[0]);
+  await approvedAndDelivered(w);
   await NO.flush(w.S.ctx); await NO.settle();
   await O.setState(w.C.ctx, orderId, "preparing"); await O.setState(w.C.ctx, orderId, "shipped"); await O.setState(w.C.ctx, orderId, "delivered");
   const r = await Ret.erase(w.C.ctx, orderId, { manual: true });
@@ -704,7 +713,7 @@ test("privacy: the messages of an ORDER ticket go with the order's customer deta
     const sentBefore = w.net.sent.length;
     if (origin === "client") {
       const [sx] = await NO.listNetOrders(w.S.ctx);
-      await NO.accept(w.S.ctx, sx); await NO.deliver(w.S.ctx, (await NO.listNetOrders(w.S.ctx))[0]);
+      await approvedAndDelivered(w);
       await NO.flush(w.S.ctx); await NO.settle();
       await O.setState(w.C.ctx, orderId, "preparing"); await O.setState(w.C.ctx, orderId, "shipped"); await O.setState(w.C.ctx, orderId, "delivered");
       assert.equal((await Ret.erase(w.C.ctx, orderId, { manual: true })).erased, true);

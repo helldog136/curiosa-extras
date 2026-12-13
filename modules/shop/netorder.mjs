@@ -24,13 +24,24 @@
 //  - The customer's name and address are erased RETENTION after the order ends (setting `retentionDays`, 14 days at least), and NET_MAX_KEEP_MS after the order
 //    arrived whatever its state, unless a dispute hold is on (it ends by itself after DISPUTE_HOLD_MS); also as soon as the shop that sold erased its customer's
 //    details (signed `erase.request`). Then a signed `erase.receipt` tells the client. The journal lines carry ids and counters only.
+// THE PROOF (N8), only while the visual was never approved for this workshop product:
+//  - The workshop sends ONE proof at a time (`order.proof`, from "requested"): a preview IT made (its own file, claimed by a person of the workshop: never a file of
+//    a customer) placed under ITS pinned address, a token that opens it for TOKEN_TTL_MS at most through `net/proof`, a short note and a size text. The body holds
+//    those four fields and nothing else (`proofBody`): no address of a site, no picture, no customer detail. The note and the size text are refused at the workshop
+//    when they hold the customer's name, address, an e-mail or a phone.
+//  - The shop that sells reads it as a LINK opened in a new tab (never an image in the page: the administration shows no image of another site), then « Approve the
+//    proof » (`order.approve`, one click) or « Ask for a change » (`order.change`, one message). Both carry `seq` (this shop's own count per order) and `proofSeq` (the
+//    proof they answer): an answer to an older proof is refused. The workshop withdraws the token on the answer, a refusal, a cancellation or the delivery.
+//  - An approved visual is REUSED: both shops keep { pairingId, workshopProductId, artworkHash, approvedAt } (collection `approvedArtworks`; the hash of the visual's
+//    path, and on the workshop also the hash of the content it read). The next order of the same product with the same visual skips the proof (`proofSkip`): the
+//    workshop accepts it in one click and the frieze has four points. Without such a record the workshop cannot accept without a proof.
 // LIMITS (honest):
 //  - The core gives a module no way to keep a copy of a file read from another site (`ctx.api.net` returns text, `ctx.api.files` only keeps files sent to this
 //    site): the workshop reads the visual ONCE to check it, and keeps its checked address, not a copy. The token gates the path only: the file itself is served
 //    by the client's site like every file sent to it.
 //  - The type is checked on the first bytes as the core decodes them (text): a forged file that starts like an image passes that check.
 //  - One process (the whole network: see net.mjs).
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const L = await import(`./lib.mjs${v}`);
 const Net = await import(`./net.mjs${v}`);
@@ -57,7 +68,11 @@ const PAUSED_RETRY_MS = 10 * L.MIN;
 export const REFUSAL_REASONS = ["rights", "feasibility", "capacity", "other"];
 export const IDEAS_MAX = 500;
 export const MAX_QTY = 99, MAX_LINES = 10;
-export const STATES = ["requested", "accepted", "refused", "shipped", "delivered", "cancelled", "failed"];
+export const STATES = ["requested", "proof", "accepted", "refused", "shipped", "delivered", "cancelled", "failed"];
+/** The proof: a short note and a size text written by the workshop, a change asked by the shop that sells. Plain text, bounded. */
+export const PROOF_NOTE_MAX = 300, PROOF_SIZE_MAX = 80, CHANGE_MAX = 500;
+/** The only fields of a proof (`order.proof` body `proof`): anything else refuses the whole message. */
+export const PROOF_FIELDS = ["path", "token", "note", "dimensions"];
 /** States after which nothing more happens to an order (the visual's token is withdrawn; on the workshop the erasure delay starts). */
 export const ENDED = ["refused", "delivered", "cancelled", "failed"];
 const ART_PATH = /^\/uploads\/[0-9a-f-]{36}\.(png|jpg|webp)$/;
@@ -71,6 +86,19 @@ const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 const no = (code = "refused", abuse = false) => ({ ok: false, code, ...(abuse ? { abuse: true } : {}) });
 const log = (ctx, action, data) => ctx.api.log?.write?.(data ? { action, data } : { action });
 const hashOf = (token) => L.hashToken("netart", token);
+const proofHashOf = (token) => L.hashToken("netproof", token);
+/** The same visual on both shops: the hash of its path on the shop that sells (an `/uploads/` file is never rewritten). */
+export const artworkHashOf = (path) => L.hashToken("netartwork", String(path ?? ""));
+const contentHashOf = (text) => createHash("sha256").update(String(text ?? "")).digest("hex");
+/** Text written for the other shop: no name or address of the customer of the order, no e-mail, no phone. */
+function personal(text, delivery) {
+  const t = String(text ?? "").toLowerCase();
+  if (!t) return false;
+  if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(t) || /(?:\+|\b0)\d[\d .-]{7,}\d/.test(t)) return true;
+  const parts = [delivery?.name, delivery?.address].flatMap((x) => String(x ?? "").toLowerCase().split(/[\s,]+/)).filter((w) => w.length >= 4 && !/^\d+$/.test(w));
+  return parts.some((w) => t.includes(w));
+}
+const stamp = (x, key, now) => ({ ...(x.stamps ?? {}), [key]: now });
 
 // ── Storage ───────────────────────────────────────────────────────────────────────────────────────────────────
 const keyOf = (role, pairing, id) => (role === "client" ? `c|${id}` : `w|${pairing}|${id}`);
@@ -109,6 +137,21 @@ async function change(ctx, x, fn) {
 }
 const nextSeq = (x, now) => Math.max((Number(x.outSeq) || 0) + 1, now);
 
+// ── Approved visuals (both shops) ─────────────────────────────────────────────────────────────────────────────
+const approvedKey = (role, pairing, productId) => `${role === "client" ? "c" : "w"}|${pairing}|${productId}`;
+/** Was this visual approved for this workshop product of this pairing? On the workshop the content read must be the same too. */
+export async function approvedFor(ctx, role, pairing, productId, hash, contentHash = null) {
+  if (!/^[0-9a-f]{64}$/.test(String(hash))) return false;
+  const rows = (await ctx.api.store.listByKey("approvedArtworks", approvedKey(role, pairing, productId), { limit: 200 })).items;
+  return rows.some((r) => L.sameHash(r.data?.artworkHash, hash) && (role === "client" || L.sameHash(r.data?.contentHash, contentHash)));
+}
+async function recordApproved(ctx, role, x, now) {
+  const hash = role === "client" ? artworkHashOf(x.visual) : x.artworkHash;
+  const contentHash = role === "client" ? null : x.contentHash;
+  if (await approvedFor(ctx, role, x.pairing, x.productId, hash, contentHash)) return;
+  await ctx.api.store.add("approvedArtworks", { pairingId: x.pairing, workshopProductId: x.productId, artworkHash: hash, ...(contentHash ? { contentHash } : {}), approvedAt: now }, { key: approvedKey(role, x.pairing, x.productId) });
+}
+
 // ── The outbox ────────────────────────────────────────────────────────────────────────────────────────────────
 async function enqueue(ctx, kind, x, data, now) {
   const key = `${kind}:${x.id}`;
@@ -127,7 +170,7 @@ async function flushNow(ctx, now) {
   if (!Net.requireSingleServer(ctx).ok) return out;
   for (const row of (await ctx.api.store.page("netOutbox", { order: "asc", limit: 50 })).items) {
     const e = row.data;
-    const drop = async (why) => { await ctx.api.store.remove(row.id); out.dropped++; if (e.kind === "order") await failed(ctx, e.netOrderId, why, now); };
+    const drop = async (why) => { await ctx.api.store.remove(row.id); out.dropped++; if (e.kind === "order") await failed(ctx, e.netOrderId, why, now); if (DECISIONS.includes(e.op)) await undecided(ctx, e); };
     if (now - Number(e.at) > OUTBOX_MAX_AGE_MS) { await drop("old"); continue; }
     if (Number(e.nextAt) > now) { out.waiting++; continue; }
     const p = await Pair.getPairing(ctx, e.pairing);
@@ -144,7 +187,7 @@ async function flushNow(ctx, now) {
     }
     const body = entry.body ?? e.body, msgId = entry.msgId ?? e.msgId;
     const r = await Pair.sendSigned(ctx, p, "order", e.op ?? "order", body, now, { id: msgId });
-    if (r.ok) { await ctx.api.store.remove(row.id); out.sent++; if (e.kind === "order") await sent(ctx, e.netOrderId, now); continue; }
+    if (r.ok) { await ctx.api.store.remove(row.id); out.sent++; if (e.kind === "order") await sent(ctx, e.netOrderId, now); if (DECISIONS.includes(e.op)) await decided(ctx, e); continue; }
     if (r.reason === "closed" || r.code === "closed" || r.code === "rate" || r.code === "limit") { await later(PAUSED_RETRY_MS); out.waiting++; continue; }
     if (r.code === "refused") { await drop("refused"); continue; }   // a fixed refusal of the other shop: final
     await backoff();
@@ -208,9 +251,11 @@ export async function onPaid(ctx, orderId, now = Date.now()) {
         if (quote && !used) await ctx.api.store.add("netQuoteUse", { netOrderId: id, expiresAt: Number(quote.validUntil) + Cat.QUOTE_KEEP_MS }, { key: quote.quoteId });
         const path = D.VISUAL_URL.test(String(n.visual ?? "")) ? n.visual : "";
         const art = path ? await newArtToken(ctx, path, id, now) : null;
+        const skip = path ? await approvedFor(ctx, "client", n.pairing, n.productId, artworkHashOf(path)) : false;   // the same visual approved before: no proof
         const x = { id, role: "client", pairing: n.pairing, orderId: order.id, orderNumber: String(order.number).slice(0, 30), title, productId: n.productId, variantId: n.variantId, qty: Math.min(qty, MAX_QTY),
           quote: quote && !used ? quote : null, unitCents: NP.quoteBody(n.quote)?.unitCents ?? 0, currency: String(n.currency || order.currency), visual: path, rights: n.rights === true,
-          tokenHash: art ? hashOf(art.token) : "", state: "requested", inSeq: 0, createdAt: now, sentAt: null, reason: "", ideas: "", tracking: "", failed: "" };
+          tokenHash: art ? hashOf(art.token) : "", state: "requested", inSeq: 0, outSeq: 0, proofSkip: skip, proof: null, proofSeq: 0, change: null, stamps: { requested: now },
+          createdAt: now, sentAt: null, reason: "", ideas: "", tracking: "", failed: "" };
         const rowId = await ctx.api.store.add("netOrders", x, { key: keyOf("client", n.pairing, id) });
         await enqueue(ctx, "order", { ...x, _row: rowId }, { op: "order", delivery, token: art?.token ?? "", tokenUntil: art?.expiresAt ?? 0 }, now);
         ids.push(id);
@@ -289,11 +334,12 @@ async function onClient(ctx, p, env, now) {
     return { ok: true, body: { netOrderId: x.id, state: x.state } };
   }
   if (!Number.isSafeInteger(b.seq) || b.seq < 1 || b.seq > now + Net.WINDOW_MS) return no("refused", true);
+  if (env.op === "order.proof") return onProof(ctx, p, x, b, now);
   const want = env.op === "order.answer" ? (b.decision === "accepted" ? "accepted" : b.decision === "refused" ? "refused" : null) : ["shipped", "delivered", "cancelled"].includes(b.state) ? b.state : null;
   if (!want) return no("refused", true);
   // older than what was applied: OK when it asks what is already true (the same message again), refused otherwise
   if (b.seq <= (Number(x.inSeq) || 0)) return x.state === want ? { ok: true, body: { netOrderId: x.id, state: x.state } } : no("refused");
-  const from = { accepted: ["requested"], refused: ["requested"], shipped: ["accepted"], delivered: ["accepted", "shipped"], cancelled: ["requested", "accepted"] }[want];
+  const from = { accepted: ["requested"], refused: ["requested"], shipped: ["accepted"], delivered: ["accepted", "shipped"], cancelled: ["requested", "proof", "accepted"] }[want];
   if (!from.includes(x.state)) return x.state === want ? { ok: true, body: { netOrderId: x.id, state: x.state } } : no("refused", true);
   const extra = {};
   if (want === "refused") {
@@ -303,13 +349,84 @@ async function onClient(ctx, p, env, now) {
     Object.assign(extra, { reason, ideas });
   }
   if (want === "shipped") extra.tracking = L.clean(b.tracking, L.LIMITS.tracking);
-  const y = await change(ctx, x, (z) => (b.seq <= (Number(z.inSeq) || 0) ? null : { ...z, ...extra, state: want, inSeq: b.seq, ...(ENDED.includes(want) ? { endedAt: now } : {}) }));
+  const y = await change(ctx, x, (z) => (b.seq <= (Number(z.inSeq) || 0) ? null : { ...z, ...extra, state: want, inSeq: b.seq, stamps: stamp(z, want, now), ...(ENDED.includes(want) ? { endedAt: now, proof: null } : {}) }));
   if (y?.state === want && y.inSeq === b.seq) {
     if (ENDED.includes(want)) await revokeToken(ctx, x.tokenHash);
     if (want === "refused" || want === "cancelled") await flagOrder(ctx, x.orderId, "net_refused", now);
     await log(ctx, "shop.net.order", { order: x.id, state: want });
   }
   return { ok: true, body: { netOrderId: x.id, state: want } };
+}
+
+// ── The proof, on the shop that sells ─────────────────────────────────────────────────────────────────────────
+/**
+ * What the shop that sells reads of a proof: the order id, `seq` and `proof` with ONLY a relative path of an uploaded image, a token, a short note and a size text.
+ * Any other field (an address of a site, a picture, a name, anything) refuses the whole message. → { netOrderId, seq, proof } | null
+ */
+export function proofBody(b) {
+  if (!isObj(b) || Object.keys(b).some((k) => !["netOrderId", "seq", "proof"].includes(k)) || !isObj(b.proof)) return null;
+  const p = b.proof;
+  if (Object.keys(p).some((k) => !PROOF_FIELDS.includes(k))) return null;
+  if (typeof p.path !== "string" || !ART_PATH.test(p.path) || !TOKEN.test(String(p.token))) return null;
+  for (const [k, max] of [["note", PROOF_NOTE_MAX], ["dimensions", PROOF_SIZE_MAX]]) if (p[k] !== undefined && (typeof p[k] !== "string" || p[k].length > max)) return null;
+  return { netOrderId: b.netOrderId, seq: b.seq, proof: { path: p.path, token: p.token, note: L.clean(p.note, PROOF_NOTE_MAX, true), dimensions: L.clean(p.dimensions, PROOF_SIZE_MAX) } };
+}
+/** `order.proof` on the shop that sells: from « Requested » (first proof, or after a change asked) to « Proof to approve ». */
+async function onProof(ctx, p, x, raw, now) {
+  const b = proofBody(raw);
+  if (!b) return no("refused", true);
+  if (b.seq <= (Number(x.inSeq) || 0)) return x.state === "proof" && x.proofSeq === b.seq ? { ok: true, body: { netOrderId: x.id, state: x.state } } : no("refused");
+  if (x.state !== "requested") return x.state === "proof" && x.proofSeq === b.seq ? { ok: true, body: { netOrderId: x.id, state: x.state } } : no("refused");   // a race with this shop's own answer: never counted as abuse
+  const y = await change(ctx, x, (z) => (z.state !== "requested" || b.seq <= (Number(z.inSeq) || 0) ? null
+    : { ...z, state: "proof", inSeq: b.seq, proofSeq: b.seq, proofSkip: false, change: null, proof: { ...b.proof, at: now, until: now + TOKEN_TTL_MS }, stamps: stamp(z, "proof", now) }));
+  if (y?.state !== "proof" || y.proofSeq !== b.seq) return no("refused");
+  await log(ctx, "shop.net.order", { order: x.id, state: "proof" });
+  await M.ownerNotice(ctx, `netproof:${x.id}:${b.seq}`, "netProofMailSubject", "netProofMailBody", { url: `${String(ctx.api.siteUrl ?? "").replace(/\/+$/, "")}/admin/instances/${ctx.instance.id}` }, now);
+  M.flushSoon(ctx);
+  return { ok: true, body: { netOrderId: x.id, state: "proof" } };
+}
+/** The address that opens a proof, under the workshop's PINNED address (never an address the message brought). "" once answered or past its time. */
+export function proofLink(p, x, now = Date.now()) {
+  const base = p ? Addr.checkBaseText(p.peerUrl) : null;
+  if (!base?.ok || x?.state !== "proof" || !x.proof?.token || !TOKEN.test(x.proof.token) || Number(x.proof.until) <= now) return "";
+  return `${base.base}/net/proof?t=${encodeURIComponent(x.proof.token)}`;
+}
+const DECISIONS = ["order.approve", "order.change"];
+/** The shop that sells answers the proof: approve (one click) or ask a change (one message). The state moves here at once; the signed answer waits in the outbox. */
+async function decide(ctx, x, op, extra, body, now) {
+  let done = false;
+  const y = await change(ctx, x, (z) => {
+    if (z.role !== "client" || z.state !== "proof") return null;
+    done = true;
+    return { ...z, ...extra(z), outSeq: nextSeq(z, now), decidedSeq: z.proofSeq };
+  });
+  if (!done) return { ok: false, reason: "state" };
+  await enqueue(ctx, `${op === "order.approve" ? "approve" : "change"}-${y.outSeq}`, y, { op, body: { netOrderId: y.id, seq: y.outSeq, proofSeq: y.decidedSeq, ...body(y) } }, now);
+  await log(ctx, "shop.net.order", { order: y.id, state: y.state });
+  flushSoon(ctx);
+  return { ok: true, order: y };
+}
+export async function approveProof(ctx, x, now = Date.now()) {
+  const r = await decide(ctx, x, "order.approve", (z) => ({ state: "accepted", stamps: stamp(z, "accepted", now), approvedAt: now }), (y) => ({ artworkHash: artworkHashOf(y.visual) }), now);
+  if (r.ok) await recordApproved(ctx, "client", r.order, now);
+  return r;
+}
+/** A change needs one message (3 characters at least). → { ok } | { ok: false, errors: { message } } | { ok: false, reason } */
+export function askChange(ctx, x, { message } = {}, now = Date.now()) {
+  const text = L.clean(message, CHANGE_MAX, true);
+  if (text.length < 3 || String(message ?? "").length > CHANGE_MAX + 50) return Promise.resolve({ ok: false, errors: { message: text.length < 3 ? "message" : "long" } });
+  return decide(ctx, x, "order.change", () => ({ state: "requested", change: { message: text, at: now } }), () => ({ message: text }), now);
+}
+/** The workshop got the answer: the token this shop held is of no more use. */
+async function decided(ctx, e) {
+  const x = await getNetOrder(ctx, "client", "", e.netOrderId);
+  if (x?.proof?.token && x.outSeq === e.body?.seq) await change(ctx, x, (z) => (z.outSeq === e.body.seq && z.proof ? { ...z, proof: { ...z.proof, token: "" } } : null));
+}
+/** The answer could never be delivered: the order is back at « Proof to approve » here, so the person can answer again (the workshop never moved). */
+async function undecided(ctx, e) {
+  const x = await getNetOrder(ctx, "client", "", e.netOrderId);
+  if (!x || x.outSeq !== e.body?.seq || x.proofSeq !== e.body?.proofSeq || !["accepted", "requested"].includes(x.state) || !x.proof) return;
+  await change(ctx, x, (z) => (z.outSeq === e.body.seq && z.proofSeq === e.body.proofSeq && ["accepted", "requested"].includes(z.state) ? { ...z, state: "proof", change: null } : null));
 }
 
 // ── The workshop ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -352,7 +469,7 @@ export async function fetchArtwork(ctx, p, art, now = Date.now()) {
   const type = String(r.headers?.["content-type"] ?? "").split(";")[0].trim().toLowerCase();
   const text = typeof r.text === "string" ? r.text : "";
   if (r.status !== 200 || type !== ART_TYPES[ext] || sniff(text) !== ext || text.length < 16) return no("refused");
-  return { ok: true, artwork: { url, type: ext, size: text.length, checkedAt: now } };
+  return { ok: true, artwork: { url, type: ext, size: text.length, checkedAt: now }, contentHash: contentHashOf(text) };
 }
 
 /** `order` on the workshop: see the head of this file. Called by pairing.mjs onSigned after every check of the message. */
@@ -378,8 +495,11 @@ async function onOrder(ctx, p, env, now) {
     const used = await Cat.consumeQuote(ctx, p.id, b.quote, now);   // a quote is ONE order (threat M8)
     if (!used.ok) return no("refused");
     const qty = b.lines.reduce((n, l) => n + l.qty, 0);
+    const artworkHash = artworkHashOf(b.artwork.path);
+    const skip = await approvedFor(ctx, "workshop", p.id, q.productId, artworkHash, art.contentHash);   // the same visual, the same content, approved before
     const x = { id: b.netOrderId, role: "workshop", pairing: p.id, productId: q.productId, variantId: q.variantId, title: L.clean(product.title, L.LIMITS.title), qty,
       unitCents: used.quote.unitCents, currency: used.quote.currency, quoteId: used.quote.quoteId, artwork: art.artwork, rights: b.rights, delivery: b.delivery,
+      artworkHash, contentHash: art.contentHash, proofSkip: skip, proof: null, proofSeq: 0, proofTokenHash: "", proofFiles: [], change: null, inSeq: 0, stamps: { requested: now },
       state: "requested", outSeq: 0, createdAt: now, tracking: "", reason: "", ideas: "", hold: false, erasedAt: null };
     await ctx.api.store.add("netOrders", x, { key: keyOf("workshop", p.id, x.id) });
     await log(ctx, "shop.net.order", { order: x.id, state: "requested" });
@@ -394,27 +514,31 @@ async function onOrder(ctx, p, env, now) {
 export async function onMessage(ctx, p, env, now = Date.now()) {
   if (env.op === "order") return onOrder(ctx, p, env, now);
   if (env.op === "erase.request") return onEraseRequest(ctx, p, env, now);
+  if (DECISIONS.includes(env.op)) return onDecision(ctx, p, env, now);
   if (p.role !== "client") return no("refused", true);
   return onClient(ctx, p, env, now);
 }
 
 /** A change made by the workshop: the new state is kept, then the signed message waits in the outbox. */
-async function move(ctx, x, from, to, extra, body, now) {
+async function move(ctx, x, from, to, extra, body, now, guard = () => true) {
   let done = false;
   const y = await change(ctx, x, (z) => {
-    if (!from.includes(z.state)) return null;
+    if (!from.includes(z.state) || !guard(z)) return null;
     done = true;
     const seq = nextSeq(z, now);
-    return { ...z, ...extra, state: to, outSeq: seq, ...(ENDED.includes(to) ? { endedAt: now } : {}) };
+    return { ...z, ...(typeof extra === "function" ? extra(z, seq) : extra), state: to, outSeq: seq, stamps: stamp(z, to, now), ...(ENDED.includes(to) ? { endedAt: now } : {}) };
   });
   if (!done) return { ok: false, reason: "state" };
-  const kind = to === "accepted" || to === "refused" ? "answer" : `state-${to}`;
-  await enqueue(ctx, kind, y, { op: to === "accepted" || to === "refused" ? "order.answer" : "order.state", body: { netOrderId: y.id, seq: y.outSeq, ...body } }, now);
+  if (ENDED.includes(to)) await revokeProof(ctx, y);
+  const kind = to === "accepted" || to === "refused" ? "answer" : to === "proof" ? `proof-${y.outSeq}` : `state-${to}`;
+  const op = to === "accepted" || to === "refused" ? "order.answer" : to === "proof" ? "order.proof" : "order.state";
+  await enqueue(ctx, kind, y, { op, body: { netOrderId: y.id, seq: y.outSeq, ...(typeof body === "function" ? body(y) : body) } }, now);
   await log(ctx, "shop.net.order", { order: y.id, state: to });
   flushSoon(ctx);
   return { ok: true, order: y };
 }
-export const accept = (ctx, x, now = Date.now()) => move(ctx, x, ["requested"], "accepted", {}, { decision: "accepted" }, now);
+/** Accept in one click: only an order whose visual was approved before for this product (`proofSkip`); any other one needs its proof approved first. */
+export const accept = (ctx, x, now = Date.now()) => move(ctx, x, ["requested"], "accepted", {}, { decision: "accepted" }, now, (z) => z.proofSkip === true);
 /** A refusal needs a reason of the list AND at least one written idea of what can be done instead. → { ok } | { ok: false, errors: { reason?, ideas? } } */
 export function refuse(ctx, x, { reason, ideas } = {}, now = Date.now()) {
   const errors = {};
@@ -429,6 +553,79 @@ export function ship(ctx, x, { tracking = "" } = {}, now = Date.now()) {
   return move(ctx, x, ["accepted"], "shipped", { tracking: t }, { state: "shipped", tracking: t }, now);
 }
 export const deliver = (ctx, x, now = Date.now()) => move(ctx, x, ["accepted", "shipped"], "delivered", { deliveredAt: now }, { state: "delivered" }, now);
+
+/** The proof's token on the workshop: the preview path it opens, kept by its hash only, TOKEN_TTL_MS at most. */
+async function newProofToken(ctx, x, path, now) {
+  const token = randomBytes(32).toString("base64url");
+  await ctx.api.store.add("netProofTokens", { netOrderId: x.id, pairing: x.pairing, path, expiresAt: now + TOKEN_TTL_MS, revoked: false }, { key: proofHashOf(token) });
+  return token;
+}
+async function revokeProof(ctx, x) {
+  const r = typeof x?.proofTokenHash === "string" && x.proofTokenHash ? await ctx.api.store.getByKey("netProofTokens", x.proofTokenHash) : null;
+  if (r && !r.data.revoked) await ctx.api.store.update(r.id, { ...r.data, revoked: true });
+}
+/**
+ * « Send a proof » on the workshop: `preview` is the path of an image sent to THIS site by a person of the workshop (the caller claims it), `note` and `dimensions`
+ * short plain texts without any detail of the customer. One proof at a time, from « Requested ». `dry`: check only. → { ok } | { ok: false, errors } | { ok: false, reason }
+ */
+export async function sendProof(ctx, x, { preview, note = "", dimensions = "" } = {}, now = Date.now(), { dry = false } = {}) {
+  const errors = {};
+  if (typeof preview !== "string" || !ART_PATH.test(preview)) errors.preview = "preview";
+  const n = L.clean(note, PROOF_NOTE_MAX, true), d = L.clean(dimensions, PROOF_SIZE_MAX);
+  if (String(note ?? "").length > PROOF_NOTE_MAX) errors.note = "long";
+  else if (personal(n, x.delivery)) errors.note = "personal";
+  if (String(dimensions ?? "").length > PROOF_SIZE_MAX) errors.dimensions = "long";
+  else if (personal(d, x.delivery)) errors.dimensions = "personal";
+  if (Object.keys(errors).length) return { ok: false, errors };
+  if (x.role !== "workshop" || x.state !== "requested") return { ok: false, reason: "state" };
+  if (dry) return { ok: true };   // checked only (the caller keeps the file after this)
+  const token = await newProofToken(ctx, x, preview, now);
+  const r = await move(ctx, x, ["requested"], "proof", (z, seq) => ({ proof: { path: preview, note: n, dimensions: d, at: now }, proofSeq: seq, proofSkip: false, change: null, proofTokenHash: proofHashOf(token),
+    proofFiles: [...new Set([...(z.proofFiles ?? []), preview])].slice(-10) }), { proof: { path: preview, token, note: n, dimensions: d } }, now);
+  if (!r.ok) await revokeProof(ctx, { proofTokenHash: proofHashOf(token) });
+  else await revokeProof(ctx, x);   // the token of an earlier proof of this order, if any
+  return r;
+}
+/** `order.approve` / `order.change` on the workshop: the answer of the shop that sells to the CURRENT proof. Strict fields; an answer to an older proof is refused. */
+async function onDecision(ctx, p, env, now) {
+  if (p.role !== "supplier") return no("refused", true);
+  const b = env.body, approve = env.op === "order.approve";
+  const fields = ["netOrderId", "seq", "proofSeq", approve ? "artworkHash" : "message"];
+  if (!isObj(b) || Object.keys(b).some((k) => !fields.includes(k)) || !Number.isSafeInteger(b.seq) || b.seq < 1 || b.seq > now + Net.WINDOW_MS || !Number.isSafeInteger(b.proofSeq)) return no("refused", true);
+  const message = approve ? "" : L.clean(b.message, CHANGE_MAX, true);
+  if (approve ? !/^[0-9a-f]{64}$/.test(String(b.artworkHash)) : typeof b.message !== "string" || b.message.length > CHANGE_MAX + 50 || message.length < 1) return no("refused", true);
+  const x = await getNetOrder(ctx, "workshop", p.id, b.netOrderId);
+  if (!x) return no("refused");
+  const want = approve ? "accepted" : "requested";
+  const same = () => ({ ok: true, body: { netOrderId: x.id, state: x.state } });
+  if (b.seq <= (Number(x.inSeq) || 0)) return x.state === want || (approve && ["shipped", "delivered"].includes(x.state)) ? same() : no("refused");
+  if (x.state !== "proof" || b.proofSeq !== x.proofSeq) return no("refused");   // an answer to an older proof, or after a cancellation: final, never abuse
+  if (approve && !L.sameHash(b.artworkHash, x.artworkHash)) return no("refused", true);
+  let done = false;
+  const y = await change(ctx, x, (z) => {
+    if (z.state !== "proof" || z.proofSeq !== b.proofSeq || b.seq <= (Number(z.inSeq) || 0)) return null;
+    done = true;
+    return { ...z, state: want, inSeq: b.seq, proof: null, stamps: approve ? stamp(z, "accepted", now) : z.stamps, ...(approve ? { approvedAt: now } : { change: { message, at: now } }) };
+  });
+  if (!done) return no("refused");
+  await revokeProof(ctx, x);
+  if (approve) await recordApproved(ctx, "workshop", y, now);
+  await log(ctx, "shop.net.order", { order: x.id, state: approve ? "accepted" : "change" });
+  return { ok: true, body: { netOrderId: x.id, state: want } };
+}
+
+/** `net/proof?t=<token>` on the workshop: sends the person's browser to the preview while its token holds, else a fixed "unknown". Limited per source. */
+export async function proofRoute(request, ctx) {
+  const json = (body, status = 200) => Response.json(body, { status, headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+  if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
+  const fp = Pair.sourceOf(ctx, request);
+  if (L.limited(`netproof|${ctx.instance.key}|${fp}`, ARTWORK_PER_SOURCE_PER_HOUR, L.HOUR)) return json({ ok: false, error: "rate" }, 429);
+  const t = new URL(request.url).searchParams.get("t") ?? "";
+  const r = TOKEN.test(t) ? await ctx.api.store.getByKey("netProofTokens", proofHashOf(t)) : null;
+  if (!r?.data || r.data.revoked || Number(r.data.expiresAt) <= Date.now() || !ART_PATH.test(String(r.data.path))) return json({ ok: false, error: "unknown" }, 404);
+  return new Response(null, { status: 302, headers: { location: r.data.path, "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } });
+}
+
 /** Keep (or stop keeping) a workshop's order for a dispute: a hold ends by itself DISPUTE_HOLD_MS later. */
 export const setHold = (ctx, x, on, now = Date.now()) => change(ctx, x, (z) => (on === true ? { ...z, hold: true, holdAt: now, holdUntil: now + DISPUTE_HOLD_MS } : { ...z, hold: false, holdUntil: null }));
 
@@ -436,6 +633,7 @@ export const setHold = (ctx, x, on, now = Date.now()) => change(ctx, x, (z) => (
 async function eraseDelivery(ctx, x, now) {
   const y = await change(ctx, x, (z) => (z.erasedAt || holdActive(z, now) ? null : { ...z, delivery: { name: "", address: "", country: z.delivery?.country ?? "" }, erasedAt: now }));
   if (y?.erasedAt !== now) return null;
+  for (const f of y.proofFiles ?? []) { try { await ctx.api.files?.remove?.(f); } catch { /* a preview already gone */ } }   // the previews go with the order's details
   await enqueue(ctx, "receipt", y, { op: "erase.receipt", body: { netOrderId: y.id, erasedAt: now } }, now);
   await (await deskOf()).eraseOrderText(ctx, y.id, { now });   // the messages of the order go with its name and address, here and (signed) at the shop that sold
   return y;
@@ -491,10 +689,23 @@ export async function runRetention(ctx, now = Date.now()) {
 }
 
 // ── Counts for the dashboard ──────────────────────────────────────────────────────────────────────────────────
-/** Orders a workshop must accept or refuse (right network.orders). */
-export async function toAcceptCount(ctx) {
-  try { return (await listNetOrders(ctx)).filter((x) => x.role === "workshop" && x.state === "requested").length; } catch { return 0; }
+/**
+ * What THIS shop must do about its network orders, ONE kind per order (never counted twice): "approve" (a proof to approve, the shop that sells), "proof" (a proof to
+ * send, the workshop), "accept" (an order whose visual was approved before), "ship" (an accepted order). → the kind, or null
+ */
+export function todoOf(x) {
+  if (x.role === "client") return x.state === "proof" ? "approve" : null;
+  if (x.state === "requested") return x.proofSkip === true ? "accept" : "proof";
+  return x.state === "accepted" ? "ship" : null;
 }
+const countOf = async (ctx, kind) => { try { return (await listNetOrders(ctx)).filter((x) => todoOf(x) === kind).length; } catch { return 0; } };
+/** Orders a workshop can accept in one click (right network.orders). */
+export const toAcceptCount = (ctx) => countOf(ctx, "accept");
+export const toProofCount = (ctx) => countOf(ctx, "proof");
+export const toApproveCount = (ctx) => countOf(ctx, "approve");
+export const toShipCount = (ctx) => countOf(ctx, "ship");
+/** The workshop's dashboard task « Orders to make »: a proof to send, an order to accept or to ship (each order once). */
+export async function toMakeCount(ctx) { try { return (await listNetOrders(ctx)).filter((x) => ["proof", "accept", "ship"].includes(todoOf(x))).length; } catch { return 0; } }
 /** Network orders refused, cancelled or not sent whose customer order still holds money to give back (right setup). */
 export async function toRefund(ctx) {
   const R = await import(`./refunds.mjs${v}`);
@@ -507,4 +718,4 @@ export async function toRefund(ctx) {
   return out;
 }
 export async function toRefundCount(ctx) { try { return (await toRefund(ctx)).length; } catch { return 0; } }
-export const _test = { orderBody };
+export const _test = { orderBody, personal };
