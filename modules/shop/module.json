@@ -5,7 +5,7 @@
     "en": "Shop (beta)",
     "fr": "Boutique (bêta)"
   },
-  "version": "0.3.2",
+  "version": "0.4.0",
   "menuGroup": "tools",
   "minCore": "0.59.0",
   "description": {
@@ -30,6 +30,14 @@
       "label": {
         "en": "Promo codes",
         "fr": "Codes promo"
+      },
+      "panel": true
+    },
+    {
+      "id": "workshop",
+      "label": {
+        "en": "Workshop",
+        "fr": "Atelier"
       },
       "panel": true
     }
@@ -259,6 +267,22 @@
       "help": {
         "en": "Seller details, payment, refunds and erasing.",
         "fr": "Coordonnées, paiement, remboursements, effacement."
+      },
+      "sensitive": true,
+      "default": {
+        "admin": true,
+        "editor": false
+      }
+    },
+    {
+      "id": "supplier.manage",
+      "label": {
+        "en": "make products for other shops",
+        "fr": "fabriquer pour d'autres boutiques"
+      },
+      "help": {
+        "en": "Workshop conditions and what each product offers.",
+        "fr": "Conditions de l'atelier et produits proposés."
       },
       "sensitive": true,
       "default": {

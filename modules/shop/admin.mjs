@@ -14,6 +14,8 @@ const Legal = await import(`./legal.mjs${v}`);
 const R = await import(`./refunds.mjs${v}`);
 const Ret = await import(`./retention.mjs${v}`);
 const PA = await import(`./promoadmin.mjs${v}`);
+const SA = await import(`./supplieradmin.mjs${v}`);
+const Sup = await import(`./supplier.mjs${v}`);
 
 const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
 const one = (x) => (typeof x === "string" ? x : Array.isArray(x) ? String(x[0] ?? "") : "");
@@ -28,8 +30,8 @@ export async function adminPanel(ctx, { query } = {}) {
   if (idOk(one(q.export))) return exportPage(ctx, one(q.export));
   if (idOk(one(q.variants))) return variantsPage(ctx, one(q.variants), one(q.variant));
   // A product or its stock is edited in a window above the list (the list keeps its search and place); the address stays the source of truth.
-  const dialog = idOk(one(q.order)) ? await orderDialog(ctx, one(q.order)) : idOk(one(q.refund)) ? await refundDialog(ctx, one(q.refund), one(q.payment)) : one(q.seller) === "1" ? await sellerDialog(ctx) : one(q.payment) === "1" ? await paymentDialog(ctx) : Legal.DOCS.includes(one(q.legal)) ? await legalDialog(ctx, one(q.legal), one(q.fresh) === "1") : one(q.edit) === "new" || idOk(one(q.edit)) ? await productDialog(ctx, one(q.edit)) : idOk(one(q.stock)) ? await stockDialog(ctx, one(q.stock)) : Ship.MODES.includes(one(q.shipping)) ? await shippingDialog(ctx, one(q.shipping)) : [];
-  return [...dialog, ...(await overview(ctx)), ...(await PA.promoBlocks(ctx, q))];   // the "Promo codes" tab: its blocks carry `tab`, and its window opens from its own address (`?tab=promos&promo=…`)
+  const dialog = idOk(one(q.order)) ? await orderDialog(ctx, one(q.order)) : idOk(one(q.refund)) ? await refundDialog(ctx, one(q.refund), one(q.payment)) : one(q.seller) === "1" ? await sellerDialog(ctx) : one(q.payment) === "1" ? await paymentDialog(ctx) : Legal.DOCS.includes(one(q.legal)) ? await legalDialog(ctx, one(q.legal), one(q.fresh) === "1") : one(q.edit) === "new" || idOk(one(q.edit)) ? await productDialog(ctx, one(q.edit)) : idOk(one(q.stock)) ? await stockDialog(ctx, one(q.stock)) : Ship.MODES.includes(one(q.shipping)) ? await shippingDialog(ctx, one(q.shipping)) : idOk(one(q.supplier)) ? await SA.productDialog(ctx, one(q.supplier)) : [];
+  return [...dialog, ...(await overview(ctx)), ...(await PA.promoBlocks(ctx, q)), ...(await SA.workshopBlocks(ctx, q))];   // the "Promo codes" tab: its blocks carry `tab`, and its window opens from its own address (`?tab=promos&promo=…`)
 }
 
 async function overview(ctx) {
@@ -62,7 +64,7 @@ async function overview(ctx) {
     type: "table", touch: true, columns: [ctx.t("colProduct"), ctx.t("colPrice"), ctx.t("colStock"), ctx.t("colStatus")], searchable: true, filters: [{ column: 3 }], truncate: [0], pageSize: 50,
     rowIds: products.map((p) => p.id),
     rows: products.map((p) => productRow(ctx, p, stockOf, currency, manage, low)),
-    rowActions: manage ? [{ label: ctx.t("edit"), href: "?edit={id}", presentation: "dialog" }, { label: ctx.t("variantsAction"), href: "?variants={id}", inMenu: true }] : [],
+    rowActions: [...(manage ? [{ label: ctx.t("edit"), href: "?edit={id}", presentation: "dialog" }, { label: ctx.t("variantsAction"), href: "?variants={id}", inMenu: true }] : []), ...SA.rowAction(ctx, await Sup.isEnabled(ctx))],
   });
 
   // Orders: with no product and no order there is nothing to list (the products above say what to do).
@@ -479,7 +481,7 @@ async function exportPage(ctx, id) {
 
 const fail = (ctx, key) => ({ error: ctx.t(key) });
 /** The right each action asks for, checked by the core before the action runs (`{ right, run }`: a person of a custom role with the right can act; a bare function would be for the Administration role only). */
-const RIGHT = { saveSeller: "setup", savePayment: "setup", saveLegal: "setup", refund: "setup", eraseNow: "setup" };   // money out and erasing customer data: the sensitive right of the Administration, never the editing right
+const RIGHT = { saveSeller: "setup", savePayment: "setup", saveLegal: "setup", refund: "setup", eraseNow: "setup", saveWorkshop: SA.RIGHT, saveSupplierProduct: SA.RIGHT };   // money out and erasing customer data: the sensitive right of the Administration, never the editing right
 const actions = {
   /** The emergency control: says the state wanted, never flips. Whoever manages the shop can use it; nothing else changes (orders, payment notifications and the team's own work go on). */
   async pauseShop(ctx) {
@@ -608,7 +610,9 @@ const actions = {
     const now = Date.now();
     for (const v of p.variants) if ((await S.readAll(ctx, p.id, v.id)).some((r) => r.data.state === "held" && r.data.expiresAt > now)) return fail(ctx, "errDeleteBusy");   // in a cart or an order waiting for payment
     await ctx.api.store.remove(p.id);                                    // placed orders keep their own copy of the lines
-    for (const ph of p.photos ?? []) await ctx.api.files.remove(ph.src);   // and the photos go with the product (nothing else uses them)
+    for (const ph of p.photos ?? []) await ctx.api.files.remove(ph.src);   // the photos go with the product (nothing else uses them)
+    const template = Sup.supplierOf(p)?.templateUrl;
+    if (template) await ctx.api.files.remove(template);   // the template of the workshop goes with the product
     return { ok: ctx.t("deleted") };
   },
   async markPaid(ctx, values) {
@@ -676,7 +680,7 @@ actions.refund = async (ctx, values) => {
   if (r.reason === "amount") { const o = await D.getOrder(ctx, values.id); return { errors: { amount: ctx.t("errRefundMax", { max: formatMoney(r.max ?? 0, o?.currency ?? currencyOf(ctx), ctx.locale) }) } }; }
   return fail(ctx, r.reason === "unknown" ? "notFound" : `errRefund_${r.reason}`);
 };
-Object.assign(actions, PA.actions);   // the discount-code screen: create / change, preview, switch, delete (all asked of the right to manage the shop)
+Object.assign(actions, PA.actions, SA.actions);   // the discount-code screen: create / change, preview, switch, delete (all asked of the right to manage the shop)
 export const adminActions = Object.fromEntries(Object.entries(actions).map(([name, run]) => [name, { right: RIGHT[name] ?? "manage", run }]));
 export async function adminBadge(ctx) {
   return (await D.listOrders(ctx)).filter((o) => o.state === "paid" || o.state === "paid_to_resolve" || o.flag || R.secondDue(o)).length;
