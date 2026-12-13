@@ -117,7 +117,7 @@ export async function onQuote(ctx, p, env, now = Date.now()) {
   if (!key.ok) return no("unavailable");
   const ship = shipOffer(await Ship.readConfig(ctx));
   const body = {
-    quoteId: Net.newMessageId(), client: p.peerId, workshop: p.id, productId: product.id, variantId: variant.id, unitCents: variant.price,
+    quoteId: Net.newMessageId(), client: p.peerId, workshop: p.id, productId: product.id, variantId: variant.id, unitCents: variant.price, currency: L.currencyOf(ctx),
     shipFrom: ship.from, shipCents: ship.cents, vatStatus: w.vatStatus, termsVersion: w.version, issuedAt: now, validUntil: now + QUOTE_TTL_MS,
   };
   const checked = NP.quoteBody(body);
@@ -155,16 +155,18 @@ async function workshopPairing(ctx, pairingId) {
   return p && p.role === "client" && p.peerKey ? p : null;
 }
 /**
- * Check a quote received from the workshop of pairing `p`: its fields, the workshop's pinned key, both pairing ids, still valid, the option asked.
- * → { ok: true, body } | { ok: false, reason: "malformed" | "signature" | "pairing" | "expired" | "product" }
+ * Check a quote received from the workshop of pairing `p`: its fields, the workshop's pinned key, both pairing ids, still valid, the option asked, and (when
+ * `currency` is given: always by this shop) the currency: a quote in another currency than this shop's is refused, whatever its amount.
+ * → { ok: true, body } | { ok: false, reason: "malformed" | "signature" | "pairing" | "expired" | "product" | "currency" }
  */
-export function checkQuote(quote, p, { productId = null, variantId = null, now = Date.now() } = {}) {
+export function checkQuote(quote, p, { productId = null, variantId = null, currency = null, now = Date.now() } = {}) {
   const body = NP.quoteBody(quote);
   if (!body) return { ok: false, reason: "malformed" };
   if (!Net.verifySignature(p.peerKey, NP.quoteSignedText(body), quote.sig)) return { ok: false, reason: "signature" };
   if (body.client !== p.id || body.workshop !== p.peerId) return { ok: false, reason: "pairing" };
   if (body.validUntil <= now || body.issuedAt > now + Net.WINDOW_MS || body.validUntil > now + QUOTE_TTL_MS + Net.WINDOW_MS) return { ok: false, reason: "expired" };
   if ((productId !== null && body.productId !== productId) || (variantId !== null && body.variantId !== variantId)) return { ok: false, reason: "product" };
+  if (currency !== null && body.currency !== currency) return { ok: false, reason: "currency" };
   return { ok: true, body };
 }
 /** The quote kept on a product: its fields and its signature only. */
@@ -193,6 +195,7 @@ export async function fetchCatalog(ctx, pairingId, cursor = 0, now = Date.now())
   }).filter(Boolean);
   const next = Number.isSafeInteger(b?.next) && b.next > cursor ? b.next : null;
   if (!Number.isSafeInteger(b?.termsVersion) || !NP.VAT_STATUSES.includes(b?.vatStatus)) return { ok: false, reason: "peer" };
+  await Pair.noteTerms(ctx, p.id, b.termsVersion);   // newer terms: the pairing shows "to review" until a person accepts them
   return { ok: true, items, next, termsVersion: b.termsVersion, vatStatus: b.vatStatus };
 }
 
@@ -204,7 +207,8 @@ export async function askQuote(ctx, pairingId, productId, variantId, now = Date.
   const r = await Pair.sendSigned(ctx, p, "quote", "quote.ask", { productId, variantId }, now);
   if (!r.ok) return r;
   const q = r.body?.quote;
-  const c = checkQuote(q, p, { productId, variantId, now });
+  const c = checkQuote(q, p, { productId, variantId, currency: L.currencyOf(ctx), now });
+  if (c.ok) await Pair.noteTerms(ctx, p.id, c.body.termsVersion);
   return c.ok ? { ok: true, quote: kept(c.body, q.sig), body: c.body } : { ok: false, reason: c.reason };
 }
 
@@ -219,8 +223,10 @@ export function rose(before, after) {
 }
 
 /**
- * Keep a new quote on a product of this shop made by a workshop. When the offer rose (see `rose`), the terms are newer than the ones this shop accepted, or the
- * price is now below the floor, the product goes off sale and is marked `held: "price"` (the dashboard task). → { ok: true, paused } | { ok: false, reason }
+ * Keep a new quote on a product of this shop made by a workshop. When the offer rose (see `rose`) or the price is now below the floor, the product goes off sale and
+ * is marked `held: "price"` (the dashboard task). A quote issued under other terms than the ones this shop ACCEPTED is refused and not kept: the product goes off
+ * sale the same way, and the pairing shows "Conditions changed: to review" (pairing.mjs noteTerms) until a person reads and accepts them; then the quotes of that
+ * pairing are asked again (refreshPairing). Saving a price never ends that pause by itself (netprice.mjs quoteRefusal). → { ok: true, paused } | { ok: false, reason }
  */
 export async function applyQuote(ctx, productId, quote, now = Date.now()) {
   return L.withLock(`${ctx.instance.key}|product|${productId}`, async () => {
@@ -229,13 +235,22 @@ export async function applyQuote(ctx, productId, quote, now = Date.now()) {
     if (!net) return { ok: false, reason: "unknown" };
     const p = await workshopPairing(ctx, net.pairing);
     if (!p) return { ok: false, reason: "pairing" };
-    const c = checkQuote(quote, p, { productId: net.productId, variantId: net.variantId, now });
+    const c = checkQuote(quote, p, { productId: net.productId, variantId: net.variantId, currency: L.currencyOf(ctx), now });
     if (!c.ok) return { ok: false, reason: c.reason };
+    if (c.body.termsVersion !== Number(p.termsVersionAccepted)) {
+      await Pair.noteTerms(ctx, p.id, c.body.termsVersion);
+      if (!net.held || product.status !== "draft") {
+        const { id, at, ...data } = product;
+        await ctx.api.store.update(id, { ...data, status: "draft", net: { ...net, held: "price" } });
+        if (!net.held) await log(ctx, "shop.net.paused", { product: product.id });
+      }
+      return { ok: false, reason: "terms", paused: true };
+    }
     const before = NP.quoteBody(net.quote);
     const next = { ...product, net: { ...net, quote: kept(c.body, quote.sig) } };
     const f = await NP.productFloor(ctx, next, { now });
     const price = product.variants[0]?.price ?? 0;
-    const pause = rose(before, c.body) || c.body.termsVersion > Number(p.termsVersionAccepted) || !f.ok || price < f.floor;
+    const pause = rose(before, c.body) || !f.ok || price < f.floor;
     if (pause) next.net.held = "price";
     const { id, at, ...data } = next;
     await ctx.api.store.update(id, { ...data, ...(pause ? { status: "draft" } : {}) });
@@ -258,6 +273,19 @@ export async function refreshQuotes(ctx, now = Date.now()) {
     if (r.ok) await applyQuote(ctx, product.id, r.quote, now);
   }
   return { asked };
+}
+
+/** After a person accepted new terms: ask again the quotes of the products made by that workshop (bounded), so the pause ends as soon as a price is saved. */
+export async function refreshPairing(ctx, pairingId, now = Date.now()) {
+  let asked = 0;
+  for (const product of await D.listProducts(ctx)) {
+    const net = D.netOf(product);
+    if (!net || net.pairing !== pairingId) continue;
+    if (++asked > CATALOG_PAGE) break;
+    const r = await askQuote(ctx, pairingId, net.productId, net.variantId, now);
+    if (r.ok) await applyQuote(ctx, product.id, r.quote, now);
+  }
+  return { asked: Math.min(asked, CATALOG_PAGE) };
 }
 
 /** The products paused because the workshop's price changed: the dashboard task (right "manage"). */

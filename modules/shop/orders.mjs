@@ -12,8 +12,8 @@ const { cartIsLive, pricingLine } = await import(`./cart.mjs${v}`);
 const NP = await import(`./netprice.mjs${v}`);   // never at a loss: products made by a workshop
 const Legal = await import(`./legal.mjs${v}`);
 
-/** A line made by a workshop keeps a COPY of its frozen quote (the network order sends it later; it is never computed again). */
-const netCopy = (product) => { const n = D.netOf(product); return n ? { net: { pairing: n.pairing, productId: n.productId, variantId: n.variantId, quote: n.quote } } : {}; };
+/** A line made by a workshop keeps a COPY of its frozen quote and the quote's currency (the network order sends it later; it is never computed again). */
+const netCopy = (product) => { const n = D.netOf(product); return n ? { net: { pairing: n.pairing, productId: n.productId, variantId: n.variantId, currency: String(n.quote.currency ?? ""), quote: n.quote } } : {}; };
 const event = (state, now, by = "system") => ({ s: state, at: new Date(now).toISOString(), by });
 const newNumber = (now) => `N-${new Date(now).toISOString().slice(2, 10).replace(/-/g, "")}-${String(Math.floor(Math.random() * 9000) + 1000)}`;
 

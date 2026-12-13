@@ -26,6 +26,9 @@ const NP = await import("../modules/shop/netprice.mjs");
 const Cat = await import("../modules/shop/netcatalog.mjs");
 const ROUTES = (await import("../modules/shop/routes.mjs")).default;
 const Admin = await import("../modules/shop/admin.mjs");
+const X = await import("../modules/shop/export.mjs");
+const M = await import("../modules/shop/mail.mjs");
+const PA = await import("../modules/shop/pairadmin.mjs");
 const def = (await import("../modules/shop/index.mjs")).default;
 const SHOP_DIR = new URL("../modules/shop/", import.meta.url);
 const manifest = JSON.parse(fs.readFileSync(new URL("module.json", SHOP_DIR), "utf8"));
@@ -43,7 +46,7 @@ const TPL = "/uploads/00000000-0000-4000-8000-000000000001.png";
 let n = 0;
 function shop(name, host, { supplier = false, settings = {} } = {}) {
   const key = `cat${++n}`;
-  const ctx = fakeCtx({ key, moduleId: "shop", settings: { singleServer: true, ...settings }, siteUrl: `https://${host}`, permissions: manifest.permissions, logEvents: manifest.logEvents, messages: EN });
+  const ctx = fakeCtx({ key, moduleId: "shop", settings: { singleServer: true, ...settings }, siteUrl: `https://${host}`, permissions: manifest.permissions, logEvents: manifest.logEvents, messages: EN, mailConfigured: true });
   ctx.api.store = memStore({ start: Date.now() - 3_600_000 });
   ctx.api.store.seed([{ collection: "config", key: "seller", data: { ...SELLER, name } }]);
   if (supplier) ctx.api.store.seed([{ collection: "config", key: "supplier", data: { enabled: true } }, { collection: "config", key: "supplierTerms", data: TERMS },
@@ -390,7 +393,7 @@ test("cart and checkout: a 100 % code or a fixed code bigger than the margin nev
     const r = await O.checkout(C.ctx, add.token, { firstName: "Camille", lastName: "Lune", email: "camille@example.org", address: "1 Example street, 1000 Brussels", terms: TERMS_ID });
     assert.equal(r.ok, true, JSON.stringify(r.errors ?? r.reason));
     assert.equal(r.order.total, floor, `${code}: paid = the floor`);
-    assert.deepEqual(r.order.lines[0].net, { pairing: c, productId: pid, variantId: "v1", quote: q.quote }, "the frozen quote is copied, never computed again");
+    assert.deepEqual(r.order.lines[0].net, { pairing: c, productId: pid, variantId: "v1", currency: "EUR", quote: q.quote }, "the frozen quote and its currency are copied, never computed again");
   }
 });
 test("checkout re-reads the frozen quote: an expired quote or a product paused for a price change is refused before anything is taken", async () => {
@@ -439,10 +442,10 @@ test("the workshop's price goes up: the product is paused at the next quote, the
   assert.ok((await save((floor / 100).toFixed(2))).ok);
   assert.equal(D.netOf(await D.getProduct(C.ctx, id)).held, "");
   assert.equal(await def.dashboard.tasks["workshop-price"](C.ctx), 0);
-  // newer terms at the workshop also pause
+  // newer terms at the workshop: the quote is refused (not kept), the product pauses
   const t = S.ctx.api.store.dump("config").find((x) => x.key === "supplierTerms");
   await S.ctx.api.store.update(t.id, { ...TERMS, version: 2, delayDays: 9 });
-  assert.deepEqual(await Cat.applyQuote(C.ctx, id, (await Cat.askQuote(C.ctx, c, pid, "v1")).quote), { ok: true, paused: true });
+  assert.deepEqual(await Cat.applyQuote(C.ctx, id, (await Cat.askQuote(C.ctx, c, pid, "v1")).quote), { ok: false, reason: "terms", paused: true });
 });
 test("rose(): price, shipping, a zone dropped, terms: up; the same or lower: not up", () => {
   const b = { unitCents: 1000, termsVersion: 1, shipFrom: "BE", shipCents: { home: 500, europe: 1000, world: null } };
@@ -504,6 +507,138 @@ test("texts: the new sentences in both languages with the same {variables}, shor
   }
   assert.deepEqual(Object.keys(EN).sort(), Object.keys(FR).sort(), "FR and EN have the same keys");
   for (const l of [manifest.dashboard.tasks.find((t) => t.id === "workshop-price").label, manifest.settings.find((x) => x.key === "paymentFeesWorstCase").help]) assert.ok(!banned.test(l.en) && !banned.test(l.fr));
+});
+
+// ── 9b. Currency, terms, sentinel, rounding ───────────────────────────────────────────────────────────────────
+test("G1 currency: the signed quote carries the workshop's currency; a quote in another currency is refused with one fixed reason; the order line copies it", async () => {
+  const { C, c, pid } = await world();
+  const q = await Cat.askQuote(C.ctx, c, pid, "v1");
+  assert.equal(q.body.currency, "EUR", "an amount never travels without its currency");
+  const p = await Pair.getPairing(C.ctx, c);
+  assert.equal(Cat.checkQuote(q.quote, p, { currency: "EUR" }).ok, true);
+  assert.deepEqual(Cat.checkQuote(q.quote, p, { currency: "USD" }), { ok: false, reason: "currency" });
+  assert.equal(NP.quoteBody({ ...q.body, currency: undefined }), null, "no currency: malformed");
+  assert.equal(NP.quoteBody({ ...q.body, currency: "eur" }), null);
+  assert.equal(Cat.checkQuote({ ...q.quote, currency: "USD" }, p).reason, "signature", "the currency is signed: changing it breaks the signature");
+  // the shop that sells works in another currency: asking is refused, a quote already kept is never used
+  const id = await sellOnClient(C, c, q.quote, "30.00");
+  const setting = C.ctx.setting;
+  C.ctx.setting = (k) => (k === "currency" ? "USD" : setting(k));
+  try {
+    assert.deepEqual(await Cat.askQuote(C.ctx, c, pid, "v1"), { ok: false, reason: "currency" });
+    assert.deepEqual(await Cat.applyQuote(C.ctx, id, q.quote), { ok: false, reason: "currency" });
+    assert.deepEqual(await NP.productFloor(C.ctx, await D.getProduct(C.ctx, id)), { ok: false, reason: "currency" });
+    assert.equal((await C_.addToCart(C.ctx, null, { productId: id, variantId: "v1", qty: 1 })).ok, false, "the cart refuses it");
+    assert.deepEqual(await Admin.adminActions.saveProduct.run(C.ctx, { id, title: "Tote", price: "99.00", stockMode: "unlimited", published: "on" }), { errors: { price: EN.errNetCurrency } });
+  } finally { C.ctx.setting = setting; }
+});
+
+test("G6 new terms: visible « to review », no silent acceptance, explicit acceptance updates the accepted version, and the pause is not permanent", async () => {
+  const { S, C, c, pid } = await world();
+  const q = await Cat.askQuote(C.ctx, c, pid, "v1");
+  const id = await sellOnClient(C, c, q.quote, "30.00");
+  const t = S.ctx.api.store.dump("config").find((x) => x.key === "supplierTerms");
+  await S.ctx.api.store.update(t.id, { ...TERMS, version: 2, delayDays: 9 });
+  // the next quote is under version 2: refused, not kept, the product pauses, the pairing says it
+  const q2 = await Cat.askQuote(C.ctx, c, pid, "v1");
+  assert.equal(q2.body.termsVersion, 2);
+  assert.deepEqual(await Cat.applyQuote(C.ctx, id, q2.quote), { ok: false, reason: "terms", paused: true });
+  assert.equal(NP.quoteBody(D.netOf(await D.getProduct(C.ctx, id)).quote).termsVersion, 1, "the quote under new terms is not kept");
+  const cp = await Pair.getPairing(C.ctx, c);
+  assert.deepEqual([cp.termsVersionAccepted, cp.termsVersionSeen], [1, 2]);
+  assert.deepEqual(PA.stateOf(cp), { key: "terms", tone: "warn" });
+  assert.equal(await def.dashboard.tasks.pairings(C.ctx), 1, "the dashboard says something waits");
+  const tab = await PA.pairingBlocks(C.ctx, {});
+  const read = tab.find((b) => b.action === "netReadTerms");
+  assert.equal(read.title, EN.pairTermsChangedTitle.replace("{name}", "etoile_nord"));
+  // the silent-acceptance bug: saving a price must NOT end the pause while the new terms are not accepted, and nothing can be sold
+  const save = (price) => Admin.adminActions.saveProduct.run(C.ctx, { id, title: "Tote", price, stockMode: "unlimited", published: "on" });
+  assert.deepEqual(await save("99.00"), { errors: { price: EN.errNetTermsReview } });
+  assert.deepEqual(await Admin.adminActions.setPublished.run(C.ctx, { id, enabled: "1" }), { error: EN.errNetTermsReview });
+  assert.equal(D.netOf(await D.getProduct(C.ctx, id)).held, "price");
+  assert.equal((await C_.addToCart(C.ctx, null, { productId: id, variantId: "v1", qty: 1 })).ok, false);
+  assert.equal((await Pair.getPairing(C.ctx, c)).termsVersionAccepted, 1, "nothing accepted it silently");
+  // accepting a version never read is refused; a direct call without the page's token asks nothing
+  assert.deepEqual(await Pair.acceptTerms(C.ctx, c, 3), { ok: false, reason: "terms_changed" });
+  assert.deepEqual(await def.adminActions.netAcceptTerms.run(C.ctx, { token: "abcdefghijklmnop" }), { error: EN.errNetJoinExpired });
+  // read, then accept: the accepted version moves, the quotes are asked again
+  const r = await def.adminActions.netReadTerms.run(C.ctx, { id: c });
+  const token = new URLSearchParams(r.redirect.slice(1)).get("terms");
+  const page = await PA.pairingBlocks(C.ctx, { terms: token });
+  assert.ok(page.some((b) => b.type === "table" && !b.searchable && b.rows.some((row) => row[1] === EN.pairTermDays.replace("{n}", "9"))), "the new terms are shown before the button");
+  assert.equal(page.find((b) => b.action === "netAcceptTerms").submitLabel, EN.pairAcceptTerms);
+  assert.deepEqual(await def.adminActions.netAcceptTerms.run(C.ctx, { token }), { ok: EN.netTermsAccepted, redirect: "?tab=pairings" });
+  assert.equal((await Pair.getPairing(C.ctx, c)).termsVersionAccepted, 2);
+  assert.ok(C.ctx.dumpLog().some((l) => l.action === "shop.net.accepted"));
+  assert.equal(await def.dashboard.tasks.pairings(C.ctx), 0);
+  const kept = D.netOf(await D.getProduct(C.ctx, id));
+  assert.equal(NP.quoteBody(kept.quote).termsVersion, 2, "the quote under the accepted terms is kept");
+  // the permanent-pause bug: a price at the floor ends the pause, and the next quote under the same terms does not pause again
+  const floor = Money.floorCents({ unit: 1000, ship: 1000, fees: Money.parseFees(FEES), vat: 0 });
+  assert.ok((await save((floor / 100).toFixed(2))).ok);
+  assert.equal(D.netOf(await D.getProduct(C.ctx, id)).held, "");
+  assert.deepEqual(await Cat.applyQuote(C.ctx, id, (await Cat.askQuote(C.ctx, c, pid, "v1")).quote), { ok: true, paused: false }, "not paused again for the same terms");
+  assert.equal((await C_.addToCart(C.ctx, null, { productId: id, variantId: "v1", qty: 1 })).ok, true, "sold again");
+});
+
+test("G5 sentinel: the cost, the workshop price and the quote of a workshop product never reach the customer export, the order page, the e-mails, an assistant tool or the journal", async () => {
+  const { S, C, c } = await world();
+  openShop(C.ctx, { seller: false });
+  const sentinelPid = await offer(S, { title: "Sentinel tote", price: "13.37" });
+  const q = await Cat.askQuote(C.ctx, c, sentinelPid, "v1");
+  assert.equal(q.body.unitCents, 1337);
+  const r0 = D.normaliseProduct({ title: "Sunny tote", price: "40.00", stockMode: "unlimited", published: "on" });
+  const id = await C.ctx.api.store.add("products", { ...r0.value, costCents: 424242, marginBp: 4343, net: { pairing: c, productId: q.quote.productId, variantId: q.quote.variantId, quote: q.quote, held: "" } });
+  const add = await C_.addToCart(C.ctx, null, { productId: id, variantId: "v1", qty: 1 });
+  assert.equal(add.ok, true, add.reason);
+  const placed = await O.checkout(C.ctx, add.token, { firstName: "Camille", lastName: "Lune", email: "camille@example.org", address: "1 Example street, 1000 Brussels", terms: TERMS_ID });
+  assert.equal(placed.ok, true, JSON.stringify(placed.errors ?? placed.reason));
+  assert.equal((await D.getOrder(C.ctx, placed.orderId)).lines[0].net.quote.quoteId, q.body.quoteId, "the order keeps it, for the workshop only");
+  await O.afterPlaced(C.ctx, placed.orderId, placed.token); await M.settle(); await M.flush(C.ctx); await M.settle();
+  assert.ok(C.ctx.calls.mail.length >= 1, "an e-mail was sent (the check below is not empty)");
+  const surfaces = {
+    export: JSON.stringify(await X.customerData(C.ctx, placed.orderId)),
+    track: (await def.page(C.ctx, { segments: ["track", placed.token] })).blocks[0].html,
+    mails: JSON.stringify(C.ctx.calls.mail),
+    journal: JSON.stringify(C.ctx.dumpLog()),
+    tools: JSON.stringify({ mcp: manifest.mcp ?? null, tools: def.mcp ?? def.tools ?? null }),
+  };
+  const sentinels = ["424242", "4343", "1337", "13.37", "13,37", q.body.quoteId, q.quote.sig, "costCents", "marginBp", "unitCents", "quote", "workshop"];
+  // the pairing ids are this shop's own line ids: the journal names them by design (« paired », « requested »), every other surface never does
+  for (const [where, text] of Object.entries(surfaces)) for (const x of where === "journal" ? sentinels : [...sentinels, c, q.body.workshop]) assert.ok(!text.toLowerCase().includes(String(x).toLowerCase()), `${where} carries « ${String(x).slice(0, 12)} »`);
+  assert.equal(manifest.mcp, undefined, "the shop has no tool for an assistant");
+});
+
+test("G4 rounding: the floor is the exact value rounded UP, never down; an exact value stays as it is", () => {
+  const F = (fixedCents, bp) => ({ fixedCents, bp });
+  // exact reference: ceil(costs · 10000 · (10000 + vat) / (10000 · (10000 − bp) − bp · vat)), in integers
+  const ref = ({ unit, ship, fees, vat }) => {
+    const num = BigInt(unit + ship + fees.fixedCents) * 10_000n * BigInt(10_000 + vat), den = 10_000n * BigInt(10_000 - fees.bp) - BigInt(fees.bp) * BigInt(vat);
+    return { up: Number((num + den - 1n) / den), down: Number(num / den), exact: num % den === 0n };
+  };
+  const vectors = [
+    [{ unit: 999, ship: 0, fees: F(0, 1), vat: 0 }, 1000],      // 999.0999… → 1000
+    [{ unit: 9999, ship: 1, fees: F(0, 0), vat: 0 }, 10_000],   // exact: unchanged
+    [{ unit: 1, ship: 0, fees: F(0, 0), vat: 1 }, 2],            // 1.0001 → 2
+    [{ unit: 100, ship: 0, fees: F(0, 0), vat: 2100 }, 121],     // exact 121
+    [{ unit: 101, ship: 0, fees: F(0, 0), vat: 2100 }, 123],     // 122.21 → 123
+    [{ unit: 333, ship: 0, fees: F(0, 3333), vat: 0 }, 500],     // 499.5… → 500
+    [{ unit: 1, ship: 1, fees: F(1, 4999), vat: 600 }, 7],
+  ];
+  for (const [input, want] of vectors) {
+    const got = Money.floorCents(input), r = ref(input);
+    assert.equal(got, want, JSON.stringify(input));
+    assert.equal(got, r.up, `rounded up: ${JSON.stringify(input)}`);
+    if (!r.exact) assert.equal(got, r.down + 1, "never the value rounded down");
+  }
+  let s = 11;
+  const rnd = (n) => { s = (Math.imul(s, 1103515245) + 12345) >>> 0; return s % n; };
+  for (let i = 0; i < 3000; i++) {
+    const input = { unit: 1 + rnd(100_000), ship: rnd(5000), fees: F(rnd(500), rnd(5001)), vat: rnd(2701) };
+    const got = Money.floorCents(input), r = ref(input);
+    assert.equal(got, r.up, JSON.stringify(input));
+    assert.ok(r.exact ? got === r.down : got === r.down + 1, JSON.stringify(input));
+  }
 });
 
 // ── 10. Mutation checks ───────────────────────────────────────────────────────────────────────────────────────

@@ -18,21 +18,23 @@ export const QUOTE_DOMAIN = "curiosa:shop:net:quote:v1";
 export const VAT_STATUSES = ["charged", "notCharged"];
 const QID = /^[A-Za-z0-9][A-Za-z0-9_-]{15,63}$/;
 const PID = /^[a-z2-7]{16}$/;
+const CURRENCY = /^[A-Z]{3}$/;
 const isCents = (n) => Number.isSafeInteger(n) && n >= 0 && n <= 10_000_000_000;
 
 /**
  * The signed part of a quote, rebuilt from its known fields only (anything else is dropped, so it can never change the digest), or null when a field is missing or out of
- * bounds. Fields: quoteId (random), client and workshop (the two pairing ids), productId and variantId (the workshop's), unitCents, shipFrom (the workshop's own country
- * for its zones, "" for one price everywhere), shipCents { home, europe, world } (null = not delivered there), vatStatus, termsVersion, issuedAt, validUntil.
+ * bounds. Fields: quoteId (random), client and workshop (the two pairing ids), productId and variantId (the workshop's), unitCents and currency (the workshop's
+ * currency: an amount never travels without it), shipFrom (the workshop's own country for its zones, "" for one price everywhere), shipCents { home, europe, world }
+ * (null = not delivered there), vatStatus, termsVersion, issuedAt, validUntil.
  */
 export function quoteBody(q) {
   if (!q || typeof q !== "object" || Array.isArray(q)) return null;
   const s = q.shipCents && typeof q.shipCents === "object" ? q.shipCents : null;
   const b = {
-    quoteId: q.quoteId, client: q.client, workshop: q.workshop, productId: q.productId, variantId: q.variantId, unitCents: q.unitCents, shipFrom: q.shipFrom,
+    quoteId: q.quoteId, client: q.client, workshop: q.workshop, productId: q.productId, variantId: q.variantId, unitCents: q.unitCents, currency: q.currency, shipFrom: q.shipFrom,
     shipCents: s ? { home: s.home ?? null, europe: s.europe ?? null, world: s.world ?? null } : null, vatStatus: q.vatStatus, termsVersion: q.termsVersion, issuedAt: q.issuedAt, validUntil: q.validUntil,
   };
-  const ok = QID.test(String(b.quoteId)) && PID.test(String(b.client)) && PID.test(String(b.workshop)) && L.idOk(b.productId) && L.idOk(b.variantId) && isCents(b.unitCents) && b.unitCents > 0
+  const ok = QID.test(String(b.quoteId)) && PID.test(String(b.client)) && PID.test(String(b.workshop)) && L.idOk(b.productId) && L.idOk(b.variantId) && isCents(b.unitCents) && b.unitCents > 0 && CURRENCY.test(String(b.currency))
     && (b.shipFrom === "" || Ship.isCountry(b.shipFrom)) && b.shipCents !== null && Ship.ZONES.every((z) => b.shipCents[z] === null || isCents(b.shipCents[z]))
     && VAT_STATUSES.includes(b.vatStatus) && Number.isSafeInteger(b.termsVersion) && b.termsVersion >= 1 && Number.isSafeInteger(b.issuedAt) && Number.isSafeInteger(b.validUntil) && b.validUntil > b.issuedAt;
   return ok ? b : null;
@@ -69,8 +71,23 @@ export async function vatRateOf(ctx, product) {
 }
 
 /**
+ * Can a quote be used by this shop today? Its currency must be this shop's currency (an amount in another currency is never compared with a price here), and it must
+ * have been issued under the terms version this shop ACCEPTED for the pairing, and no newer terms may wait for review (a quote under newer terms, or any quote while
+ * newer terms wait, is not used until a person accepts them in "Paired shops": saving a price never accepts them silently).
+ * The pairing is read from the store directly (pairing.mjs imports nothing of this file's neighbours, and must not).
+ * → null when it can, else the reason: "currency" | "terms"
+ */
+export async function quoteRefusal(ctx, b, pairingId) {
+  if (b.currency !== L.currencyOf(ctx)) return "currency";
+  const p = (await ctx.api.store.getByKey("pairings", String(pairingId)))?.data;
+  if (!p || Number(p.termsVersionAccepted) !== b.termsVersion) return "terms";
+  if (Number(p.termsVersionSeen ?? 0) > Number(p.termsVersionAccepted)) return "terms";   // newer terms wait for a person: nothing is sold on the old ones meanwhile
+  return null;
+}
+
+/**
  * The floor of a product of this shop, from its frozen quote and the settings of today. A product that is not made by a workshop: { ok: true, floor: null }.
- * → { ok: true, floor } | { ok: false, reason: "quote" (damaged) | "expired" | "fees" | "undelivered" | "impossible" }
+ * → { ok: true, floor } | { ok: false, reason: "quote" (damaged) | "expired" | "currency" | "terms" | "fees" | "undelivered" | "impossible" }
  */
 export async function productFloor(ctx, product, { qty = 1, country = null, now = Date.now() } = {}) {
   const net = D.netOf(product);
@@ -78,6 +95,8 @@ export async function productFloor(ctx, product, { qty = 1, country = null, now 
   const b = quoteBody(net.quote);
   if (!b || b.productId !== net.productId || b.variantId !== net.variantId) return { ok: false, reason: "quote" };
   if (b.validUntil <= now) return { ok: false, reason: "expired" };
+  const refused = await quoteRefusal(ctx, b, net.pairing);
+  if (refused) return { ok: false, reason: refused };
   return floorOf(b, { qty, fees: feesOf(ctx), vat: await vatRateOf(ctx, product), country });
 }
 /** Can this product be put in a cart at this price? Its own products always; a product made by a workshop only when not paused for a price change and at or above its floor. */

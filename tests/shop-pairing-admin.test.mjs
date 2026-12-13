@@ -139,10 +139,13 @@ test("invite: the link and the code show once, right after, while the invite is 
   const b = await tab(S, { invite: id }, now);
   const copy = b.find((x) => x.type === "copy");
   assert.deepEqual({ label: copy.label, text: copy.text }, { label: EN.pairInviteLink, text: made.link });
-  assert.ok(b.some((x) => x.type === "markdown" && x.text.includes(`**${made.code.replace("-", "\\-")}**`)), "the code, once, to read out");
   assert.ok(b.findIndex((x) => x.type === "copy") < b.findIndex((x) => x.type === "adminForm"), "first on the tab");
   assert.deepEqual(problems(b), []);
   const json = (x) => JSON.stringify(x);
+  assert.equal(json(b).split(made.code).length - 1, 1, "the code shows once: inside the link, with ONE copy button");
+  assert.equal(b.filter((x) => x.type === "copy").length, 1);
+  const facts = b.filter((x) => x.type === "markdown" && x !== b[0]);
+  assert.equal(facts.length, 1); assert.ok(facts[0].text.startsWith(EN.pairInviteFacts.split("{until}")[0]), "one fixed sentence: 15 minutes at most here, once, until the end of the invite");
   assert.ok(!json(await tab(S)).includes(made.code) && !json(await tab(S)).includes(made.link), "without the address of that page: no code, no link");
   assert.ok(!json(await tab(S, { invite: id }, now + PA.STASH_TTL_MS + 1)).includes(made.code), "after 15 minutes: gone");
   // the open invites: one line each, the cancel in the menu with what it stops
@@ -188,7 +191,7 @@ test("join: paste the link in a window (2 fields, one folded), read the workshop
     assert.deepEqual(problems(b), []);
     // asking: back to the tab, where the number to give to the workshop shows
     const sent = await run(C, "netJoin", { token: qs(pre.redirect).join });
-    assert.equal(sent.redirect, "?tab=pairings");
+    assert.deepEqual(sent, { ok: t.netJoinSent, redirect: "?tab=pairings" }, "the number is in the page only, not in the answer too");
     const [cp] = await Pair.listPairings(C.ctx);
     const after = await tab(C);
     assert.equal(after.find((x) => x.type === "heading").text, t.pairWaitTitle.replace("{name}", "Étoile du Nord"));
@@ -223,14 +226,17 @@ test("approve: the task « to do » shows the shop's name, address and control n
     assert.equal(await def.dashboard.tasks.pairings(S.ctx), 1, "the dashboard says it");
     assert.equal(await def.dashboard.tasks.pairings(C.ctx), 0, "the shop that asked has nothing to approve");
     const b = await tab(S);
-    assert.equal(b.find((x) => x.type === "heading").text, t.pairRequestTitle.replace("{name}", "Lune Douce"));
-    const facts = b.find((x) => x.type === "markdown" && x.text.includes(r.control));
-    assert.ok(facts.text.includes("lune\\-douce\\.example\\.test"), "the address of the shop that asks (its host, never the path of its routes)");
     const ok = form(b, "netApprove"), no = form(b, "netEnd");
-    assert.deepEqual(visible(ok).map((f) => [f.name, f.value, f.required, f.example]), [["control", "", true, "042517"]], "one field, empty: the number is typed");
+    assert.equal(ok.title, t.pairRequestTitle.replace("{name}", "Lune Douce").replace("{host}", "lune-douce.example.test"), "who asks and from which address (its host, never the path of its routes)");
+    assert.ok(!JSON.stringify(b).includes(r.control), "the WORKSHOP never shows the control number: copying it from its own screen would defeat the comparison");
+    assert.deepEqual(visible(ok).map((f) => [f.name, f.label, f.value, f.required, f.example]), [["control", t.pairFControl, "", true, "042517"]], "one field, empty: the number the other shop gives is typed");
+    assert.ok(JSON.stringify(await tab(C)).includes(`**${r.control}**`), "only the shop that asked shows it");
     assert.equal(ok.submitLabel, t.pairApprove);
     assert.deepEqual({ label: no.submitLabel, style: no.submitStyle, shown: visible(no).length }, { label: t.pairRefuse, style: "secondary", shown: 0 }, "refuse: apart, never the main button");
     assert.ok(b.indexOf(ok) < b.indexOf(form(b, "netInvite")), "the task comes before the other actions");
+    assert.equal(ok.submitStyle, undefined, "the task is the one main button");
+    assert.equal(form(b, "netInvite").submitStyle, "secondary", "« Invite a shop » steps back while something waits");
+    assert.equal(b.filter((x) => x.type === "adminForm" && !x.submitStyle).length, 1, "ONE main button on the page (R3)");
     assert.deepEqual(mainTable(b).rows.map((x) => x.map(cellText)), [["Lune Douce", t.pairState_toApprove, ""]]);
     assert.deepEqual(problems(b), []);
     // a wrong number: under the field, with an example; nothing changes
@@ -240,7 +246,7 @@ test("approve: the task « to do » shows the shop's name, address and control n
     }
     assert.equal((await Pair.getPairing(S.ctx, r.s)).state, "pending");
     // typed with a space, as read aloud
-    assert.deepEqual(await run(S, "netApprove", { id: r.s, control: `${r.control.slice(0, 3)} ${r.control.slice(3)}` }), { ok: t.netApproved });
+    assert.deepEqual(await run(S, "netApprove", { id: r.s, control: `${r.control.slice(0, 3)} ${r.control.slice(3)}` }), { ok: t.netApproved }, "the right number (the one the shop that asked shows) approves");
     assert.equal((await Pair.getPairing(C.ctx, r.c)).state, "paired", "the other shop learns it");
     assert.equal(await def.dashboard.tasks.pairings(S.ctx), 0);
     const done = await tab(S);
@@ -264,6 +270,7 @@ test("the table: one line per shop, state pill, a quiet switch that suspends and
   const r = await paired(S, C);
   const t = mainTable(await tab(S));
   assert.deepEqual(t.columns, [EN.pairColShop, EN.pairColState, EN.pairColActive], "one role only in the list: no role column (R14)");
+  assert.ok(![EN.pairSwitchOn, EN.pairSwitchOff, "active", "actif"].includes(EN.pairColActive.toLowerCase()) && !/^actif|^active/i.test(FR.pairColActive), "the switch column is not named by a state word: on a phone it is written beside every switch (R37)");
   assert.deepEqual(t.rowIds, [r.s]);
   const [name, state, sw] = t.rows[0];
   assert.deepEqual(name, { text: "Lune Douce", title: "lune-douce.example.test" });
@@ -284,6 +291,7 @@ test("the table: one line per shop, state pill, a quiet switch that suspends and
   assert.equal((await Pair.getPairing(C.ctx, r.c)).state, "paired");
   // end
   assert.deepEqual(await run(S, "netEnd", { id: r.s }), { ok: EN.netEnded });
+  assert.ok(!/both sides/.test(EN.pairEndConfirm), "the confirmation promises nothing about the other side");
   const ended = mainTable(await tab(S)).rows[0];
   assert.deepEqual([ended[1].text, ended[2]], [EN.pairState_ended, ""], "ended: no switch");
   assert.deepEqual(await run(S, "netEnd", { id: r.s }), { error: EN.errNetUnknown });
@@ -311,10 +319,11 @@ test("after a restore: « To confirm again » with the number to compare, typed 
   assert.equal((await Pair.getPairing(S.ctx, r.s)).suspendedBy, "restore");
   assert.equal(await def.dashboard.tasks.pairings(S.ctx), 1);
   const b = await tab(S);
-  assert.equal(b.find((x) => x.type === "heading").text, FR.pairReconfirmTitle.replace("{name}", "Lune Douce"));
-  assert.ok(b.some((x) => x.type === "markdown" && x.text.startsWith(FR.pairReconfirm_restore) && x.text.includes(r.control)));
   const f = form(b, "netReconfirm");
-  assert.deepEqual([f.submitLabel, visible(f).map((x) => x.name)], [FR.pairResume, ["control"]]);
+  assert.equal(f.title, FR.pairReconfirmTitle.replace("{name}", "Lune Douce"));
+  assert.ok(b.some((x) => x.type === "markdown" && x.text === FR.pairReconfirm_restore));
+  assert.ok(!JSON.stringify(b).includes(r.control), "the workshop does not show its number after a restore either");
+  assert.deepEqual([f.submitLabel, visible(f).map((x) => x.label)], [FR.pairResume, [FR.pairFControl]]);
   assert.equal(mainTable(b).rows[0][1].text, FR.pairState_reconfirm);
   assert.deepEqual(problems(b), []);
   assert.deepEqual(await run(S, "netReconfirm", { id: r.s, control: "000000" === r.control ? "111111" : "000000" }), { errors: { control: FR.errNetControl } });
@@ -335,8 +344,72 @@ test("a key lost or revoked: « To pair again », the reason in the tooltip, no 
   assert.deepEqual(await run(S, "netReconfirm", { id: r.s, control: r.control }), { error: EN.errNetFinal });
 });
 
+test("after a restore on the shop that asked: it shows the number to give to the workshop and resumes with one button (no field to copy into)", async () => {
+  const { S, C } = pairOfShops();
+  const r = await paired(S, C);
+  C.ctx.api.store.restore(C.ctx.api.store.dump().map((x) => ({ id: x.id, collection: x.collection, data: x.data, key: x.key })));
+  await Pair.startNetwork(C.ctx);
+  assert.equal((await Pair.getPairing(C.ctx, r.c)).suspendedBy, "restore");
+  const b = await tab(C);
+  assert.ok(b.some((x) => x.type === "markdown" && x.text === EN.pairWaitFacts.replace("{control}", r.control)), "the number, on the shop that asked");
+  const f = form(b, "netReconfirm");
+  assert.deepEqual(visible(f), [], "nothing to type: the workshop is the one that types");
+  assert.deepEqual(problems(b), []);
+  assert.deepEqual(await run(C, "netReconfirm", { id: r.c }), { ok: EN.netResumed });
+});
+
+test("F3: when the other shop cannot be reached, the answer says the TRUE state (told or not), never « both sides »", async () => {
+  const { S, C } = pairOfShops("fr");
+  const r = await paired(S, C);
+  const real = S.ctx.api.net.request;
+  S.ctx.api.net.request = async () => ({ ok: false, error: "network" });   // the other shop is unreachable
+  try {
+    assert.deepEqual(await run(S, "netSuspend", { id: r.s, enabled: "0" }), { ok: FR.netSuspendedHere });
+    assert.equal((await Pair.getPairing(S.ctx, r.s)).state, "suspended", "suspended here all the same");
+    assert.equal((await Pair.getPairing(C.ctx, r.c)).state, "paired", "the other side did not learn it, and the answer says so");
+    assert.deepEqual(await run(S, "netSuspend", { id: r.s, enabled: "1" }), { ok: FR.netResumedHere });
+    assert.deepEqual(await run(S, "netEnd", { id: r.s }), { ok: FR.netEndedHere });
+    assert.match(FR.netEndedHere, /n'a pas pu être prévenue : le jumelage est arrêté de votre côté/);
+  } finally { S.ctx.api.net.request = real; }
+  // a refusal and an approval that cannot be delivered
+  const q = await request(S, C);
+  S.ctx.api.net.request = async () => ({ ok: false, error: "network" });
+  try { assert.deepEqual(await run(S, "netApprove", { id: q.s, control: q.control }), { ok: FR.netApprovedLater }); } finally { S.ctx.api.net.request = real; }
+  const q2 = await request(S, C);
+  S.ctx.api.net.request = async () => ({ ok: false, error: "network" });
+  try { assert.deepEqual(await run(S, "netEnd", { id: q2.s }), { ok: FR.netRefusedHere }); } finally { S.ctx.api.net.request = real; }
+  for (const k of ["netSuspendedHere", "netResumedHere", "netEndedHere", "netRefusedHere", "netApprovedLater"]) assert.ok(!/both sides|des deux côtés/.test(EN[k] + FR[k]), k);
+});
+
+test("S-3: « Ask to pair » runs only from the page's form (the token of the terms read): a direct call with a link asks nothing", async () => {
+  const { S, C } = pairOfShops();
+  const inv = await run(S, "netInvite");
+  const { link } = PA.stashGet(S.ctx, "invite", qs(inv.redirect).invite);
+  for (const values of [{ link, termsVersion: 3 }, { link, termsVersion: 3, token: "" }, { link, token: "abcdefghijklmnop" }, { link, token: "../../x" }]) {
+    assert.deepEqual(await run(C, "netJoin", values), { error: EN.errNetJoinExpired }, JSON.stringify(values));
+  }
+  assert.equal((await Pair.listPairings(C.ctx)).length, 0); assert.equal((await Pair.listPairings(S.ctx)).length, 0, "nothing reached the workshop");
+});
+
+test("one main button: asking, then what waits, then « Invite a shop »; every other form is secondary; a field error is said once, under the field", async () => {
+  const { S, C } = pairOfShops();
+  assert.equal(form(await tab(S), "netInvite").submitStyle, undefined, "nothing else: inviting is the main action");
+  const inv = await run(S, "netInvite");
+  const pre = await run(C, "netPreview", { link: PA.stashGet(S.ctx, "invite", qs(inv.redirect).invite).link });
+  const b = await tab(C, qs(pre.redirect));
+  assert.equal(b.filter((x) => x.type === "adminForm" && !x.submitStyle).map((x) => x.action).join(), "netJoin");
+  const r = await request(S, C);
+  const e = await run(S, "netApprove", { id: r.s, control: "12" });
+  assert.deepEqual(Object.keys(e), ["errors"], "under the field only, no general error beside it");
+  // the table comes right after the actions: no long text between them
+  const page = await tab(S);
+  const at = page.indexOf(mainTable(page));
+  assert.ok(page.slice(0, at).filter((x) => x.type === "markdown").length <= 1, "only the sentence of the tab above the table when a request waits");
+  assert.equal(PA.onePrimary([{ type: "adminForm" }, { type: "adminForm" }, { type: "adminForm", presentation: "dialog" }]).map((x) => x.submitStyle ?? "main").join(), "main,secondary,main");
+});
+
 // ── The right ───────────────────────────────────────────────────────────────────────────────────────────────
-const NET_ACTIONS = ["netInvite", "netCancelInvite", "netPreview", "netJoin", "netApprove", "netEnd", "netSuspend", "netReconfirm", "netRevokeKey"];
+const NET_ACTIONS = ["netInvite", "netCancelInvite", "netPreview", "netJoin", "netApprove", "netEnd", "netSuspend", "netReconfirm", "netReadTerms", "netAcceptTerms", "netRevokeKey"];
 const catalogue = rightsCatalogue([{ moduleId: "shop", name: "shop", rights: manifest.rights }]);
 const person = (level, rights = []) => ({ id: "u", email: "etoile_nord@example.org", name: "etoile_nord", level, roles: [level], rights: new Set([...systemRights(level, catalogue), ...rights]), locale: null, advanced: false, totp: false, passkeys: 0, twoFactor: false, needsTwoFactor: false, mustChangePassword: false });
 const may = (user, name) => { const d = decideAdminAction(user, "shop", actions, name); return Boolean(d && "handler" in d); };
@@ -423,12 +496,13 @@ test("no key, nonce, stored code, route path or customer detail in any rendered 
 });
 
 // ── Texts ───────────────────────────────────────────────────────────────────────────────────────────────────
-const NEW = Object.keys(EN).filter((k) => /^(pair[A-Z_]|exPairLink$|settle_|netInviteReady$|netInviteCancelled$|errNetInviteGone$|errNetJoinExpired$|netRefused$|netResumedOwn$|netSuspended$)/.test(k));
+const NEW = Object.keys(EN).filter((k) => /^(pair[A-Z_]|exPairLink$|settle_|netInviteReady$|netInviteCancelled$|errNetInviteGone$|errNetJoinExpired$|netRefused$|netResumedOwn$|netSuspended$|net\w+(Here|Later)$)/.test(k));
 const LABELS = ["pairInvite", "pairJoin", "pairInviteTitle", "pairInviteLink", "pairReadTerms", "pairFLink", "pairFCode", "pairColTerm", "pairColAnswer", "pairTerm_delayDays", "pairTerm_returns", "pairTerm_returnCostBy", "pairTerm_reprintPolicy",
   "pairTerm_artwork", "pairTerm_vat", "pairTerm_settle", "pairTerm_version", "pairFSettle", "pairAsk", "pairFControl", "pairApprove", "pairRefuse", "pairResume", "pairInvitesTitle", "pairColCreated", "pairColUntil", "pairCancelInvite",
-  "pairColShop", "pairColRole", "pairColState", "pairColActive", "pairEnd", "pairState_waiting", "pairState_toApprove", "pairState_paired", "pairState_suspended", "pairState_suspendedPeer", "pairState_reconfirm", "pairState_stopped", "pairState_ended"];
+  "pairColShop", "pairColRole", "pairColState", "pairColActive", "pairEnd", "pairState_waiting", "pairState_toApprove", "pairState_paired", "pairState_suspended", "pairState_suspendedPeer", "pairState_reconfirm", "pairState_stopped", "pairState_ended", "pairState_terms", "pairAcceptTerms", "pairTermsChangedTitle"];
 const SENTENCES = ["pairIntro", "pairNeedsOneServer", "pairReconfirm_restore", "pairReconfirm_auto", "pairCancelInviteConfirm", "pairStoppedTip_workshop", "pairStoppedTip_shop", "pairEndConfirm", "pairEmpty_workshop", "pairEmpty_shop",
-  "netInviteReady", "netInviteCancelled", "errNetInviteGone", "errNetJoinExpired", "netRefused", "netResumedOwn", "netSuspended", "pairWaitFacts"];
+  "netInviteReady", "netInviteCancelled", "errNetInviteGone", "errNetJoinExpired", "netRefused", "netResumedOwn", "netSuspended", "pairWaitFacts", "pairInviteFacts",
+  "netApprovedLater", "netRefusedHere", "netEndedHere", "netSuspendedHere", "netResumedHere"];
 
 test("texts: every new key in both languages with the same {variables}; labels short without a colon, helps short, sentences short and polite, no code word, no money or legal word", () => {
   assert.ok(NEW.length >= 70, `${NEW.length} keys`);
@@ -450,12 +524,13 @@ test("texts: every new key in both languages with the same {variables}; labels s
   }
   for (const k of NEW) assert.ok(!/\bveuillez\b|\btu\b|\btoi\b|\bton\b|\bta\b|\btes\b/i.test(FR[k]), k);
   assert.equal(FR.pairState_paired, "Jumelé"); assert.equal(FR.pairState_waiting, "En attente de l'autre boutique");
-  assert.equal(FR.pairFControl, "Nombre de contrôle"); assert.equal(FR.pairFCode, "Code de jumelage");
+  assert.equal(FR.pairFControl, "Nombre donné par l'autre boutique"); assert.equal(EN.pairFControl, "Number given by the other shop"); assert.equal(FR.pairFCode, "Code de jumelage");
+  assert.ok(!/ de \{name\}/.test(FR.pairWaitTitle) && !/ de \{name\}/.test(FR.pairRequestTitle), "never « de Atelier »: the name stands where any name reads well");
   assert.ok(!("netInviteMade" in EN), "the code is never in a message any more");
   // every key the screens and the actions ask for exists
   const src = ["pairadmin.mjs", "netadmin.mjs"].map((f) => fs.readFileSync(new URL(f, DIR), "utf8")).join("\n");
   for (const m of src.matchAll(/ctx\.t\(\s*"([A-Za-z_]+)"/g)) assert.ok(EN[m[1]] && FR[m[1]], m[1]);
   for (const m of src.matchAll(/`(pair(?:State|Role|Reconfirm|StoppedTip|Empty|TermWho)_)\$\{/g)) assert.ok(Object.keys(EN).some((k) => k.startsWith(m[1])), m[1]);
-  for (const s of ["waiting", "toApprove", "paired", "suspended", "suspendedPeer", "reconfirm", "stopped", "ended"]) assert.ok(EN[`pairState_${s}`] && FR[`pairState_${s}`], s);
+  for (const s of ["waiting", "toApprove", "paired", "terms", "suspended", "suspendedPeer", "reconfirm", "stopped", "ended"]) assert.ok(EN[`pairState_${s}`] && FR[`pairState_${s}`], s);
   for (const h of ["restore", "auto"]) assert.ok(EN[`pairReconfirm_${h}`]);
 });
