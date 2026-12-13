@@ -1,15 +1,14 @@
 // Shop (beta): the NETWORK ORDERS screen, a section « Orders between shops » of the main page, under the customer orders (the module has its three tabs already:
 // kit tabs.reasonable). Only for the right `network.orders`, and only once there is a network order: for the others nothing is drawn. The rules are in netorder.mjs.
 // « To do by you » (`todoBlocks`, at the top of the main page, N8): what THIS shop must do now, one line and one button each, each fact once: the refunds after a
-// refusal (a warning with what happened, the workshop's idea and the way to the existing refund window: nothing is refunded by itself), the proofs to approve, the
-// proofs to send, the orders to accept or to ship, the messages to answer. A proof sent and not yet answered is not a task: its row says « Proof sent ».
+// refusal (a warning with what happened, the workshop's idea and the way to the existing refund window: nothing is refunded by itself), the designs to answer
+// (the workshop) and the designs sent back (the shop that sells: a change asked, a refusal), the orders to accept or to ship, the messages to answer.
 // What the section shows, top to bottom:
 //  - its heading;
 //  - ONE table of the network orders, both ways (R30): what, which shop, a state pill; the direction column only while both directions are in the list (R14). Live
-//    search, a filter on the state, 50 a page. « Open » opens the window of the row: on the workshop, « Send the proof » (N8) or accept (one click, a visual approved before),
-//    « Shipped » (tracking), « Delivered », or keep the details for a dispute; while its proof waits, the order's page (frieze and messages). On the shop that sells,
-//    the proof page while a proof waits for it, otherwise the customer order's own window (where it is followed). The menu: refuse (a window with a reason and at least
-//    one idea), and the visual.
+//    search, a filter on the state, 50 a page. « Open » opens the window of the row: on the workshop, accept (one click: the design was validated before the sale),
+//    « Shipped » (tracking), « Delivered », or keep the details for a dispute. On the shop that sells, the payment page while a payment is due, otherwise the
+//    customer order's own window (where it is followed). The menu: refuse (a window with a reason and at least one idea), and the visual.
 // Never on a screen: a quote, a key, a token, the other shop's routes. The other shop's text (name, ideas, tracking) goes through the core's escaping or is cleaned here.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const L = await import(`./lib.mjs${v}`);
@@ -19,6 +18,7 @@ const Desk = await import(`./desk.mjs${v}`);
 const NO = await import(`./netorder.mjs${v}`);
 const Pair = await import(`./pairing.mjs${v}`);
 const PA = await import(`./pairadmin.mjs${v}`);
+const ND = await import(`./netdesign.mjs${v}`);
 
 export const RIGHT = "network.orders";
 export const HERE = "?";
@@ -27,7 +27,7 @@ const one = (x) => (typeof x === "string" ? x : Array.isArray(x) ? String(x[0] ?
 const fail = (ctx, key) => ({ error: ctx.t(key) });
 /** Text of another shop on one line, bounded (it is shown, never interpreted). */
 const flat = (s, max) => L.clipText(String(s ?? "").replace(/\s+/g, " ").trim(), max);
-const PILL = { toAccept: "warn", toProof: "warn", toApprove: "warn", proofSent: "neutral", waiting: "neutral", accepted: "info", refused: "danger", shipped: "info", delivered: "ok", cancelled: "neutral", failed: "danger" };
+const PILL = { toAccept: "warn", waiting: "neutral", accepted: "info", refused: "danger", shipped: "info", delivered: "ok", cancelled: "neutral", failed: "danger" };
 /**
  * The settlement's state in the person's words (tooltip of the state pill), by way of settling; a state not listed here shows nothing. On the shop that sells,
  * « paid » is what the workshop says (N9-4: it cannot check it), so it reads « Paid, according to the workshop ».
@@ -41,11 +41,7 @@ const settleWord = (ctx, x) => {
   if (!key) return "";
   return ctx.t(x.role === "client" && st === "paid" ? "netSettleClient_paid" : key);
 };
-const pillOf = (x) => {
-  if (x.state === "requested") return x.role === "workshop" ? (x.proofSkip === true ? "toAccept" : "toProof") : "waiting";
-  if (x.state === "proof") return x.role === "workshop" ? "proofSent" : "toApprove";
-  return x.state;
-};
+const pillOf = (x) => (x.state === "requested" ? (x.role === "workshop" ? "toAccept" : "waiting") : x.state);
 
 /** The client's network order behind a row id: the window of its customer order opens (admin.mjs). */
 export async function clientOrderOf(ctx, rowId) {
@@ -55,40 +51,11 @@ export async function clientOrderOf(ctx, rowId) {
 }
 
 const namesOf = async (ctx) => new Map((await Pair.listPairings(ctx)).map((p) => [p.id, p.peerName || PA.hostOf(p.peerUrl)]));
-/**
- * A network order whose next step is a PAGE, not a window: the proof to approve (the shop that sells), or the order whose proof waits for the other shop (the
- * workshop: its frieze and its messages). → blocks, or null when `?no=` opens a window (or the customer order).
- */
+/** A network order whose next step is a PAGE, not a window: the payment of an order (the shop that sells, way of settling « paylink »). → blocks, or null. */
 export async function pageOf(ctx, rowId) {
   if (!can(ctx)) return null;
   const x = await NO.byRow(ctx, rowId);
-  if (x?.role === "client" && NO.todoOf(x) === "pay") return payPage(ctx, x);
-  if (x?.state !== "proof") return null;
-  if (x.role === "client") return proofPage(ctx, x);
-  const t = await Desk.getTicket(ctx, x.pairing, `o${x.id}`);
-  return t ? Desk.ticketPage(ctx, t._row) : null;
-}
-
-/** Screen 3: the proof to approve, a page of its own. The frieze, the proof as a LINK opened in a new tab, its note and size; « Approve the proof » (one click); « Ask for a change » (one message). */
-async function proofPage(ctx, x) {
-  const back = { type: "links", touch: true, items: [{ label: ctx.t("back"), href: HERE }] };
-  const p = await Pair.getPairing(ctx, x.pairing);
-  const href = NO.proofLink(p, x);
-  const name = p ? (p.peerName || PA.hostOf(p.peerUrl)) : "";
-  const parts = [Fz.friezeBlock(ctx, Fz.stepsOf(x))?.html ?? ""];
-  // the other shop's words go through esc; the link opens the preview on the workshop's site, never inside this page
-  const facts = [x.proof?.dimensions, x.proof?.note].map((t) => flat(t, NO.PROOF_NOTE_MAX)).filter(Boolean);
-  parts.push(`<p>${href ? `<a href="${L.esc(href)}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[44px] items-center underline underline-offset-2 hover:text-accent">${L.esc(ctx.t("netOpenProof"))}</a>` : L.esc(ctx.t("netProofGone"))}</p>`);
-  if (facts.length) parts.push(`<p>${facts.map((t) => L.esc(t)).join(" · ")}</p>`);
-  const hidden = { name: "id", kind: "hidden", value: x._row };
-  return [
-    { type: "heading", text: ctx.t("netProofTitle", { qty: x.qty, title: x.title ?? "", name }) }, back,
-    { type: "html", html: parts.join("") },
-    // ONE card (N8b, R32: no card around a lone button): « Approve the proof » is the main button; « Ask for a change » sends the same form with its message,
-    // which is folded (the core opens it when the message is missing and says so under the field)
-    { type: "adminForm", touch: true, action: "netProofApprove", submitLabel: ctx.t("netApproveProof"), extraActions: [{ label: ctx.t("netAskChange"), action: "netProofChange" }],
-      fields: [hidden, { name: "message", label: ctx.t("netFChange"), kind: "textarea", value: "", example: ctx.t("netExChange"), folded: true }] },
-  ];
+  return x?.role === "client" && NO.todoOf(x) === "pay" ? payPage(ctx, x) : null;
 }
 
 /**
@@ -126,9 +93,9 @@ export async function sectionBlocks(ctx) {
 
 /** Each line of « To do by you » is one button; this many at most (the tables below hold the rest, with their search). */
 export const TODO_MAX = 8;
-const TODO_KEY = { approve: "netTodoApprove", proof: "netTodoProof", accept: "netTodoAccept", ship: "netTodoShip", pay: "netTodoPay", redo: "netTodoRedo" };
-/** Where a line of « To do by you » leads: the window of the order, the page of the proof or of the payment, or (redo) the page of the module that makes the links. */
-const todoHref = (x, kind) => (kind === "redo" ? { href: `/admin/instances/${x.settlement?.provider ?? ""}` } : { href: `?no=${x._row}`, ...(["approve", "pay"].includes(kind) ? {} : { presentation: "dialog" }) });
+const TODO_KEY = { accept: "netTodoAccept", ship: "netTodoShip", pay: "netTodoPay", redo: "netTodoRedo" };
+/** Where a line of « To do by you » leads: the window of the order, the page of the payment, or (redo) the page of the module that makes the links. */
+const todoHref = (x, kind) => (kind === "redo" ? { href: `/admin/instances/${x.settlement?.provider ?? ""}` } : { href: `?no=${x._row}`, ...(kind === "pay" ? {} : { presentation: "dialog" }) });
 /**
  * « To do by you », first on the main page: only what THIS shop must do now, each fact once, each line one button. Nothing at all when there is nothing to do.
  * The refunds need the right `setup` (their button opens the refund window); the rest needs `network.orders`. Customer orders that a refusal flagged are counted here,
@@ -147,7 +114,18 @@ export async function todoBlocks(ctx) {
       lines.push({ type: "banner", tone: "warning", text, href: can(ctx, "setup") ? `?refund=${o.id}` : `?order=${o.id}` });
     }
   }
+  // the designs: the shop that sells reads what the workshop sent back (right manage), on the product's page; the workshop answers (network.orders), in the design's ticket
+  if (can(ctx, "manage")) {
+    for (const d of await ND.toReview(ctx)) {
+      const key = d.state === "change_requested" ? "designTodoChange" : d.state === "refused" ? "designTodoRefused" : "designTodoNotSent";
+      lines.push({ type: "links", touch: true, items: [{ label: L.clipText(ctx.t(key, { what: await ND.titleOf(ctx, d) }), 60), href: `?preview=${d.productId}` }] });
+    }
+  }
   if (can(ctx)) {
+    for (const d of await ND.toValidate(ctx)) {
+      const t = await Desk.getTicket(ctx, d.pairingId, `g${d.id}`);
+      if (t) lines.push({ type: "links", touch: true, items: [{ label: L.clipText(ctx.t("designTodoValidate", { what: d.title ?? "" }), 60), href: `?ticket=${t._row}` }] });
+    }
     for (const x of (await NO.listNetOrders(ctx)).slice().sort((a, b) => a.createdAt - b.createdAt)) {
       const kind = NO.todoOf(x);
       if (!kind) continue;
@@ -199,13 +177,8 @@ async function openDialog(ctx, rowId, names) {
   const base = { type: "adminForm", touch: true, presentation: "dialog", cancelHref: HERE, fields: [hidden(x)] };
   const what = ctx.t("netWhat", { qty: x.qty, title: x.title, name: names.get(x.pairing) ?? "" });
   const titled = x.rights ? what : `${what} · ${ctx.t("netRightsMissing")}`;
-  // the visual approved before for this product: accept in one click; otherwise the next step is the proof (with the change asked, when there is one)
-  if (x.state === "requested" && x.proofSkip === true) return [{ ...base, action: "netOrderAccept", title: titled, submitLabel: ctx.t("netAccept") }];
-  if (x.state === "requested") return [{ ...base, action: "netProofSend", title: x.change?.message ? `${titled} · ${ctx.t("netChangeAsked", { message: flat(x.change.message, 200) })}` : titled, submitLabel: ctx.t("netProofSend"),
-    fields: [hidden(x),
-      { name: "preview", label: ctx.t("netFPreview"), kind: "gallery", accept: ["image"], max: 1, min: 1, required: true, value: "[]", help: ctx.t("netPreviewHelp") },
-      { name: "note", label: ctx.t("netFNote"), kind: "textarea", value: "", example: ctx.t("netExNote") },
-      { name: "dimensions", label: ctx.t("netFSize"), value: "", example: ctx.t("netExSize"), folded: true }] }];
+  // the design was validated before the sale: accept in one click (no preview per order)
+  if (x.state === "requested") return [{ ...base, action: "netOrderAccept", title: titled, submitLabel: ctx.t("netAccept") }];
   if (x.state === "accepted" && !(await NO.productionAllowed(ctx, x))) return [{ type: "banner", tone: "warning", text: ctx.t("netNotPaid") }];
   if (x.state === "accepted") return [{ ...base, action: "netOrderShip", title: ctx.t("netShipTo", { address: addressOf(ctx, x) }), submitLabel: ctx.t("netShip"), fields: [hidden(x), { name: "tracking", label: ctx.t("trackingNumber"), value: "", example: "TRK-0001" }] }];
   if (x.state === "shipped") return [{ ...base, action: "netOrderDeliver", title: ctx.t("netShipTo", { address: addressOf(ctx, x) }), submitLabel: ctx.t("netDeliver") }];
@@ -240,11 +213,6 @@ async function workshopRow(ctx, values) {
   const x = await NO.byRow(ctx, String(values.id ?? ""));
   return x?.role === "workshop" ? x : null;
 }
-async function clientRow(ctx, values) {
-  const x = await NO.byRow(ctx, String(values.id ?? ""));
-  return x?.role === "client" ? x : null;
-}
-const PROOF_ERR = { preview: "netErrPreview", long: "netErrLong", personal: "netErrPersonal", message: "netErrChange" };
 /** Why an order waits for its way of settling, in the person's words: a payment module in real-payment mode (test mode only in this beta) says so and how to fix it. */
 async function blockedKey(ctx, x) {
   const Settle = await import(`./settlement.mjs${v}`);
@@ -264,39 +232,7 @@ export const actions = {
     const x = await workshopRow(ctx, values);
     if (!x) return fail(ctx, "notFound");
     const r = await NO.accept(ctx, x);
-    return r.ok ? { ok: ctx.t("netOrderAccepted") } : (r.reason === "settle" ? fail(ctx, await blockedKey(ctx, x)) : fail(ctx, "netNotWaiting"));
-  },
-  /** The workshop sends a proof: its own preview (sent to this site by the person, claimed here), a note, a size. */
-  async netProofSend(ctx, values) {
-    if (!can(ctx)) return fail(ctx, "noRightOrders");
-    const x = await workshopRow(ctx, values);
-    if (!x) return fail(ctx, "notFound");
-    const photos = D.parsePhotos(values.preview);
-    const preview = photos.ok && photos.list.length === 1 && D.VISUAL_URL.test(photos.list[0].src) ? photos.list[0].src : "";
-    const errs = (r) => ({ errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, ctx.t(PROOF_ERR[code] ?? "netErrPreview", { max: k === "note" ? NO.PROOF_NOTE_MAX : NO.PROOF_SIZE_MAX })])) });
-    const check = await NO.sendProof(ctx, x, { preview: preview || null, note: values.note, dimensions: values.dimensions }, Date.now(), { dry: true });
-    if (check.errors) return errs(check);
-    if (!check.ok) return check.reason === "settle" ? fail(ctx, await blockedKey(ctx, x)) : fail(ctx, "netNotWaiting");
-    const c = await ctx.api.files.claim(preview);
-    if (!c.ok && !(await ctx.api.files.owns(preview))) return { errors: { preview: ctx.t("errPhotoKept") } };
-    const r = await NO.sendProof(ctx, x, { preview, note: values.note, dimensions: values.dimensions });
-    if (r.errors) return errs(r);
-    return r.ok ? { ok: ctx.t("netProofSent") } : fail(ctx, "netNotWaiting");
-  },
-  async netProofApprove(ctx, values) {
-    if (!can(ctx)) return fail(ctx, "noRightOrders");
-    const x = await clientRow(ctx, values);
-    if (!x) return fail(ctx, "notFound");
-    const r = await NO.approveProof(ctx, x);
-    return r.ok ? { ok: ctx.t("netProofApproved"), redirect: HERE } : fail(ctx, "netNotWaiting");
-  },
-  async netProofChange(ctx, values) {
-    if (!can(ctx)) return fail(ctx, "noRightOrders");
-    const x = await clientRow(ctx, values);
-    if (!x) return fail(ctx, "notFound");
-    const r = await NO.askChange(ctx, x, { message: values.message });
-    if (r.errors) return { errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, ctx.t(code === "long" ? "netErrLong" : "netErrChange", { max: NO.CHANGE_MAX })])) };
-    return r.ok ? { ok: ctx.t("netChangeSent"), redirect: HERE } : fail(ctx, "netNotWaiting");
+    return r.ok ? { ok: ctx.t("netOrderAccepted") } : (r.reason === "settle" ? fail(ctx, await blockedKey(ctx, x)) : fail(ctx, r.reason === "design" ? "netErrDesignChanged" : "netNotWaiting"));
   },
   async netOrderRefuse(ctx, values) {
     if (!can(ctx)) return fail(ctx, "noRightOrders");

@@ -15,7 +15,7 @@
 // And the other way (N9-2): every total a mode answers (`status`, read right after `open` and on every refresh) is compared with the total computed HERE from that
 // digest-checked quote before any state changes; a different total changes nothing, is counted on the order (`settleMismatch`) and written in the journal.
 //
-// In this beta the shop opens a settlement on the WORKSHOP (`role: "workshop"`), when a network order is accepted (in one click, or when its proof is approved).
+// In this beta the shop opens a settlement on the WORKSHOP (`role: "workshop"`), when a network order is accepted (in one click: its design was validated before the sale).
 // `role: "client"` is reserved for a mode where the shop that sells acts itself (a payment link); a mode with nothing to do for a role answers { ok: false, reason: "role" }.
 // The shop that sells needs no mode module: the workshop tells it each state by a signed message (`order.settle`), which it keeps on its own network order.
 //

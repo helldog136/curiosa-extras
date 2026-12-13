@@ -29,8 +29,8 @@
       {
         "id": "workshop-price",
         "label": {
-          "en": "Workshop price changed ({n})",
-          "fr": "Prix de l'atelier changé ({n})"
+          "en": "Workshop products to check ({n})",
+          "fr": "Produits d'atelier à revoir ({n})"
         },
         "href": "?",
         "right": "manage"
@@ -45,10 +45,10 @@
         "right": "network.orders"
       },
       {
-        "id": "net-proof-approve",
+        "id": "net-designs",
         "label": {
-          "en": "Proofs to approve ({n})",
-          "fr": "Épreuves à approuver ({n})"
+          "en": "Designs to validate ({n})",
+          "fr": "Designs à valider ({n})"
         },
         "href": "?",
         "right": "network.orders"

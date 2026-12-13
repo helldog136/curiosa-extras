@@ -15,7 +15,7 @@ import { fakeProvider, paylinkCtx, INVOICE_MANIFEST, INVOICE_EN, INVOICE_FR, PAY
 import { forbiddenWords, toneProblems, labelProblems, conditionalWording, fillerPhrases } from "./helpers/ergonomics.mjs";
 import {
   world, buy, sync, latest, at, panel, run, problems, form, HOSTS,
-  EN, FR, MANIFEST, Pair, PA, D, NO, L, ROUTES, def, PREVIEW, CUSTOMER,
+  EN, FR, MANIFEST, Pair, PA, D, NO, L, ROUTES, def, CUSTOMER,
 } from "./helpers/netWorld.mjs";
 
 const Net = await import("../modules/shop/net.mjs");
@@ -47,13 +47,11 @@ async function mutant(dir, file, from, to) {
   const tmp = makeTempDir("net-review-");
   try { const f = path.join(tmp, file); fs.writeFileSync(f, src); return await import(pathToFileURL(f).href); } finally { removeTempDir(tmp); }
 }
-/** Buy, send, proof sent and approved: accepted on both sides. */
+/** Buy, send, accepted in one click: accepted on both sides. */
 async function accepted(w) {
   await buy(w); await sync(w);
   const sx = await latest(w.S, "workshop");
-  assert.equal((await NO.sendProof(w.S.ctx, sx, { preview: PREVIEW })).ok, true);
-  await sync(w);
-  assert.equal((await NO.approveProof(w.C.ctx, await latest(w.C, "client"))).ok, true);
+  assert.equal((await NO.accept(w.S.ctx, sx)).ok, true);   // one click: the design was validated before the sale (no preview per order)
   await sync(w);
   return latest(w.S, "workshop");
 }
@@ -159,11 +157,18 @@ test("D2: text only: a received message that carries files is refused and nothin
   const r = await Desk.onMessage(w.S.ctx, { id: w.s, name: "lune_douce", state: "paired" }, { op: "desk.msg", id: Net.newMessageId(), body: { ticketId: t.id, seq: 1, text: "hello", files: ["/uploads/x.png"] } });
   assert.equal(r.ok, false);
 });
-test("N8-1: an approved visual is reused only for the SAME option and the SAME print zone", async () => {
+test("N8-1 (now the design's key, T-084): an order is taken only for the SAME visual, option, print zone and placement the workshop validated", async () => {
   const w = await world();
   const sx = await accepted(w);
-  const hash = NO.artworkHashOf(w.visual);
-  assert.equal(await NO.approvedFor(w.C.ctx, "client", w.c, sx.productId, hash, { optionId: sx.variantId, zone: "2000,1000,7000,8000" }), false);
+  const ND = await import("../modules/shop/netdesign.mjs");
+  const d = await ND.getWorkshopDesign(w.S.ctx, w.s, sx.designId);
+  assert.equal(await ND.designForOrder(w.S.ctx, { id: w.s }, { id: d.id, key: d.key }, { productId: sx.productId, variantId: sx.variantId }) !== null, true, "the same design: taken");
+  const look = { artworkHash: d.artwork.hash, optionId: d.optionId, zone: d.zone, placement: d.placement };
+  for (const other of [{ zone: "2000,1000,7000,8000" }, { optionId: "v2" }, { placement: { x: 0, y: 0, w: 5000, h: 5000 } }, { artworkHash: NO.artworkHashOf(`/uploads/${"0".repeat(8)}-0000-4000-8000-000000000099.png`) }]) {
+    const key = ND.keyOf({ ...look, ...other });
+    assert.notEqual(key, d.key, Object.keys(other)[0]);
+    assert.equal(await ND.designForOrder(w.S.ctx, { id: w.s }, { id: d.id, key }, { productId: sx.productId, variantId: sx.variantId }), null, `another ${Object.keys(other)[0]}: refused`);
+  }
 });
 test("N9-2: a mode that reports another total than the frozen quote changes no state (mismatch counted)", async () => {
   const w = await world();
@@ -238,7 +243,7 @@ test("N10 visuals: the test-only message at acceptance exists in both languages 
   await buy(w); await sync(w);
   const sx = await latest(w.S, "workshop");
   w.S.prov.mode = "live";
-  assert.deepEqual(await run(w.S, "netProofSend", { id: sx._row, preview: JSON.stringify([{ src: PREVIEW }]) }), { error: EN.netSettleBlockedLive });
+  assert.deepEqual(await run(w.S, "netOrderAccept", { id: sx._row }), { error: EN.netSettleBlockedLive });
   assert.match(EN.netSettleBlockedLive, /^Test mode only in this beta\./); assert.match(FR.netSettleBlockedLive, /^Mode test seulement dans cette bêta\./);
   assert.match(PAYLINK_EN.testOnlyBanner, /Test mode only/); assert.match(PAYLINK_FR.testOnlyBanner, /Mode test seulement/);
 });
@@ -256,7 +261,7 @@ test("N10 visuals (4): the window « New payment link » has a title of 40 chara
     assert.equal(dlg.title, msgs.redoTitle.replace("{number}", "ABCD1234"));
   }
 });
-test("N10 visuals (2, 3): see tests/shop-settle-paylink.test.mjs (« Pay » is the ONE main button of the ticket, « Send » steps back) and shop-net-proof (44 px proof link)", () => {
+test("N10 visuals (2, 3): see tests/shop-settle-paylink.test.mjs (« Pay » is the ONE main button of the ticket, « Send » steps back) and shop-net-design (the design's visual is a link opened in a new tab)", () => {
   assert.match(fs.readFileSync(new URL("./shop-settle-paylink.test.mjs", import.meta.url), "utf8"), /no other main button than « Pay »/);
 });
 test("texts of N11: both languages with the same {variables}; short, polite, no code or business word", () => {
@@ -284,9 +289,9 @@ const custom = (mod, right) => person("none", [`${mod}:open`, `${mod}:${right}`]
 /** The actions the network touches, by module, with the right each asks. */
 const NET_ACTIONS = {
   "network.pair": ["netInvite", "netCancelInvite", "netPreview", "netJoin", "netApprove", "netEnd", "netSuspend", "netReconfirm", "netReadTerms", "netAcceptTerms", "netRevokeKey"],
-  "network.orders": ["netResend", "netOrderAccept", "netOrderRefuse", "netOrderShip", "netOrderDeliver", "netOrderHold", "netProofSend", "netProofApprove", "netProofChange", "deskNew", "deskReply", "deskResolve", "deskClose", "deskResend"],
+  "network.orders": ["netResend", "netOrderAccept", "netOrderRefuse", "netOrderShip", "netOrderDeliver", "netOrderHold", "designAnswer", "deskNew", "deskReply", "deskResolve", "deskClose", "deskResend"],
   "supplier.manage": ["saveWorkshop", "saveSupplierProduct"],
-  manage: ["makeProduct", "setPublished"],
+  manage: ["makeProduct", "setPublished", "designSubmit", "designWithdraw"],
   setup: ["refund", "eraseNow"],
 };
 test("rights matrix (actions): each network action asks its own right; owner and Administration act; Editorial never; a custom role with ONE right acts only with that right", () => {

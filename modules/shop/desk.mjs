@@ -4,7 +4,8 @@
 //
 // A TICKET exists on both shops with the same id: { id, pairingId, type, orderId, number (local), subject, createdBy, createdAt, state, epoch, resolvedBy, resolvedAt,
 // outSeq, inSeq, lastFrom, lastAt, linkedTo }. Three types: "order" (made by itself with each network order, on both sides: its id is "o" + the order's id),
-// "design" and "problem" (written by a person). Its MESSAGES are append-only: { ticketId, pairingId, from: "me" | "peer", seq, text, at, epoch, reopen, sent }.
+// "design" (made by itself with each DESIGN negotiated before a product goes on sale, on both sides: its id is "g" + the design's id, netdesign.mjs; or written by
+// a person) and "problem" (written by a person). Its MESSAGES are append-only: { ticketId, pairingId, from: "me" | "peer", seq, text, at, epoch, reopen, sent }.
 // Each shop numbers ITS OWN messages of a ticket 1, 2, 3... (`seq`, signed). The other shop applies them in that order only: an older one again answers OK
 // (idempotent), a gap answers « need <n> » in the signed answer and the sender sends again what is missing from its own copy (a message is never invented).
 // Neither shop can change or delete a message of the other: there is no such message. Deleting here (end of a pairing) deletes here only.
@@ -80,7 +81,7 @@ export function plainText(raw, max = TEXT_MAX, multiline = true) {
   return t.trim().slice(0, max);
 }
 /** A short random id (letters and digits first). */
-const newId = () => { for (;;) { const s = randomBytes(12).toString("base64url"); if (/^[A-Za-np-z0-9]/.test(s)) return s; } };   // never "o" first: that is the mark of an ORDER ticket (`o<netOrderId>`)
+const newId = () => { for (;;) { const s = randomBytes(12).toString("base64url"); if (/^[A-Za-fh-np-z0-9]/.test(s)) return s; } };   // never "o" or "g" first: the marks of an ORDER ticket (`o<netOrderId>`) and of a DESIGN ticket (`g<designId>`)
 const fold = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 /** The live search: plain words found in the texts (ctx.search when the core offers it). Never a regular expression; the query is bounded. */
 export function matches(ctx, parts, raw) {
@@ -350,6 +351,15 @@ export async function orderTicket(ctx, { pairingId, netOrderId, title }, now = D
   } catch { return null; }
 }
 
+/** The ticket of a design (type « design »), made by itself on both sides with the same id: "g" + the design's id. Idempotent. Called by netdesign.mjs. */
+export async function designTicket(ctx, { pairingId, designId, title }, now = Date.now()) {
+  try {
+    const id = `g${designId}`;
+    if (!TID.test(id)) return null;
+    return (await addTicket(ctx, { id, pairingId, type: "design", orderId: "", designId, subject: plainText(title, SUBJECT_MAX, false), createdBy: "system", createdAt: now })).ticket;
+  } catch { return null; }
+}
+
 // ── What the other shop sends (after every check of pairing.mjs onSigned) ─────────────────────────────────────
 /** A message body as the other shop sent it: known fields only, bounded. Null when anything is out of bounds, or when it carries files (text only in this beta). */
 function readMsg(b, now) {
@@ -404,6 +414,11 @@ async function onMsg(ctx, peer, b0, now) {
     // the ticket of an order this shop knows: made here now if it was not yet
     const o = await Net.order(ctx, b.ticketId.slice(1));
     if (o?.pairingId === peer.id) t = await orderTicket(ctx, { pairingId: peer.id, netOrderId: b.ticketId.slice(1), title: o.title }, now);
+  }
+  if (!t && b.ticketId.startsWith("g")) {
+    // the ticket of a design this shop knows: made here now if it was not yet
+    const g = await Net.design(ctx, b.ticketId.slice(1));
+    if (g?.pairingId === peer.id) t = await designTicket(ctx, { pairingId: peer.id, designId: b.ticketId.slice(1), title: g.title }, now);
   }
   if (!t) return no("refused");
   return applyMsg(ctx, peer, t, b, now);

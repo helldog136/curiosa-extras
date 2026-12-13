@@ -76,6 +76,9 @@ function netLookOf(n) {
   if (z && typeof z === "object" && [z.x, z.y, z.w, z.h].every(bp) && z.w > 0 && z.h > 0 && z.x + z.w <= 10_000 && z.y + z.h <= 10_000) out.zone = { x: z.x, y: z.y, w: z.w, h: z.h };
   if (typeof n.visual === "string" && VISUAL_URL.test(n.visual)) out.visual = n.visual;
   if (n.rights === true) out.rights = true;   // the person said, when creating it, that they may have this visual printed (sent with every network order)
+  // its design (netdesign.mjs): the id of the design negotiated with the workshop, and its key once VALIDATED ("" before): an order names both
+  const d = n.design;
+  if (d && typeof d === "object" && /^[A-Za-z0-9][A-Za-z0-9_-]{15,63}$/.test(String(d.id)) && (d.key === "" || /^[0-9a-f]{64}$/.test(String(d.key)))) out.design = { id: d.id, key: d.key };
   return out;
 }
 const wholeOrNaN = (v) => (typeof v === "number" ? v : typeof v === "string" && /^\d{1,9}$/.test(v.trim()) ? Number(v) : NaN);

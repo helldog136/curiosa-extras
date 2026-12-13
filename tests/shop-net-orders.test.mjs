@@ -17,6 +17,7 @@ import { SELLER, openShop, TERMS_ID } from "./helpers/shopOpen.mjs";
 import { adminPageErgonomicsProblems, errorMessageProblems, forbiddenWords, labelProblems, toneProblems, conditionalWording, fillerPhrases } from "./helpers/ergonomics.mjs";
 import { decideAdminAction } from "@/core/modules/adminActionAccess";
 import { rightsCatalogue, systemRights } from "@/core/auth/rights";
+import { designValidated } from "./helpers/netDesign.mjs";
 
 const L = await import("../modules/shop/lib.mjs");
 const Net = await import("../modules/shop/net.mjs");
@@ -40,8 +41,6 @@ const HOSTS = { "etoile.example.test": PUBLIC_V4, "lune.example.test": PUBLIC_V6
 Addr.hooks.resolve = fakeResolver(HOSTS);
 const FEES = "1.00 + 10 %";
 const TPL = "/uploads/00000000-0000-4000-8000-000000000001.png";
-/** The workshop's own preview of a proof (N8): an image sent to the workshop's site by a person of the workshop. */
-const PREVIEW = "/uploads/00000000-0000-4000-8000-0000000000a1.png";
 const SHIPPING = { mode: "zones", homeCountry: "BE", prices: { home: 500, europe: 1000, world: null }, taxRate: 0, flat: 0, pickupInfo: "" };
 /** The customer: invented, and looked for everywhere it must not be. */
 const CUSTOMER = { firstName: "Camille", lastName: "Sentinelle", email: "camille.sentinelle@example.org", address: "7 Rue Imaginaire, 1000 Bruxelles", country: "BE" };
@@ -113,7 +112,7 @@ async function at(ms, fn) {
 async function world({ locale = "en" } = {}) {
   const visual = art();
   const net = { sent: [], down: new Set(), lose: new Set(), forge: new Map(), files: new Map([["lune.example.test", new Map([[visual, { type: "image/png", text: PNG_TEXT }]])], ["autre.example.test", new Map()]]) };
-  const S = shop("etoile_nord", "etoile.example.test", { supplier: true, uploads: [PREVIEW] }), C = shop("lune_douce", "lune.example.test", { settings: { paymentFeesWorstCase: FEES }, uploads: [visual, art()], locale });
+  const S = shop("etoile_nord", "etoile.example.test", { supplier: true }), C = shop("lune_douce", "lune.example.test", { settings: { paymentFeesWorstCase: FEES }, uploads: [visual, art()], locale });
   link([S, C], net);
   const ids = await pairUp(S, C);
   const r = D.normaliseProduct({ title: "Tote", price: "40.00", stockMode: "unlimited", published: "on" });
@@ -126,6 +125,7 @@ async function world({ locale = "en" } = {}) {
   const made = await run(C, "makeProduct", { ...values, visual: JSON.stringify([{ src: visual }]), rights: "on", price: "80.00" });
   assert.equal(made.ok, (locale === "fr" ? FR : EN).makeCreated, JSON.stringify(made));
   const cid = qs(made.redirect).preview;
+  await designValidated(S, C, cid);   // the design validated by the workshop before « Put on sale » (T-084)
   assert.ok((await run(C, "setPublished", { id: cid, enabled: "1" })).ok);
   return { S, C, ...ids, pid, cid, visual, net };
 }
@@ -143,18 +143,15 @@ async function buy(w, qty = 1) {
 const netOrders = async (s, role) => (await NO.listNetOrders(s.ctx)).filter((x) => !role || x.role === role);
 const outbox = (s) => s.ctx.api.store.dump("netOutbox");
 async function flushBoth(w, now = Date.now()) { await NO.settle(); await NO.flush(w.C.ctx, now); await NO.flush(w.S.ctx, now); await NO.settle(); }
-/** The first order of a visual (N8): the workshop sends a proof, the shop that sells approves it; the order is then accepted on both sides. */
-async function proofApproved(w) {
+/** The workshop accepts the order in one click (the design was validated before the sale: no preview per order); accepted on both sides. */
+async function acceptedNow(w) {
   const sx = (await netOrders(w.S, "workshop")).find((x) => x.state === "requested");
-  assert.equal((await NO.sendProof(w.S.ctx, sx, { preview: PREVIEW })).ok, true);
-  await flushBoth(w);
-  const cx = (await netOrders(w.C, "client")).find((x) => x.id === sx.id);
-  assert.equal((await NO.approveProof(w.C.ctx, cx)).ok, true);
+  assert.equal((await NO.accept(w.S.ctx, sx)).ok, true);
   await flushBoth(w);
 }
 
 // ── 1. The whole path ─────────────────────────────────────────────────────────────────────────────────────────
-test("happy path: paid → sent through the outbox → proof sent and approved (N8) → shipped → delivered → erased after the delay → receipt; nothing personal where it must not be", async () => {
+test("happy path: paid → sent through the outbox → accepted in one click (the design was validated before the sale, T-084) → shipped → delivered → erased after the delay → receipt; nothing personal where it must not be", async () => {
   const w = await world();
   const { S, C } = w;
   const orderId = await buy(w, 2);
@@ -168,28 +165,25 @@ test("happy path: paid → sent through the outbox → proof sent and approved (
   assert.deepEqual([sx.id, sx.state, sx.qty, sx.unitCents, sx.currency], [cx.id, "requested", 2, 4000, "EUR"], "the amounts come from the workshop's own quote");
   assert.deepEqual(sx.delivery, { name: "Camille Sentinelle", address: CUSTOMER.address, country: "BE" }, "minimal: no e-mail, no phone");
   assert.ok(!JSON.stringify(sx).includes(CUSTOMER.email));
-  assert.equal(sx.artwork.url, `https://lune.example.test${w.visual}`, "read from the shop that sold, under its pinned address");
+  assert.equal(sx.artwork.url, `https://lune.example.test${w.visual}`, "the visual of the validated design, read from the shop that sold under its pinned address");
+  assert.equal(sx.designId, cx.design.id, "the order names its design"); assert.equal(sx.designKey, cx.design.key);
   assert.equal(sx.rights, true);
-  assert.equal(await NO.toProofCount(S.ctx), 1, "a proof to send (a visual never approved: N8)");
-  assert.equal(await NO.toAcceptCount(S.ctx), 0, "not an order to accept as well: one fact, one count");
+  assert.equal(await NO.toAcceptCount(S.ctx), 1, "an order to accept: one fact, one count");
   assert.equal(await def.dashboard.tasks["net-accept"](S.ctx), 1, "the dashboard task « Orders to make »");
   // the e-mail to the workshop: « New order to accept » and a link, nothing about the customer
   await M.flush(S.ctx); await M.settle();
-  const mails = S.ctx.calls.mail;
+  const mails = S.ctx.calls.mail.filter((m) => m.subject !== EN.designMailSubject);   // the design's e-mail came before the sale
   assert.equal(mails.length, 1); assert.equal(mails[0].subject, EN.netMailSubject);
   assert.match(mails[0].text, /\/admin\/instances\//);
-  // the workshop's section and the window: the proof first (N8), then the shop that sells approves it in one click
+  // the workshop's section and the window: accept in one click, no preview per order
   const page = await panel(S);
   const table = page.find((b) => b.type === "table" && !b.tab && b.columns.includes(EN.netColShop));
   assert.equal(table.searchable, true); assert.equal(table.pageSize, 50);
-  assert.equal(table.rows[0][2].text, EN.netState_toProof);
+  assert.equal(table.rows[0][2].text, EN.netState_toAccept);
   assert.deepEqual(problems(page), []);
-  const dlg = (await panel(S, { no: sx._row })).find((b) => b.action === "netProofSend");
-  assert.equal(dlg.presentation, "dialog"); assert.equal(dlg.submitLabel, EN.netProofSend);
-  assert.deepEqual(await run(S, "netOrderAccept", { id: sx._row }), { error: EN.netNotWaiting }, "no accept without a proof the first time");
-  assert.deepEqual(await run(S, "netProofSend", { id: sx._row, preview: JSON.stringify([{ src: PREVIEW }]), note: "4 thread colours" }), { ok: EN.netProofSent });
-  await flushBoth(w);
-  assert.deepEqual(await run(C, "netProofApprove", { id: (await netOrders(C, "client"))[0]._row }), { ok: EN.netProofApproved, redirect: "?" });
+  const dlg = (await panel(S, { no: sx._row })).find((b) => b.action === "netOrderAccept");
+  assert.equal(dlg.presentation, "dialog"); assert.equal(dlg.submitLabel, EN.netAccept);
+  assert.deepEqual(await run(S, "netOrderAccept", { id: sx._row }), { ok: EN.netOrderAccepted });
   await flushBoth(w);
   assert.equal((await netOrders(S, "workshop"))[0].state, "accepted");
   assert.equal((await netOrders(C, "client"))[0].state, "accepted");
@@ -202,9 +196,10 @@ test("happy path: paid → sent through the outbox → proof sent and approved (
   assert.deepEqual(await run(S, "netOrderDeliver", { id: sx._row }), { ok: EN.netOrderDelivered });
   await flushBoth(w);
   assert.equal((await netOrders(C, "client"))[0].state, "delivered");
-  // the visual's token is withdrawn once delivered
+  // no token opens the visual any more: the design's token was withdrawn when the design was validated, and an order never makes one
   const route = await ROUTES["net/artwork"](new Request(`https://lune.example.test/m/${C.key}/net/artwork?t=${"a".repeat(43)}`), C.ctx);
   assert.equal(route.status, 404);
+  assert.equal(C.ctx.api.store.dump("netArtTokens").length, 1, "one token, the design's");
   assert.ok(C.ctx.api.store.dump("netArtTokens").every((r) => r.data.revoked === true));
   // erased after the delay (30 days by default), unless kept for a dispute; then the receipt
   const end = (await netOrders(S, "workshop"))[0].endedAt;
@@ -227,7 +222,7 @@ test("dispute: an order kept for a dispute is not erased while its hold lasts; t
   const w = await world();
   await buy(w); await flushBoth(w);
   const [sx] = await netOrders(w.S, "workshop");
-  await proofApproved(w); assert.deepEqual(await run(w.S, "netOrderDeliver", { id: sx._row }), { ok: EN.netOrderDelivered });
+  await acceptedNow(w); assert.deepEqual(await run(w.S, "netOrderDeliver", { id: sx._row }), { ok: EN.netOrderDelivered });
   assert.deepEqual(await run(w.S, "netOrderHold", { id: sx._row, hold: "on" }), { ok: EN.saved });
   await at(Date.now() + NO.DISPUTE_HOLD_MS - L.DAY, () => NO.runRetention(w.S.ctx));
   assert.equal((await netOrders(w.S, "workshop"))[0].delivery.name, "Camille Sentinelle");
@@ -261,23 +256,21 @@ test("refusal: a reason AND at least one idea, each said under its field; then t
   const banner = cp.find((b) => b.type === "banner" && b.text.includes("cannot make order"));
   assert.ok(banner.text.includes(EN.netReason_rights) && banner.text.includes("A drawing of your own"), "what happened and the workshop's idea, in plain words");
   assert.equal(banner.href, `?refund=${orderId}`, "the way to the existing refund window");
-  assert.ok(C_tokenRevoked(w), "the visual's token is withdrawn");
+  assert.ok(C_tokenRevoked(w), "no token of the visual is open");
   // a refused order is not accepted later
   assert.deepEqual(await run(w.S, "netOrderAccept", { id: sx._row }), { error: EN.netNotWaiting });
 });
 const C_tokenRevoked = (w) => w.C.ctx.api.store.dump("netArtTokens").every((r) => r.data.revoked === true);
 
 // ── 3. What the workshop refuses ──────────────────────────────────────────────────────────────────────────────
-/** A body as the shop that sells builds it, and a valid token for its visual. */
+/** A body as the shop that sells builds it: the quote, the line, the validated design (its id and key), the minimal delivery. */
 async function body(w, over = {}) {
-  const q = D.netOf(await D.getProduct(w.C.ctx, w.cid)).quote;
-  const token = crypto.randomBytes(32).toString("base64url");
-  const path = over.path ?? w.visual;
-  w.C.ctx.api.store.seed([{ collection: "netArtTokens", key: L.hashToken("netart", token), data: { netOrderId: "x", path: D.VISUAL_URL.test(path) ? path : w.visual, expiresAt: Date.now() + NO.TOKEN_TTL_MS, revoked: false } }]);
-  return { netOrderId: over.netOrderId ?? Net.newMessageId(), quote: over.quote ?? q, lines: [{ workshopProductId: q.productId, optionId: q.variantId, qty: 1 }], artwork: { path, token, expiresAt: Date.now() + NO.TOKEN_TTL_MS }, delivery: { name: "Camille Sentinelle", address: CUSTOMER.address, country: "BE" }, artworkRights: true };
+  const n = D.netOf(await D.getProduct(w.C.ctx, w.cid));
+  const q = n.quote;
+  return { netOrderId: over.netOrderId ?? Net.newMessageId(), quote: over.quote ?? q, lines: [{ workshopProductId: q.productId, optionId: q.variantId, qty: 1 }], design: over.design ?? { ...n.design }, delivery: { name: "Camille Sentinelle", address: CUSTOMER.address, country: "BE" }, artworkRights: true, ...(over.extra ?? {}) };
 }
 const send = async (w, b) => Pair.sendSigned(w.C.ctx, await Pair.getPairing(w.C.ctx, w.c), "order", "order", b);
-test("refused by the workshop, with one fixed answer each: a changed quote, an expired quote, the same quote twice, a visual of another site, of the wrong type, too big", async () => {
+test("refused by the workshop, with one fixed answer each: a changed quote, an expired quote, the same quote twice, an unknown field, a design that is not the validated one", async () => {
   const w = await world();
   const ok = await send(w, await body(w));
   assert.equal(ok.ok, true, JSON.stringify(ok));
@@ -293,17 +286,18 @@ test("refused by the workshop, with one fixed answer each: a changed quote, an e
   // expired: the same message two weeks later
   const late = await at(Date.now() + 15 * L.DAY, async () => send(w2, await body(w2)));
   assert.deepEqual([late.ok, late.code], [false, "refused"]);
-  // the visual: another site, another folder, the wrong type, too big
-  for (const path of [`https://autre.example.test${art()}`, `//autre.example.test${art()}`, "/uploads/../secret.png", art("gif")]) {
-    const r = await send(w2, await body(w2, { path }));
-    assert.deepEqual([r.ok, r.code], [false, "refused"], path);
+  // the body is strict: a visual (the old way), or any other unknown field, refuses the whole message
+  for (const extra of [{ artwork: { path: w2.visual, token: "a".repeat(43), expiresAt: Date.now() } }, { note: "hello" }]) {
+    const r = await send(w2, await body(w2, { extra }));
+    assert.deepEqual([r.ok, r.code], [false, "refused"], Object.keys(extra)[0]);
   }
-  const notPng = art();
-  w2.net.files.get("lune.example.test").set(notPng, { type: "image/png", text: "GIF89a" + "x".repeat(100) });
-  assert.equal((await send(w2, await body(w2, { path: notPng }))).code, "refused", "the content is not a PNG");
-  const big = art();
-  w2.net.files.get("lune.example.test").set(big, { type: "image/png", text: PNG_TEXT + "x".repeat(NO.ARTWORK_MAX_BYTES) });
-  assert.equal((await send(w2, await body(w2, { path: big }))).code, "refused", "too big");
+  // the design: another key, an unknown id, no design: the fixed answer « design »
+  const n2 = D.netOf(await D.getProduct(w2.C.ctx, w2.cid));
+  for (const design of [{ id: n2.design.id, key: "0".repeat(64) }, { id: Net.newMessageId(), key: n2.design.key }]) {
+    const r = await send(w2, await body(w2, { design }));
+    assert.deepEqual([r.ok, r.code], [false, "design"], JSON.stringify(design));
+  }
+  assert.deepEqual((await send(w2, await body(w2, { design: "none" }))).code, "refused", "no design object: malformed");
   assert.equal((await netOrders(w2.S, "workshop")).length, 0, "none of them was kept");
   // and none of them used the quote: the right order still goes through
   assert.equal((await send(w2, await body(w2))).ok, true);
@@ -494,17 +488,17 @@ test("mutation: the order kept without marking its quote used takes the same quo
   assert.equal((await Mut.onMessage(w2.S.ctx, sp2, env(await body(w2)))).ok, true);
   assert.equal((await Mut.onMessage(w2.S.ctx, sp2, env(await body(w2)))).ok, true, "the mutant takes the same quote twice");
 });
-test("mutation: the visual read without checking its path is fetched from another site", async () => {
+test("mutation: the visual (of a design) read without checking its path is fetched from another site", async () => {
   const w = await world();
   const sp = await Pair.getPairing(w.S.ctx, w.s);
   const evil = art();
   w.net.files.get("autre.example.test").set(evil, { type: "image/png", text: PNG_TEXT });
-  const b = await body(w, { path: `https://autre.example.test${evil}` });
+  const a = { path: `https://autre.example.test${evil}`, token: "a".repeat(43), expiresAt: Date.now() + L.DAY };
   // a shop that sells and lies about its visual (it answers the token with that path)
-  w.net.forge.set(`lune.example.test/m/${w.C.key}/net/artwork`, { ok: true, path: b.artwork.path });
-  assert.deepEqual(await NO.onMessage(w.S.ctx, sp, env(b)), { ok: false, code: "refused" }, "the real file reads only under the pinned address");
+  w.net.forge.set(`lune.example.test/m/${w.C.key}/net/artwork`, { ok: true, path: a.path });
+  assert.deepEqual(await NO.fetchArtwork(w.S.ctx, sp, a), { ok: false, code: "refused" }, "the real file reads only under the pinned address");
   const Mut = await mutant("netorder.mjs", 'if (!ART_PATH.test(art.path)) return no("refused");', "");
-  const r = await Mut.onMessage(w.S.ctx, sp, env({ ...b, netOrderId: Net.newMessageId() }));
+  const r = await Mut.fetchArtwork(w.S.ctx, sp, a);
   assert.equal(r.ok, true, "the mutant reads a file of another site");
   assert.ok(w.net.sent.some((m) => m.url.startsWith("https://autre.example.test/")));
 });
