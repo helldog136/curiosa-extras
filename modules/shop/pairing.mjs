@@ -1,4 +1,4 @@
-// Shop (beta): PAIRING of two shops (the workshop that makes, the shop that sells) and the kill switches of the link. Server side only: the screens come later.
+// Shop (beta): PAIRING of two shops (the workshop that makes, the shop that sells) and the kill switches of the link. The screens are in pairadmin.mjs.
 // Read with net.mjs (the signed envelope), netaddr.mjs (is an address safe) and netroutes.mjs (the four routes).
 //
 // The three steps (a workshop S, a shop C that wants to sell its products):
@@ -361,13 +361,13 @@ export async function createInvite(ctx, now = Date.now()) {
     await ctx.api.store.add("invites", { id, codeSeal: sealInvite(site, id, Net.hashCode(code)), expiresAt: now + INVITE_TTL_MS, usedAt: null, createdAt: now }, { key: id });
     await log(ctx, "shop.net.invited");
     await touchClock(ctx, now);
-    return { ok: true, code, link: `${myBase(ctx)}/net/terms#${code}`, expiresAt: now + INVITE_TTL_MS };
+    return { ok: true, id, code, link: `${myBase(ctx)}/net/terms#${code}`, expiresAt: now + INVITE_TTL_MS };
   });
 }
-/** Withdraw an open invite (by its id). */
+/** Withdraw an open invite (by its id). A used, expired or withdrawn one: { ok: false }. */
 export async function cancelInvite(ctx, id, now = Date.now()) {
   const r = typeof id === "string" ? await ctx.api.store.getByKey("invites", id) : null;
-  if (!r || r.data.usedAt) return { ok: false };
+  if (!r || r.data.usedAt || Number(r.data.expiresAt) <= now) return { ok: false };
   await ctx.api.store.update(r.id, { ...r.data, expiresAt: Math.min(Number(r.data.expiresAt), now) });
   return { ok: true };
 }

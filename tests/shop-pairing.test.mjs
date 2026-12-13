@@ -162,7 +162,8 @@ test("the admin actions need the right network.pair (Administration only, sensit
   assert.equal((await Pair.listInvites(S.ctx)).length, 0);
   S.ctx.can = () => true;
   const r = await Admin.adminActions.netInvite.run(S.ctx, {});
-  assert.match(r.ok, /^Pairing code [A-Z]{3}-/);
+  assert.equal(r.ok, EN.netInviteReady);
+  assert.match(r.redirect, /^\?tab=pairings&invite=[a-z2-7]{16}$/, "the code is not in the address: only the invite's random id");
 });
 
 test("a link copied by a third shop gives nothing without the workshop's approval of THAT request", async () => {

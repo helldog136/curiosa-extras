@@ -46,7 +46,7 @@ const search = (table, text) => table.rows.filter((r) => fold(text).split(/\s+/)
 
 // ── The tab ─────────────────────────────────────────────────────────────────────────────────────────────────────
 test("the tab: declared by the manifest, every block of it asks for it, and only the people who manage the shop see it", async () => {
-  assert.deepEqual(manifest.tabs, [{ id: "promos", label: { en: "Promo codes", fr: "Codes promo" }, panel: true }, { id: "workshop", label: { en: "Workshop", fr: "Atelier" }, panel: true }]);
+  assert.deepEqual(manifest.tabs, [{ id: "promos", label: { en: "Promo codes", fr: "Codes promo" }, panel: true }, { id: "workshop", label: { en: "Workshop", fr: "Atelier" }, panel: true }, { id: "pairings", label: { en: "Paired shops", fr: "Boutiques jumelées" }, panel: true }]);
   const ctx = mk();
   const blocks = inTab(await panel(ctx));
   assert.deepEqual(blocks.map((b) => b.type), ["markdown", "links", "table"]);
