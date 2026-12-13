@@ -365,10 +365,11 @@ test("texts: neutral and polite in French (vous, no « Veuillez »), and every m
 
 // ── 6. Nothing leaves the shop ───────────────────────────────────────────────────────────
 test("nothing of the workshop is exposed: only the terms document leaves through the shop network, no tool for an assistant, and no public page, cart, tracking page or export carries a supplier field", async () => {
-  assert.deepEqual(Object.keys(def.routes).sort(), ["add", "cart", "checkout", "net/pair", "net/revoke", "net/suspend", "net/terms", "pay", "promo", "remove"], "the routes of the shop and the four of the shop network, no other");
+  assert.deepEqual(Object.keys(def.routes).sort(), ["add", "cart", "checkout", "net/catalog", "net/pair", "net/quote", "net/revoke", "net/suspend", "net/terms", "pay", "promo", "remove"], "the routes of the shop and the six of the shop network, no other");
   assert.equal(def.mcp, undefined); assert.equal(manifest.mcp, undefined); assert.ok(!(manifest.permissions ?? []).includes("mcp"));
   assert.equal(Object.keys(manifest.i18n?.fr ?? {}).some((k) => k.startsWith("mcp.")), false);
-  assert.deepEqual(Object.keys(def).sort(), ["adminActions", "adminBadge", "adminDownloads", "adminPanel", "hooks", "page", "routes", "services", "tasks"], "the module hands the core no new entry point");
+  assert.deepEqual(Object.keys(def).sort(), ["adminActions", "adminBadge", "adminDownloads", "adminPanel", "dashboard", "hooks", "page", "routes", "services", "tasks"], "the module hands the core no new entry point (the dashboard only counts pairings to check)");
+  assert.deepEqual(Object.keys(def.dashboard), ["tasks"]); assert.deepEqual(Object.keys(def.dashboard.tasks), ["pairings", "workshop-price"]);
   assert.deepEqual(Object.keys(def.services), ["payment.consumer"], "no new service offered to other modules");
   assert.deepEqual(Object.keys(def.adminDownloads), ["customerData"]);
   assert.deepEqual((manifest.offers ?? []).map((o) => o.service), ["payment.consumer"]);

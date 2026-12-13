@@ -162,7 +162,8 @@ test("the admin actions need the right network.pair (Administration only, sensit
   assert.equal((await Pair.listInvites(S.ctx)).length, 0);
   S.ctx.can = () => true;
   const r = await Admin.adminActions.netInvite.run(S.ctx, {});
-  assert.match(r.ok, /^Pairing code [A-Z]{3}-/);
+  assert.equal(r.ok, EN.netInviteReady);
+  assert.match(r.redirect, /^\?tab=pairings&invite=[a-z2-7]{16}$/, "the code is not in the address: only the invite's random id");
 });
 
 test("a link copied by a third shop gives nothing without the workshop's approval of THAT request", async () => {
@@ -297,7 +298,10 @@ test("a paused source or a paused whole shop never stops a SIGNED message from t
 
 test("a paired shop has its own limit of signed messages: above it the fixed answer 'limit', counted as abuse, nothing more stored; closing messages still pass", async () => {
   assert.equal(Pair.SIGNED_PER_HOUR, 120);
-  assert.equal(Pair.MAX_STORED_IDS, 2000);
+  // reserve N-2: an active workshop is not throttled by the ids it keeps; a hard ceiling stays
+  assert.equal(Pair.MAX_STORED_IDS, Pair.IDS_PER_DAY * 7);
+  assert.ok(Pair.MAX_STORED_IDS > 2000 && Pair.MAX_STORED_IDS <= Pair.MAX_STORED_IDS_CEILING);
+  assert.equal(Pair.MAX_STORED_IDS_CEILING, 20_000);
   const S = shop("etoile_nord", "etoile.example.test", { supplier: true }), C = shop("lune_douce", "lune.example.test");
   link([S, C]);
   const { s, c } = await pairUp(S, C);
@@ -322,6 +326,9 @@ test("a paired shop has its own limit of signed messages: above it the fixed ans
   const q = await pairUp(T, D);
   const tp = await one(T, q.s);
   const { _row, ...data } = tp;
+  // 2500 ids kept this week (above the old cap of 2000): an active workshop still passes
+  await T.ctx.api.store.update(_row, { ...data, traffic: { since: Date.now() - 2 * 3_600_000, count: 0, idDays: { [String(Math.floor(Date.now() / DAY))]: 2500 } } });
+  assert.equal((await ping(D, q.c)).ok, true, "2500 ids kept: not throttled any more");
   await T.ctx.api.store.update(_row, { ...data, traffic: { since: Date.now() - 2 * 3_600_000, count: 0, idDays: { [String(Math.floor(Date.now() / DAY))]: Pair.MAX_STORED_IDS } } });
   assert.equal((await ping(D, q.c)).ok, false, "too many ids kept: refused");
   await T.ctx.api.store.update(_row, { ...data, traffic: { since: Date.now() - 2 * 3_600_000, count: 0, idDays: { [String(Math.floor((Date.now() - 8 * DAY) / DAY))]: Pair.MAX_STORED_IDS } } });

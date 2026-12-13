@@ -14,6 +14,8 @@ const Ret = await import(`./retention.mjs${v}`);
 const X = await import(`./export.mjs${v}`);
 const Promo = await import(`./promo.mjs${v}`);
 const Pairing = await import(`./pairing.mjs${v}`);
+const PairAdmin = await import(`./pairadmin.mjs${v}`);
+const Cat = await import(`./netcatalog.mjs${v}`);
 
 /** Housekeeping, safe to replay: dead carts, old dead reservations, orders whose hold ended, ended uses of discount codes. */
 export async function cleanup(ctx, now = Date.now()) {
@@ -30,7 +32,8 @@ export default {
   adminActions: A.adminActions,
   adminBadge: A.adminBadge,
   adminDownloads: X.adminDownloads,
+  dashboard: { tasks: { pairings: (ctx) => PairAdmin.taskCount(ctx), "workshop-price": (ctx) => Cat.priceChangedCount(ctx) } },   // requests to approve and pairings to confirm again (right network.pair); products paused because a workshop's price went up (right manage)
   services: { "payment.consumer": { notify: (ctx, args) => Pay.consumer.notify(ctx, args) } },
-  tasks: { cleanup: { everyMinutes: 5, run: (ctx) => cleanup(ctx) }, payments: { everyMinutes: 5, run: async (ctx) => { await Pay.pollOpenPayments(ctx); await Pay.pollOtherAttempts(ctx); } }, retention: { everyMinutes: 60, run: (ctx) => Ret.runRetention(ctx) }, mail: { everyMinutes: 2, run: (ctx) => Mail.flush(ctx) } },
+  tasks: { cleanup: { everyMinutes: 5, run: (ctx) => cleanup(ctx) }, payments: { everyMinutes: 5, run: async (ctx) => { await Pay.pollOpenPayments(ctx); await Pay.pollOtherAttempts(ctx); } }, retention: { everyMinutes: 60, run: (ctx) => Ret.runRetention(ctx) }, mail: { everyMinutes: 2, run: (ctx) => Mail.flush(ctx) }, netQuotes: { everyMinutes: 360, run: (ctx) => Cat.refreshQuotes(ctx) } },   // quotes of products made by a workshop that end soon
   hooks: { async onInstanceDelete(ctx) { L.forgetInstance(ctx.instance.key); } },
 };

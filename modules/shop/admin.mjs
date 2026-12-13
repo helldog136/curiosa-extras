@@ -16,7 +16,9 @@ const Ret = await import(`./retention.mjs${v}`);
 const PA = await import(`./promoadmin.mjs${v}`);
 const SA = await import(`./supplieradmin.mjs${v}`);
 const Sup = await import(`./supplier.mjs${v}`);
-const NA = await import(`./netadmin.mjs${v}`);   // the shop network: pairing actions (no screen yet)
+const NA = await import(`./netadmin.mjs${v}`);   // the shop network: pairing actions
+const PRA = await import(`./pairadmin.mjs${v}`);   // the shop network: the tab "Paired shops"
+const NP = await import(`./netprice.mjs${v}`);   // never at a loss: the floor of a product made by a workshop
 
 const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
 const one = (x) => (typeof x === "string" ? x : Array.isArray(x) ? String(x[0] ?? "") : "");
@@ -32,7 +34,7 @@ export async function adminPanel(ctx, { query } = {}) {
   if (idOk(one(q.variants))) return variantsPage(ctx, one(q.variants), one(q.variant));
   // A product or its stock is edited in a window above the list (the list keeps its search and place); the address stays the source of truth.
   const dialog = idOk(one(q.order)) ? await orderDialog(ctx, one(q.order)) : idOk(one(q.refund)) ? await refundDialog(ctx, one(q.refund), one(q.payment)) : one(q.seller) === "1" ? await sellerDialog(ctx) : one(q.payment) === "1" ? await paymentDialog(ctx) : Legal.DOCS.includes(one(q.legal)) ? await legalDialog(ctx, one(q.legal), one(q.fresh) === "1") : one(q.edit) === "new" || idOk(one(q.edit)) ? await productDialog(ctx, one(q.edit)) : idOk(one(q.stock)) ? await stockDialog(ctx, one(q.stock)) : Ship.MODES.includes(one(q.shipping)) ? await shippingDialog(ctx, one(q.shipping)) : idOk(one(q.supplier)) ? await SA.productDialog(ctx, one(q.supplier)) : [];
-  return [...dialog, ...(await overview(ctx)), ...(await PA.promoBlocks(ctx, q)), ...(await SA.workshopBlocks(ctx, q))];   // the "Promo codes" tab: its blocks carry `tab`, and its window opens from its own address (`?tab=promos&promo=…`)
+  return [...dialog, ...(await overview(ctx)), ...(await PA.promoBlocks(ctx, q)), ...(await SA.workshopBlocks(ctx, q)), ...(await PRA.pairingBlocks(ctx, q))];   // the "Promo codes" tab: its blocks carry `tab`, and its window opens from its own address (`?tab=promos&promo=…`)
 }
 
 async function overview(ctx) {
@@ -481,6 +483,15 @@ async function exportPage(ctx, id) {
 }
 
 const fail = (ctx, key) => ({ error: ctx.t(key) });
+/**
+ * A product made by a workshop is never sold at a loss: the sentence under the price says the minimum and what it covers (workshop price, shipping, worst-case
+ * payment fees, VAT, discounts included). Without the fees setting, nothing made by a workshop can be sold: the sentence says where to fill it in. "" = the price is fine.
+ */
+async function netPriceError(ctx, product, price) {
+  const f = await NP.productFloor(ctx, product);
+  if (f.ok) return price >= f.floor ? "" : ctx.t("errNetFloor", { min: formatMoney(f.floor, currencyOf(ctx), ctx.locale) });
+  return ctx.t(f.reason === "fees" || f.reason === "impossible" ? "errNetFees" : f.reason === "undelivered" ? "errNetUndelivered" : f.reason === "terms" ? "errNetTermsReview" : f.reason === "currency" ? "errNetCurrency" : "errNetQuote");
+}
 /** The right each action asks for, checked by the core before the action runs (`{ right, run }`: a person of a custom role with the right can act; a bare function would be for the Administration role only). */
 const RIGHT = { saveSeller: "setup", savePayment: "setup", saveLegal: "setup", refund: "setup", eraseNow: "setup", saveWorkshop: SA.RIGHT, saveSupplierProduct: SA.RIGHT };   // money out and erasing customer data: the sensitive right of the Administration, never the editing right
 const actions = {
@@ -541,6 +552,11 @@ const actions = {
     const r = D.normaliseProduct({ ...input, variants: undefined, costCents: undefined, marginBp: undefined }, existing);   // cost and margin are dormant in this version: nothing the browser sends can set them
     // The window never sends variants, so only these codes can come back; anything else would be a bug, answered with the general message rather than a missing text.
     if (r.errors) return { errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, PRODUCT_ERRORS.has(code) ? ctx.t(`err_${code}`) : ctx.t("saveFailed")])) };
+    if (r.value.net) {
+      const why = await netPriceError(ctx, { ...existing, ...r.value }, r.value.variants[0].price);
+      if (why) return { errors: { price: why } };
+      r.value.net = { ...r.value.net, held: "" };   // a price at or above the new floor: the pause for a price change is over (the person chooses on or off sale)
+    }
     // Photos: keep (claim) the new files, then release the ones taken out. A file that cannot be kept is said under the field, nothing is saved.
     const before = new Set((existing?.photos ?? []).map((x) => x.src)), after = new Set(r.value.photos.map((x) => x.src));
     for (const ph of r.value.photos) {
@@ -601,6 +617,11 @@ const actions = {
     const p = await D.getProduct(ctx, values.id);
     if (!p) return fail(ctx, "notFound");
     const { id, at, ...data } = p;
+    if (values.enabled === "1" && data.net) {
+      const why = await netPriceError(ctx, p, p.variants[0].price);
+      if (why) return { error: why };
+      data.net = { ...data.net, held: "" };
+    }
     await ctx.api.store.update(id, { ...data, status: values.enabled === "1" ? "published" : "draft" });
     return { ok: ctx.t("saved") };
   },
@@ -682,7 +703,7 @@ actions.refund = async (ctx, values) => {
   return fail(ctx, r.reason === "unknown" ? "notFound" : `errRefund_${r.reason}`);
 };
 Object.assign(actions, PA.actions, SA.actions);   // the discount-code screen: create / change, preview, switch, delete (all asked of the right to manage the shop)
-for (const name of Object.keys(NA.actions)) RIGHT[name] = "network.pair";   // the shop network: the sensitive right of the Administration (no screen yet, see netadmin.mjs)
+for (const name of Object.keys(NA.actions)) RIGHT[name] = "network.pair";   // the shop network: the sensitive right of the Administration (netadmin.mjs, screens in pairadmin.mjs)
 Object.assign(actions, NA.actions);
 export const adminActions = Object.fromEntries(Object.entries(actions).map(([name, run]) => [name, { right: RIGHT[name] ?? "manage", run }]));
 export async function adminBadge(ctx) {
