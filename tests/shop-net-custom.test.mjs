@@ -117,7 +117,8 @@ test("the window « Customer text »: off by default, three fields in view (swit
     const max = dlg.fields.find((f) => f.name === "max");
     assert.deepEqual([max.kind, max.min, max.max, max.placeholder, max.unit], ["number", 1, 60, "30", T.customUnit], "unit, bounds and the default shown (R20)");
     assert.ok(dlg.fields.find((f) => f.name === "label").example, "an example (R11)");
-    assert.ok(dlg.fields.find((f) => f.name === "enabled").help, "a validated design: the window says what a change costs");
+    assert.deepEqual(dlg.fields.filter((f) => f.help).map((f) => f.name), [], "no grey help in the window: the length field has no help of its own (its default and bounds are drawn by the field), once");
+    assert.ok(dlg.title.includes(T.designPlaceWarnOnSale) || dlg.title.includes(T.designPlaceWarnValidated), "a validated design: the loss-avoiding warning stays VISIBLE, in the title (R32)");
     assert.deepEqual(problems(await panel(w.C, { preview: w.cid, custom: "1" })), [], locale);
     // errors under their field, with an example (R22)
     const bad = await run(w.C, "designCustom", { id: w.cid, enabled: "on", label: "", max: "0" });
@@ -184,7 +185,10 @@ test("the customer's field: ONE field labelled with the shop's words, an example
   const id = `sh-custom-${w.cid}`;
   assert.equal((html.match(/name="custom"/g) ?? []).length, 1);
   assert.ok(html.includes(`<label for="${id}">${L.esc(LABEL)}</label>`), "a label tied to the field (R28)");
-  assert.ok(html.includes(L.esc(EN.customExample)) && html.includes(L.esc(EN.customNoPersonal)), "an example and the warning");
+  assert.ok(html.includes(`placeholder="${L.esc(EN.customExample)}"`) && html.includes(L.esc(EN.customNoPersonal)), "the example in the field, and the short warning");
+  const mine = html.slice(html.indexOf(`<p class="sh-custom">`), html.indexOf("</p>", html.indexOf(`<p class="sh-custom">`)));
+  assert.equal((mine.match(/class="sh-muted sh-block"/g) ?? []).length, 2, "two grey lines under the field at most: the short warning and the count (R32, R33)");
+  assert.ok(!mine.includes("-help"), "no third line");
   assert.ok(html.includes(`id="${id}-err" role="alert"`), "its error goes under it (R22)");
   assert.ok(html.includes(`data-max="12"`) && html.includes(L.esc(EN.customCount.replace("{n}", "0").replace("{max}", "12"))));
   assert.ok(!/maxlength/.test(html.slice(html.indexOf(id) - 200, html.indexOf(id) + 400)), "no browser limit that counts differently: the count and the server decide");
@@ -385,7 +389,7 @@ test("rights: « Save the customer text » is for owner and Administration and a
 // ── 8. Texts ──────────────────────────────────────────────────────────────────────────────────────────────────
 test("texts: both languages with the same keys and {variables}; labels short and without a colon; polite, plain, no technical or business word", () => {
   const keys = Object.keys(EN).filter((k) => /^custom|^mailCustomLine$/.test(k));
-  assert.equal(keys.length, 26);
+  assert.equal(keys.length, 25);
   const vars = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join();
   for (const k of keys) { assert.ok(k in FR, k); assert.equal(vars(FR[k]), vars(EN[k]), k); }
   const labels = ["customAdd", "customChange", "customTitle", "customSave", "customFEnabled", "customFLabel", "customFMax", "customFHint"];
@@ -444,6 +448,101 @@ test("the workshop's design page: the facts in words come before the frame (neve
     assert.doesNotMatch(items[1], / (?=\d)|\d %| %,/, `${locale}: no breakable space next to a number: ${items[1]}`);
     assert.ok(html.indexOf("data-place-summary") < html.indexOf("data-preview"), "the facts come before the frame");
   }
+  for (const l of ["en", "fr"]) {
+    const part = DA.placementText({ locale: l, t: (k, v) => (l === "fr" ? FR : EN)[k].replace(/\{(\w+)\}/g, (m, n) => v?.[n] ?? m) }, { x: 1000, y: 1500, w: 5000, h: 5000 }, { exact: true });
+    assert.ok(/\d\u00a0%/.test(part) && !/\d %/.test(part.split(" · ").at(-1)), `${l}: no break between a number and its unit: ${JSON.stringify(part)}`);
+    assert.ok(part.split(" · ").at(-1).length <= 30, `${l}: short enough for one or two lines at 390 px`);
+  }
   assert.equal(DA.keepWhole("at 10 %, 15 %"), "at 10 %, 15 %");
   assert.equal(DA.keepWhole("50 % × 50 % of the zone"), "50 % × 50 % of the zone");
+});
+
+// ── 9. The order window of the shop that sells shows the text ─────────────────────────────────────────────────
+const orderForm = async (s, id) => form(await panel(s, { order: id }), "saveOrder");
+test("order window of the shop that sells: the text under the shop's own label, as plain text (a hostile string stays text); in no table, journal or task; only for the right « manage »", async () => {
+  const HOSTILE = "<b>x</b>&\"'";
+  const w = await world();
+  await turnOn(w);
+  const { orderId } = await buyWith(w, HOSTILE);
+  const o = await D.getOrder(w.C.ctx, orderId);
+  const stored = o.lines[0].custom.text;
+  assert.ok(stored.includes("<b>"), "kept as the customer typed it (plain text); it is never read as HTML");
+  const f = await orderForm(w.C, orderId);
+  assert.ok(f.title.includes(`${LABEL}: ${stored}`), "label: text, one line");
+  assert.ok(!/[\n\r]/.test(f.title));
+  assert.equal(f.title.split(LABEL).length, 2, "once");
+  for (const one of ["manage", "network.orders", "supplier.manage", "network.pair", "email.view"]) {
+    w.C.ctx.can = (x) => x === one;
+    const shown = (await panel(w.C, { order: orderId })).some((b) => b.action === "saveOrder" && b.title.includes(stored));
+    assert.equal(shown, one === "manage", `${one}: the order window`);
+  }
+  w.C.ctx.can = () => true;
+  const main = JSON.stringify(await panel(w.C));
+  assert.ok(!main.includes(stored) && !main.includes("<b>"), "not in the page's lists, tables or banners");
+  assert.ok(!JSON.stringify(w.C.ctx.dumpLog()).includes("<b>"), "not in the journal");
+  assert.ok(!JSON.stringify(await Promise.all(Object.entries(def.dashboard.tasks).map(([, fn]) => fn(w.C.ctx)))).includes("<b>"), "not in a task");
+  // an erased order shows none
+  const erased = await D.getOrder(w.C.ctx, orderId);
+  await D.saveOrder(w.C.ctx, { ...erased, erased: true, lines: erased.lines.map(({ custom, ...l }) => l) });
+  assert.ok(!JSON.stringify(await panel(w.C, { order: orderId })).includes("<b>"), "erased: gone");
+});
+test("order window: an order without a text, and a product of the shop's own, show nothing more", async () => {
+  const w = await world();
+  await turnOn(w);
+  const { orderId } = await buyWith(w, "");
+  const f = await orderForm(w.C, orderId);
+  assert.ok(!f.title.includes(LABEL));
+});
+
+// ── 10. Runtime: the placeholders, and the cart's lifetime ────────────────────────────────────────────────────
+/** The client's way to write a cart line (modules/shop/scripts/shop.js), run as it is written there. */
+function clientLine(template, custom) {
+  const src = fs.readFileSync(new URL("scripts/shop.js", SHOP_DIR), "utf8");
+  const expr = src.match(/var typed = l\.custom && l\.custom\.text \? (\(T\.customLine[^\n]*?\)) : "";/)[1];
+  return new Function("T", "l", `return ${expr};`)({ customLine: template }, { custom });
+}
+test("placeholders at runtime, both languages: a label made of « {text} », « {label} », « $& » and « $1 » is shown as typed on the page, the cart line, the order page and the e-mail; no raw placeholder is left", async () => {
+  const LAB = "A {text} {label} $& $1";
+  const TXT = "Hi {label} $& {text}";
+  for (const locale of ["en", "fr"]) {
+    const T = locale === "fr" ? FR : EN;
+    const w = await world({ locale });
+    await turnOn(w, { ...ON, label: LAB, max: "40", hint: "" });
+    const page = (await def.page(w.C.ctx, {})).blocks.map((b) => b.html).join("");
+    const id = `sh-custom-${w.cid}`;
+    assert.ok(page.includes(`<label for="${id}">${L.esc(LAB)}</label>`), `${locale}: the label as typed`);
+    const outside = page.replace(/data-t="[^"]*"/, "");
+    assert.ok(!/\{label\}|\{text\}|\{n\}|\{max\}/.test(outside.replace(L.esc(LAB), "").replace(L.esc(TXT), "")), `${locale}: no raw placeholder on the page`);
+    const data = JSON.parse(page.match(/data-t="([^"]*)"/)[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;/g, "'"));
+    assert.equal(data.customLine, T.customLine, `${locale}: the template reaches the browser whole`);
+    assert.equal(clientLine(data.customLine, { label: LAB, text: TXT }), T.customLine.replace(/\{(label|text)\}/g, (m, k) => ({ label: LAB, text: TXT })[k]), `${locale}: the cart line`);
+    const want = T.customLine.replace(/\{(label|text)\}/g, (m, k) => ({ label: LAB, text: TXT })[k]);
+    const { orderId, token } = await buyWith(w, TXT);
+    const track = (await def.page(w.C.ctx, { segments: ["track", token] })).blocks.map((b) => b.html).join("");
+    assert.ok(track.includes(L.esc(want)), `${locale}: the order page`);
+    await M.flush(w.C.ctx); await M.settle();
+    const mail = w.C.ctx.calls.mail.find((m) => String(m.to).includes("camille"));
+    assert.ok(mail?.text?.includes(want), `${locale}: the e-mail`);
+    const win = (await panel(w.C, { order: orderId })).find((b) => b.action === "saveOrder");
+    assert.ok(win.title.includes(want), `${locale}: the order window`);
+  }
+});
+test("the cart's lifetime: an expired cart line is dropped together with its text (when the cart is used again, and by the sweep); the text is on no other row", async () => {
+  const w = await world();
+  await turnOn(w);
+  const t0 = Date.now() + 1000;
+  const first = await C_.addToCart(w.C.ctx, null, { productId: w.cid, variantId: "v1", qty: 1, custom: TEXT }, t0);
+  assert.equal(first.ok, true);
+  const dump = () => JSON.stringify(w.C.ctx.api.store.dump());
+  assert.ok(dump().includes(TEXT), "kept while the cart lives");
+  // the cart expires; a new add with the same cookie starts a new cart and the old line goes with its text
+  const t1 = t0 + 6 * 60_000 + 3_600_000 * 0;
+  const second = await C_.addToCart(w.C.ctx, first.token, { productId: w.cid, variantId: "v1", qty: 1, custom: "Autre texte" }, t1);
+  assert.equal(second.ok, true);
+  assert.ok(!dump().includes(TEXT), "the expired line's text is gone");
+  assert.ok(dump().includes("Autre texte"));
+  // an abandoned cart: the sweep removes it, text included, one hour after it expired
+  const t2 = t1 + 3_600_000 + 60 * 60_000 + 1;
+  assert.equal(await C_.sweepCarts(w.C.ctx, t2) >= 1, true);
+  assert.ok(!dump().includes("Autre texte"), "no orphan text beyond the cart's lifetime");
 });

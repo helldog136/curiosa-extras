@@ -23,6 +23,7 @@ const NM = await import(`./netproduct.mjs${v}`);   // create a product with a wo
 const NOA = await import(`./netorderadmin.mjs${v}`);   // the network orders: the section "Orders between shops"
 const Desk = await import(`./desk.mjs${v}`);   // the messages and tickets between paired shops: the section "Messages", a ticket's page
 const ND = await import(`./netdesign.mjs${v}`);   // the design of a product made by a workshop, validated by the workshop before « Put on sale »
+const Custom = await import(`./custom.mjs${v}`);   // the customer's text of a line (T-081): read again with the same cleaning wherever it is shown
 const DA = await import(`./designadmin.mjs${v}`);   // its screens: the section « Design » of the product's page, the workshop's table « Designs » and design page
 
 const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
@@ -478,9 +479,11 @@ async function orderDialog(ctx, id) {
     fields.push({ name: "note", label: ctx.t("fNote"), kind: "textarea", value: o.privateNote ?? "", example: ctx.t("exNote"), folded: true });
     fields.push({ name: "hold", label: ctx.t("fHold"), kind: "switch", value: o.hold ? "on" : "", help: ctx.t("holdHelp"), folded: true });
   }
+  // The customer's text (T-081) is printed or engraved by the workshop, so the shop that sells reads it here and nowhere else: plain text in the window's title (set as text, never HTML), one line per product, cleaned again.
+  const typed = o.erased ? [] : (o.lines ?? []).map((l) => Custom.lineOf(l.custom)).filter(Boolean).map((c) => Custom.lineText(ctx, c));
   const erasable = can(ctx, "setup") && !o.erased && Ret.ENDED.includes(o.state) && !Ret.holdReason(o);
   return [{
-    type: "adminForm", touch: true, presentation: "dialog", action: "saveOrder", cancelHref: "?", title: `${ctx.t("orderNumber", { n: o.number })} · ${money(o.total)}${o.shipping ? ` · ${ctx.t("shipLabel")} ${o.shipping.pickup ? ctx.t("shipPickup") : `${o.shipping.price === 0 ? ctx.t("shipFree") : money(o.shipping.price)}${o.shipping.country ? ` (${Ship.countryName(o.shipping.country, ctx.locale)})` : ""}`}` : ""}`, submitLabel: ctx.t("saveOrder"),
+    type: "adminForm", touch: true, presentation: "dialog", action: "saveOrder", cancelHref: "?", title: `${ctx.t("orderNumber", { n: o.number })} · ${money(o.total)}${typed.map((x) => ` · ${x}`).join("")}${o.shipping ? ` · ${ctx.t("shipLabel")} ${o.shipping.pickup ? ctx.t("shipPickup") : `${o.shipping.price === 0 ? ctx.t("shipFree") : money(o.shipping.price)}${o.shipping.country ? ` (${Ship.countryName(o.shipping.country, ctx.locale)})` : ""}`}` : ""}`, submitLabel: ctx.t("saveOrder"),
     ...(erasable ? { secondaryAction: { label: ctx.t("eraseNow"), action: "eraseNow", confirm: ctx.t("eraseConfirm") } } : {}),
     fields,
   }];

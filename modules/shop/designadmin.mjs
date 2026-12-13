@@ -71,7 +71,7 @@ export function placementText(ctx, pl, { exact = false } = {}) {
   const x = ND.placementOf(pl);
   if (!x || (x.x === 0 && x.y === 0 && x.w === 10_000 && x.h === 10_000)) return ctx.t("designPlaceWhole");
   const pc = (bp) => new Intl.NumberFormat(ctx.locale, { maximumFractionDigits: 2 }).format(bp / 100);
-  const part = ctx.t("designPlacePart", { w: pc(x.w), h: pc(x.h), x: pc(x.x), y: pc(x.y) });
+  const part = keepWhole(ctx.t("designPlacePart", { w: pc(x.w), h: pc(x.h), x: pc(x.x), y: pc(x.y) }));
   const preset = ND.presetOf(x);
   if (!preset) return part;
   const named = ctx.t("designPlacePreset", { size: ctx.t(`designSize_${preset.size}`), position: ctx.t(`designPos_${preset.position}`) });
@@ -191,14 +191,14 @@ export async function customDialog(ctx, productId) {
   const d = (await ND.designOf(ctx, p)) ?? (await ND.ensureDesign(ctx, p.id));
   if (!d) return [];
   const opt = D.netOf(p).custom ?? null;
-  const warn = d.state === "validated" ? ctx.t(p.status === "published" ? "designPlaceWarnOnSale" : "designPlaceWarnValidated") : d.state === "pending" ? ctx.t("designPlaceWarnPending") : "";
+  const warn = d.state === "validated" ? ctx.t(p.status === "published" ? "designPlaceWarnOnSale" : "designPlaceWarnValidated") : d.state === "pending" ? ctx.t("designPlaceWarnPending") : "";   // a warning that avoids a loss stays VISIBLE, in the window's title (R32, R24), never as grey help
   return [{
-    type: "adminForm", touch: true, presentation: "dialog", action: "designCustom", cancelHref: `?preview=${p.id}`, title: ctx.t("customTitle"), submitLabel: ctx.t("customSave"),
+    type: "adminForm", touch: true, presentation: "dialog", action: "designCustom", cancelHref: `?preview=${p.id}`, title: warn ? `${ctx.t("customTitle")} · ${warn}` : ctx.t("customTitle"), submitLabel: ctx.t("customSave"),
     fields: [
       { name: "id", kind: "hidden", value: p.id },
-      { name: "enabled", label: ctx.t("customFEnabled"), kind: "switch", value: opt ? "on" : "", ...(warn ? { help: warn } : {}) },
+      { name: "enabled", label: ctx.t("customFEnabled"), kind: "switch", value: opt ? "on" : "" },
       { name: "label", label: ctx.t("customFLabel"), value: opt?.label ?? "", example: ctx.t("customExLabel") },
-      { name: "max", label: ctx.t("customFMax"), kind: "number", min: Custom.TEXT_MAX_MIN, max: Custom.TEXT_MAX_MAX, step: 1, unit: ctx.t("customUnit"), value: opt ? String(opt.max) : "", placeholder: String(Custom.DEFAULT_MAX), help: ctx.t("customMaxHelp", { n: Custom.DEFAULT_MAX }) },
+      { name: "max", label: ctx.t("customFMax"), kind: "number", min: Custom.TEXT_MAX_MIN, max: Custom.TEXT_MAX_MAX, step: 1, unit: ctx.t("customUnit"), value: opt ? String(opt.max) : "", placeholder: String(Custom.DEFAULT_MAX) },
       { name: "hint", label: ctx.t("customFHint"), value: opt?.hint ?? "", example: ctx.t("customExHint"), folded: true },
     ],
   }];
