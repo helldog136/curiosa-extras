@@ -176,6 +176,8 @@ async function openDialog(ctx, rowId, names) {
   const what = ctx.t("netWhat", { qty: x.qty, title: x.title, name: names.get(x.pairing) ?? "" });
   const titled = x.rights ? what : `${what} · ${ctx.t("netRightsMissing")}`;
   // the design was validated before the sale: accept in one click (no preview per order)
+  // the check of the visual expired (the order waited past its read token): it can no longer be accepted; the one way forward is « Refuse », with a reason of the person's own
+  if (x.state === "requested" && NO.artworkExpired(x)) return [{ type: "banner", tone: "warning", text: ctx.t("netErrArtworkExpired"), href: `?refuse=${x._row}` }];
   if (x.state === "requested") return [{ ...base, action: "netOrderAccept", title: titled, submitLabel: ctx.t("netAccept") }];
   if (x.state === "accepted" && !(await NO.productionAllowed(ctx, x))) return [{ type: "banner", tone: "warning", text: ctx.t("netNotPaid") }];
   if (x.state === "accepted") return [{ ...base, action: "netOrderShip", title: ctx.t("netShipTo", { address: addressOf(ctx, x) }), submitLabel: ctx.t("netShip"), fields: [hidden(x), { name: "tracking", label: ctx.t("trackingNumber"), value: "", example: "TRK-0001" }] }];
@@ -192,7 +194,8 @@ async function refuseDialog(ctx, rowId) {
   return [{
     type: "adminForm", touch: true, presentation: "dialog", action: "netOrderRefuse", cancelHref: HERE, title: ctx.t("netRefuseTitle", { qty: x.qty, title: x.title }), submitLabel: ctx.t("netRefuse"),
     fields: [hidden(x),
-      { name: "reason", label: ctx.t("netFReason"), kind: "segmented", required: true, value: "", options: NO.REFUSAL_REASONS.map((r) => ({ value: r, label: ctx.t(`netReason_${r}`) })) },
+      // no choice made for the person (the core's side-by-side buttons always check the first one): a list that starts on « Choose a reason »
+      { name: "reason", label: ctx.t("netFReason"), kind: "select", required: true, value: "", options: [{ value: "", label: ctx.t("netReasonPick") }, ...NO.REFUSAL_REASONS.map((r) => ({ value: r, label: ctx.t(`netReason_${r}`) }))] },
       { name: "ideas", label: ctx.t("netFIdeas"), kind: "textarea", required: true, value: "", example: ctx.t("netExIdeas") }],
   }];
 }
@@ -232,7 +235,7 @@ export const actions = {
     const r = await NO.accept(ctx, x);
     if (r.ok) return { ok: ctx.t("netOrderAccepted") };
     if (r.reason === "settle") return fail(ctx, await blockedKey(ctx, x));
-    return fail(ctx, { design: "netErrDesignChanged", designFile: "netErrDesignFile", artwork: "netErrArtworkUnavailable" }[r.reason] ?? "netNotWaiting");
+    return fail(ctx, { design: "netErrDesignChanged", designFile: "netErrDesignFile", artwork: "netErrArtworkUnavailable", artworkExpired: "netErrArtworkExpired" }[r.reason] ?? "netNotWaiting");
   },
   async netOrderRefuse(ctx, values) {
     if (!can(ctx)) return fail(ctx, "noRightOrders");

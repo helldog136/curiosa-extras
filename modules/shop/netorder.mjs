@@ -37,6 +37,10 @@
 //    address, not a copy. Between those two reads the file is not watched. The token gates the path only: the
 //    file itself is served by the client's site like every file sent to it.
 //  - The type is checked on the first bytes as the core decodes them (text): a forged file that starts like an image passes that check.
+//  - The content is compared by a hash of that decoded TEXT (bytes that are not valid text all become the same replacement character), weaker than a hash of the
+//    bytes: two files that differ only in such bytes read as the same file. Modules read text only; the core gives no way to hash the bytes.
+//  - An order's read token lasts TOKEN_TTL_MS: an order not accepted by then cannot be accepted (the file cannot be read again); it is NOT refused for a changed
+//    visual (nothing says it changed): it stays « requested », and the window says so and leads to « Refuse » (R-D1b).
 //  - One process (the whole network: see net.mjs).
 import { createHash, randomBytes } from "node:crypto";
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
@@ -310,6 +314,8 @@ async function buildOrder(ctx, e, now) {
   const dz = await (await designOf()).getShopDesign(ctx, x.design.id);
   const path = String(dz?.artwork?.path ?? "");
   if (!ART_PATH.test(path)) return { drop: "incomplete" };
+  // one live token per order: a body built again (its entry was not kept) withdraws the token of the earlier build, which never left (the body is kept before it is sent)
+  if (x.artTokenHash) await revokeToken(ctx, x.artTokenHash);
   const art = await newArtToken(ctx, path, x.id, now);
   await change(ctx, x, (y) => ({ ...y, artTokenHash: hashOf(art.token) }));
   return { ok: true, body: {
@@ -567,6 +573,9 @@ export async function accept(ctx, x, now = Date.now()) {
   // R-D1: the file behind the validated address is read again, with this order's token, and must be the very file the design was validated with
   const again = await artworkAgain(ctx, x, now);
   if (again === "unavailable") return { ok: false, reason: "artwork" };
+  // R-D1b: the order's read token expired (the order waited too long): nothing says the file changed, so the order is NOT refused for that; it stays « requested »
+  // and the person decides (the window says why it cannot be accepted any more and leads to « Refuse » with a reason of their own)
+  if (again === "expired") return { ok: false, reason: "artworkExpired" };
   if (again !== "same") {
     const r = await refuse(ctx, x, { reason: "feasibility", ideas: ctx.t("designIdeaFileChanged") }, now);
     return { ok: false, reason: r.ok ? "designFile" : "state" };
@@ -582,15 +591,21 @@ export async function designStill(ctx, x) {
 /**
  * The design's visual read again at acceptance (R-D1: the path is in the key, its bytes are not): the order's own token, the pinned address, the same checks as the
  * first read (fetchArtwork). → "same" | "changed" (another file, or a token the shop no longer answers) | "unavailable" (the shop's site does not answer: try later)
+ * | "expired" (the order's token is past its end, or within ARTWORK_EXPIRY_MARGIN_MS of it: the file is not read, nothing is said about its content)
  */
 export async function artworkAgain(ctx, x, now = Date.now()) {
   const p = await Pair.getPairing(ctx, x.pairing);
   const d = await (await designOf()).getWorkshopDesign(ctx, x.pairing, String(x.designId ?? ""));
   if (!p || !d?.artwork?.contentHash || typeof x.artToken !== "string") return "changed";
+  if (artworkExpired(x, now)) return "expired";
   const r = await fetchArtwork(ctx, p, { path: d.artwork.path, token: x.artToken, expiresAt: Number(x.artExpiresAt) || 0 }, now);
   if (!r.ok) return r.code === "unavailable" ? "unavailable" : "changed";
   return L.sameHash(r.contentHash, d.artwork.contentHash) ? "same" : "changed";
 }
+/** Room left for the two shops' clocks: a token this close to its end counts as expired (the shop that sells may already answer « unknown »). */
+export const ARTWORK_EXPIRY_MARGIN_MS = 5 * L.MIN;
+/** Is the read token of a workshop's order past its end (R-D1b)? Then the order can no longer be accepted, and it is not refused for a « changed » visual either. */
+export const artworkExpired = (x, now = Date.now()) => x?.role === "workshop" && x.state === "requested" && (Number(x.artExpiresAt) || 0) - ARTWORK_EXPIRY_MARGIN_MS <= now;
 /** The way of settling of the order's pairing is ready on this workshop (else nothing is accepted: the order waits). */
 async function settleReady(ctx, x) {
   const p = await Pair.getPairing(ctx, x.pairing);

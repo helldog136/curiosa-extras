@@ -237,7 +237,8 @@ test("refusal: a reason AND at least one idea, each said under its field; then t
   const [sx] = await netOrders(w.S, "workshop");
   const page = await panel(w.S, { refuse: sx._row });
   const form = page.find((b) => b.action === "netOrderRefuse");
-  assert.deepEqual(form.fields.filter((f) => f.kind !== "hidden").map((f) => [f.name, f.kind, f.required]), [["reason", "segmented", true], ["ideas", "textarea", true]]);
+  assert.deepEqual(form.fields.filter((f) => f.kind !== "hidden").map((f) => [f.name, f.kind, f.required]), [["reason", "select", true], ["ideas", "textarea", true]]);
+  assert.deepEqual([form.fields.find((f) => f.name === "reason").value, form.fields.find((f) => f.name === "reason").options[0].value], ["", ""], "no reason chosen for the person");
   assert.ok(form.fields.find((f) => f.name === "ideas").example);
   assert.deepEqual(problems(page), []);
   assert.deepEqual(await run(w.S, "netOrderRefuse", { id: sx._row, reason: "rights", ideas: "" }), { errors: { ideas: EN.netErrIdeas } }, "no idea: refused, said under the field");

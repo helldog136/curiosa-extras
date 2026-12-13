@@ -171,12 +171,16 @@ test("shop that sells: the section « Design » at each state: one pill, at most
     await answered(w.S, w.C, w.cid, { result: "change_requested", reason: "other", ideas: "A smaller logo, 8 cm wide" });
     const cr = await check("change_requested", { main: [T.designSendChanged], action: "designChange", links: ["designSeeMessages"] });
     assert.ok(texts(cr).includes("A smaller logo, 8 cm wide"));
-    assert.deepEqual(visibleFields(cr.find((x) => x.action === "designChange")).map((f) => f.name), ["visual", "note"]);
+    const said = cr.find((x) => x.type === "html" && x.html.includes("data-from-workshop")).html;
+    assert.ok(said.indexOf(L_esc(T.designFromWorkshop)) < said.indexOf("A smaller logo"), "a short label before the workshop's words");
+    const chg = cr.find((x) => x.action === "designChange");
+    assert.deepEqual(visibleFields(chg).map((f) => f.name), ["visual", "note"]);
+    assert.deepEqual([chg.fields.find((f) => f.name === "visual").value, chg.fields.find((f) => f.name === "visual").min, chg.fields.find((f) => f.name === "visual").required], ["[]", undefined, undefined], "starts empty: no « Maximum reached » tile");
     // refused: the reason and the ideas; « Change the design » opens a window
     await submitted(w.S, w.C, w.cid);
     await answered(w.S, w.C, w.cid, { result: "refused", reason: "rights", ideas: "A drawing of your own" });
     const rf = await check("refused", { main: [], links: ["designChange", "designSeeMessages"] });
-    assert.ok(texts(rf).includes(T.netReason_rights) && texts(rf).includes("A drawing of your own"));
+    assert.ok(texts(rf).includes(T.netReason_rights) && texts(rf).includes("A drawing of your own") && texts(rf).includes(L_esc(T.designFromWorkshop)));
     const dlg = (await page({ change: "1" })).find((x) => x.presentation === "dialog");
     assert.deepEqual([dlg.action, dlg.submitLabel, dlg.cancelHref], ["designChange", T.designSendChanged, `?preview=${w.cid}`]);
     // validated, not on sale: « Put on sale » is the one main button; a change says it needs a new validation
@@ -192,6 +196,24 @@ test("shop that sells: the section « Design » at each state: one pill, at most
   }
 });
 
+test("shop that sells: after a change asked, « Send the changed design » with the visual left empty sends the current visual again (version 2)", async () => {
+  const w = await world();
+  await submitted(w.S, w.C, w.cid);
+  await answered(w.S, w.C, w.cid, { result: "change_requested", reason: "other", ideas: "Darker ink" });
+  assert.deepEqual(await run(w.C, "designChange", { id: w.cid, visual: "[]", note: "Ink darker now" }), { ok: EN.designSent });
+  await sync(w);
+  const sd = await workshopDesign(w.S, (await shopDesign(w.C, w.cid)).id);
+  assert.deepEqual([sd.state, sd.version, sd.artwork.url], ["pending", 2, `https://lune.example.test${w.visual}`]);
+});
+test("shop that sells: the workshop has OPEN_MAX designs to answer: the section says so where « Send » is (no form, no window), in plain words", async () => {
+  const w = await world();
+  const d = await shopDesign(w.C, w.cid);
+  for (let i = 0; i < ND.OPEN_MAX; i++) w.C.ctx.api.store.seed([{ collection: "designs", key: `s|fill${String(i).padStart(14, "0")}`, data: { id: `fill${String(i).padStart(14, "0")}`, role: "shop", pairingId: d.pairingId, state: "pending" } }]);
+  const b = await panel(w.C, { preview: w.cid });
+  assert.ok(!b.some((x) => x.action === "designSubmit"), "nothing to send now");
+  assert.deepEqual(b.filter((x) => x.type === "markdown" && x.text === EN.designErrTooManyOpen).length, 1, "said once, where the action is");
+  assert.deepEqual(toneProblems(EN.designErrTooManyOpen, "en"), []);
+});
 test("shop that sells: « Send the changed design » with a new visual makes a validated design a draft, takes the product off sale, and sends version 2; the same visual is refused under its field", async () => {
   const w = await world();
   await designValidated(w.S, w.C, w.cid);
@@ -234,7 +256,7 @@ test("workshop: ONE table « Designs » (search, filter, pill, shop, product, ve
     assert.deepEqual(pills(page), [`warn:${T.designWState_pending}`]);
     const htmls = page.filter((b) => b.type === "html").map((b) => b.html).join("");
     assert.ok(htmls.includes(L_esc(T.designPagePurpose.replace("{name}", "lune_douce"))), "R1: one sentence of purpose");
-    assert.match(htmls, new RegExp(`<a href="https://lune\\.example\\.test${w.visual}" target="_blank" rel="noopener noreferrer"`), "the shop's visual, a link in a new tab");
+    assert.match(htmls, new RegExp(`<a href="https://lune\\.example\\.test${w.visual}" target="_blank" rel="noopener noreferrer"[^>]*style="[^"]*min-height:44px;min-width:44px`), "the shop's visual, a link in a new tab, a 44 px target (R27)");
     assert.ok(htmls.includes("Logo centred, white ink") && htmls.includes(L_esc(T.designPlaceWhole)) && !htmls.includes("{default}"), htmls);
     assert.deepEqual(linkLabels(page).filter((l) => [T.designAskChange, T.designRefuse].includes(l)), [T.designAskChange, T.designRefuse]);
     assert.deepEqual(problems(page), [], `${locale} page`);
@@ -245,7 +267,9 @@ test("workshop: ONE table « Designs » (search, filter, pill, shop, product, ve
     const refuse = (await panel(w.S, { design: sd._row, answer: "refuse" })).find((b) => b.presentation === "dialog");
     assert.deepEqual([refuse.danger, refuse.submitLabel], [true, T.designRefuse], "red, and says what it does");
     assert.deepEqual(visibleFields(refuse).map((f) => f.name), ["reason", "ideas"]);
-    assert.equal(refuse.fields.find((f) => f.name === "reason").options.length, 4);
+    const reason = refuse.fields.find((f) => f.name === "reason");
+    assert.deepEqual([reason.kind, reason.value, reason.options.length, reason.options[0]], ["select", "", 5, { value: "", label: T.netReasonPick }], "nothing preselected: the person chooses");
+    assert.deepEqual(await run(w.S, "designAnswer", { id: sd._row, result: "refused", ideas: "Next month" }), { errors: { reason: T.netErrReason } }, "none chosen: said under the field");
     assert.ok(refuse.fields.find((f) => f.name === "reason").help, "what a refusal implies");
     for (const d of [ask, refuse]) assert.deepEqual(problems([d]), [], locale);
     // an error is said ONCE, under its field
@@ -429,4 +453,85 @@ test("mutation: the workshop that accepts without comparing the visual's content
   assert.equal(await NO.artworkAgain(w.S.ctx, sx), "changed", "the real file sees it");
   const Mut = await mutant("netorder.mjs", 'return L.sameHash(r.contentHash, d.artwork.contentHash) ? "same" : "changed";', 'return "same";');
   assert.equal(await Mut.artworkAgain(w.S.ctx, sx), "same", "the mutant does not");
+});
+
+// ── 8. R-D1b / R-D1d: an expired check is not a changed visual; one live read token per order ─────────────────
+/** Make the read token of a workshop's order end `ago` ms before now (the order waited past it). */
+async function expire(w, sx, ago = 60_000) {
+  const r = await w.S.ctx.api.store.get(sx._row);
+  await w.S.ctx.api.store.update(sx._row, { ...r.data, artExpiresAt: Date.now() - ago });
+  return NO.byRow(w.S.ctx, sx._row);
+}
+test("R-D1b: an order accepted after its read token expired is NOT refused as « visual changed »: it stays waiting, the window says the check expired and leads to « Refuse »; no refund task", async () => {
+  for (const locale of ["en", "fr"]) {
+    const w = await world({ locale });
+    const sx = await expire(w, await sold(w));
+    assert.equal(await NO.artworkAgain(w.S.ctx, sx), "expired");
+    assert.deepEqual(await run(w.S, "netOrderAccept", { id: sx._row }), { error: w.T.netErrArtworkExpired });
+    assert.equal((await latest(w.S, "workshop")).state, "requested", "still waiting");
+    await sync(w);
+    assert.equal((await latest(w.C, "client")).state, "requested");
+    assert.equal(await def.dashboard.tasks["net-refund"](w.C.ctx), 0, "no refund task for a reason that is not true");
+    const dlg = await panel(w.S, { no: sx._row });
+    assert.deepEqual(dlg.filter((b) => b.type === "banner").map((b) => [b.text, b.href]), [[w.T.netErrArtworkExpired, `?refuse=${sx._row}`]]);
+    assert.ok(!dlg.some((b) => b.action === "netOrderAccept"), "nothing to accept any more");
+    assert.deepEqual(toneProblems(w.T.netErrArtworkExpired, locale), []);
+    assert.ok(!/proof|épreuve|token|jeton/i.test(w.T.netErrArtworkExpired));
+    // the person refuses with a reason of their own: then (and only then) the shop that sold gets the refund task
+    assert.ok((await run(w.S, "netOrderRefuse", { id: sx._row, reason: "capacity", ideas: "Order again next week" })).ok);
+    await sync(w);
+    assert.deepEqual([(await latest(w.C, "client")).reason, await def.dashboard.tasks["net-refund"](w.C.ctx)], ["capacity", 1]);
+  }
+});
+test("R-D1b: a token a few minutes from its end counts as expired (the two clocks); a token still valid and a real change of the file still refuse with « visual changed »", async () => {
+  const w = await world();
+  const sx = await sold(w);
+  assert.equal(await NO.artworkAgain(w.S.ctx, await expire(w, sx, -60_000)), "expired", "one minute left: within the margin");
+  const r = await w.S.ctx.api.store.get(sx._row);
+  await w.S.ctx.api.store.update(sx._row, { ...r.data, artExpiresAt: sx.artExpiresAt });
+  w.net.files.get("lune.example.test").set(w.visual, { type: "image/png", text: `${PNG_TEXT}CHANGED` });
+  assert.deepEqual(await run(w.S, "netOrderAccept", { id: sx._row }), { error: EN.netErrDesignFile }, "the real change path is unchanged");
+});
+test("mutation: without the expiry check, an expired order reads as a « changed » visual (and would be refused with a false reason)", async () => {
+  const w = await world();
+  const sx = await expire(w, await sold(w));
+  assert.equal(await NO.artworkAgain(w.S.ctx, sx), "expired", "the real file");
+  const Mut = await mutant("netorder.mjs", 'if (artworkExpired(x, now)) return "expired";', "");
+  assert.equal(await Mut.artworkAgain(w.S.ctx, sx), "changed", "the mutant: this test catches it");
+});
+/** Live read tokens of a network order of the shop that sells (its id is the token's `ref`). */
+const liveTokens = (w, id) => w.C.ctx.api.store.dump("netArtTokens").filter((r) => r.data.ref === id && !r.data.revoked && r.data.expiresAt > Date.now());
+async function orderBuiltTwice(w, NOmod) {
+  await designValidated(w.S, w.C, w.cid);
+  assert.ok((await run(w.C, "setPublished", { id: w.cid, enabled: "1" })).ok);
+  w.net.down.add("etoile.example.test");   // the workshop's site is silent: the order stays in the outbox
+  const add = await C_.addToCart(w.C.ctx, null, { productId: w.cid, variantId: "v1", qty: 1 });
+  const placed = await O.checkout(w.C.ctx, add.token, { ...CUSTOMER, terms: TERMS_ID });
+  await O.markPaid(w.C.ctx, placed.orderId, { eventId: `test:${placed.orderId}` });
+  await NO.settle();
+  await NO.flush(w.C.ctx);   // built once, not delivered
+  // the entry as it was before its body was kept (a write lost): the next pass builds the body again
+  const row = w.C.ctx.api.store.dump("netOutbox").find((r) => r.data.kind === "order");
+  const { body, msgId, ...rest } = row.data;
+  assert.ok(body, "built once");
+  await w.C.ctx.api.store.update(row.id, { ...rest, nextAt: 0, attempts: 0, delivery: { name: "Camille Sentinelle", address: CUSTOMER.address, country: "BE" } });
+  await NOmod.flush(w.C.ctx);
+  return (await NO.listNetOrders(w.C.ctx)).find((x) => x.role === "client");
+}
+test("R-D1d: a body built again withdraws the earlier read token: ONE live token per order, and the order is still accepted with it", async () => {
+  const w = await world();
+  const cx = await orderBuiltTwice(w, NO);
+  assert.equal(w.C.ctx.api.store.dump("netArtTokens").filter((r) => r.data.ref === cx.id).length, 2, "built twice");
+  assert.equal(liveTokens(w, cx.id).length, 1, "one live token");
+  w.net.down.delete("etoile.example.test");
+  for (const r of w.C.ctx.api.store.dump("netOutbox")) await w.C.ctx.api.store.update(r.id, { ...r.data, nextAt: 0 });   // the next try is due
+  await sync(w);
+  const sx = await latest(w.S, "workshop");
+  assert.deepEqual(await run(w.S, "netOrderAccept", { id: sx._row }), { ok: EN.netOrderAccepted });
+});
+test("mutation: without withdrawing the earlier token, a body built again leaves two live tokens for one order", async () => {
+  const w = await world();
+  const Mut = await mutant("netorder.mjs", "if (x.artTokenHash) await revokeToken(ctx, x.artTokenHash);\n  const art", "const art");
+  const cx = await orderBuiltTwice(w, Mut);
+  assert.equal(liveTokens(w, cx.id).length, 2, "the mutant: this test catches it");
 });
