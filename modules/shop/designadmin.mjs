@@ -66,17 +66,23 @@ export async function shopSection(ctx, p, gate) {
   const s = shopStateOf(d);
   const parts = [pillHtml(SHOP_TONE[s], ctx.t(`designState_${s}`)), previewHtml(ctx, p, d.placement)];
   // what the workshop wrote back, in plain text: the reason of a refusal, the ideas, its note
+  // under ONE short label, so the person knows who wrote it (it is the workshop's own text, plain)
+  const said = [];
   if (["change_requested", "refused"].includes(d.state) && d.refusal) {
-    if (d.state === "refused") parts.push(`<p><strong>${L.esc(ctx.t(`netReason_${d.refusal.reason}`))}</strong></p>`);
-    parts.push(`<p>${peerHtml(d.refusal.ideas, ND.IDEAS_MAX)}</p>`);
+    if (d.state === "refused") said.push(`<p><strong>${L.esc(ctx.t(`netReason_${d.refusal.reason}`))}</strong></p>`);
+    said.push(`<p>${peerHtml(d.refusal.ideas, ND.IDEAS_MAX)}</p>`);
   }
-  if (d.answerNote) parts.push(`<p>${peerHtml(d.answerNote, ND.NOTE_MAX)}</p>`);
+  if (d.answerNote && ["change_requested", "refused", "validated"].includes(d.state)) said.push(`<p>${peerHtml(d.answerNote, ND.NOTE_MAX)}</p>`);
+  if (said.length) parts.push(`<div data-from-workshop=""><p class="text-sm text-muted">${L.esc(ctx.t("designFromWorkshop"))}</p>${said.join("")}</div>`);
   const blocks = [{ type: "heading", text: ctx.t("designTitle") }, { type: "html", html: parts.filter(Boolean).join("") }];
   const thread = await ticketHref(ctx, d);
   const hidden = { name: "id", kind: "hidden", value: p.id };
   const sendable = ["draft", "change_requested", "refused"].includes(d.state);
+  // the workshop already has OPEN_MAX designs of this shop to answer: nothing can be sent now; said once, where « Send » would be, with the way forward
+  const full = sendable && (await ND.openCount(ctx, d.pairingId)) >= ND.OPEN_MAX;
   // the pairing does not run (or newer terms wait): nothing can be sent; the way forward is the tab « Paired shops »
   if (sendable && !gate.ok && (gate.reason === "pairing" || gate.reason === "terms")) blocks.push({ type: "banner", tone: "warning", text: ctx.t(gate.reason === "terms" ? "errNetTermsReview" : "designGate_pairing"), href: PA.HERE });
+  else if (full) blocks.push({ type: "markdown", text: ctx.t("designErrTooManyOpen") });
   else if (d.state === "draft") blocks.push({ type: "adminForm", touch: true, action: "designSubmit", submitLabel: ctx.t("designSend"),
     fields: [hidden, { name: "note", label: ctx.t("designFNote"), kind: "textarea", value: d.note ?? "", example: ctx.t("designExNote") }, { name: "dims", label: ctx.t("designFSize"), value: d.artwork?.dims ?? "", example: ctx.t("designExSize"), folded: true }] });
   else if (d.state === "pending") blocks.push({ type: "adminForm", touch: true, action: "designWithdraw", submitLabel: ctx.t("designWithdraw"), submitStyle: "secondary", fields: [hidden] });
@@ -89,10 +95,11 @@ export async function shopSection(ctx, p, gate) {
   if (thread) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("designSeeMessages"), href: thread }] });
   return blocks;
 }
+/** The fields of « Send the changed design »: a NEW visual (empty = the current one stays, it is drawn in the preview above) and a note. Starting empty, the field
+ *  never shows the core's « Maximum reached » tile of a one-picture gallery that is already full. */
 function changeFields(ctx, p, d) {
-  const n = D.netOf(p);
   return [{ name: "id", kind: "hidden", value: p.id },
-    { name: "visual", label: ctx.t("makeFVisual"), kind: "gallery", accept: ["image"], max: 1, min: 1, required: true, value: JSON.stringify(n?.visual ? [{ src: n.visual }] : []) },
+    { name: "visual", label: ctx.t("designFNewVisual"), kind: "gallery", accept: ["image"], max: 1, value: "[]", help: ctx.t(d.state === "validated" ? "designNewVisualHelpValidated" : "designNewVisualHelp") },
     { name: "note", label: ctx.t("designFNote"), kind: "textarea", value: "", example: ctx.t("designExNote") }];
 }
 /** `?preview=<id>&change=1`: the window « Change the design » (a refused or a validated design). */
@@ -101,6 +108,7 @@ export async function changeDialog(ctx, productId) {
   const p = await D.getProduct(ctx, productId);
   const d = p && D.netOf(p) ? await ND.designOf(ctx, p) : null;
   if (!d || !["refused", "validated"].includes(d.state)) return [];
+  if (d.state === "refused" && (await ND.openCount(ctx, d.pairingId)) >= ND.OPEN_MAX) return [];   // the page says why nothing can be sent now
   return [{ type: "adminForm", touch: true, presentation: "dialog", action: "designChange", cancelHref: `?preview=${p.id}`, title: ctx.t("designChange"), submitLabel: ctx.t("designSendChanged"), fields: changeFields(ctx, p, d) }];
 }
 
@@ -146,7 +154,7 @@ export async function workshopPage(ctx, rowId, answer = "") {
     fields: [hidden, { name: "result", kind: "hidden", value: "change_requested" }, { name: "reason", kind: "hidden", value: "other" }, { name: "ideas", label: ctx.t("designFIdeas"), kind: "textarea", required: true, value: "", example: ctx.t("designExIdeas") }] });
   if (pending && answer === "refuse") blocks.push({ type: "adminForm", touch: true, presentation: "dialog", action: "designAnswer", cancelHref: `?design=${d._row}`, title: ctx.t("designRefuseTitle"), submitLabel: ctx.t("designRefuse"), danger: true,
     fields: [hidden, { name: "result", kind: "hidden", value: "refused" },
-      { name: "reason", label: ctx.t("netFReason"), kind: "segmented", required: true, value: "", help: ctx.t("designRefuseHelp"), options: ND.REASONS.map((r) => ({ value: r, label: ctx.t(`netReason_${r}`) })) },
+      { name: "reason", label: ctx.t("netFReason"), kind: "select", required: true, value: "", help: ctx.t("designRefuseHelp"), options: [{ value: "", label: ctx.t("netReasonPick") }, ...ND.REASONS.map((r) => ({ value: r, label: ctx.t(`netReason_${r}`) }))] },
       { name: "ideas", label: ctx.t("netFIdeas"), kind: "textarea", required: true, value: "", example: ctx.t("designExIdeas") }] });
   blocks.push({ type: "heading", text: `${title} · ${name}` });
   if (pending) blocks.push({ type: "html", html: `<p>${L.esc(ctx.t("designPagePurpose", { name }))}</p>` });
@@ -154,7 +162,7 @@ export async function workshopPage(ctx, rowId, answer = "") {
   // the shop's visual: a link to the shop's own site, opened in a new tab (the core shows no image of another site here); then what it is made for
   const facts = [pillHtml(WORKSHOP_TONE[d.state] ?? "neutral", ctx.t(`designWState_${d.state}`))];
   const url = typeof d.artwork?.url === "string" && /^https:\/\/[^\s"'<>]+$/.test(d.artwork.url) ? d.artwork.url : "";
-  if (url && d.state !== "withdrawn") facts.push(`<p><a href="${L.esc(url)}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[44px] items-center underline underline-offset-2 hover:text-accent">${L.esc(ctx.t("netOpenVisual"))}</a></p>`);
+  if (url && d.state !== "withdrawn") facts.push(`<p><a href="${L.esc(url)}" target="_blank" rel="noopener noreferrer" data-touch="" style="display:inline-flex;align-items:center;min-height:44px;min-width:44px;text-decoration:underline;text-underline-offset:2px">${L.esc(ctx.t("netOpenVisual"))}</a></p>`);
   facts.push(`<p>${L.esc([title, option, ctx.t("designVersion", { n: d.version })].filter(Boolean).join(" · "))}</p>`, `<p>${L.esc(placementText(ctx, d.placement))}</p>`);
   if (d.artwork?.dims) facts.push(`<p>${peerHtml(d.artwork.dims, ND.DIMS_MAX)}</p>`);
   if (d.note) facts.push(`<p>${peerHtml(d.note, ND.NOTE_MAX)}</p>`);
@@ -182,8 +190,10 @@ export const actions = {
     if (!d) return fail(ctx, "notFound");
     if (!["change_requested", "refused", "validated"].includes(d.state)) return fail(ctx, "designErrState");
     const errors = {};
-    const photos = D.parsePhotos(values.visual);
-    const visual = photos.ok && photos.list.length === 1 && D.VISUAL_URL.test(photos.list[0].src) ? photos.list[0].src : null;
+    // empty: the current visual stays (after a change asked or a refusal); a validated design needs another visual
+    const photos = D.parsePhotos(values.visual ?? "[]");
+    const picked = photos.ok && photos.list.length === 1 && D.VISUAL_URL.test(photos.list[0].src) ? photos.list[0].src : null;
+    const visual = picked ?? (photos.ok && photos.list.length === 0 ? n.visual : null);
     if (!visual) errors.visual = ctx.t("makeErrVisual");
     else if (visual === n.visual && d.state === "validated") errors.visual = ctx.t("designErrSameVisual");
     const note = String(values.note ?? "");

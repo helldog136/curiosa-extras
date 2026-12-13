@@ -874,7 +874,7 @@
   "designErrPairing": "The pairing with this workshop is not running: see « Paired shops ».",
   "designErrState": "This design changed meanwhile. Open the product again.",
   "designErrVisual": "Add the product's visual first.",
-  "designErrTooManyOpen": "Too many designs wait for this workshop. Wait for its answers.",
+  "designErrTooManyOpen": "The workshop has too many of your designs to answer. Send this one after its next answer.",
   "designErrLimit": "Too many designs sent this hour. Try again in an hour.",
   "designSent": "Design sent to the workshop.",
   "designWithdrawn": "Design taken back.",
@@ -932,5 +932,11 @@
   "designIdeaFileChanged": "The visual changed after the validation. Send the design again.",
   "netErrDesignFile": "The visual changed after the design was validated: the order is refused.",
   "netErrArtworkUnavailable": "The site of the other shop does not answer. Try again later.",
+  "netErrArtworkExpired": "The check of the visual expired before the order was accepted. Refuse it and ask the shop to order again.",
+  "designFromWorkshop": "Message from the workshop",
+  "designFNewVisual": "New visual",
+  "designNewVisualHelp": "Empty: the current visual stays",
+  "designNewVisualHelpValidated": "Another picture than the current one",
+  "netReasonPick": "Choose a reason",
   "netErrDesignChanged": "The design of this order changed since it was paid. Refuse the order."
 }

@@ -182,8 +182,7 @@ export async function submit(ctx, productId, { note = "", dims = "" } = {}, now 
   if (!d || !SENDABLE.includes(d.state)) return { ok: false, reason: "state" };
   const look = lookOf(await D.getProduct(ctx, productId), d.placement);
   if (!look) return { ok: false, reason: "visual" };
-  const open = (await listDesigns(ctx)).filter((x) => x.role === "shop" && x.pairingId === n.pairing && x.state === "pending").length;
-  if (open >= OPEN_MAX) return { ok: false, reason: "tooManyOpen" };
+  if ((await openCount(ctx, n.pairing)) >= OPEN_MAX) return { ok: false, reason: "tooManyOpen" };
   if (L.limited(`netdesign|${ctx.instance.key}|out|${n.pairing}`, SUBMITS_PER_HOUR, L.HOUR, now)) return { ok: false, reason: "limit" };
   const art = await NO.newArtToken(ctx, look.path, d.id, now);
   const tokenHash = NO.artTokenHash(art.token);
@@ -427,6 +426,8 @@ export async function dropped(ctx, e) {
   }
 }
 
+/** Designs of this shop (the one that sells) waiting for the workshop of `pairingId` (T15: OPEN_MAX at most). */
+export async function openCount(ctx, pairingId) { return (await listDesigns(ctx)).filter((x) => x.role === "shop" && x.pairingId === pairingId && x.state === "pending").length; }
 // ── Counts and lists ──────────────────────────────────────────────────────────────────────────────────────────
 /** Designs the workshop must answer (right network.orders). */
 export async function toValidate(ctx) { try { return (await listDesigns(ctx)).filter((x) => x.role === "workshop" && x.state === "pending"); } catch { return []; } }

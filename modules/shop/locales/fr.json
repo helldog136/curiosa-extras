@@ -874,7 +874,7 @@
   "designErrPairing": "Le jumelage avec cet atelier n'est pas actif : voir « Boutiques jumelées ».",
   "designErrState": "Ce design a changé entre-temps. Ouvrez de nouveau le produit.",
   "designErrVisual": "Ajoutez d'abord le visuel du produit.",
-  "designErrTooManyOpen": "Trop de designs attendent cet atelier. Attendez ses réponses.",
+  "designErrTooManyOpen": "L'atelier a trop de designs de votre boutique à traiter. Envoyez celui-ci après sa prochaine réponse.",
   "designErrLimit": "Trop de designs envoyés cette heure. Réessayez dans une heure.",
   "designSent": "Design envoyé à l'atelier.",
   "designWithdrawn": "Design repris.",
@@ -932,5 +932,11 @@
   "designIdeaFileChanged": "Le visuel a changé après la validation. Envoyez à nouveau le design.",
   "netErrDesignFile": "Le visuel a changé après la validation du design : la commande est refusée.",
   "netErrArtworkUnavailable": "Le site de l'autre boutique ne répond pas. Réessayez plus tard.",
+  "netErrArtworkExpired": "La vérification du visuel a expiré avant l'acceptation. Refusez la commande et demandez à la boutique de commander à nouveau.",
+  "designFromWorkshop": "Message de l'atelier",
+  "designFNewVisual": "Nouveau visuel",
+  "designNewVisualHelp": "Vide : le visuel actuel reste",
+  "designNewVisualHelpValidated": "Une autre image que l'actuelle",
+  "netReasonPick": "Choisissez une raison",
   "netErrDesignChanged": "Le design de cette commande a changé depuis le paiement. Refusez la commande."
 }
