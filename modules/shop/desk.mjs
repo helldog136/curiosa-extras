@@ -4,7 +4,7 @@
 //
 // A TICKET exists on both shops with the same id: { id, pairingId, type, orderId, number (local), subject, createdBy, createdAt, state, epoch, resolvedBy, resolvedAt,
 // outSeq, inSeq, lastFrom, lastAt, linkedTo }. Three types: "order" (made by itself with each network order, on both sides: its id is "o" + the order's id),
-// "design" and "problem" (written by a person). Its MESSAGES are append-only: { ticketId, pairingId, from: "me" | "peer", seq, text, files, at, epoch, reopen, sent }.
+// "design" and "problem" (written by a person). Its MESSAGES are append-only: { ticketId, pairingId, from: "me" | "peer", seq, text, at, epoch, reopen, sent }.
 // Each shop numbers ITS OWN messages of a ticket 1, 2, 3... (`seq`, signed). The other shop applies them in that order only: an older one again answers OK
 // (idempotent), a gap answers « need <n> » in the signed answer and the sender sends again what is missing from its own copy (a message is never invented).
 // Neither shop can change or delete a message of the other: there is no such message. Deleting here (end of a pairing) deletes here only.
@@ -20,14 +20,15 @@
 // SENDING. A durable outbox (`deskOutbox`): in order per ticket, retries with growing delays, the same message id each time (net.mjs retry: a fresh time and nonce),
 // removed on the answer. A suspended pairing sends nothing: its entries are put aside (`held`) and go only when a person clicks « Send again »; after
 // OUTBOX_MAX_AGE_MS an entry is dropped and its message says « Not delivered ». A suspended or ended pairing makes its tickets read-only.
-// LIMITS per pairing, sending AND receiving (named constants below): messages per minute and per hour, pictures and bytes per day, open tickets, open « design »
-// tickets. Above them: a person reads « Too many messages »; the other shop gets the fixed answer « limit », and repeated abuse suspends the pairing (pairing.mjs).
-// PICTURES. PNG, JPEG or WebP only. The core gives a module no way to read or write the bytes of a file, nor to re-encode an image: a picture stays on the site that
-// sent it (a file sent to that site, at an address the core made, its name never shown), and the other shop reads it ONCE to check it (its type by its content,
-// its size), only under the pinned address of the pairing, then shows it by its address. Its metadata is NOT removed (see the README).
+// LIMITS per pairing, sending AND receiving (named constants below): messages per minute and per hour, open tickets, open « design » tickets. Above them: a person reads « Too many messages »; the other shop gets the fixed answer « limit », and repeated abuse suspends the pairing (pairing.mjs).
+// TEXT ONLY in this beta. A message holds words and nothing else: no file field, no picture, no file API is called here. A received message whose `files` is not
+// empty is REFUSED (the fixed answer « refused », nothing stored, never shown). Pictures come later, when the core can re-encode an image.
+// PRIVACY. A closed ticket is erased CLOSED_KEEP_MS after it was closed. The messages of an ORDER ticket are erased with the customer's details of that order
+// (netorder.mjs calls `eraseOrderText` where the name and address go, on each shop); the shop that erases tells the other one by a signed `desk.erase` for that
+// ticket (durable, through the outbox), which erases its copy at once. The ticket itself (number, subject, state) stays.
 // E-MAILS. One per ticket and per hour at most, to the owner: the ticket number and a link, never the subject nor a word of a message.
 // JOURNAL. Ticket id, seq, size and type only.
-// NOTHING here moves money or changes an order: a ticket only holds words and pictures.
+// NOTHING here moves money or changes an order: a ticket only holds words.
 import { randomBytes } from "node:crypto";
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const Net = await import(`./desknet.mjs${v}`);
@@ -35,10 +36,6 @@ const Net = await import(`./desknet.mjs${v}`);
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 export const TEXT_MAX = 1000;
 export const SUBJECT_MAX = 80;
-export const FILES_PER_MESSAGE = 4;
-export const FILE_MAX_BYTES = 8 * 1024 * 1024;
-export const FILES_PER_DAY = 40;
-export const BYTES_PER_DAY = 64 * 1024 * 1024;
 export const MSGS_PER_MINUTE = 10;
 export const MSGS_PER_HOUR = 120;
 export const MSGS_PER_TICKET = 500;
@@ -48,6 +45,7 @@ export const AUTO_CLOSE_MS = 14 * DAY;
 export const MAIL_PERIOD_MS = HOUR;
 export const OUTBOX_MAX_AGE_MS = 6 * DAY;
 export const ERASE_AFTER_END_MS = 30 * DAY;
+export const CLOSED_KEEP_MS = 180 * DAY;
 export const SEARCH_MAX = 80;
 export const TYPES = ["order", "design", "problem"];
 export const STATES = ["active", "resolved", "closed"];
@@ -58,7 +56,6 @@ export const RIGHT = "network.orders";
 const BACKOFF_MS = [MIN, 5 * MIN, 30 * MIN, 2 * HOUR, 12 * HOUR, 24 * HOUR];
 const PAUSED_RETRY_MS = 10 * MIN;
 const TID = /^[A-Za-z0-9][A-Za-z0-9_-]{7,80}$/;
-const OWN_PICTURE = /^\/uploads\/[0-9a-f-]{36}\.(png|jpg|webp)$/;
 
 const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 const no = (code = "refused", abuse = false) => ({ ok: false, code, ...(abuse ? { abuse: true } : {}) });
@@ -163,18 +160,16 @@ export const shownOf = (t) => (t.state === "closed" ? "closed" : t.state === "re
 const openTicket = (t) => t.state !== "closed";
 
 // ── Limits per pairing (sending: "out", receiving: "in") ──────────────────────────────────────────────────────
-/** Count one message (and its pictures) against the limits of one pairing and one direction. → true when it fits (and is counted), false above a limit (nothing counted). */
-export async function take(ctx, dir, pairingId, { messages = 1, files = 0, bytes = 0 } = {}, now = Date.now()) {
+/** Count one message against the limits of one pairing and one direction. → true when it fits (and is counted), false above a limit (nothing counted). */
+export async function take(ctx, dir, pairingId, { messages = 1 } = {}, now = Date.now()) {
   return lock(`${ctx.instance.key}|deskrate|${dir}|${pairingId}`, async () => {
     const key = `${dir}|${pairingId}`;
     const r = await ctx.api.store.getByKey("deskRate", key);
     const c = r?.data ?? {};
     const m = now - Number(c.minAt ?? 0) < MIN ? { minAt: c.minAt, min: Number(c.min) } : { minAt: now, min: 0 };
     const h = now - Number(c.hourAt ?? 0) < HOUR ? { hourAt: c.hourAt, hour: Number(c.hour) } : { hourAt: now, hour: 0 };
-    const day = Math.floor(now / DAY);
-    const d = Number(c.day) === day ? { day, files: Number(c.files), bytes: Number(c.bytes) } : { day, files: 0, bytes: 0 };
-    if (m.min + messages > MSGS_PER_MINUTE || h.hour + messages > MSGS_PER_HOUR || d.files + files > FILES_PER_DAY || d.bytes + bytes > BYTES_PER_DAY) return false;
-    const next = { ...m, min: m.min + messages, ...h, hour: h.hour + messages, ...d, files: d.files + files, bytes: d.bytes + bytes };
+    if (m.min + messages > MSGS_PER_MINUTE || h.hour + messages > MSGS_PER_HOUR) return false;
+    const next = { ...m, min: m.min + messages, ...h, hour: h.hour + messages };
     if (r) await ctx.api.store.update(r.id, next); else await ctx.api.store.add("deskRate", next, { key });
     return true;
   });
@@ -188,7 +183,7 @@ async function enqueue(ctx, t, op, body, msgId, now) {
   if (await ctx.api.store.getByKey("deskOutbox", key)) return;
   await ctx.api.store.add("deskOutbox", { pairingId: t.pairingId, ticketId: t.id, op, body, msgId, attempts: 0, nextAt: now, at: now, held: false }, { key });
 }
-const msgBody = (t, m) => ({ ticketId: t.id, seq: m.seq, text: m.text, files: (m.files ?? []).map((f) => f.path), at: m.at, epoch: m.epoch, reopen: m.reopen === true });
+const msgBody = (t, m) => ({ ticketId: t.id, seq: m.seq, text: m.text, at: m.at, epoch: m.epoch, reopen: m.reopen === true });
 const openBody = (t, m) => ({ ticketId: t.id, type: t.type, subject: t.subject, orderId: t.orderId || "", linkedTo: t.linkedTo || "", createdAt: t.createdAt, first: msgBody(t, m) });
 async function setSent(ctx, t, seq, sent) {
   for (const m of await messagesOf(ctx, t)) if (m.from === "me" && m.seq === seq && m.sent !== sent) await ctx.api.store.update(m._row, { ...strip(m), sent });
@@ -210,7 +205,7 @@ async function flushNow(ctx, now) {
     if (Number(e.nextAt) > now) { out.waiting++; blocked.add(tk); continue; }
     const p = await Net.peer(ctx, e.pairingId);
     if (!p || p.state === "ended") { await drop(); continue; }
-    if (p.state === "suspended") { await ctx.api.store.update(row.id, { ...e, held: true }); out.held++; blocked.add(tk); continue; }   // never sent again without a click
+    if (p.state === "suspended" && e.op !== "desk.erase") { await ctx.api.store.update(row.id, { ...e, held: true }); out.held++; blocked.add(tk); continue; }   // never sent again without a click
     const r = await Net.send(ctx, e.pairingId, e.op, e.body, { id: e.msgId, now });
     if (r.ok && Number.isSafeInteger(r.body?.need)) {
       // the other shop misses some of our messages: send them again from our own copy, in order, then this one on the next pass
@@ -264,24 +259,6 @@ export function flushSoon(ctx) {
 export const settle = () => Promise.all([...pending]);
 
 // ── What a person does ────────────────────────────────────────────────────────────────────────────────────────
-/** The pictures a person attached (the core's gallery field: a list of `{ src }`): files sent to this site, kept by this shop. → { ok, files } | { ok: false, error } */
-async function ownPictures(ctx, raw) {
-  let list = [];
-  if (typeof raw === "string" && raw.trim()) { try { list = JSON.parse(raw); } catch { return { ok: false, error: "files" }; } }
-  else if (Array.isArray(raw)) list = raw;
-  if (!Array.isArray(list)) return { ok: false, error: "files" };
-  if (list.length > FILES_PER_MESSAGE) return { ok: false, error: "filesCount" };
-  const files = [];
-  for (const x of list) {
-    const src = String(x?.src ?? x ?? "").split("?")[0];
-    if (!OWN_PICTURE.test(src)) return { ok: false, error: "files" };
-    const c = await ctx.api.files.claim(src);
-    if (!c.ok && !(await ctx.api.files.owns(src))) return { ok: false, error: "files" };
-    if (c.ok && Number(c.bytes) > FILE_MAX_BYTES) return { ok: false, error: "fileSize" };
-    files.push({ path: src, url: src, type: src.split(".").pop(), size: Number(c.bytes) || 0, own: c.ok ? !c.already : false });
-  }
-  return { ok: true, files };
-}
 /** Why a ticket cannot take a message from this shop now: "" | "suspended" | "ended". */
 async function writable(ctx, pairingId) {
   const p = await Net.peer(ctx, pairingId);
@@ -292,13 +269,11 @@ async function writable(ctx, pairingId) {
  * A new ticket « design » or « problem » to a paired shop, with its first message. → { ok, ticket } | { ok: false, errors } | { ok: false, reason }
  * `orderId` (problem): a network order of that pairing. `linkedTo`: the closed ticket this one follows.
  */
-export async function newTicket(ctx, { pairingId, type, subject, text, files, orderId = "", linkedTo = "" }, now = Date.now()) {
+export async function newTicket(ctx, { pairingId, type, subject, text, orderId = "", linkedTo = "" }, now = Date.now()) {
   const errors = {};
   if (!["design", "problem"].includes(type)) errors.type = "type";
   const body = plainText(text);
   if (!body) errors.text = "text"; else if (String(text).length > TEXT_MAX + 50) errors.text = "textLong";
-  const pics = await ownPictures(ctx, files);
-  if (!pics.ok) errors.files = pics.error;
   const p = await Net.peer(ctx, pairingId);
   if (!p) errors.pairingId = "pairing";
   if (orderId) { const o = await Net.order(ctx, orderId); if (!o || o.pairingId !== pairingId) errors.orderId = "order"; }
@@ -306,10 +281,10 @@ export async function newTicket(ctx, { pairingId, type, subject, text, files, or
   if (p.state !== "paired") return { ok: false, reason: p.state === "suspended" ? "suspended" : "ended" };
   const all = (await listTickets(ctx)).filter((t) => t.pairingId === pairingId && openTicket(t));
   if (all.length >= OPEN_TICKETS_MAX || (type === "design" && all.filter((t) => t.type === "design").length >= OPEN_DESIGN_MAX)) return { ok: false, reason: "tooManyOpen" };
-  if (!(await take(ctx, "out", pairingId, { files: pics.files.length, bytes: pics.files.reduce((n, f) => n + f.size, 0) }, now))) return { ok: false, reason: "limit" };
+  if (!(await take(ctx, "out", pairingId, {}, now))) return { ok: false, reason: "limit" };
   const title = plainText(subject, SUBJECT_MAX, false) || plainText(body, SUBJECT_MAX, false);
   const { ticket } = await addTicket(ctx, { id: newId(), pairingId, type, orderId: orderId || "", subject: title, createdBy: "me", createdAt: now, linkedTo });
-  const m = { ticketId: ticket.id, pairingId, from: "me", seq: 1, text: body, files: pics.files, at: now, epoch: 0, reopen: false, sent: false };
+  const m = { ticketId: ticket.id, pairingId, from: "me", seq: 1, text: body, at: now, epoch: 0, reopen: false, sent: false };
   await ctx.api.store.add("deskMsgs", m, { key: keyOf(pairingId, ticket.id) });
   const t = await change(ctx, ticket, (x) => ({ ...x, outSeq: 1, lastFrom: "me", lastAt: now }));
   await enqueue(ctx, t, "desk.open", openBody(t, m), msgIdOf(t, "o", 1), now);
@@ -322,26 +297,24 @@ export async function newTicket(ctx, { pairingId, type, subject, text, files, or
  * A reply in a ticket. A resolved ticket opens again (the message is written after « Resolved » was seen); a CLOSED ticket stays closed and the message opens a
  * new ticket linked to it. → { ok, ticket, personal } | { ok: false, errors } | { ok: false, reason: "suspended" | "ended" | "limit" | "full" }
  */
-export async function reply(ctx, t, { text, files } = {}, now = Date.now()) {
+export async function reply(ctx, t, { text } = {}, now = Date.now()) {
   const body = plainText(text);
   if (!body) return { ok: false, errors: { text: "text" } };
   if (String(text).length > TEXT_MAX + 50) return { ok: false, errors: { text: "textLong" } };
   const why = await writable(ctx, t.pairingId);
   if (why) return { ok: false, reason: why };
-  if (t.state === "closed") return newTicket(ctx, { pairingId: t.pairingId, type: t.type === "order" ? "problem" : t.type, subject: t.subject, text, files, orderId: t.orderId, linkedTo: t.id }, now);
+  if (t.state === "closed") return newTicket(ctx, { pairingId: t.pairingId, type: t.type === "order" ? "problem" : t.type, subject: t.subject, text, orderId: t.orderId, linkedTo: t.id }, now);
   if (Number(t.outSeq) >= MSGS_PER_TICKET) return { ok: false, reason: "full" };
-  const pics = await ownPictures(ctx, files);
-  if (!pics.ok) return { ok: false, errors: { files: pics.error } };
-  if (!(await take(ctx, "out", t.pairingId, { files: pics.files.length, bytes: pics.files.reduce((n, f) => n + f.size, 0) }, now))) return { ok: false, reason: "limit" };
+  if (!(await take(ctx, "out", t.pairingId, {}, now))) return { ok: false, reason: "limit" };
   let m = null;
   const y = await change(ctx, t, (x) => {
     if (x.state === "closed") return null;
     const reopen = x.state === "resolved";
     const epoch = reopen ? x.epoch + 1 : x.epoch;
-    m = { ticketId: x.id, pairingId: x.pairingId, from: "me", seq: x.outSeq + 1, text: body, files: pics.files, at: now, epoch, reopen, sent: false };
+    m = { ticketId: x.id, pairingId: x.pairingId, from: "me", seq: x.outSeq + 1, text: body, at: now, epoch, reopen, sent: false };
     return { ...x, outSeq: m.seq, lastFrom: "me", lastAt: now, ...(reopen ? { state: "active", epoch, resolvedBy: "", resolvedAt: null } : {}) };
   });
-  if (!m) return reply(ctx, y, { text, files }, now);   // closed meanwhile: a new linked ticket
+  if (!m) return reply(ctx, y, { text }, now);   // closed meanwhile: a new linked ticket
   await ctx.api.store.add("deskMsgs", m, { key: keyOf(y.pairingId, y.id) });
   await enqueue(ctx, y, "desk.msg", msgBody(y, m), msgIdOf(y, "m", m.seq), now);
   await log(ctx, "shop.desk.msg", { ticket: y.id, seq: String(m.seq), size: String(body.length), type: y.type });
@@ -378,27 +351,20 @@ export async function orderTicket(ctx, { pairingId, netOrderId, title }, now = D
 }
 
 // ── What the other shop sends (after every check of pairing.mjs onSigned) ─────────────────────────────────────
-/** A message body as the other shop sent it: known fields only, bounded. Null when anything is out of bounds. */
+/** A message body as the other shop sent it: known fields only, bounded. Null when anything is out of bounds, or when it carries files (text only in this beta). */
 function readMsg(b, now) {
-  if (!isObj(b) || !TID.test(String(b.ticketId)) || !Number.isSafeInteger(b.seq) || b.seq < 1 || b.seq > MSGS_PER_TICKET || typeof b.text !== "string" || b.text.length > TEXT_MAX + 50
-    || !Array.isArray(b.files) || b.files.length > FILES_PER_MESSAGE || !b.files.every((f) => typeof f === "string" && f.length <= 100) || !Number.isSafeInteger(b.at) || b.at > now + 5 * MIN
+  if (!isObj(b) || (b.files !== undefined && !(Array.isArray(b.files) && b.files.length === 0)) || !TID.test(String(b.ticketId)) || !Number.isSafeInteger(b.seq) || b.seq < 1 || b.seq > MSGS_PER_TICKET || typeof b.text !== "string" || b.text.length > TEXT_MAX + 50
+    || !Number.isSafeInteger(b.at) || b.at > now + 5 * MIN
     || !Number.isSafeInteger(b.epoch) || b.epoch < 0 || b.epoch > 100_000 || typeof b.reopen !== "boolean") return null;
   const text = plainText(b.text);
-  return text ? { ticketId: b.ticketId, seq: b.seq, text, files: b.files, at: b.at, epoch: b.epoch, reopen: b.reopen } : null;
+  return text ? { ticketId: b.ticketId, seq: b.seq, text, at: b.at, epoch: b.epoch, reopen: b.reopen } : null;
 }
 
-/** Append one message of the other shop (in order), with its pictures checked. → the signed answer's body, or a fixed refusal. */
+/** Append one message of the other shop (in order). → the signed answer's body, or a fixed refusal. */
 async function applyMsg(ctx, peer, t, b, now) {
   if (b.seq <= Number(t.inSeq)) return { ok: true, body: { ticketId: t.id, inSeq: t.inSeq } };   // an older one again: OK, nothing changes
   if (b.seq > Number(t.inSeq) + 1) return { ok: true, body: { ticketId: t.id, need: Number(t.inSeq) + 1 } };   // a gap: ask for what is missing, invent nothing
-  if (!(await take(ctx, "in", peer.id, { files: 0 }, now))) return no("limit", true);
-  const files = [];
-  for (const path of b.files) {
-    const c = await Net.checkImage(ctx, peer.id, path, FILE_MAX_BYTES);
-    if (!c.ok) return no(c.code);
-    files.push({ path, url: c.url, type: c.type, size: c.size, own: false });
-  }
-  if (files.length && !(await take(ctx, "in", peer.id, { messages: 0, files: files.length, bytes: files.reduce((n, f) => n + f.size, 0) }, now))) return no("limit", true);
+  if (!(await take(ctx, "in", peer.id, {}, now))) return no("limit", true);
   let added = false;
   const y = await change(ctx, t, (x) => {
     if (b.seq !== Number(x.inSeq) + 1) return null;
@@ -408,7 +374,7 @@ async function applyMsg(ctx, peer, t, b, now) {
     return { ...x, inSeq: b.seq, lastFrom: "peer", lastAt: Math.max(Number(x.lastAt) || 0, Math.min(b.at, now)), ...(reopen ? { state: "active", epoch: Math.max(x.epoch, b.epoch), resolvedBy: "", resolvedAt: null } : {}) };
   });
   if (added) {
-    await ctx.api.store.add("deskMsgs", { ticketId: t.id, pairingId: peer.id, from: "peer", seq: b.seq, text: b.text, files, at: Math.min(b.at, now), epoch: b.epoch, reopen: b.reopen }, { key: keyOf(peer.id, t.id) });
+    await ctx.api.store.add("deskMsgs", { ticketId: t.id, pairingId: peer.id, from: "peer", seq: b.seq, text: b.text, at: Math.min(b.at, now), epoch: b.epoch, reopen: b.reopen }, { key: keyOf(peer.id, t.id) });
     await log(ctx, "shop.desk.msg", { ticket: t.id, seq: String(b.seq), size: String(b.text.length), type: t.type });
     await Net.notify(ctx, `desk:${t.id}:${Math.floor(now / MAIL_PERIOD_MS)}`, { number: y.number, query: `?ticket=${y._row}` }, now);
   }
@@ -465,8 +431,16 @@ async function onState(ctx, peer, b, now) {
   return { ok: true, body: { ticketId: t.id, state: y.state, epoch: y.epoch } };
 }
 
-/** `desk.erase`: the other shop ended the pairing and asks that the messages be erased after the delay. Honoured here: noted, then done by `runRetention`. */
+/**
+ * `desk.erase`: either the other shop erased the customer's details of an order (`ticketId`: the messages of that order ticket are erased here now), or it ended
+ * the pairing and asks that the messages be erased after the delay (honoured here: noted, then done by `runRetention`).
+ */
 async function onErase(ctx, peer, b, now) {
+  if (isObj(b) && b.ticketId !== undefined) {
+    if (!TID.test(String(b.ticketId)) || !String(b.ticketId).startsWith("o")) return no("refused", true);
+    await eraseOrderText(ctx, String(b.ticketId).slice(1), { relay: false, now, pairingId: peer.id });
+    return { ok: true, body: { erase: "done" } };
+  }
   if (!isObj(b) || !Number.isSafeInteger(b.after)) return no("refused", true);
   const at = Math.min(Math.max(b.after, now), now + ERASE_AFTER_END_MS);
   await noteErase(ctx, peer.id, { at, asked: true });
@@ -481,6 +455,30 @@ async function noteErase(ctx, pairingId, data) {
   });
 }
 export async function eraseInfo(ctx, pairingId) { return (await ctx.api.store.getByKey("deskErase", pairingId))?.data ?? null; }
+
+/**
+ * Erase the messages of the ORDER ticket of one network order (its subject, number and state stay), with their waiting copies in the outbox. Called where the
+ * customer's details of that order are erased. `relay`: tell the other shop (signed `desk.erase` for that ticket, durable). Idempotent. → the number of tickets.
+ */
+export async function eraseOrderText(ctx, netOrderId, { relay = true, now = Date.now(), pairingId = null } = {}) {
+  let n = 0;
+  try {
+    for (const t of await listTickets(ctx)) {
+      if (t.id !== `o${netOrderId}` || t.type !== "order" || (pairingId && t.pairingId !== pairingId)) continue;
+      await wipe(ctx, t);
+      const y = await change(ctx, t, (x) => ({ ...x, textErasedAt: now }));
+      if (relay && y) { await enqueue(ctx, y, "desk.erase", { ticketId: y.id }, msgIdOf(y, "x", 1), now); flushSoon(ctx); }
+      n++;
+    }
+    if (n) await log(ctx, "shop.desk.erased", { tickets: String(n) });
+  } catch { /* erasing the details must never fail because of the messages */ }
+  return n;
+}
+/** Remove the messages of one ticket and its waiting copies in the outbox (not the ticket). */
+async function wipe(ctx, t) {
+  for (const m of await messagesOf(ctx, t)) await ctx.api.store.remove(m._row);
+  for (const r of (await ctx.api.store.page("deskOutbox", { limit: 200 })).items) if (r.data.pairingId === t.pairingId && r.data.ticketId === t.id) await ctx.api.store.remove(r.id);
+}
 
 /** Every signed `desk.*` message of a paired shop comes here (desknet.mjs `receive`). Fixed answers only; `abuse` counts against the pairing. */
 export async function onMessage(ctx, peer, msg, now = Date.now()) {
@@ -503,7 +501,7 @@ Net.registerReceiver({ onMessage, beforeEnd });
 // ── Housekeeping ──────────────────────────────────────────────────────────────────────────────────────────────
 /**
  * Close by themselves the tickets resolved more than AUTO_CLOSE_MS ago (never while their order goes on), then erase the tickets of the pairings that ended more than
- * ERASE_AFTER_END_MS ago, or whose erasure the other shop asked for (desk.erase). The network orders are NOT erased here. Bounded, safe to replay.
+ * ERASE_AFTER_END_MS ago, or whose erasure the other shop asked for (desk.erase), and the tickets closed more than CLOSED_KEEP_MS ago. The network orders are NOT erased here. Bounded, safe to replay.
  */
 export async function runRetention(ctx, now = Date.now()) {
   const out = { closed: 0, erased: 0 };
@@ -518,12 +516,9 @@ export async function runRetention(ctx, now = Date.now()) {
   for (const r of (await ctx.api.store.page("deskErase", { limit: 200 })).items) if (Number(r.data.at) <= now) due.add(r.key);
   for (const t of tickets) {
     if (out.erased >= 200) break;
-    if (!due.has(t.pairingId)) continue;
-    for (const m of await messagesOf(ctx, t)) {
-      for (const f of m.files ?? []) if (m.from === "me" && f.own) await ctx.api.files.remove(f.url);
-      await ctx.api.store.remove(m._row);
-    }
-    for (const r of (await ctx.api.store.page("deskOutbox", { limit: 200 })).items) if (r.data.pairingId === t.pairingId && r.data.ticketId === t.id) await ctx.api.store.remove(r.id);
+    const expired = t.state === "closed" && (Number(t.closedAt) || Number(t.lastAt) || 0) + CLOSED_KEEP_MS <= now;
+    if (!due.has(t.pairingId) && !expired) continue;
+    await wipe(ctx, t);
     await ctx.api.store.remove(t._row);
     out.erased++;
   }
@@ -590,15 +585,14 @@ export async function newDialog(ctx, q = {}) {
     fields: [
       paired.length > 1 ? { name: "pairingId", label: ctx.t("deskFShop"), kind: "select", required: true, value: "", options: [{ value: "", label: ctx.t("deskPickShop") }, ...paired.map((p) => ({ value: p.id, label: p.name }))] } : { name: "pairingId", kind: "hidden", value: paired[0].id },
       { name: "type", label: ctx.t("deskFType"), kind: "segmented", required: true, value: "design", options: ["design", "problem"].map((x) => ({ value: x, label: ctx.t(`deskType_${x}`) })) },
-      { name: "text", label: ctx.t("deskFText"), kind: "textarea", required: true, value: "", example: ctx.t("deskExText"), help: ctx.t("deskNoCustomer") },
+      { name: "text", label: ctx.t("deskFText"), kind: "textarea", required: true, value: "", example: ctx.t("deskExText"), help: ctx.t("deskNoContact") },
       { name: "subject", label: ctx.t("deskFSubject"), value: "", example: ctx.t("deskExSubject"), folded: true },
       ...(orders.length ? [{ name: "orderId", label: ctx.t("deskFOrder"), kind: "select", value: "", folded: true, options: [{ value: "", label: ctx.t("deskNoOrder") }, ...orders.map((o) => ({ value: o.id, label: o.label }))] }] : []),
-      { name: "files", label: ctx.t("deskFPictures"), kind: "gallery", accept: ["image"], max: FILES_PER_MESSAGE, value: "[]", folded: true, help: ctx.t("deskPicturesHelp", { n: FILES_PER_MESSAGE }) },
     ],
   }];
 }
 
-/** A ticket, on a page of its own (a window holds one form only): the thread, its pictures, the reply (one field, one click), « Mark as resolved ». */
+/** A ticket, on a page of its own (a window holds one form only): the thread, the reply (one field, one click), « Mark as resolved ». */
 export async function ticketPage(ctx, rowId, { closing = false } = {}) {
   const back = { type: "links", touch: true, items: [{ label: ctx.t("back"), href: "?" }] };
   if (!can(ctx)) return [{ type: "banner", tone: "warning", text: ctx.t("noRightOrders") }, back];
@@ -611,15 +605,12 @@ export async function ticketPage(ctx, rowId, { closing = false } = {}) {
   const blocks = [{ type: "heading", text: `${ctx.t("deskNumber", { n: t.number })} · ${t.subject}` }, back];
   blocks.push({
     type: "table", touch: true, columns: [ctx.t("deskColFrom"), ctx.t("deskColMessage"), ctx.t("colDate")], rowIds: msgs.map((m) => m._row), pageSize: 50, truncate: [1],
-    empty: ctx.t("deskThreadEmpty"),
+    empty: ctx.t(t.textErasedAt ? "deskTextErased" : "deskThreadEmpty"),
     rows: msgs.map((m) => {
       const who = m.from === "me" ? { text: ctx.t("deskFromMe"), badge: "neutral", ...(m.sent === "dropped" ? { title: ctx.t("deskNotDelivered") } : {}) } : { text: name, badge: "info" };
-      const pics = (m.files ?? []).length ? ` (${ctx.t("deskPictures", { n: m.files.length })})` : "";
-      return [m.sent === "dropped" ? { ...who, text: `${who.text} · ${ctx.t("deskNotDeliveredShort")}`, badge: "warn" } : who, { text: `${m.text}${pics}`, title: m.text }, day(ctx, m.at)];
+      return [m.sent === "dropped" ? { ...who, text: `${who.text} · ${ctx.t("deskNotDeliveredShort")}`, badge: "warn" } : who, { text: m.text }, day(ctx, m.at)];
     }),
   });
-  const pictures = msgs.flatMap((m) => (m.files ?? []).map((f) => ({ f, m })));
-  if (pictures.length) blocks.push({ type: "links", touch: true, items: pictures.map(({ f, m }, i) => ({ label: ctx.t("deskPictureOf", { n: i + 1, name: m.from === "me" ? ctx.t("deskFromMe") : name }), href: f.url })) });
   const hidden = { name: "id", kind: "hidden", value: t._row };
   const why = peer?.state === "paired" ? "" : peer?.state === "suspended" ? "suspended" : "ended";
   if (why === "suspended") { blocks.push({ type: "banner", tone: "warning", text: ctx.t("deskReadOnlySuspended") }); return blocks; }
@@ -632,8 +623,7 @@ export async function ticketPage(ctx, rowId, { closing = false } = {}) {
   const closed = t.state === "closed";
   blocks.push({
     type: "adminForm", touch: true, action: "deskReply", title: ctx.t(closed ? "deskClosedTitle" : `deskState_${s}`), submitLabel: ctx.t(closed ? "deskReplyNew" : "deskSend"),
-    fields: [hidden, { name: "text", label: ctx.t("deskFReply"), kind: "textarea", required: true, value: "", example: ctx.t("deskExReply"), help: ctx.t("deskNoCustomer") },
-      { name: "files", label: ctx.t("deskFPictures"), kind: "gallery", accept: ["image"], max: FILES_PER_MESSAGE, value: "[]", folded: true, help: ctx.t("deskPicturesHelp", { n: FILES_PER_MESSAGE }) }],
+    fields: [hidden, { name: "text", label: ctx.t("deskFReply"), kind: "textarea", required: true, value: "", example: ctx.t("deskExReply"), help: ctx.t("deskNoContact") }],
   });
   if (t.state === "active") blocks.push({ type: "adminForm", touch: true, action: "deskResolve", submitLabel: ctx.t("deskResolve"), submitStyle: "secondary", fields: [hidden] });
   if (t.state === "resolved" && t.resolvedBy === "peer" && !(t.type === "order" && (await Net.order(ctx, t.orderId))?.open)) {
@@ -646,24 +636,24 @@ export async function ticketPage(ctx, rowId, { closing = false } = {}) {
 
 // ── Actions (right network.orders, checked by the core before `run` and again here) ───────────────────────────
 const fail = (ctx, key, vars) => ({ error: ctx.t(key, vars) });
-const ERR = { text: "deskErrText", textLong: "deskErrTextLong", files: "deskErrFiles", filesCount: "deskErrFilesCount", fileSize: "deskErrFileSize", type: "deskErrType", pairingId: "deskErrShop", orderId: "deskErrOrder" };
+const ERR = { text: "deskErrText", textLong: "deskErrTextLong", type: "deskErrType", pairingId: "deskErrShop", orderId: "deskErrOrder" };
 const REASON = { suspended: "deskReadOnlySuspended", ended: "deskErrEnded", limit: "deskErrLimit", tooManyOpen: "deskErrTooManyOpen", full: "deskErrFull", orderOpen: "deskErrOrderOpen", state: "deskErrState" };
 const answer = (ctx, r, okKey) => {
-  if (r.errors) return { errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, ctx.t(ERR[code] ?? "deskErrText", { max: TEXT_MAX, n: FILES_PER_MESSAGE })])) };
+  if (r.errors) return { errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, ctx.t(ERR[code] ?? "deskErrText", { max: TEXT_MAX })])) };
   if (!r.ok) return fail(ctx, REASON[r.reason] ?? "saveFailed");
   return { ok: ctx.t(r.personal ? "deskSentPersonal" : okKey) };
 };
 export const actions = {
   async deskNew(ctx, values) {
     if (!can(ctx)) return fail(ctx, "noRightOrders");
-    const r = await newTicket(ctx, { pairingId: String(values.pairingId ?? ""), type: String(values.type ?? ""), subject: values.subject, text: values.text, files: values.files, orderId: String(values.orderId ?? "") });
+    const r = await newTicket(ctx, { pairingId: String(values.pairingId ?? ""), type: String(values.type ?? ""), subject: values.subject, text: values.text, orderId: String(values.orderId ?? "") });
     return answer(ctx, r, "deskSent");
   },
   async deskReply(ctx, values) {
     if (!can(ctx)) return fail(ctx, "noRightOrders");
     const t = await byRow(ctx, String(values.id ?? ""));
     if (!t) return fail(ctx, "notFound");
-    const r = await reply(ctx, t, { text: values.text, files: values.files });
+    const r = await reply(ctx, t, { text: values.text });
     const a = answer(ctx, r, "deskSent");
     return r.ok && r.ticket?._row !== t._row ? { ...a, redirect: `?ticket=${r.ticket._row}` } : a;
   },
