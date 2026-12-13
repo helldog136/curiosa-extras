@@ -604,12 +604,15 @@ export async function ticketPage(ctx, rowId, { closing = false } = {}) {
   const s = shownOf(t);
   const msgs = await messagesOf(ctx, t);
   const blocks = [{ type: "heading", text: `${ctx.t("deskNumber", { n: t.number })} · ${t.subject}` }, back];
+  let payDue = false;
   // an order ticket: where the order is (the frieze), then the ONE next step of this shop, before the messages
   if (t.type === "order") {
     const o = await Net.order(ctx, t.orderId);
     const frieze = o ? Net.friezeBlock(ctx, o.frieze) : null;
     if (frieze) blocks.push(frieze);
-    if (o?.todo) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t(o.todo.label), href: o.todo.href, ...(o.todo.dialog ? { presentation: "dialog" } : {}) }] });
+    const pay = o?.todo?.pay ? await Net.payBlock(ctx, o.todo.href) : null;
+    if (pay) { blocks.push(pay); payDue = true; }   // a payment due: « Pay » is THE main button of the page, the reply steps back (R3)
+    else if (o?.todo && !o.todo.pay) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t(o.todo.label), href: o.todo.href, ...(o.todo.dialog ? { presentation: "dialog" } : {}) }] });
   }
   // the thread: drawn only when there is a message (N8b: no empty card with its headings); the reply below says what to do
   if (msgs.length || t.textErasedAt) blocks.push({
@@ -631,7 +634,7 @@ export async function ticketPage(ctx, rowId, { closing = false } = {}) {
   if (await heldCount(ctx, t)) blocks.push({ type: "adminForm", touch: true, action: "deskResend", title: ctx.t("deskHeld"), submitLabel: ctx.t("deskResend"), submitStyle: "secondary", fields: [hidden] });
   const closed = t.state === "closed";
   blocks.push({
-    type: "adminForm", touch: true, action: "deskReply", title: ctx.t(closed ? "deskClosedTitle" : `deskState_${s}`), submitLabel: ctx.t(closed ? "deskReplyNew" : "deskSend"),
+    type: "adminForm", touch: true, action: "deskReply", title: ctx.t(closed ? "deskClosedTitle" : `deskState_${s}`), submitLabel: ctx.t(closed ? "deskReplyNew" : "deskSend"), ...(payDue ? { submitStyle: "secondary" } : {}),
     fields: [hidden, { name: "text", label: ctx.t("deskFReply"), kind: "textarea", required: true, value: "", example: ctx.t("deskExReply"), help: ctx.t("deskNoContact") }],
   });
   if (t.state === "active") blocks.push({ type: "adminForm", touch: true, action: "deskResolve", submitLabel: ctx.t("deskResolve"), submitStyle: "secondary", fields: [hidden] });

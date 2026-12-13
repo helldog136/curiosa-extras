@@ -49,7 +49,7 @@ export const STATES = ["invited", "pending", "paired", "suspended", "ended"];
 export const HOLDS = ["revoke", "keylost", "restore", "auto", "peer", "self"];
 const FINAL_HOLDS = ["revoke", "keylost"];
 /** Messages that only close: they pass the kill switches, and the limit of signed messages per pairing. */
-const CLOSING = new Set(["suspend", "revoke", "pair.end", "desk.erase"]);
+const CLOSING = new Set(["suspend", "revoke", "pair.end", "desk.erase", "erase.request", "erase.receipt"]);   // erase.*: they only erase a customer's details (netorder.mjs ERASE_OPS)
 /** Messages that change a state carry `seq` in their signed body: it only grows, per pairing and per direction (see nextSeq). */
 const SEQUENCED = new Set(["suspend", "revoke", "pair.end", "pair.approve"]);
 /** Final effects (a revocation, an end) cannot be undone by order: a late one still applies. The others need a `seq` greater than the last one applied. */

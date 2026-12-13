@@ -78,7 +78,7 @@ async function proofPage(ctx, x) {
   const parts = [Fz.friezeBlock(ctx, Fz.stepsOf(x))?.html ?? ""];
   // the other shop's words go through esc; the link opens the preview on the workshop's site, never inside this page
   const facts = [x.proof?.dimensions, x.proof?.note].map((t) => flat(t, NO.PROOF_NOTE_MAX)).filter(Boolean);
-  parts.push(`<p>${href ? `<a href="${L.esc(href)}" target="_blank" rel="noopener noreferrer">${L.esc(ctx.t("netOpenProof"))}</a>` : L.esc(ctx.t("netProofGone"))}</p>`);
+  parts.push(`<p>${href ? `<a href="${L.esc(href)}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[44px] items-center underline underline-offset-2 hover:text-accent">${L.esc(ctx.t("netOpenProof"))}</a>` : L.esc(ctx.t("netProofGone"))}</p>`);
   if (facts.length) parts.push(`<p>${facts.map((t) => L.esc(t)).join(" · ")}</p>`);
   const hidden = { name: "id", kind: "hidden", value: x._row };
   return [
@@ -102,7 +102,9 @@ async function payPage(ctx, x) {
   const blocks = [{ type: "heading", text: ctx.t("netPayTitle", { qty: x.qty, title: x.title ?? "", name }) }, back];
   const frieze = Fz.friezeBlock(ctx, Fz.stepsOf(x));
   if (frieze) blocks.push(frieze);
-  blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("netPay"), href: x.settlement.action.href }] });
+  // P-1: the host in clear, then ONE link that opens in a new tab (never inside this page, no referrer); an address that does not hold is not drawn at all
+  const pay = NO.payLinkBlock(ctx, x.settlement.action.href);
+  if (pay) blocks.push(pay);
   return blocks;
 }
 
@@ -152,6 +154,11 @@ export async function todoBlocks(ctx) {
       const what = x.role === "client" ? `${x.orderNumber} · ${x.qty} × ${x.title ?? ""}` : `${x.qty} × ${x.title ?? ""}`;
       if (kind === "redo" && !/^[A-Za-z0-9_.:-]{1,80}$/.test(String(x.settlement?.provider ?? ""))) continue;
       lines.push({ type: "links", touch: true, items: [{ label: L.clipText(ctx.t(TODO_KEY[kind], { what }), 60), ...todoHref(x, kind) }] });
+    }
+    // T12: what was put aside while a pairing was suspended leaves again only on a click, once the pairing runs (one line per shop, nothing while it is suspended)
+    for (const [pairing, n] of await NO.heldByPairing(ctx)) {
+      if ((await Pair.getPairing(ctx, pairing))?.state !== "paired") continue;
+      lines.push({ type: "adminForm", touch: true, action: "netResend", title: ctx.t("netHeld", { name: names.get(pairing) ?? "", n }), submitLabel: ctx.t("deskResend"), submitStyle: "secondary", fields: [{ name: "id", kind: "hidden", value: pairing }] });
     }
     for (const t of await Desk.waitingTickets(ctx)) lines.push({ type: "links", touch: true, items: [{ label: L.clipText(ctx.t("netTodoAnswer", { n: t.number, subject: t.subject }), 60), href: `?ticket=${t.row}` }] });
   }
@@ -238,13 +245,26 @@ async function clientRow(ctx, values) {
   return x?.role === "client" ? x : null;
 }
 const PROOF_ERR = { preview: "netErrPreview", long: "netErrLong", personal: "netErrPersonal", message: "netErrChange" };
+/** Why an order waits for its way of settling, in the person's words: a payment module in real-payment mode (test mode only in this beta) says so and how to fix it. */
+async function blockedKey(ctx, x) {
+  const Settle = await import(`./settlement.mjs${v}`);
+  const mode = (await Pair.getPairing(ctx, x.pairing))?.settlementMode;
+  const s = mode ? await Settle.modeState(ctx, mode) : null;
+  return s?.provider?.blocked === "live" ? "netSettleBlockedLive" : "netSettleBlocked";
+}
 export const actions = {
+  /** « Send again » what was put aside during a suspension (T12): only a person, only while the pairing runs. */
+  async netResend(ctx, values) {
+    if (!can(ctx)) return fail(ctx, "noRightOrders");
+    const r = await NO.releaseHeld(ctx, String(values.id ?? ""));
+    return r.ok ? { ok: ctx.t("deskResent") } : fail(ctx, "netResendClosed");
+  },
   async netOrderAccept(ctx, values) {
     if (!can(ctx)) return fail(ctx, "noRightOrders");
     const x = await workshopRow(ctx, values);
     if (!x) return fail(ctx, "notFound");
     const r = await NO.accept(ctx, x);
-    return r.ok ? { ok: ctx.t("netOrderAccepted") } : fail(ctx, r.reason === "settle" ? "netSettleBlocked" : "netNotWaiting");
+    return r.ok ? { ok: ctx.t("netOrderAccepted") } : (r.reason === "settle" ? fail(ctx, await blockedKey(ctx, x)) : fail(ctx, "netNotWaiting"));
   },
   /** The workshop sends a proof: its own preview (sent to this site by the person, claimed here), a note, a size. */
   async netProofSend(ctx, values) {
@@ -256,7 +276,7 @@ export const actions = {
     const errs = (r) => ({ errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, ctx.t(PROOF_ERR[code] ?? "netErrPreview", { max: k === "note" ? NO.PROOF_NOTE_MAX : NO.PROOF_SIZE_MAX })])) });
     const check = await NO.sendProof(ctx, x, { preview: preview || null, note: values.note, dimensions: values.dimensions }, Date.now(), { dry: true });
     if (check.errors) return errs(check);
-    if (!check.ok) return fail(ctx, check.reason === "settle" ? "netSettleBlocked" : "netNotWaiting");
+    if (!check.ok) return check.reason === "settle" ? fail(ctx, await blockedKey(ctx, x)) : fail(ctx, "netNotWaiting");
     const c = await ctx.api.files.claim(preview);
     if (!c.ok && !(await ctx.api.files.owns(preview))) return { errors: { preview: ctx.t("errPhotoKept") } };
     const r = await NO.sendProof(ctx, x, { preview, note: values.note, dimensions: values.dimensions });

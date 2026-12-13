@@ -30,9 +30,25 @@ export function clean(x, max) {
   return typeof x === "string" ? x.replace(/[\u0000-\u001f\u007f​-‏‪-‮⁦-⁩]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "";
 }
 /** An https address without a user name or password, or "". */
-export function httpsUrl(u) {
-  try { const x = new URL(String(u)); return x.protocol === "https:" && !x.username && !x.password ? x.toString() : ""; } catch { return ""; }
+export function httpsUrl(u, hosts = null) {
+  let x;
+  try { x = new URL(String(u)); } catch { return ""; }
+  if (x.protocol !== "https:" || x.username || x.password || x.port !== "" || String(u).length > 500) return "";
+  const host = hostName(x.hostname);
+  if (!host) return "";
+  // P-1: a payment module that declares the hosts of its payment pages (`describe().checkoutHosts`) is held to them; one that declares none is not (the shop that sells shows the host)
+  if (Array.isArray(hosts) && hosts.length && !hosts.includes(host)) return "";
+  return x.toString();
 }
+/** A public DNS name in lower case (never an IP literal, `localhost` or a local name), or "". */
+export function hostName(h) {
+  const host = String(h ?? "").replace(/\.$/, "").toLowerCase();
+  if (!host || host.length > 253 || host.startsWith("[") || !host.includes(".") || /^[0-9.]+$/.test(host) || /^[0-9a-f:]+$/.test(host)) return "";
+  if (host === "localhost" || /\.(local|internal|localhost)$/.test(host) || /^[0-9]+$/.test(host.split(".").pop())) return "";
+  return host.split(".").every((l) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(l)) ? host : "";
+}
+/** The hosts of its payment pages a payment module declares in `describe()` (`checkoutHosts`): public DNS names only, 10 at most; [] when it declares none. */
+export const checkoutHostsOf = (d) => (Array.isArray(d?.checkoutHosts) ? d.checkoutHosts.slice(0, 10).map(hostName).filter(Boolean) : []);
 
 /** The frozen quote as the shop passes it, read by the fields this mode needs; null when one does not hold. */
 export function quoteOf(q) {
@@ -62,7 +78,7 @@ export function amountOf(quote, order) {
 export function providerView(id, d) {
   const problems = Array.isArray(d?.problems) ? d.problems : [];
   const live = d?.mode !== "test" || problems.includes("live_key");
-  return { id: String(id), name: clean(d?.name, 60), live, ready: !live && d?.ready === true };
+  return { id: String(id), name: clean(d?.name, 60), live, ready: !live && d?.ready === true, hosts: checkoutHostsOf(d) };
 }
 
 /** Money in the person's language (the currency of the quote, never converted). */

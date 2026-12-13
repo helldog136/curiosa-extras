@@ -240,7 +240,7 @@ function settleCards(ctx, pairings, settle) {
     const names = pairings.filter((p) => needsMode(p) && p.settlementMode === mode).map((p) => p.peerName || hostOf(p.peerUrl)).join(", ");
     const card = { type: "connection", id: `settle-${mode}`, title: ctx.t("settleCardTitle", { mode: ctx.t(`settle_${mode}`) }), summary: names };
     if (s.state === "missing") out.push({ ...card, state: "notConfigured", reason: ctx.t(`settleReasonMissing_${mode}`), setup: [{ type: "suggestInstall", service: Settle.SERVICE, reason: ctx.t(`settleSuggest_${mode}`) }] });
-    else out.push({ ...card, state: "degraded", reason: ctx.t("settleReasonNotReady"), primary: { label: ctx.t("settleOpenModule"), href: `/admin/instances/${s.provider.id}` }, edit: { href: `/admin/instances/${s.provider.id}` } });   // one destination: the core shows ONE button (R3)
+    else out.push({ ...card, state: "degraded", reason: ctx.t(s.provider?.blocked === "live" ? "settleReasonLive" : "settleReasonNotReady"), primary: { label: ctx.t("settleOpenModule"), href: `/admin/instances/${s.provider.id}` }, edit: { href: `/admin/instances/${s.provider.id}` } });   // one destination: the core shows ONE button (R3)
   }
   return out;
 }

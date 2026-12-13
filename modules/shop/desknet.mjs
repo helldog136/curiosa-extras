@@ -18,6 +18,8 @@ const M = await import(`./mail.mjs${v}`);
 const netOrders = () => import(`./netorder.mjs${v}`);   // read when needed: netorder.mjs makes the order tickets through desk.mjs
 const Frieze = await import(`./netfrieze.mjs${v}`);
 export const friezeBlock = Frieze.friezeBlock;
+/** The « Pay » block of an order's next step (netorder.mjs payLinkBlock: its host in clear, a new tab, the main button), or null. */
+export const payBlock = async (ctx, href) => (await netOrders()).payLinkBlock(ctx, href);
 
 /** The signed messages of the messaging (route `desk`). `desk.erase` only closes things: it passes the kill switches (pairing.mjs CLOSING). */
 export const OPS = ["desk.open", "desk.msg", "desk.state", "desk.erase"];
@@ -63,8 +65,8 @@ export async function notify(ctx, key, vars = {}, now = Date.now()) {
 
 /** The button of the next step of this shop on an order (a text key of the shop). */
 const TODO_LABEL = { approve: "netSeeProof", proof: "netProofSend", accept: "netAccept", ship: "netShip", pay: "netPay", redo: "netPaymentRedo" };
-/** Where the next step leads: the payment page itself (pay: a plain link, opened by the person), the module that makes payment links (redo), or the order. */
-const todoLink = (x, kind) => (kind === "pay" ? { href: x.settlement.action.href, dialog: false } : kind === "redo" ? { href: `/admin/instances/${x.settlement?.provider ?? ""}`, dialog: false } : { href: `?no=${x._row}`, dialog: kind !== "approve" });
+/** Where the next step leads: the payment page (pay: drawn by `payBlock`, its host in clear, a new tab, P-1), the module that makes payment links (redo), or the order. */
+const todoLink = (x, kind) => (kind === "pay" ? { href: x.settlement.action.href, dialog: false, pay: true } : kind === "redo" ? { href: `/admin/instances/${x.settlement?.provider ?? ""}`, dialog: false } : { href: `?no=${x._row}`, dialog: kind !== "approve" });
 /** A network order as the messaging may know it (on either side). */
 export async function order(ctx, netOrderId) {
   const NO = await netOrders();

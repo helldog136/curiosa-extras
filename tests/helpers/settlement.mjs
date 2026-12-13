@@ -43,18 +43,19 @@ export const PAYLINK_EN = readPay("locales/en.json"), PAYLINK_FR = readPay("loca
 
 /**
  * A payment module (contract `payment.provider` v1) kept in memory: `mode` "test" or "live", `ready`, `problems`; one payment page per idempotency key; `pay(ref)`
- * (with another amount: `pay(ref, cents)`), `set(ref, state)`. Every page address carries `secret` (a sentinel a test looks for in journals and mails).
+ * (with another amount: `pay(ref, cents)`), `set(ref, state)`. Every page address carries `secret` (a sentinel a test looks for in journals and mails). `hosts`: the hosts of its
+ * payment pages it declares in `describe()` (`checkoutHosts`, null: none declared); `pageHost`: the host its pages are really made on (P-1).
  */
-export function fakeProvider({ mode = "test", ready = true, problems = [], secret = "PAGESECRETzz", name = "Fakepay" } = {}) {
+export function fakeProvider({ mode = "test", ready = true, problems = [], secret = "PAGESECRETzz", name = "Fakepay", hosts = ["pay.example.test"], pageHost = "pay.example.test" } = {}) {
   const pages = new Map(), byKey = new Map();
   const p = {
-    mode, ready, problems, created: [], reads: 0,
-    describe: () => ({ id: "fakepay", name, mode: p.mode, ready: p.ready, problems: p.problems }),
+    mode, ready, problems, hosts, pageHost, created: [], reads: 0,
+    describe: () => ({ id: "fakepay", name, mode: p.mode, ready: p.ready, problems: p.problems, ...(p.hosts ? { checkoutHosts: p.hosts } : {}) }),
     createCheckout: (a = {}) => {
       if (!p.ready || p.mode !== "test") return { ok: false, reason: "not_ready" };
       if (byKey.has(a.idempotencyKey)) return { ok: true, ...byKey.get(a.idempotencyKey), reused: true };
       const providerRef = `fp_${pages.size + 1}`;
-      const page = { providerRef, checkoutUrl: `https://pay.example.test/c/${secret}${pages.size + 1}` };
+      const page = { providerRef, checkoutUrl: `https://${p.pageHost}/c/${secret}${pages.size + 1}` };
       pages.set(providerRef, { state: "open", amount: a.amount, currency: a.currency, args: a });
       byKey.set(a.idempotencyKey, page);
       p.created.push(a);
