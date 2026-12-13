@@ -19,6 +19,7 @@ const NO = await import(`./netorder.mjs${v}`);
 const Pair = await import(`./pairing.mjs${v}`);
 const PA = await import(`./pairadmin.mjs${v}`);
 const ND = await import(`./netdesign.mjs${v}`);
+const Custom = await import(`./custom.mjs${v}`);
 
 export const RIGHT = "network.orders";
 export const HERE = "?";
@@ -173,7 +174,8 @@ async function openDialog(ctx, rowId, names) {
   const x = await NO.byRow(ctx, rowId);
   if (!x || x.role !== "workshop") return x ? [] : [{ type: "banner", tone: "warning", text: ctx.t("notFound") }];
   const base = { type: "adminForm", touch: true, presentation: "dialog", cancelHref: HERE, fields: [hidden(x)] };
-  const what = ctx.t("netWhat", { qty: x.qty, title: x.title, name: names.get(x.pairing) ?? "" });
+  const typed = customText(ctx, x);
+  const what = [ctx.t("netWhat", { qty: x.qty, title: x.title, name: names.get(x.pairing) ?? "" }), typed].filter(Boolean).join(" · ");
   const titled = x.rights ? what : `${what} · ${ctx.t("netRightsMissing")}`;
   // the design was validated before the sale: accept in one click (no preview per order)
   // the check of the visual expired (the order waited past its read token): it can no longer be accepted; the one way forward is « Refuse », with a reason of the person's own
@@ -185,6 +187,9 @@ async function openDialog(ctx, rowId, names) {
   if (x.erasedAt) return [{ type: "banner", tone: "warning", text: ctx.t("netErased") }];
   return [{ ...base, action: "netOrderHold", title: what, submitLabel: ctx.t("saveOrder"), fields: [hidden(x), { name: "hold", label: ctx.t("fHold"), kind: "switch", value: NO.holdActive(x) ? "on" : "", help: ctx.t("netHoldHelp") }] }];
 }
+
+/** The customer's text of a workshop's order, as shown (plain text, one line, cleaned again): « Name on the bag: Camille », or "" (none, or erased). */
+const customText = (ctx, x) => { const c = Custom.lineOf(x.custom); return c ? ctx.t("customLine", { label: c.label, text: c.text }) : ""; };
 
 /** Screen 4: refuse, with a reason (four choices) and at least one idea of what can be done instead (required, with an example). */
 async function refuseDialog(ctx, rowId) {
@@ -206,7 +211,10 @@ export async function artworkPage(ctx, rowId) {
   const back = { type: "links", touch: true, items: [{ label: ctx.t("back"), href: HERE }] };
   const x = await NO.byRow(ctx, rowId);
   if (!x || x.role !== "workshop" || !x.artwork?.url) return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }, back];
-  return [{ type: "heading", text: ctx.t("netVisualTitle", { qty: x.qty, title: x.title }) }, { type: "links", touch: true, items: [{ label: ctx.t("netOpenVisual"), href: x.artwork.url }] }, back];
+  // the production view: the visual, and the customer's text to print (plain text, escaped; never in an address or a file name)
+  const typed = customText(ctx, x);
+  return [{ type: "heading", text: ctx.t("netVisualTitle", { qty: x.qty, title: x.title }) }, ...(typed ? [{ type: "html", html: `<p data-custom="">${L.esc(typed)}</p>` }] : []),
+    { type: "links", touch: true, items: [{ label: ctx.t("netOpenVisual"), href: x.artwork.url }] }, back];
 }
 
 // ── Actions (right network.orders, checked by the core before `run` and again here) ───────────────────────────────

@@ -2,6 +2,7 @@
 // Collections: products, reservations (see stock.mjs), carts, orders.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const { LIMITS, hashToken, clean, num, idOk, parseMoney, DEFAULT_LABEL } = await import(`./lib.mjs${v}`);
+const Custom = await import(`./custom.mjs${v}`);   // the customer text of a product made by a workshop (an option per product, off by default)
 
 const view = (r) => ({ id: r.id, at: r.createdAt, ...r.data });
 
@@ -79,6 +80,9 @@ function netLookOf(n) {
   // its design (netdesign.mjs): the id of the design negotiated with the workshop, and its key once VALIDATED ("" before): an order names both
   const d = n.design;
   if (d && typeof d === "object" && /^[A-Za-z0-9][A-Za-z0-9_-]{15,63}$/.test(String(d.id)) && (d.key === "" || /^[0-9a-f]{64}$/.test(String(d.key)))) out.design = { id: d.id, key: d.key };
+  // the customer text (custom.mjs): only when the shop turned it on for THIS product; absent on every product made before it existed
+  const custom = Custom.optionOf(n.custom);
+  if (custom) out.custom = custom;
   return out;
 }
 const wholeOrNaN = (v) => (typeof v === "number" ? v : typeof v === "string" && /^\d{1,9}$/.test(v.trim()) ? Number(v) : NaN);

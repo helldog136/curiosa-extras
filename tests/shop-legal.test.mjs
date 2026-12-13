@@ -680,9 +680,9 @@ test("texts: English and French have the same keys and the same {variables}; eve
 test("privacy text: the time of acceptance in both languages, an open refund holds the data, the workshop receives the delivery details, 500 characters at most", () => {
   const { en: pe, fr: pf } = manifest.privacy;
   assert.ok(pe.length <= 500 && pf.length <= 500, `${pe.length} / ${pf.length}`);
-  assert.match(pe, /terms version and time/); assert.match(pf, /version des conditions acceptée et heure/, "the French text says the time too");
+  assert.match(pe, /terms version and time/); assert.match(pf, /conditions acceptées et heure/, "the French text says the time too");
   assert.match(pe, /a refund is open/); assert.match(pf, /un remboursement est en cours/);
-  assert.match(pe, /For a workshop product, the workshop receives name, address and country\./); assert.match(pf, /Produit d'atelier : l'atelier reçoit nom, adresse et pays\./);
+  assert.match(pe, /For a workshop product, the workshop receives name, address, country and your text\./); assert.match(pf, /Produit d'atelier : l'atelier reçoit nom, adresse, pays et texte saisi\./, "and the customer text of a product that asks for one (T-081)");
 });
 test("the helps of the seller window: the dispute body is often required to be confirmed, a person who sells regularly is a business; no named role", () => {
   assert.match(en.mediationHelp, /often required for online sales\. To be confirmed before any real use\./);

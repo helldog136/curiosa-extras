@@ -9,6 +9,7 @@ const St = await import(`./state.mjs${v}`);
 const Legal = await import(`./legal.mjs${v}`);
 const Promo = await import(`./promo.mjs${v}`);
 const { ORDER_STATES } = await import(`./lib.mjs${v}`);
+const Custom = await import(`./custom.mjs${v}`);
 
 const CSS = `.sh{max-width:56rem;display:grid;gap:1rem}.sh *{box-sizing:border-box}
 .sh-grid{display:grid;gap:.75rem;grid-template-columns:repeat(auto-fill,minmax(min(100%,16rem),1fr))}
@@ -65,7 +66,7 @@ export async function page(ctx, { segments = [] } = {}) {
     const first = photos[0] ? `<img class="sh-ph" src="${esc(photos[0].src)}?c=1.3333_1_0.5_0.5_ffffff" alt="${esc(photos[0].alt || p.title)}" loading="lazy" width="640" height="480">` : "";
     const more = photos.length > 1 ? `<div class="sh-th">${photos.slice(1, 5).map((x, i) => `<a href="${esc(x.src)}"><img src="${esc(x.src)}?c=1_1_0.5_0.5_ffffff" alt="${esc(x.alt || `${p.title} ${i + 2}`)}" loading="lazy" width="48" height="48"></a>`).join("")}</div>` : "";
     const by = D.sourceOf(p);   // a product made by a workshop says by whom, everywhere a customer reads it
-    cards.push(`<article class="sh-card">${first}${more}<h3>${esc(p.title)}</h3>${by ? `<p class="sh-muted">${esc(ctx.t("madeBy", { name: by.name }))}</p>` : ""}${p.description ? `<p class="sh-muted">${esc(p.description)}</p>` : ""}${rows.join("")}</article>`);
+    cards.push(`<article class="sh-card">${first}${more}<h3>${esc(p.title)}</h3>${by ? `<p class="sh-muted">${esc(ctx.t("madeBy", { name: by.name }))}</p>` : ""}${p.description ? `<p class="sh-muted">${esc(p.description)}</p>` : ""}${customField(ctx, p)}${rows.join("")}</article>`);
   }
   const cfg = await Ship.readConfig(ctx);
   const shipData = JSON.stringify({ mode: cfg.mode, info: cfg.pickupInfo, countries: cfg.mode === "zones" ? Ship.countryOptions(ctx.locale).filter(([c]) => Ship.quote(cfg, c).ok) : [] });
@@ -73,12 +74,28 @@ export async function page(ctx, { segments = [] } = {}) {
     by: ctx.t("madeBy", { name: "{name}" }), firstName: ctx.t("fFirstName"), lastName: ctx.t("fLastName"), email: ctx.t("fEmail"), address: ctx.t("fAddress"), order: ctx.t("placeOrder"), sold: ctx.t("soldOutNow"), errFirstName: ctx.t("errFirstName"), errLastName: ctx.t("errLastName"), errEmail: ctx.t("errEmail"), errAddress: ctx.t("errAddress"),
     rate: ctx.t("errRate"), generic: ctx.t("errGeneric"), qty: ctx.t("qtyLimit"), closed: ctx.t("shopClosed"),
     accept: ctx.t("acceptTerms"), readTerms: ctx.t("readTerms"), errTerms: ctx.t("errTerms"), errTermsChanged: ctx.t("errTermsChanged"),
-    promoOpen: ctx.t("promoOpen"), promoLabel: ctx.t("promoLabel"), promoApply: ctx.t("promoApply"), promoRemove: ctx.t("promoRemove"), promoLine: ctx.t("promoLine", { code: "{code}" }), promoInvalid: ctx.t("promoInvalid") });
+    promoOpen: ctx.t("promoOpen"), promoLabel: ctx.t("promoLabel"), promoApply: ctx.t("promoApply"), promoRemove: ctx.t("promoRemove"), promoLine: ctx.t("promoLine", { code: "{code}" }), promoInvalid: ctx.t("promoInvalid"),
+    customLine: ctx.t("customLine", { label: "{label}", text: "{text}" }), customCount: ctx.t("customCount", { n: "{n}", max: "{max}" }), customErrLong: ctx.t("customErrLong", { max: "{max}" }), customErrLine: ctx.t("customErrLine") });
   const promoOn = await Promo.anyEnabled(ctx);   // the field to type a code appears only when the shop has a code turned on
   const html = `${style()}<div class="sh">${announcement ? `<p class="sh-card" role="status">${esc(announcement)}</p>` : ""}`
     + (cards.length ? `<div class="sh-grid">${cards.join("")}</div>` : `<p class="sh-card">${esc(ctx.t("noProducts"))}</p>`)
     + `<section id="shop-cart" class="sh-card" aria-live="polite" data-base="${esc(base)}" data-page="${esc(pageHref(ctx))}" data-t="${esc(t)}"${promoOn ? ' data-promo="1"' : ""} data-ship="${esc(shipData)}"></section>${legalNav}</div>`;
   return { title: ctx.t("pageTitle"), description: ctx.t("pageDescription"), blocks: [{ type: "html", html }], scripts: ["shop.js"] };
+}
+
+/**
+ * The customer text of a product whose shop turned it on (custom.mjs): ONE field, labelled with the shop's own words, above the « Add to cart » button(s); the
+ * shop's hint (or an example), the short warning about personal data, a live count, and the place of its error. The page script sends it with « Add to cart »;
+ * the cart checks it (one line, its longest length). Nothing for any other product.
+ */
+function customField(ctx, p) {
+  const opt = D.netOf(p)?.custom;
+  if (!opt) return "";
+  const id = `sh-custom-${p.id}`;
+  const help = opt.hint || ctx.t("customExample");
+  return `<p class="sh-custom"><label for="${esc(id)}">${esc(opt.label)}</label><input class="sh-in" id="${esc(id)}" name="custom" type="text" autocomplete="off" spellcheck="false" data-max="${esc(opt.max)}" aria-describedby="${esc(id)}-help ${esc(id)}-note ${esc(id)}-count ${esc(id)}-err">`
+    + `<span class="sh-muted sh-block" id="${esc(id)}-help">${esc(help)}</span><span class="sh-muted sh-block" id="${esc(id)}-note">${esc(ctx.t("customNoPersonal"))}</span>`
+    + `<span class="sh-muted sh-block" id="${esc(id)}-count">${esc(ctx.t("customCount", { n: 0, max: opt.max }))}</span><span class="sh-err sh-block" id="${esc(id)}-err" role="alert"></span></p>`;
 }
 
 /** The two legal pages as links, under the shop (only the ones that are published). */
@@ -108,7 +125,9 @@ async function trackPage(ctx, token) {
   const money = (c) => formatMoney(c, order.currency, ctx.locale);
   const sh = order.shipping;
   const shipLine = !sh ? "" : sh.pickup ? `<li><span>${esc(ctx.t("shipPickup"))}</span><span></span></li>` : `<li><span>${esc(ctx.t("shipLabel"))}${sh.country ? ` (${esc(Ship.countryName(sh.country, ctx.locale))})` : ""}</span><span>${esc(sh.price === 0 ? ctx.t("shipFree") : money(sh.price))}</span></li>`;
-  const lines = order.lines.map((l) => `<li><span>${esc(l.qty)} × ${esc(l.title)}${l.label ? ` (${esc(l.label)})` : ""}${D.sourceOf(l) ? ` · ${esc(ctx.t("madeBy", { name: D.sourceOf(l).name }))}` : ""}</span><span>${esc(money(l.sum))}</span></li>`).join("") + shipLine;
+  // the text the customer typed (their own words, plain text): under its line, escaped
+  const typed = (l) => { const c = Custom.lineOf(l.custom); return c ? `<span class="sh-muted sh-block" data-custom="">${esc(ctx.t("customLine", { label: c.label, text: c.text }))}</span>` : ""; };
+  const lines = order.lines.map((l) => `<li><span>${esc(l.qty)} × ${esc(l.title)}${l.label ? ` (${esc(l.label)})` : ""}${D.sourceOf(l) ? ` · ${esc(ctx.t("madeBy", { name: D.sourceOf(l).name }))}` : ""}${typed(l)}</span><span>${esc(money(l.sum))}</span></li>`).join("") + shipLine;
   const pay = order.payment, waiting = order.state === "awaiting_payment" && order.holdUntil > Date.now();
   // A new payment page is a new checkout: while the shop is closed the button is replaced by the plain sentence (a payment page already open is not touched).
   const open = await St.isOpen(ctx);

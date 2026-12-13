@@ -369,7 +369,7 @@ test("the privacy text says the person key of a one-use-per-person code is kept 
   const { en: pe, fr: pf } = manifest.privacy;
   assert.ok(pe.length <= 500 && pf.length <= 500, `${pe.length} / ${pf.length}`);
   assert.match(pe, /for the accounts/); assert.match(pf, /\(comptabilité\)/, "both languages say why the order data stays");
-  assert.match(pe, /one-use-per-person code also keeps your e-mail in coded form, erased with the rest/); assert.match(pf, /Un code « une fois par personne » garde l'e-mail codé, effacé de même/);
+  assert.match(pe, /one-use-per-person code keeps your e-mail coded, erased with the rest/); assert.match(pf, /Un code « une fois par personne » garde l'e-mail codé, effacé de même/);
   for (const [text, words] of [[pe, [/holds no personal data/, /a refund is open/, /dispute/, /erased after the delay the site team has set/, /private link/, /payment reference stay for the accounts/, /Number, items, amounts and payment/]], [pf, [/sans donnée personnelle/, /un remboursement est en cours/, /litige/, /effacés après le délai fixé/, /lien privé/, /référence du paiement restent/, /Numéro, articles, montants et/]]]) for (const w of words) assert.match(text, w);
 });
 test("the texts of the screen: same variables in both languages, no word the person should not read, short sentences, neutral wording", () => {
