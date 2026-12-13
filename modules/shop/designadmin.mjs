@@ -191,15 +191,16 @@ export async function customDialog(ctx, productId) {
   const d = (await ND.designOf(ctx, p)) ?? (await ND.ensureDesign(ctx, p.id));
   if (!d) return [];
   const opt = D.netOf(p).custom ?? null;
-  const warn = d.state === "validated" ? ctx.t(p.status === "published" ? "designPlaceWarnOnSale" : "designPlaceWarnValidated") : d.state === "pending" ? ctx.t("designPlaceWarnPending") : "";   // a warning that avoids a loss stays VISIBLE, in the window's title (R32, R24), never as grey help
+  const warn = d.state === "validated" ? ctx.t(p.status === "published" ? "designPlaceWarnOnSale" : "designPlaceWarnValidated") : d.state === "pending" ? ctx.t("designPlaceWarnPending") : "";   // a warning that avoids a loss stays VISIBLE (R32, R24) as the label of a box to tick, directly above the save button: the core truncates a window title and shows `help` in grey
   return [{
-    type: "adminForm", touch: true, presentation: "dialog", action: "designCustom", cancelHref: `?preview=${p.id}`, title: warn ? `${ctx.t("customTitle")} · ${warn}` : ctx.t("customTitle"), submitLabel: ctx.t("customSave"),
+    type: "adminForm", touch: true, presentation: "dialog", action: "designCustom", cancelHref: `?preview=${p.id}`, title: ctx.t("customTitle"), submitLabel: ctx.t("customSave"),
     fields: [
       { name: "id", kind: "hidden", value: p.id },
       { name: "enabled", label: ctx.t("customFEnabled"), kind: "switch", value: opt ? "on" : "" },
-      { name: "label", label: ctx.t("customFLabel"), value: opt?.label ?? "", example: ctx.t("customExLabel") },
+      { name: "label", label: ctx.t("customFLabel"), value: opt?.label ?? "", ...(opt?.label ? {} : { example: ctx.t("customExLabel") }) },
       { name: "max", label: ctx.t("customFMax"), kind: "number", min: Custom.TEXT_MAX_MIN, max: Custom.TEXT_MAX_MAX, step: 1, unit: ctx.t("customUnit"), value: opt ? String(opt.max) : "", placeholder: String(Custom.DEFAULT_MAX) },
-      { name: "hint", label: ctx.t("customFHint"), value: opt?.hint ?? "", example: ctx.t("customExHint"), folded: true },
+      { name: "hint", label: ctx.t("customFHint"), value: opt?.hint ?? "", ...(opt?.hint ? {} : { example: ctx.t("customExHint") }), folded: true },
+      ...(warn ? [{ name: "ack", label: warn, kind: "checkbox", required: true }] : []),
     ],
   }];
 }

@@ -189,7 +189,7 @@ test("happy path: paid → sent through the outbox → accepted in one click (th
   assert.equal((await netOrders(C, "client"))[0].state, "accepted");
   // shipped with a tracking text, then delivered
   const ship = (await panel(S, { no: sx._row })).find((b) => b.action === "netOrderShip");
-  assert.ok(ship.title.includes("Camille Sentinelle"), "the workshop reads where to send it");
+  assert.ok(ship.fields.some((f) => String(f.value).includes("Camille Sentinelle")) && !ship.title.includes("Camille"), "the workshop reads where to send it");
   assert.deepEqual(await run(S, "netOrderShip", { id: sx._row, tracking: "TRK-0001" }), { ok: EN.netOrderShipped });
   await flushBoth(w);
   assert.deepEqual([(await netOrders(C, "client"))[0].state, (await netOrders(C, "client"))[0].tracking], ["shipped", "TRK-0001"]);

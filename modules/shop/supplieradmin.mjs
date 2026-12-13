@@ -3,7 +3,7 @@
 // Everything here asks for the right "supplier.manage", on the page AND again in every action: the core checks it before an action runs, and the action checks it once more.
 // Nothing here reaches the network; the rules (what a terms document or a zone is) are in supplier.mjs.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const { idOk } = await import(`./lib.mjs${v}`);
+const { idOk, clipText } = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const St = await import(`./state.mjs${v}`);
 const Sup = await import(`./supplier.mjs${v}`);
@@ -63,7 +63,7 @@ export async function productDialog(ctx, id) {
   if (!p) return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }];
   const s = Sup.supplierOf(p) ?? { offered: false, templateUrl: "", zone: null, gpsr: { material: "", care: "", manufacturer: "" } };
   return [{
-    type: "adminForm", touch: true, presentation: "dialog", action: "saveSupplierProduct", cancelHref: "?", title: ctx.t("supplierProductTitle", { name: p.title }), submitLabel: ctx.t("saveSupplierProduct"),
+    type: "adminForm", touch: true, presentation: "dialog", action: "saveSupplierProduct", cancelHref: "?", title: ctx.t("supplierProductTitle", { name: clipText(p.title, 14) }), submitLabel: ctx.t("saveSupplierProduct"),
     fields: [
       { name: "id", kind: "hidden", value: p.id },
       { name: "offered", label: ctx.t("fOffered"), kind: "switch", value: s.offered ? "on" : "" },

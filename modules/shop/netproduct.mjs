@@ -150,7 +150,7 @@ async function makeDialog(ctx, list, pick, here) {
   const help = s.floor.ok ? ctx.t("makePriceHelp", { min: money(ctx, s.floor.floor) }) : ctx.t(s.floor.reason === "fees" ? "makeFeesHelp" : floorKey(s.floor.reason));
   const title = x.label ? `${x.item.title} (${x.label})` : x.item.title;
   return [{
-    type: "adminForm", touch: true, presentation: "dialog", action: "makeProduct", cancelHref: here, title: ctx.t("makeDialogTitle", { name: title, workshop: x.workshop }), submitLabel: ctx.t("makeSubmit"),
+    type: "adminForm", touch: true, presentation: "dialog", action: "makeProduct", cancelHref: here, title: ctx.t("makeDialogTitle", { name: L.clipText(title, 16), workshop: L.clipText(x.workshop, 14) }), submitLabel: ctx.t("makeSubmit"),
     fields: [
       { name: "t", kind: "hidden", value: list.token },
       { name: "pick", kind: "hidden", value: pick },
