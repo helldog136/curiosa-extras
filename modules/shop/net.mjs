@@ -16,9 +16,9 @@
 //    by the clock window, so an old message is refused anyway; only a copy sent again within the window after a restart could pass with the memory store.
 //  - Message ids are kept for 7 days (MSG_ID_TTL_MS), far longer than a nonce, so they outlive the outbox retry period. Same one-process lock and same restart limit as the nonces.
 //  - Failures BEFORE the signature is verified (unknown pairing, bad digest, bad signature, bad version) must be rate-limited by SOURCE ADDRESS and must NEVER suspend a pairing:
-//    anyone can write any `from`, so counting them against the named pairing would let a stranger shut it down. That limiter is implemented in the pairing PR, not here.
+//    anyone can write any `from`, so counting them against the named pairing would let a stranger shut it down. That limiter lives in pairing.mjs, not here.
 //  - No private key is stored here. Keys are plain strings given by the caller.
-import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, randomInt, sign as edSign, verify as edVerify } from "node:crypto";
+import { createHash, createHmac, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, randomInt, sign as edSign, verify as edVerify } from "node:crypto";
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const { withLock, hashToken, sameHash } = await import(`./lib.mjs${v}`);
 const Promo = await import(`./promo.mjs${v}`);
@@ -151,11 +151,12 @@ export async function claimNonce(ctx, store, nonce, now = Date.now()) {
  * Idempotence on the stable id. `store` has the nonce-store interface, but a row is { digest, expiresAt }: `get(id)` → row or null, `put(id, row)`. Call it AFTER verify() accepted the message.
  * First time → { ok: true, fresh: true }. Same id and same digest → { ok: true, fresh: false, duplicate: true } (answer with the stored result, never process again).
  * Same id and another digest → { ok: false, reason: "id_conflict" } (the id is being reused for different content). A row past its time counts as absent.
- * `opts.ctx` (optional) only scopes the lock; `ttlMs` defaults to MSG_ID_TTL_MS.
+ * `opts.ctx` (optional) and `opts.scope` (the sending pairing, `env.from`) scope the lock; the store must be scoped the same way (`storeMessageStore(ctx, scope)`), so one paired
+ * shop can never take or block the id of another. `ttlMs` defaults to MSG_ID_TTL_MS.
  */
-export async function claimMessage(store, id, digest, { ttlMs = MSG_ID_TTL_MS, now = Date.now(), ctx = null } = {}) {
+export async function claimMessage(store, id, digest, { ttlMs = MSG_ID_TTL_MS, now = Date.now(), ctx = null, scope = "" } = {}) {
   if (typeof id !== "string" || !ID.test(id) || !/^[0-9a-f]{64}$/.test(String(digest))) return { ok: false, reason: "malformed" };
-  return withLock(`${ctx?.instance?.key ?? ""}|netmsg|${id}`, async () => {
+  return withLock(`${ctx?.instance?.key ?? ""}|netmsg|${scope}|${id}`, async () => {
     const seen = await store.get(id);
     if (seen && now <= Number(seen.expiresAt)) return seen.digest === digest ? { ok: true, fresh: false, duplicate: true } : { ok: false, reason: "id_conflict" };
     await store.put(id, { digest, expiresAt: now + ttlMs });
@@ -166,6 +167,17 @@ export async function claimMessage(store, id, digest, { ttlMs = MSG_ID_TTL_MS, n
 export function memoryMessageStore() {
   const m = new Map();
   return { get: (id) => m.get(id) ?? null, put: (id, row) => { m.set(id, { digest: row.digest, expiresAt: row.expiresAt }); }, size: () => m.size };
+}
+/** The same interface on the shop's own store (collection `netMsgIds`, key = `<scope>|<id>`, the scope being the sending pairing). A row past its time counts as absent and is overwritten. */
+export function storeMessageStore(ctx, scope) {
+  const k = (id) => `${String(scope)}|${id}`;
+  return {
+    get: async (id) => { const r = await ctx.api.store.getByKey("netMsgIds", k(id)); return r?.data ? { digest: String(r.data.digest), expiresAt: Number(r.data.expiresAt) } : null; },
+    put: async (id, row) => {
+      const r = await ctx.api.store.getByKey("netMsgIds", k(id));
+      if (r) await ctx.api.store.update(r.id, { digest: row.digest, expiresAt: row.expiresAt }); else await ctx.api.store.add("netMsgIds", { digest: row.digest, expiresAt: row.expiresAt }, { key: k(id) });
+    },
+  };
 }
 
 // ── Verification ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -208,8 +220,8 @@ export const verifyResponse = (resp, request, opts) => verify(resp, { ...opts, r
 /**
  * Is this a web address a shop may be paired with? Pure text check on the address, nothing is looked up. Refused: not https, a user name or password, a port other than 443,
  * a numeric address (IPv4 in any spelling, IPv6), "localhost", names ending in .local .internal .localhost, a name with no dot, an empty or too long name.
- * NOT covered: a normal-looking name whose DNS answer is a private address. This module does not resolve names, so that case is NOT blocked here: the code that sends
- * the request must refuse private destinations itself. → { ok: true, origin } | { ok: false, reason: "address" }
+ * NOT covered here: a normal-looking name whose DNS answer is a private address. This file does not resolve names: netaddr.mjs `checkPeer` adds the DNS check, at pin
+ * time and before every request. → { ok: true, origin } | { ok: false, reason: "address" }
  */
 export function checkPeerAddress(input) {
   const no = { ok: false, reason: "address" };
@@ -240,11 +252,30 @@ export function gate({ shopPaused, pairing, product = null } = {}) {
   return { open: true };
 }
 
-// ── Control number and pairing code ───────────────────────────────────────────────────────────────────────────
-/** Six digits derived from both public keys, the same on both sides whatever the order: the two people read it aloud to each other. */
-export function controlNumber(keyA, keyB) {
-  const [a, b] = [String(keyA), String(keyB)].sort();
-  const h = createHash("sha256").update(`curiosa:net:control:v1|${a}|${b}`).digest();
+// ── Commitment and control number ─────────────────────────────────────────────────────────────────────────────
+/**
+ * Why not "six digits from the two public keys": a man in the middle who sits between the two shops can generate key pairs until both sides show the same six digits
+ * (about a million tries, seconds of work). Two things stop that here:
+ *  1. COMMIT THEN REVEAL. The shop that asks to pair first sends only `commitTo(key, nonce)`, a hash of its key and of a fresh random nonce. The other shop then answers
+ *     with its own key and its own fresh nonce, and only after that the first shop reveals its key and nonce, which must match the commitment. Whoever sits in the middle
+ *     must choose its values on each side BEFORE it can know the other side's fresh nonce: it cannot search for a key that gives a chosen number. Its chance to show the
+ *     same number on both sides is one in a million per try, and every try is a pairing request the workshop must approve by hand.
+ *  2. THE INVITE SECRET. The number is an HMAC keyed with the secret of the invite (the hash of the pairing code), over the whole transcript (ids, keys, nonces, terms
+ *     version). Someone who does not hold the code cannot compute it at all.
+ * The six digits are a SECOND check, read aloud by the two people. The first check is the chain of signatures: every later message is signed by the key pinned here.
+ */
+export const commitTo = (publicKey, nonce) => createHash("sha256").update(`curiosa:shop:net:commit:v1|${String(publicKey)}|${String(nonce)}`).digest("hex");
+/** A fresh pairing nonce: 32 random bytes, base64url (43 characters). */
+export const pairNonce = () => randomBytes(32).toString("base64url");
+/**
+ * Six digits, the same on both shops: HMAC-SHA256 keyed with the invite secret over the canonical transcript of the pairing
+ * `{ supplier: { id, key, nonce }, client: { id, key, nonce }, termsVersion }`. Throws a TypeError on a transcript that is not complete.
+ */
+export function controlNumber(secret, transcript) {
+  const side = (s) => ({ id: String(s?.id ?? ""), key: String(s?.key ?? ""), nonce: String(s?.nonce ?? "") });
+  const t = { supplier: side(transcript?.supplier), client: side(transcript?.client), termsVersion: transcript?.termsVersion };
+  if (typeof secret !== "string" || secret.length < 16 || ![t.supplier, t.client].every((s) => s.id && s.key && s.nonce) || !Number.isSafeInteger(t.termsVersion)) throw new TypeError("controlNumber: incomplete transcript");
+  const h = createHmac("sha256", secret).update(`curiosa:shop:net:control:v2|${canonicalJson(t)}`).digest();
   return String(h.readUIntBE(0, 6) % 1_000_000).padStart(6, "0");
 }
 
