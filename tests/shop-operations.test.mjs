@@ -434,7 +434,7 @@ test("source: absent for the shop's own products and lines; an old product and a
   const sheet = JSON.stringify(await blocksOf(ctx, { order: oldOrder }));
   assert.match(sheet, /Old/);
 });
-test("source: kept by every change of a product that has one, copied to the order lines, cleaned when damaged, set by nothing the browser sends, shown nowhere", async () => {
+test("source: kept by every change of a product that has one, copied to the order lines, cleaned when damaged, set by nothing the browser sends; only its name is shown, « by <name> », where a customer reads", async () => {
   const ctx = mk();
   const id = await ctx.api.store.add("products", { kind: "physical", photos: [], title: "Partner mug", description: "", status: "published", taxRate: 0, source: SRC, variants: [{ id: "v1", label: "", price: 900, stockMode: "tracked", onHand: 5 }] });
   assert.deepEqual(D.sourceOf(await D.getProduct(ctx, id)), SRC);
@@ -451,10 +451,16 @@ test("source: kept by every change of a product that has one, copied to the orde
   const r = await O.checkout(ctx, c.token, good, Date.now());
   const line = (await D.getOrder(ctx, r.orderId)).lines[0];
   assert.deepEqual(line.source, SRC);
-  // nothing shows it (this version): not the lists, the page, the order page, the sheet, the e-mails
+  // N5: only the NAME is shown, « by <name> », where a customer reads (the shop page, the cart, the order page, the e-mail); never its address or origin, and not in the admin lists
   await O.afterPlaced(ctx, r.orderId, r.token); await M.settle();
-  const shown = [JSON.stringify(await blocksOf(ctx)), JSON.stringify(await blocksOf(ctx, { order: r.orderId })), JSON.stringify(await blocksOf(ctx, { edit: id })), await html(ctx), await html(ctx, ["track", r.token]), JSON.stringify(ctx.calls.mail), JSON.stringify(await C.viewCart(ctx, (await C.addToCart(ctx, null, { productId: id, variantId: "v1", qty: 1 }, Date.now())).token))].join("\n");
-  assert.doesNotMatch(shown, /Atelier Etoile Nord|shop\.example\.org\/partner|"origin"/);
+  const admin = [JSON.stringify(await blocksOf(ctx)), JSON.stringify(await blocksOf(ctx, { order: r.orderId })), JSON.stringify(await blocksOf(ctx, { edit: id }))].join("\n");
+  assert.doesNotMatch(admin, /Atelier Etoile Nord|shop\.example\.org\/partner|"origin"/);
+  const cart = await C.viewCart(ctx, (await C.addToCart(ctx, null, { productId: id, variantId: "v1", qty: 1 }, Date.now())).token);
+  const customer = { page: await html(ctx), track: await html(ctx, ["track", r.token]), cart: JSON.stringify(cart.lines), mail: JSON.stringify(ctx.calls.mail) };
+  for (const [where, text] of Object.entries(customer)) {
+    assert.match(text, /Atelier Etoile Nord/, `${where}: by whom`);
+    assert.doesNotMatch(text, /shop\.example\.org\/partner|"origin"/, `${where}: never the address or the origin`);
+  }
   // a damaged source is no source
   for (const bad of [{ name: "x", url: "http://shop.example.org", origin: "network" }, { name: "", url: "https://shop.example.org", origin: "network" }, { name: "x", url: "https://shop.example.org", origin: "" }, "text", 12, null, { name: "x", url: "https://user:pw@shop.example.org", origin: "n" }]) assert.equal(D.sourceOf({ source: bad }), null, JSON.stringify(bad));
   const damaged = await ctx.api.store.add("products", { kind: "physical", photos: [], title: "Odd", description: "", status: "published", taxRate: 0, source: "garbage", variants: [{ id: "v1", label: "", price: 100, stockMode: "tracked", onHand: 2 }] });

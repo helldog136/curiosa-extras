@@ -33,15 +33,16 @@ export function parsePhotos(text) {
   return { ok: true, list: out };
 }
 /**
- * DORMANT in phase A (kept for later, shown nowhere, used in no price): what a product costs the seller (`costCents`, null = unknown) and the margin the seller wants on the price
- * (`marginBp`, hundredths of a percent, 2000 = 20 %). A product stored before these existed simply lacks them: read it through `costOf` and `marginOf`, never rewrite it for that.
+ * What a product costs the seller (`costCents`, null = unknown: dormant, shown nowhere) and the margin the seller wants on the price (`marginBp`, hundredths of a percent;
+ * used only as the pre-filled suggestion of "Create a product with a workshop", netproduct.mjs, which the person can change). A product stored before these existed simply lacks them: read it through `costOf` and `marginOf`, never rewrite it for that.
  */
 export const DEFAULT_MARGIN_BP = 2000, MAX_MARGIN_BP = 9999;
 export const costOf = (p) => (Number.isSafeInteger(p?.costCents) && p.costCents >= 0 ? p.costCents : null);
 export const marginOf = (p) => (Number.isInteger(p?.marginBp) && p.marginBp >= 0 && p.marginBp <= MAX_MARGIN_BP ? p.marginBp : DEFAULT_MARGIN_BP);
 /**
- * DORMANT in phase A: where a product comes from when it is not the shop's own (`source` = { name, url, origin }). Absent for the shop's own products, and nothing shows it yet:
- * it is filled only by the network phase, never by what the browser sends, never by a setting. `sourceOf` reads it with the same bounds on an old or damaged document (anything else = no source).
+ * Where a product comes from when it is not the shop's own (`source` = { name, url, origin }). Absent for the shop's own products. A product made by a workshop carries the
+ * workshop's name (origin "workshop", netproduct.mjs): « by <name> » is shown on the shop page, in the cart and checkout, on the order page and in the first e-mail.
+ * It is filled only by the network, never by what the browser sends, never by a setting. `sourceOf` reads it with the same bounds on an old or damaged document (anything else = no source).
  */
 export function sourceOf(x) {
   const s = x?.source;
@@ -53,13 +54,28 @@ export function sourceOf(x) {
 }
 /**
  * A product of THIS shop made by a paired workshop: `net` = { pairing (this shop's pairing id), productId, variantId (the workshop's), quote (the signed quote kept as
- * received, see netcatalog.mjs), held ("" or "price": paused because the workshop's price went up) }. Filled only by the network (netcatalog.mjs), never by what the
- * browser sends. Read with bounds; anything else = not a network product.
+ * received, see netcatalog.mjs), held ("" or "price": paused because the workshop's price went up), and what it looks like (see netLookOf) }. Filled only by the network
+ * (netcatalog.mjs, netproduct.mjs), never from a field the browser sends. Read with bounds; anything else = not a network product.
  */
 export function netOf(x) {
   const n = x?.net;
   if (!n || typeof n !== "object" || !/^[a-z2-7]{16}$/.test(String(n.pairing)) || !idOk(n.productId) || !idOk(n.variantId) || !n.quote || typeof n.quote !== "object") return null;
-  return { pairing: n.pairing, productId: n.productId, variantId: n.variantId, quote: n.quote, held: n.held === "price" ? "price" : "" };
+  const look = netLookOf(n);
+  return { pairing: n.pairing, productId: n.productId, variantId: n.variantId, quote: n.quote, held: n.held === "price" ? "price" : "", ...look };
+}
+/** This shop's own uploaded visual (png, jpeg, webp): kept (claimed) by the shop, removed with the product. */
+export const VISUAL_URL = /^\/uploads\/[0-9a-f-]{36}\.(?:png|jpg|webp)$/;
+/**
+ * What a product made by a workshop LOOKS like (netproduct.mjs, N5), read with bounds: `templateUrl` (the workshop's template image, a reference to its page: never copied
+ * here), `zone` (the print zone in hundredths of a percent, as the catalogue sends it) and `visual` (this shop's visual). A field that does not hold is simply absent.
+ */
+function netLookOf(n) {
+  const out = {};
+  try { const u = new URL(String(n.templateUrl ?? "")); if (u.protocol === "https:" && !u.username && !u.password && String(n.templateUrl).length <= 300) out.templateUrl = u.toString(); } catch { /* no template */ }
+  const z = n.zone, bp = (v) => Number.isSafeInteger(v) && v >= 0 && v <= 10_000;
+  if (z && typeof z === "object" && [z.x, z.y, z.w, z.h].every(bp) && z.w > 0 && z.h > 0 && z.x + z.w <= 10_000 && z.y + z.h <= 10_000) out.zone = { x: z.x, y: z.y, w: z.w, h: z.h };
+  if (typeof n.visual === "string" && VISUAL_URL.test(n.visual)) out.visual = n.visual;
+  return out;
 }
 const wholeOrNaN = (v) => (typeof v === "number" ? v : typeof v === "string" && /^\d{1,9}$/.test(v.trim()) ? Number(v) : NaN);
 export function normaliseProduct(values, existing) {
