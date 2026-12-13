@@ -13,6 +13,7 @@
 //    the list of its points (netfrieze.mjs), `todo` the ONE next step of this shop ({ label, href, dialog }) or null.
 //  - `design(ctx, designId)`: what the messaging may know of a design negotiated with the other shop: { pairingId, title, href, right } or null (`href`: the page
 //    where the design is answered or changed, for the people with `right`).
+//  - `orderTextErased(ctx, netOrderId, pairingId, now)`: the messages of an order were erased; the customer's text of that order goes too (T-081).
 //  - `friezeBlock(ctx, steps)`: the block that draws a frieze (netfrieze.mjs), so the messaging never builds it itself.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const L = await import(`./lib.mjs${v}`);
@@ -80,6 +81,8 @@ export async function order(ctx, netOrderId) {
   const todo = kind ? { label: TODO_LABEL[kind], ...todoLink(x, kind) } : null;
   return { open: !NO.ENDED.includes(x.state), held: NO.holdActive(x), title: String(x.title ?? ""), pairingId: x.pairing, frieze: Frieze.stepsOf(x), todo };
 }
+/** The messages of an order ticket were erased (desk.mjs eraseOrderText): the customer's text of that order goes with them (netorder.mjs eraseCustom). Never throws. */
+export async function orderTextErased(ctx, netOrderId, pairingId = null, now = Date.now()) { try { return await (await netOrders()).eraseCustom(ctx, String(netOrderId), pairingId, now); } catch { return false; } }
 /** A design negotiated with a paired shop, as the messaging may know it (either side): { pairingId, title, href, right } or null. Nothing else (no visual, no key). */
 export async function design(ctx, designId) { return (await designs()).view(ctx, designId); }
 /** The network orders the person may name in a new « problem » ticket: { id, pairingId, label }, most recent first. */

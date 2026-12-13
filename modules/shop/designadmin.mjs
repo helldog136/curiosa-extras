@@ -20,6 +20,7 @@ const ND = await import(`./netdesign.mjs${v}`);
 const Pair = await import(`./pairing.mjs${v}`);
 const PA = await import(`./pairadmin.mjs${v}`);
 const Desk = await import(`./desk.mjs${v}`);
+const Custom = await import(`./custom.mjs${v}`);
 
 const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
 const fail = (ctx, key) => ({ error: ctx.t(key) });
@@ -76,6 +77,8 @@ export function placementText(ctx, pl, { exact = false } = {}) {
   const named = ctx.t("designPlacePreset", { size: ctx.t(`designSize_${preset.size}`), position: ctx.t(`designPos_${preset.position}`) });
   return exact ? `${named} · ${part}` : named;
 }
+/** A phrase of numbers that never breaks inside a number and its unit (« at 10 %, 15 % » stays on one line at 390 px): the spaces next to a number become no-break spaces. */
+export const keepWhole = (text) => String(text).replace(/ (?=[\d%])|(?<=[\d%,]) (?=\d)/g, "\u00a0");
 /** The ticket of a design, for « See the messages »: only for the people who may read the messages (R35). → its address or "" */
 async function ticketHref(ctx, d) {
   if (!can(ctx, Desk.RIGHT) || (d.state === "draft" && !d.version)) return "";
@@ -102,8 +105,12 @@ export async function shopSection(ctx, p, gate) {
   if (d.answerNote && ["change_requested", "refused", "validated"].includes(d.state)) said.push(`<p>${peerHtml(d.answerNote, ND.NOTE_MAX)}</p>`);
   if (said.length) parts.push(`<div data-from-workshop=""><p class="text-sm text-muted">${L.esc(ctx.t("designFromWorkshop"))}</p>${said.join("")}</div>`);
   // the placement is set in its own window (T-080), reachable in every state; a change of a design that was sent makes it a draft again (netdesign.mjs changeLook)
+  // T-081: the customer text, part of the design: off by default; once on, ONE summary line (its name and longest length) and the same window to change it
+  const opt = D.netOf(p)?.custom;
+  if (opt) parts.push(`<p data-custom-summary="">${L.esc(customSummary(ctx, opt))}</p>`);
   const blocks = [{ type: "heading", text: ctx.t("designTitle") }, { type: "html", html: parts.filter(Boolean).join("") },
-    { type: "links", touch: true, items: [{ label: ctx.t("designPlaceChange"), href: `?preview=${p.id}&place=1`, presentation: "dialog" }] }];
+    { type: "links", touch: true, items: [{ label: ctx.t("designPlaceChange"), href: `?preview=${p.id}&place=1`, presentation: "dialog" },
+      { label: ctx.t(opt ? "customChange" : "customAdd"), href: `?preview=${p.id}&custom=1`, presentation: "dialog" }] }];
   const thread = await ticketHref(ctx, d);
   const hidden = { name: "id", kind: "hidden", value: p.id };
   const sendable = ["draft", "change_requested", "refused"].includes(d.state);
@@ -170,6 +177,33 @@ export async function placeDialog(ctx, productId) {
   }];
 }
 
+/** The customer text option in the person's words: « Customer text: Name on the bag, 30 characters at most ». */
+export const customSummary = (ctx, opt) => ctx.t("customSummary", { label: opt.label, max: opt.max });
+
+/**
+ * `?preview=<id>&custom=1`: the window « Customer text » (T-081, right manage). The switch (off by default), the field name the customer reads and the longest text
+ * in view; the shop's own hint folded under « More options ». A design that was sent says what a change costs (the label and the length are in the design key).
+ */
+export async function customDialog(ctx, productId) {
+  if (!can(ctx, "manage")) return [];
+  const p = await D.getProduct(ctx, productId);
+  if (!p || !D.netOf(p)) return [];
+  const d = (await ND.designOf(ctx, p)) ?? (await ND.ensureDesign(ctx, p.id));
+  if (!d) return [];
+  const opt = D.netOf(p).custom ?? null;
+  const warn = d.state === "validated" ? ctx.t(p.status === "published" ? "designPlaceWarnOnSale" : "designPlaceWarnValidated") : d.state === "pending" ? ctx.t("designPlaceWarnPending") : "";
+  return [{
+    type: "adminForm", touch: true, presentation: "dialog", action: "designCustom", cancelHref: `?preview=${p.id}`, title: ctx.t("customTitle"), submitLabel: ctx.t("customSave"),
+    fields: [
+      { name: "id", kind: "hidden", value: p.id },
+      { name: "enabled", label: ctx.t("customFEnabled"), kind: "switch", value: opt ? "on" : "", ...(warn ? { help: warn } : {}) },
+      { name: "label", label: ctx.t("customFLabel"), value: opt?.label ?? "", example: ctx.t("customExLabel") },
+      { name: "max", label: ctx.t("customFMax"), kind: "number", min: Custom.TEXT_MAX_MIN, max: Custom.TEXT_MAX_MAX, step: 1, unit: ctx.t("customUnit"), value: opt ? String(opt.max) : "", placeholder: String(Custom.DEFAULT_MAX), help: ctx.t("customMaxHelp", { n: Custom.DEFAULT_MAX }) },
+      { name: "hint", label: ctx.t("customFHint"), value: opt?.hint ?? "", example: ctx.t("customExHint"), folded: true },
+    ],
+  }];
+}
+
 // ── The workshop ──────────────────────────────────────────────────────────────────────────────────────────────
 const namesOf = async (ctx) => new Map((await Pair.listPairings(ctx)).map((p) => [p.id, L.clean(p.peerName || PA.hostOf(p.peerUrl), L.LIMITS.name)]));
 const ORDER = { pending: 0, change_requested: 1, refused: 2, validated: 3, withdrawn: 4 };
@@ -214,9 +248,14 @@ export async function workshopPage(ctx, rowId, answer = "") {
   const facts = [pillHtml(WORKSHOP_TONE[d.state] ?? "neutral", ctx.t(`designWState_${d.state}`))];
   const url = typeof d.artwork?.url === "string" && /^https:\/\/[^\s"'<>]+$/.test(d.artwork.url) ? d.artwork.url : "";
   if (url && d.state !== "withdrawn") facts.push(`<p><a href="${L.esc(url)}" target="_blank" rel="noopener noreferrer" data-touch="" style="display:inline-flex;align-items:center;min-height:44px;min-width:44px;text-decoration:underline;text-underline-offset:2px">${L.esc(ctx.t("netOpenVisual"))}</a></p>`);
-  facts.push(`<p>${L.esc([title, option, ctx.t("designVersion", { n: d.version })].filter(Boolean).join(" · "))}</p>`, `<p data-place-summary="">${L.esc(placementText(ctx, d.placement, { exact: true }))}</p>`, workshopPreviewHtml(ctx, d));
+  // the facts in words first, the frame last (never a fact under or beside the frame); the placement as a short list, its numbers kept whole on a phone
+  facts.push(`<p>${L.esc([title, option, ctx.t("designVersion", { n: d.version })].filter(Boolean).join(" · "))}</p>`, `<ul data-place-summary="" style="margin:0;padding-left:1.25rem">${placementText(ctx, d.placement, { exact: true }).split(" · ").map((x) => `<li>${L.esc(keepWhole(x))}</li>`).join("")}</ul>`);
   if (d.artwork?.dims) facts.push(`<p>${peerHtml(d.artwork.dims, ND.DIMS_MAX)}</p>`);
   if (d.note) facts.push(`<p>${peerHtml(d.note, ND.NOTE_MAX)}</p>`);
+  // T-081: what the workshop validates about a customer text (its name and longest length); nothing when the shop did not turn it on
+  const c = Custom.optionOf(d.custom);
+  if (c) facts.push(`<p data-custom-summary="">${L.esc(customSummary(ctx, c))}</p>`);
+  facts.push(workshopPreviewHtml(ctx, d));
   blocks.push({ type: "html", html: facts.join("") });
   if (pending) {
     blocks.push({ type: "adminForm", touch: true, action: "designAnswer", submitLabel: ctx.t("designValidate"), fields: [hidden, { name: "result", kind: "hidden", value: "validated" }] });
@@ -279,4 +318,20 @@ actions.designPlace = async (ctx, values) => {
   if (!c.ok) return fail(ctx, "saveFailed");
   return { ok: ctx.t(c.reset ? "designPlacedReset" : "designPlaced") };
 };
-export const RIGHTS = { designChange: "manage", designPlace: "manage" };
+/**
+ * « Save the customer text » (right manage, T-081): on (a name and a longest length, 1 to 60, empty = 30), off, or the hint alone. An error is said under its field
+ * with an example. A change of the name or the length on a design that was sent makes it a draft again (a validated one takes the product off sale: changeLook).
+ */
+actions.designCustom = async (ctx, values) => {
+  if (!can(ctx, "manage") || !L.idOk(values.id)) return fail(ctx, "noRight");
+  const p = await D.getProduct(ctx, values.id);
+  const d = p && D.netOf(p) ? await ND.ensureDesign(ctx, p.id) : null;
+  if (!d) return fail(ctx, "notFound");
+  const r = Custom.optionFromForm(values);
+  const ERR = { label: "customErrLabel", labelLong: "customErrLabelLong", max: "customErrMax", hint: "customErrHint" };
+  if (!r.ok) return { errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, ctx.t(ERR[code], { max: k === "hint" ? Custom.HINT_MAX : Custom.LABEL_MAX, min: Custom.TEXT_MAX_MIN, top: Custom.TEXT_MAX_MAX })])) };
+  const c = await ND.changeLook(ctx, p.id, { custom: r.option });
+  if (!c.ok) return fail(ctx, "saveFailed");
+  return { ok: ctx.t(c.reset ? "customSavedReset" : "customSaved") };
+};
+export const RIGHTS = { designChange: "manage", designPlace: "manage", designCustom: "manage" };

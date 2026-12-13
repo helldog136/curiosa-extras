@@ -11,6 +11,7 @@ const Ship = await import(`./shipping.mjs${v}`);
 const { cartIsLive, pricingLine } = await import(`./cart.mjs${v}`);
 const NP = await import(`./netprice.mjs${v}`);   // never at a loss: products made by a workshop
 const Legal = await import(`./legal.mjs${v}`);
+const Custom = await import(`./custom.mjs${v}`);   // the customer text of a product made by a workshop
 // A paid order with products made by a workshop: the network orders (netorder.mjs). Read when needed: netorder → pairing → state → payments → this file.
 const netOrders = () => import(`./netorder.mjs${v}`);
 
@@ -61,6 +62,15 @@ export async function checkout(ctx, cartToken, form, now = Date.now(), { holdMs 
     if (!f.ok && f.reason === "undelivered" && country) return { ok: false, errors: { country: "undelivered" } };
     if (!f.ok || variant.price < f.floor) return { ok: false, reason: "changed" };
   }
+  // The customer text of each line, checked again against the product as it is NOW: the option still on, the text still within its longest length.
+  const texts = [];
+  for (const { l, product } of found) {
+    const opt = D.netOf(product)?.custom ?? null;
+    if (typeof l.custom !== "string" || !l.custom) { texts.push(null); continue; }
+    const c = opt ? Custom.cleanText(l.custom, opt.max) : { ok: false };
+    if (!c.ok || !c.text) return { ok: false, reason: "changed" };
+    texts.push({ label: opt.label, text: c.text });
+  }
   // Every amount comes from the stored products and the shipping setup, and is computed in one place (money.mjs): the browser only ever sent ids and quantities.
   const pricingLines = [];
   for (const { l, product, variant } of found) pricingLines.push(await pricingLine(ctx, product, variant, l.qty, now));
@@ -76,7 +86,7 @@ export async function checkout(ctx, cartToken, form, now = Date.now(), { holdMs 
     const f = await NP.productFloor(ctx, product, { qty: l.qty, country, now });
     if (!f.ok || priced.lines[i].sumCents - priced.lines[i].discountCents < f.floor) { if (!promo.none) await Promo.release(ctx, promo.useId); return { ok: false, reason: "changed" }; }
   }
-  const lines = found.map(({ l, product, variant }, i) => ({ rid: l.rid, productId: product.id, variantId: variant.id, kind: product.kind, title: product.title, label: labelOf(ctx, variant), qty: l.qty, unit: variant.price, sum: priced.lines[i].sumCents, taxRate: product.taxRate ?? 0, includedTax: priced.lines[i].includedTaxCents, ...(D.sourceOf(product) ? { source: D.sourceOf(product) } : {}), ...netCopy(product) }));   // `source`: where a product of another shop comes from (« by <name> » on the order page and in the first e-mail); absent for the shop's own
+  const lines = found.map(({ l, product, variant }, i) => ({ rid: l.rid, productId: product.id, variantId: variant.id, kind: product.kind, title: product.title, label: labelOf(ctx, variant), qty: l.qty, unit: variant.price, sum: priced.lines[i].sumCents, taxRate: product.taxRate ?? 0, includedTax: priced.lines[i].includedTaxCents, ...(D.sourceOf(product) ? { source: D.sourceOf(product) } : {}), ...netCopy(product), ...(texts[i] ? { custom: texts[i] } : {}) }));   // `source`: where a product of another shop comes from (« by <name> » on the order page and in the first e-mail); absent for the shop's own
   const shipping = { mode: ship.mode, zone: ship.zone ?? null, country: ship.country ?? "", pickup: ship.pickup, price: ship.price, includedTax: ship.tax };   // the price is copied: a later change of the shipping setup never touches this order
   const total = priced.totalCents, tax = priced.includedTaxCents;
   const holdUntil = now + (holdMs ?? manualHoldMs(ctx));
@@ -88,6 +98,7 @@ export async function checkout(ctx, cartToken, form, now = Date.now(), { holdMs 
   for (const l of lines) await S.extend(ctx, l.rid, holdUntil, now, { orderId });
   if (!promo.none) await Promo.attach(ctx, promo.useId, orderId, holdUntil, priced.discountCents);
   cart.status = "ordered";
+  cart.lines = cart.lines.map(({ custom, ...l }) => l);   // the customer's text now lives on the order only (erased with it); the ordered cart keeps none
   await D.saveCart(ctx, cart);
   return { ok: true, token, orderId, order: await D.getOrder(ctx, orderId) };
 }

@@ -6,6 +6,7 @@ const D = await import(`./data.mjs${v}`);
 const S = await import(`./stock.mjs${v}`);
 const Promo = await import(`./promo.mjs${v}`);
 const NP = await import(`./netprice.mjs${v}`);   // never at a loss: the floor of a product made by a workshop
+const Custom = await import(`./custom.mjs${v}`);   // the customer text of a product made by a workshop (only when the shop turned it on for that product)
 
 const isLive = (cart, now) => cart && cart.status === "open" && cart.expiresAt > now;
 
@@ -15,14 +16,26 @@ async function discard(ctx, cart) {
   if (cart.promo?.useId) await Promo.release(ctx, cart.promo.useId);   // the use of a discount code goes back with the pieces
 }
 
+/** The customer text option of a product (custom.mjs), or null: only a product made by a workshop whose shop turned it on. */
+export const customOptionOf = (product) => D.netOf(product)?.custom ?? null;
+
 /**
- * Add `qty` of a variant. `token` is the visitor's cart token (cookie) or null.
- * Returns { ok, token, reason?, available? }; `token` is always the token to put (back) in the cookie.
+ * Add `qty` of a variant. `token` is the visitor's cart token (cookie) or null. `custom`: the customer text typed for a product whose shop turned it on (one line,
+ * its longest length checked HERE, never trusted from the browser); a text for a product without the option is refused.
+ * Returns { ok, token, reason?, available?, errors? }; `token` is always the token to put (back) in the cookie. `errors.custom`: "long" | "line" (said under the field).
  */
-export async function addToCart(ctx, token, { productId, variantId, qty }, now = Date.now()) {
+export async function addToCart(ctx, token, { productId, variantId, qty, custom }, now = Date.now()) {
   const product = await D.getProduct(ctx, productId);
   const variant = product?.variants.find((v) => v.id === variantId);
   if (!product || product.status !== "published" || !variant) return { ok: false, reason: "unknown", token };
+  const opt = customOptionOf(product);
+  let text = "";
+  if (custom !== undefined && custom !== null && custom !== "") {
+    if (!opt) return { ok: false, reason: "invalid", token };   // no text field for this product: a crafted request
+    const c = Custom.cleanText(custom, opt.max);
+    if (!c.ok) return { ok: false, reason: "custom", errors: { custom: c.code === "line" ? "line" : "long" }, token };
+    text = c.text;
+  }
   if (!(await NP.sellable(ctx, product, variant.price, now))) return { ok: false, reason: "unknown", token };   // made by a workshop: paused, quote ended, or below its floor
   qty = Number.isInteger(qty) ? qty : 0;
   const perLine = variant.stockMode === "single" ? 1 : LIMITS.maxPerLine;
@@ -40,7 +53,7 @@ export async function addToCart(ctx, token, { productId, variantId, qty }, now =
   const expiresAt = now + cartMs(ctx);
   const r = await S.reserve(ctx, { cartId: cart.id, product, variant, qty, expiresAt, now });
   if (!r.ok) return { ok: false, reason: r.reason, available: r.available, token };
-  cart.lines.push({ rid: r.id, productId, variantId, qty });
+  cart.lines.push({ rid: r.id, productId, variantId, qty, ...(text ? { custom: text } : {}) });
   await restartTimer(ctx, cart, expiresAt, now);
   return { ok: true, token };
 }
@@ -123,9 +136,11 @@ export async function viewCart(ctx, token, now = Date.now()) {
     total += sum;
     priced.push(await pricingLine(ctx, product, variant, l.qty, now));
     // The same item added three times is one line "3 ×" (each click keeps its own stock reservation behind it); "Remove" takes the whole line away.
-    const same = lines.find((x) => x.productId === l.productId && x.variantId === l.variantId);
+    // Two different customer texts are two lines: each one is made apart (its label is the product's own, read now).
+    const text = typeof l.custom === "string" ? l.custom : "", opt = customOptionOf(product);
+    const same = lines.find((x) => x.productId === l.productId && x.variantId === l.variantId && (x.custom?.text ?? "") === text);
     if (same) { same.qty += l.qty; same.sum += sum; same.rids.push(l.rid); }
-    else lines.push({ rid: l.rid, rids: [l.rid], productId: l.productId, variantId: l.variantId, title: product.title, label: labelOf(ctx, variant), by: D.sourceOf(product)?.name ?? "", qty: l.qty, unit: variant.price, sum });
+    else lines.push({ rid: l.rid, rids: [l.rid], productId: l.productId, variantId: l.variantId, title: product.title, label: labelOf(ctx, variant), by: D.sourceOf(product)?.name ?? "", qty: l.qty, unit: variant.price, sum, ...(text && opt ? { custom: { label: opt.label, text } } : {}) });
   }
   const promo = await Promo.currentDiscount(ctx, cart, priced, now);   // `total` stays the goods before any discount
   return { lines, total, discount: promo.discountCents, promoCode: promo.code, secondsLeft: Math.max(0, Math.round((cart.expiresAt - now) / 1000)), expired: false };

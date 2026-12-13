@@ -7,7 +7,7 @@ const R = await import(`./refunds.mjs${v}`);
 
 const safe = (o) => ({
   number: o.number, date: o.at instanceof Date ? o.at.toISOString() : String(o.at ?? ""), state: o.state, currency: o.currency, total: o.total, includedTax: o.includedTax ?? 0,
-  lines: o.lines.map((l) => ({ title: l.title, option: l.label, quantity: l.qty, unit: l.unit, sum: l.sum })),
+  lines: o.lines.map((l) => ({ title: l.title, option: l.label, quantity: l.qty, unit: l.unit, sum: l.sum, ...(l.custom?.text ? { customText: { label: String(l.custom.label ?? ""), text: String(l.custom.text) } } : {}) })),   // the customer's own text: part of their order
   shipping: o.shipping ? { pickup: o.shipping.pickup, country: o.shipping.country, price: o.shipping.price } : null,
   name: o.customer?.name ?? "", ...(o.customer?.firstName || o.customer?.lastName ? { firstName: o.customer.firstName ?? "", lastName: o.customer.lastName ?? "" } : {}), email: o.customer?.email ?? "", address: o.customer?.address ?? "", trackingNumber: o.tracking ?? "",
   termsAccepted: o.terms ? { version: o.terms.id, at: o.terms.at } : null,

@@ -38,7 +38,7 @@ export async function adminPanel(ctx, { query } = {}) {
   if (idOk(one(q.export))) return exportPage(ctx, one(q.export));
   if (idOk(one(q.variants))) return variantsPage(ctx, one(q.variants), one(q.variant));
   if (one(q.make) === "1") return NM.makePage(ctx, q);
-  if (idOk(one(q.preview))) return NM.previewPage(ctx, one(q.preview), { change: one(q.change) === "1", place: one(q.place) === "1" });
+  if (idOk(one(q.preview))) return NM.previewPage(ctx, one(q.preview), { change: one(q.change) === "1", place: one(q.place) === "1", custom: one(q.custom) === "1" });
   if (idOk(one(q.design))) return DA.workshopPage(ctx, one(q.design), one(q.answer));
   if (idOk(one(q.art))) return NOA.artworkPage(ctx, one(q.art));
   if (idOk(one(q.ticket))) return Desk.ticketPage(ctx, one(q.ticket), { closing: one(q.close) === "1" });
@@ -86,13 +86,14 @@ async function overview(ctx, q = {}) {
     // The first time: ONE empty state (no second card, no second "Add a product"): the main action is the button above, the example is one click and puts a paused sample product in the list.
     blocks.push(manage ? { type: "adminForm", touch: true, action: "addExample", title: ctx.t("productsEmpty"), submitLabel: ctx.t("addExample"), submitStyle: "secondary", fields: [{ name: "id", kind: "hidden", value: "" }] } : { type: "markdown", text: ctx.t("productsEmpty") });
   } else {
-    // T-082: where each product comes from, once the list mixes origins (the shop's own and a workshop, or two workshops): a written and coloured pill, its quick
-    // filter next to the status filter (R30); with one origin only, nothing tells the lines apart, so there is no column (R14). The live search reads it too.
+    // T-082: where each product comes from, once the list mixes origins (the shop's own and a workshop, or two workshops): a written and coloured pill and its quick
+    // filter (R30); with one origin only, nothing tells the lines apart, so there is no column (R14). ONE row of filter pills only (never two rows that both start
+    // with « All »): the origin's once it is shown, else the status's; the status stays in its column and the live search reads it (« Paused »).
     const origin = (p) => { const by = D.sourceOf(p); return by ? { text: ctx.t("madeBy", { name: by.name }), badge: "info" } : { text: ctx.t("originMine"), badge: "neutral" }; };
     const mixed = new Set(products.map((p) => origin(p).text)).size > 1;
     blocks.push({
     type: "table", touch: true, columns: [ctx.t("colProduct"), ...(mixed ? [ctx.t("colOrigin")] : []), ctx.t("colPrice"), ctx.t("colStock"), ctx.t("colStatus")], searchable: true,
-    filters: [{ column: mixed ? 4 : 3 }, ...(mixed ? [{ column: 1 }] : [])], truncate: [0], pageSize: 50,
+    filters: [{ column: mixed ? 1 : 3 }], truncate: [0], pageSize: 50,
     rowIds: products.map((p) => p.id),
     rows: products.map((p) => { const r = productRow(ctx, p, stockOf, currency, manage, low); return mixed ? [r[0], origin(p), ...r.slice(1)] : r; }),
     rowActions: [...(manage ? [{ label: ctx.t("edit"), href: "?edit={id}", presentation: "dialog" }, { label: ctx.t("variantsAction"), href: "?variants={id}", inMenu: true }] : []), ...SA.rowAction(ctx, await Sup.isEnabled(ctx))],

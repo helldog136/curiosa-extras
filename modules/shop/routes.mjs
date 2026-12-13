@@ -39,9 +39,10 @@ async function add(request, ctx) {
   const productId = String(f.get("productId") ?? ""), variantId = String(f.get("variantId") ?? "");
   if (!idOk(productId) || !idOk(variantId)) return json({ ok: false, reason: "invalid" }, 400);
   if (!token && limited(`cart|${key}|${visitor}`, LIMITS.cartsPerVisitorPerHour, HOUR)) return json({ ok: false, reason: "rate" }, 429);
-  const r = await C.addToCart(ctx, token, { productId, variantId, qty: num(f.get("qty"), 1, 1, 99) });
+  const custom = f.get("custom");   // the customer text, for a product whose shop turned it on (checked in the cart: one line, its longest length)
+  const r = await C.addToCart(ctx, token, { productId, variantId, qty: num(f.get("qty"), 1, 1, 99), custom: typeof custom === "string" ? custom : undefined });
   const view = await C.viewCart(ctx, r.token);
-  return withCookie(ctx, r.token, { ok: r.ok, reason: r.reason, available: r.available, cart: { ...view, currency: currencyOf(ctx) } }, r.ok ? 200 : r.reason === "sold_out" ? 409 : 400);
+  return withCookie(ctx, r.token, { ok: r.ok, reason: r.reason, available: r.available, ...(r.errors ? { errors: r.errors } : {}), cart: { ...view, currency: currencyOf(ctx) } }, r.ok ? 200 : r.reason === "sold_out" ? 409 : 400);
 }
 async function remove(request, ctx) {
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });

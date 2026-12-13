@@ -481,6 +481,7 @@ export async function eraseOrderText(ctx, netOrderId, { relay = true, now = Date
     for (const t of await listTickets(ctx)) {
       if (t.id !== `o${netOrderId}` || t.type !== "order" || (pairingId && t.pairingId !== pairingId)) continue;
       await wipe(ctx, t);
+      await Net.orderTextErased(ctx, netOrderId, t.pairingId, now);   // the customer's text of that order goes with its messages (T-081)
       const y = await change(ctx, t, (x) => ({ ...x, textErasedAt: now }));
       if (relay && y) { await enqueue(ctx, y, "desk.erase", { ticketId: y.id }, msgIdOf(y, "x", 1), now); flushSoon(ctx); }
       n++;
