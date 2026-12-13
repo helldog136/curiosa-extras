@@ -169,12 +169,12 @@ export const previewHtml = (ctx, product, placement) => DA.previewHtml(ctx, prod
  * `?preview=<id>`: the product, its section « Design » (designadmin.mjs: the state, the visual in the print zone, the ONE next step of the design) and, once the
  * design is validated, « Put on sale » or what else blocks it (the floor, the fees) with the way to fix it. What the design section says is never said again here.
  */
-export async function previewPage(ctx, id, { change = false } = {}) {
+export async function previewPage(ctx, id, { change = false, place = false } = {}) {
   const back = { type: "links", touch: true, items: [{ label: ctx.t("back"), href: "?" }, ...(can(ctx) ? [{ label: ctx.t("edit"), href: `?edit=${id}`, presentation: "dialog" }] : [])] };
   if (!can(ctx)) return [{ type: "banner", tone: "warning", text: ctx.t("noRight") }, back];
   const p = await D.getProduct(ctx, id);
   if (!p || !D.netOf(p)) return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }, back];
-  const blocks = [...(change ? await DA.changeDialog(ctx, p.id) : []), { type: "heading", text: p.title }];
+  const blocks = [...(change ? await DA.changeDialog(ctx, p.id) : []), ...(place ? await DA.placeDialog(ctx, p.id) : []), { type: "heading", text: p.title }];
   const by = D.sourceOf(p);
   if (by) blocks.push({ type: "markdown", text: ctx.t("madeBy", { name: PA.mdText(by.name) }) });
   const g = await ND.saleGate(ctx, p);
