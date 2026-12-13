@@ -187,7 +187,7 @@ test("happy path: one click creates a DRAFT attributed to the workshop, with the
   assert.equal(net.visual, visual);
   assert.equal(net.quote.unitCents, 4000, "the last known workshop price: the signed quote (its rise pauses the product)");
   assert.equal(p.costCents, null, "the workshop's own cost never comes here");
-  assert.ok(!JSON.stringify(p).includes("777") && !JSON.stringify(p).includes("1234"), "nothing of the workshop's private fields");
+  assert.ok(!/[:\[,]\s*(777|1234)\s*[,}\]]/.test(JSON.stringify(p)), "nothing of the workshop's private fields (as JSON numbers: random ids may contain these digits)");
   assert.deepEqual(C.ctx.dumpFiles().filter((f) => f.owner === "me").map((f) => f.url), [visual], "the visual is kept by the shop");
   // the existing pause on a rise of the workshop price works on it (the quote kept is the last known workshop price)
   assert.equal((await Cat.applyQuote(C.ctx, id, { ...net.quote, unitCents: 5000 })).ok, false, "a changed quote is not signed: refused");
@@ -291,7 +291,9 @@ test("preview, then « Put on sale »; « by etoile_nord » on the shop page, in
   const surfaces = { export: JSON.stringify(await X.customerData(C.ctx, placed.orderId)), track, mails, shop: shopHtml, journal: JSON.stringify(C.ctx.dumpLog()) };
   const q = D.netOf(await D.getProduct(C.ctx, id)).quote;
   // the pairing id is this shop's own line id: the journal names it by design (« paired »), every other surface never does
-  for (const [where, text] of Object.entries(surfaces)) for (const x of ["40.00", "40,00", "777", "1234", q.quoteId, q.sig, "netQuotes", "templateUrl", ...(where === "journal" ? [] : [c])]) assert.ok(!text.includes(String(x)), `${where} carries « ${String(x).slice(0, 12)} »`);
+  for (const [where, text] of Object.entries(surfaces)) { for (const x of ["40.00", "40,00", q.quoteId, q.sig, "netQuotes", "templateUrl", ...(where === "journal" ? [] : [c])]) assert.ok(!text.includes(String(x)), `${where} carries « ${String(x).slice(0, 12)} »`);
+    /* the workshop's private numbers are searched as whole numbers: random ids may contain these digits by chance */
+    assert.ok(!/(^|[^0-9A-Za-z_-])(777|1234)([^0-9A-Za-z_-]|$)/.test(text), `${where} carries a private number`); }
 });
 
 // ── 5. A workshop that does not answer ────────────────────────────────────────────────────────────────────────
