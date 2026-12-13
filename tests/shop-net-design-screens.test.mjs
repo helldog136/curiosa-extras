@@ -535,3 +535,107 @@ test("mutation: without withdrawing the earlier token, a body built again leaves
   const cx = await orderBuiltTwice(w, Mut);
   assert.equal(liveTokens(w, cx.id).length, 2, "the mutant: this test catches it");
 });
+
+// ── 9. T-080: the placement chosen by the shop ────────────────────────────────────────────────────────────────
+const EXPECT = { small: 3000, medium: 5000, large: 7500, whole: 10000 };
+test("T-080: each position × size maps to the right rectangle inside the zone; the rectangle reads back as the same choice; the exact text round-trips", () => {
+  for (const size of ND.SIZES) for (const position of ND.POSITIONS) {
+    const r = ND.presetPlacement(position, size), s = EXPECT[size], free = 10_000 - s, mid = free / 2;
+    const want = size === "whole" ? { ...ND.FULL } : { x: { left: 0, right: free }[position] ?? mid, y: { top: 0, bottom: free }[position] ?? mid, w: s, h: s };
+    assert.deepEqual(r, want, `${position} ${size}`);
+    assert.deepEqual(ND.placementOf(r), r, "inside the zone");
+    assert.deepEqual(ND.presetOf(r), size === "whole" ? { position: "center", size } : { position, size });
+    for (const locale of ["en", "fr"]) assert.deepEqual(ND.parseExact(ND.exactText(r, locale)), r, `${locale} exact text`);
+  }
+  assert.equal(ND.presetPlacement("middle", "small"), null);
+  assert.equal(ND.presetOf({ x: 100, y: 0, w: 5000, h: 5000 }), null, "typed exactly");
+});
+test("T-080: bounds: inside the zone, 5 % at least, four numbers only; checked on the server whatever the browser sends", () => {
+  for (const bad of ["90; 90; 50; 50", "0; 0; 2; 2", "0; 0; 101; 50", "25; 25; 50", "25; 25; 50; 50; 1", "a; b; c; d", "-5; 0; 50; 50", "25.555; 0; 50; 50", ""]) assert.equal(ND.parseExact(bad), null, bad);
+  assert.deepEqual(ND.parseExact("12,5, 10, 50, 50"), { x: 1250, y: 1000, w: 5000, h: 5000 }, "a decimal comma (French) and comma-space separators");
+  assert.equal(ND.placementOf({ x: 0, y: 0, w: ND.MIN_SIDE_BP - 1, h: 5000 }), null, "too small");
+  assert.deepEqual(ND.placementFromForm({ position: "top", size: "small", exact: "x", exactWas: "x" }), { ok: true, placement: ND.presetPlacement("top", "small") });
+  assert.deepEqual(ND.placementFromForm({ position: "top", size: "huge", exact: "", exactWas: "" }), { ok: false, errors: { size: "choice" } });
+  assert.deepEqual(ND.placementFromForm({ position: "top", size: "small", exact: "90; 90; 50; 50", exactWas: "0; 0; 100; 100" }), { ok: false, errors: { exact: "exact" } }, "the exact field wins once changed");
+});
+test("T-080: the window « Change the placement »: two plain fields in view (a list of five places, four side-by-side sizes), the exact rectangle folded; the preview and the summary on the page", async () => {
+  for (const locale of ["en", "fr"]) {
+    const w = await world({ locale });
+    const T = w.T;
+    const page = await panel(w.C, { preview: w.cid });
+    assert.ok(linkLabels(page).includes(T.designPlaceChange));
+    assert.ok(texts(page).includes(L_esc(T.designPlaceWhole)), "the summary: the whole zone by default (N5 keeps its 2 fields)");
+    const dlg = (await panel(w.C, { preview: w.cid, place: "1" })).find((b) => b.presentation === "dialog");
+    assert.deepEqual([dlg.action, dlg.submitLabel, dlg.cancelHref], ["designPlace", T.designPlaceSave, `?preview=${w.cid}`]);
+    assert.deepEqual(visibleFields(dlg).map((f) => [f.name, f.kind, f.value, Boolean(f.label)]), [["position", "select", "center", true], ["size", "segmented", "whole", true]]);
+    assert.deepEqual(dlg.fields.find((f) => f.name === "position").options.map((o) => o.value), ND.POSITIONS);
+    assert.equal(dlg.fields.find((f) => f.name === "size").options.length, 4, "R19: 2 to 4 choices side by side");
+    const exact = dlg.fields.find((f) => f.name === "exact");
+    assert.deepEqual([exact.folded, Boolean(exact.example), exact.help.length <= 60], [true, true, true]);
+    assert.deepEqual(problems([dlg]), [], locale);
+    for (const k of ["designPlaceChange", "designPlaceSave", "designFPosition", "designFPlaceSize", "designFExact", ...ND.POSITIONS.map((x) => `designPos_${x}`), ...ND.SIZES.map((x) => `designSize_${x}`), "designSizeExact"]) {
+      assert.deepEqual(labelProblems(T[k]), [], `${locale} ${k}`); assert.ok(T[k].length <= 60);
+    }
+    for (const k of ["designErrExact", "designErrPlaceChoice", "designPlacedReset", "designPlaceWarnOnSale", "designPlaceWarnValidated", "designPlaceWarnPending", "designExactHelp"]) assert.deepEqual(toneProblems(T[k], locale), [], `${locale} ${k}`);
+    // keyboard only: the action takes the plain form values; the preview shows the new place, with its text alternative
+    assert.deepEqual(await run(w.C, "designPlace", { id: w.cid, position: "top", size: "medium", exact: exact.value, exactWas: exact.value }), { ok: T.designPlaced }, "a draft stays a draft");
+    const after = await panel(w.C, { preview: w.cid });
+    const html = after.find((x) => x.type === "html" && x.html.includes("data-placement")).html;
+    assert.match(html, /data-placement="" style="position:absolute;left:25\.00%;top:0\.00%;width:50\.00%;height:50\.00%/);
+    assert.match(html, /<img [^>]*alt="[^"]+"/);
+    assert.ok(html.includes(L_esc(T.designPlacePreset.replace("{size}", T.designSize_medium).replace("{position}", T.designPos_top))));
+    // an exact rectangle out of the zone: said under its field, with an example; nothing changed
+    assert.deepEqual(await run(w.C, "designPlace", { id: w.cid, position: "top", size: "medium", exact: "80; 80; 50; 50", exactWas: "" }), { errors: { exact: T.designErrExact } });
+    assert.deepEqual((await shopDesign(w.C, w.cid)).placement, ND.presetPlacement("top", "medium"));
+    // a rectangle typed exactly: the window starts on « Exact values » (no size checked for the person)
+    assert.ok((await run(w.C, "designPlace", { id: w.cid, exact: "10; 20; 30; 40", exactWas: "" })).ok);
+    const d2 = (await panel(w.C, { preview: w.cid, place: "1" })).find((b) => b.presentation === "dialog");
+    assert.deepEqual([d2.fields.find((f) => f.name === "size").kind, d2.fields.find((f) => f.name === "size").value], ["select", ""]);
+    assert.ok((await run(w.C, "designPlace", { id: w.cid, position: "center", size: "", exact: d2.fields.find((f) => f.name === "exact").value, exactWas: d2.fields.find((f) => f.name === "exactWas").value })).ok);
+    assert.deepEqual((await shopDesign(w.C, w.cid)).placement, { x: 1000, y: 2000, w: 3000, h: 4000 }, "kept as typed");
+    // the workshop reads it after the design is sent: the same frame, the placement in words and numbers
+    const sd = await submitted(w.S, w.C, w.cid);
+    assert.deepEqual(sd.placement, { x: 1000, y: 2000, w: 3000, h: 4000 });
+    const wp = (await panel(w.S, { design: sd._row })).filter((b) => b.type === "html").map((b) => b.html).join("");
+    assert.match(wp, /data-zone="" style="position:absolute;left:10\.00%;top:10\.00%;width:80\.00%;height:80\.00%/);
+    assert.match(wp, /data-placement="" style="position:absolute;left:10\.00%;top:20\.00%;width:30\.00%;height:40\.00%/);
+    assert.match(wp, /role="img" aria-label="[^"]+"/, "a name for screen readers");
+    assert.ok(!/<img /.test(wp), "no image of the other site");
+  }
+});
+test("T-080 (D1 rule through this control): a new placement on a validated design on sale makes it a draft and takes the product off sale; the window and the page warn first; pending: back from the workshop", async () => {
+  const w = await world();
+  await designValidated(w.S, w.C, w.cid);
+  assert.ok((await run(w.C, "setPublished", { id: w.cid, enabled: "1" })).ok);
+  const dlg = (await panel(w.C, { preview: w.cid, place: "1" })).find((b) => b.presentation === "dialog");
+  assert.equal(dlg.fields.find((f) => f.name === "position").help, EN.designPlaceWarnOnSale, "the window warns");
+  assert.ok(warned(await panel(w.C, { preview: w.cid })), "the page still warns, always visible");
+  const exact = dlg.fields.find((f) => f.name === "exact").value;
+  assert.deepEqual(await run(w.C, "designPlace", { id: w.cid, position: "center", size: "whole", exact, exactWas: exact }), { ok: EN.designPlaced }, "the same place: nothing changes");
+  assert.equal((await shopDesign(w.C, w.cid)).state, "validated");
+  assert.deepEqual(await run(w.C, "designPlace", { id: w.cid, position: "bottom", size: "large", exact, exactWas: exact }), { ok: EN.designPlacedReset });
+  assert.deepEqual([(await shopDesign(w.C, w.cid)).state, (await D.getProduct(w.C.ctx, w.cid)).status], ["draft", "draft"]);
+  assert.equal((await ND.saleGate(w.C.ctx, await D.getProduct(w.C.ctx, w.cid))).ok, false);
+  // waiting for the workshop: a new placement takes it back (the workshop is told)
+  const sd = await submitted(w.S, w.C, w.cid);
+  assert.ok((await panel(w.C, { preview: w.cid, place: "1" })).find((b) => b.presentation === "dialog").fields.find((f) => f.name === "position").help === EN.designPlaceWarnPending);
+  assert.deepEqual(await run(w.C, "designPlace", { id: w.cid, position: "left", size: "small", exact: "", exactWas: "" }), { ok: EN.designPlacedReset });
+  await sync(w);
+  assert.equal((await workshopDesign(w.S, sd.id)).state, "withdrawn");
+  // without « manage the shop »: no window, no action
+  w.C.ctx.can = (x) => x === "network.orders";
+  assert.deepEqual(await run(w.C, "designPlace", { id: w.cid, position: "left", size: "small" }), { error: EN.noRight });
+  assert.equal(def.adminActions.designPlace.right, "manage");
+});
+test("mutation: a placement check that ignores the bounds accepts a rectangle out of the zone", async () => {
+  assert.equal(ND.placementFromForm({ exact: "90; 90; 50; 50", exactWas: "" }).ok, false, "the real file refuses");
+  const Mut = await mutant("netdesign.mjs", "|| x.w < MIN_SIDE_BP || x.h < MIN_SIDE_BP || x.x + x.w > 10_000 || x.y + x.h > 10_000", "");
+  assert.equal(Mut.placementFromForm({ exact: "90; 90; 50; 50", exactWas: "" }).ok, true, "the mutant accepts it: this test catches it");
+});
+test("mutation: without the reset on a change, a validated design keeps its state after a new placement", async () => {
+  const w = await world();
+  await designValidated(w.S, w.C, w.cid);
+  const Mut = await mutant("netdesign.mjs", 'if (same || d.state === "draft")', "if (true)");
+  await Mut.changeLook(w.C.ctx, w.cid, { placement: ND.presetPlacement("top", "small") });
+  assert.equal((await shopDesign(w.C, w.cid)).state, "validated", "the mutant keeps it: the test above (which reads « draft ») catches it");
+});
