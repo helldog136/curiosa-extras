@@ -1,8 +1,10 @@
 // Shop (beta): the PROTOCOL between two shops. A pure library: no screen, no route, no storage of keys. Later work wires it to a pairing screen and to routes.
 //
-// A message is an envelope { v, op, from, to, ts, nonce, digest, body, sig }:
+// A message is an envelope { v, op, id, from, to, ts, nonce, digest, body, sig }:
 //   digest = SHA-256 (hex) of the canonical JSON of `body` (keys sorted, no whitespace);
-//   sig    = Ed25519 signature (base64url) over the text `v|op|from|to|ts|nonce|digest`.
+//   sig    = Ed25519 signature (base64url) over the text `domain|v|op|id|from|to|ts|nonce|digest`.
+//   id     = the STABLE identity of the logical message. A retry (outbox) re-signs the same id and body with a FRESH ts and nonce (see retry()), so it passes the clock and replay checks,
+//            and the receiver recognises it as the same message with claimMessage() (idempotence). The nonce stops a copy; the id stops a second processing.
 // `from` and `to` are the pairing identifiers of the two shops. The key that checks a message is the one PINNED when the two shops were paired, never a key sent in a message.
 // verify() refuses, in this order: a version it does not know (answer "unsupported_version", the message is never interpreted), a malformed envelope, a `from`/`to`
 // that is not the pinned pair, a body that does not match its digest, a wrong signature, a clock outside the window, a nonce already seen.
@@ -12,6 +14,9 @@
 //    a discount code, see promo.mjs): with several processes two copies of one message could both pass. So the network refuses to run unless the site says it runs on one server.
 //  - A replay is NOT detected across a restart with the memory store of this file (`memoryNonceStore`). A store kept in the database survives a restart. A message is still bounded
 //    by the clock window, so an old message is refused anyway; only a copy sent again within the window after a restart could pass with the memory store.
+//  - Message ids are kept for 7 days (MSG_ID_TTL_MS), far longer than a nonce, so they outlive the outbox retry period. Same one-process lock and same restart limit as the nonces.
+//  - Failures BEFORE the signature is verified (unknown pairing, bad digest, bad signature, bad version) must be rate-limited by SOURCE ADDRESS and must NEVER suspend a pairing:
+//    anyone can write any `from`, so counting them against the named pairing would let a stranger shut it down. That limiter is implemented in the pairing PR, not here.
 //  - No private key is stored here. Keys are plain strings given by the caller.
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, randomInt, sign as edSign, verify as edVerify } from "node:crypto";
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
@@ -25,6 +30,8 @@ export const SUPPORTED_VERSIONS = [1];
 export const WINDOW_MS = 5 * 60_000;
 /** A nonce is remembered this long: more than twice the window (a message accepted at one edge can be copied until the other edge), plus a margin for clock drift. */
 export const NONCE_TTL_MS = 15 * 60_000;
+/** A message id is remembered this long (7 days): it must outlive the whole outbox retry period, or a late retry would be processed twice. */
+export const MSG_ID_TTL_MS = 7 * 24 * 60 * 60_000;
 export const MAX_BODY_BYTES = 256 * 1024;
 
 // ── Canonical JSON and digest ─────────────────────────────────────────────────────────────────────────────────
@@ -76,19 +83,29 @@ const SIG = /^[A-Za-z0-9_-]{86}$/;                           // 64 bytes in base
 /** Domain separation: a signature made here can never be valid for another use of the same key (a later protocol version, another kind of message). */
 export const SIGN_DOMAIN = "curiosa:shop:net:msg:v1";
 /** The exact text that is signed. */
-export const signedText = (e) => `${SIGN_DOMAIN}|${e.v}|${e.op}|${e.from}|${e.to}|${e.ts}|${e.nonce}|${e.digest}`;
+export const signedText = (e) => `${SIGN_DOMAIN}|${e.v}|${e.op}|${e.id}|${e.from}|${e.to}|${e.ts}|${e.nonce}|${e.digest}`;
 export const newNonce = () => randomBytes(16).toString("base64url");
+/** A random message id: 16 random bytes in base64url (the first character is redrawn until it is a letter or digit, as the id rule asks). */
+export const newMessageId = () => { for (;;) { const s = randomBytes(16).toString("base64url"); if (/^[A-Za-z0-9]/.test(s)) return s; } };
 
-/** Build and sign a message. `from` / `to` are the pairing identifiers; `now` and `nonce` are only for tests. Throws when a field is not acceptable (so a bad message is never sent). */
-export function makeEnvelope({ op, from, to, body, privateKey, now = Date.now(), nonce = newNonce() }) {
+/** Build and sign a message. `from` / `to` are the pairing identifiers; `id` is the stable message id (random by default); `now` and `nonce` are only for tests. Throws when a field is not acceptable (so a bad message is never sent). */
+export function makeEnvelope({ op, from, to, body, privateKey, now = Date.now(), nonce = newNonce(), id = newMessageId() }) {
   if (!OP.test(String(op))) throw new TypeError("makeEnvelope: bad op");
   if (!ID.test(String(from)) || !ID.test(String(to))) throw new TypeError("makeEnvelope: bad from/to");
   if (!NONCE.test(String(nonce))) throw new TypeError("makeEnvelope: bad nonce");
+  if (typeof id !== "string" || !ID.test(id)) throw new TypeError("makeEnvelope: bad id");
   if (!Number.isSafeInteger(now)) throw new TypeError("makeEnvelope: bad time");
   if (Buffer.byteLength(canonicalJson(body ?? {})) > MAX_BODY_BYTES) throw new RangeError("makeEnvelope: body too large");
-  const e = { v: VERSION, op, from, to, ts: now, nonce, digest: digestOf(body ?? {}), body: body ?? {} };
+  const e = { v: VERSION, op, id, from, to, ts: now, nonce, digest: digestOf(body ?? {}), body: body ?? {} };
   return { ...e, sig: sign(privateKey, signedText(e)) };
 }
+
+/**
+ * Send the same logical message again (outbox retry): same id, op, from, to and body, signed anew with a FRESH ts and nonce, so the receiver does not refuse it as a
+ * replay or as out of the window, and recognises it by its id (claimMessage). Throws like makeEnvelope.
+ */
+export const retry = (envelope, { privateKey, now = Date.now(), nonce = newNonce() }) =>
+  makeEnvelope({ op: envelope.op, from: envelope.from, to: envelope.to, body: envelope.body, id: envelope.id, privateKey, now, nonce });
 
 // ── Nonces ────────────────────────────────────────────────────────────────────────────────────────────────────
 /**
@@ -130,6 +147,27 @@ export async function claimNonce(ctx, store, nonce, now = Date.now()) {
   });
 }
 
+/**
+ * Idempotence on the stable id. `store` has the nonce-store interface, but a row is { digest, expiresAt }: `get(id)` → row or null, `put(id, row)`. Call it AFTER verify() accepted the message.
+ * First time → { ok: true, fresh: true }. Same id and same digest → { ok: true, fresh: false, duplicate: true } (answer with the stored result, never process again).
+ * Same id and another digest → { ok: false, reason: "id_conflict" } (the id is being reused for different content). A row past its time counts as absent.
+ * `opts.ctx` (optional) only scopes the lock; `ttlMs` defaults to MSG_ID_TTL_MS.
+ */
+export async function claimMessage(store, id, digest, { ttlMs = MSG_ID_TTL_MS, now = Date.now(), ctx = null } = {}) {
+  if (typeof id !== "string" || !ID.test(id) || !/^[0-9a-f]{64}$/.test(String(digest))) return { ok: false, reason: "malformed" };
+  return withLock(`${ctx?.instance?.key ?? ""}|netmsg|${id}`, async () => {
+    const seen = await store.get(id);
+    if (seen && now <= Number(seen.expiresAt)) return seen.digest === digest ? { ok: true, fresh: false, duplicate: true } : { ok: false, reason: "id_conflict" };
+    await store.put(id, { digest, expiresAt: now + ttlMs });
+    return { ok: true, fresh: true };
+  });
+}
+/** An in-memory message-id store (rows carry a digest). Forgets everything at a restart; a database-backed store must keep the same interface. */
+export function memoryMessageStore() {
+  const m = new Map();
+  return { get: (id) => m.get(id) ?? null, put: (id, row) => { m.set(id, { digest: row.digest, expiresAt: row.expiresAt }); }, size: () => m.size };
+}
+
 // ── Verification ──────────────────────────────────────────────────────────────────────────────────────────────
 const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 /**
@@ -140,7 +178,7 @@ const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 export async function verify(env, { ctx, pairing, nonceStore, now = Date.now(), request = null }) {
   if (!isObj(env)) return { ok: false, reason: "malformed" };
   if (!SUPPORTED_VERSIONS.includes(env.v)) return { ok: false, reason: "unsupported_version" };   // before anything else: an unknown version is never interpreted
-  if (!OP.test(String(env.op)) || !ID.test(String(env.from)) || !ID.test(String(env.to)) || !NONCE.test(String(env.nonce)) || !/^[0-9a-f]{64}$/.test(String(env.digest))
+  if (!OP.test(String(env.op)) || typeof env.id !== "string" || !ID.test(env.id) || !ID.test(String(env.from)) || !ID.test(String(env.to)) || !NONCE.test(String(env.nonce)) || !/^[0-9a-f]{64}$/.test(String(env.digest))
     || !Number.isSafeInteger(env.ts) || !isObj(env.body) || !SIG.test(String(env.sig))) return { ok: false, reason: "malformed" };
   if (!pairing || env.from !== pairing.peer || env.to !== pairing.self) return { ok: false, reason: "pairing_mismatch" };
   let digest;
@@ -151,7 +189,7 @@ export async function verify(env, { ctx, pairing, nonceStore, now = Date.now(), 
   if (request && (env.body.reqNonce !== request.nonce || env.body.reqDigest !== request.digest)) return { ok: false, reason: "response_mismatch" };   // an answer to another request
   const claimed = await claimNonce(ctx, nonceStore, env.nonce, now);
   if (!claimed.ok) return claimed;
-  return { ok: true, envelope: env };
+  return { ok: true, envelope: env, id: env.id };
 }
 
 // ── Responses ─────────────────────────────────────────────────────────────────────────────────────────────────
