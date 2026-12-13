@@ -1,0 +1,120 @@
+{
+  "apiVersion": 2,
+  "id": "shop-settle-invoice",
+  "name": {
+    "en": "Statements between shops (beta)",
+    "fr": "Relevés entre boutiques (bêta)"
+  },
+  "version": "0.1.0",
+  "menuGroup": "tools",
+  "minCore": "0.59.0",
+  "description": {
+    "en": "Beta. Keeps a statement of the orders other shops place with your workshop. No money moves through the site.",
+    "fr": "Bêta. Tient un relevé des commandes que d'autres boutiques passent à votre atelier. Aucun argent ne passe par le site."
+  },
+  "author": "Helldog136",
+  "license": "Curiosa License 1.0",
+  "icon": "🧾",
+  "main": "index.mjs",
+  "type": "utility",
+  "instances": "single",
+  "page": false,
+  "privacy": {
+    "en": "Keeps, for each order between shops: its number, date, product title, quantity, amounts and the name of the other shop. No name, e-mail address or postal address of a customer.",
+    "fr": "Garde, pour chaque commande entre boutiques : son numéro, sa date, le titre du produit, la quantité, les montants et le nom de l'autre boutique. Aucun nom, aucune adresse e-mail ni postale d'un client."
+  },
+  "permissions": [
+    "admin",
+    "storage"
+  ],
+  "rights": [
+    {
+      "id": "settlement.manage",
+      "label": {
+        "en": "handle statements between shops",
+        "fr": "gérer les relevés entre boutiques"
+      },
+      "help": {
+        "en": "See the statements, download them, mark orders as paid.",
+        "fr": "Voir les relevés, les télécharger, marquer des commandes comme payées."
+      },
+      "sensitive": true,
+      "default": {
+        "admin": true,
+        "editor": false
+      }
+    }
+  ],
+  "offers": [
+    {
+      "service": "shop.settlement",
+      "version": 1,
+      "each": true
+    }
+  ],
+  "requires": [
+    {
+      "service": "shop.settlement.consumer",
+      "min": 1,
+      "optional": true
+    }
+  ],
+  "logEvents": [
+    {
+      "key": "settle.invoice.opened",
+      "fields": [
+        {
+          "key": "order",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Statement line for order {order}",
+        "fr": "Ligne de relevé pour la commande {order}"
+      }
+    },
+    {
+      "key": "settle.invoice.paid",
+      "fields": [
+        {
+          "key": "order",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Order {order} marked as paid",
+        "fr": "Commande {order} marquée comme payée"
+      }
+    },
+    {
+      "key": "settle.invoice.cancelled",
+      "fields": [
+        {
+          "key": "order",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Statement line for order {order} cancelled",
+        "fr": "Ligne de relevé de la commande {order} annulée"
+      }
+    },
+    {
+      "key": "settle.invoice.issued",
+      "fields": [
+        {
+          "key": "statement",
+          "type": "text"
+        },
+        {
+          "key": "lines",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Statement {statement} issued ({lines} lines)",
+        "fr": "Relevé {statement} émis ({lines} lignes)"
+      }
+    }
+  ]
+}

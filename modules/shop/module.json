@@ -411,11 +411,20 @@
     {
       "service": "payment.consumer",
       "version": 1
+    },
+    {
+      "service": "shop.settlement.consumer",
+      "version": 1
     }
   ],
   "requires": [
     {
       "service": "payment.provider",
+      "min": 1,
+      "optional": true
+    },
+    {
+      "service": "shop.settlement",
       "min": 1,
       "optional": true
     }

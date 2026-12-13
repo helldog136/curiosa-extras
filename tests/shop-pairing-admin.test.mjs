@@ -5,6 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { plugInvoice } from "./helpers/settlement.mjs";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
 import { memStore } from "./helpers/contactsStore.mjs";
 import { fakeResolver, PUBLIC_V4, PUBLIC_V6 } from "./helpers/fakeResolver.mjs";
@@ -37,6 +38,7 @@ function shop(name, host, { supplier = false, settings = { singleServer: true },
   ctx.api.store = memStore({ start: Date.now() - HOUR });
   ctx.api.store.seed([{ collection: "config", key: "seller", data: { ...SELLER, name } }]);
   if (supplier) ctx.api.store.seed([{ collection: "config", key: "supplier", data: { enabled: true } }, { collection: "config", key: "supplierTerms", data: TERMS }]);
+  if (supplier) plugInvoice(ctx);   // the way of settling the shops choose (shop.settlement): the real invoice module
   const set = rights ? new Set(rights) : null;
   ctx.can = (r) => (set ? set.has(r) : true);
   return { name, ctx, key, host, base: `https://${host}/m/${key}` };

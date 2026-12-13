@@ -24,7 +24,7 @@
 //    fails. A message signed by the pinned key is checked first and never refused because of those counters: an unknown party must not stop a shop from signalling.
 //  - Signed messages have their own limit per pairing (SIGNED_PER_HOUR, MAX_STORED_IDS): above it, only messages that close things are still applied.
 //  - The catalogue and the quotes (`catalog.list`, `quote.ask`) go through the same checks; their effect is in netcatalog.mjs, given to onSigned by the route.
-//  - So do the network orders (`order`, `order.answer`, `order.state`, `erase.receipt`, `erase.request`, and the proof: `order.proof`, `order.approve`, `order.change`; route `order`): their effect is in netorder.mjs, and they count against the same limits.
+//  - So do the network orders (`order`, `order.answer`, `order.state`, `erase.receipt`, `erase.request`, the proof: `order.proof`, `order.approve`, `order.change`; and the state of the settlement: `order.settle`; route `order`): their effect is in netorder.mjs, and they count against the same limits.
 //  - And the messages (`desk.*`, route `desk`): their effect is in desk.mjs, reached only through desknet.mjs.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
@@ -55,7 +55,7 @@ const SEQUENCED = new Set(["suspend", "revoke", "pair.end", "pair.approve"]);
 /** Final effects (a revocation, an end) cannot be undone by order: a late one still applies. The others need a `seq` greater than the last one applied. */
 const FINAL_OPS = new Set(["revoke", "pair.end"]);
 /** The network orders (netorder.mjs, route `order`): an order, the workshop's answer, a later state, the receipt of an erasure. Each one carries its own order of `seq` per order. */
-export const ORDER_OPS = ["order", "order.answer", "order.state", "erase.receipt", "erase.request", "order.proof", "order.approve", "order.change"];
+export const ORDER_OPS = ["order", "order.answer", "order.state", "erase.receipt", "erase.request", "order.proof", "order.approve", "order.change", "order.settle"];
 /** The messages and tickets (desk.mjs through desknet.mjs, route `desk`). `desk.erase` only closes (CLOSING). */
 export const DESK_OPS = ["desk.open", "desk.msg", "desk.state", "desk.erase"];
 /** Signed messages one paired shop may send per hour. Above it, a message is refused with the fixed answer "limit" and counts as abuse (ABUSE_MAX). */
@@ -772,7 +772,7 @@ export async function onSigned(ctx, env, fp, route, now = Date.now(), { handle =
       break;
     }
     case "pair.ping": out = reply({ pong: true }); break;
-    case "catalog.list": case "quote.ask": case "order": case "order.answer": case "order.state": case "erase.receipt": case "erase.request": case "order.proof": case "order.approve": case "order.change":
+    case "catalog.list": case "quote.ask": case "order": case "order.answer": case "order.state": case "erase.receipt": case "erase.request": case "order.proof": case "order.approve": case "order.change": case "order.settle":
     case "desk.open": case "desk.msg": case "desk.state": case "desk.erase": {
       const r = await handle(ctx, p, env, now);
       if (!r?.ok) { if (r?.abuse) await abused(ctx, p.id, now); return no(r?.code ?? "refused"); }

@@ -51,7 +51,8 @@ const Cat = await import(`./netcatalog.mjs${v}`);
 const NP = await import(`./netprice.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const M = await import(`./mail.mjs${v}`);
-const deskOf = () => import(`./desk.mjs${v}`);   // the ticket of each network order (read when needed: desk.mjs reaches the network through desknet.mjs only)
+const deskOf = () => import(`./desk.mjs${v}`);
+const settleOf = () => import(`./settlement.mjs${v}`);   // the settlement of each network order (settlement.mjs, contract "shop.settlement")   // the ticket of each network order (read when needed: desk.mjs reaches the network through desknet.mjs only)
 
 export const TOKEN_TTL_MS = 7 * L.DAY;
 export const ARTWORK_MAX_BYTES = 8 * 1024 * 1024;
@@ -136,20 +137,39 @@ async function change(ctx, x, fn) {
   });
 }
 const nextSeq = (x, now) => Math.max((Number(x.outSeq) || 0) + 1, now);
+/** One change of one network order (settlement.mjs keeps the settlement's ref and state on it). */
+export const changeOrder = (ctx, x, fn) => change(ctx, x, fn);
+/** The workshop tells the shop that sells the state of the settlement: a signed `order.settle` through the outbox, with the order's next `seq`. */
+export async function queueSettle(ctx, x, settlement, now = Date.now()) {
+  const y = await change(ctx, x, (z) => ({ ...z, outSeq: nextSeq(z, now) }));
+  if (!y) return;
+  await enqueue(ctx, `settle-${y.outSeq}`, y, { op: "order.settle", body: { netOrderId: y.id, seq: y.outSeq, settlement: { mode: String(settlement.mode), state: String(settlement.state) } } }, now);
+  flushSoon(ctx);
+}
 
 // ── Approved visuals (both shops) ─────────────────────────────────────────────────────────────────────────────
 const approvedKey = (role, pairing, productId) => `${role === "client" ? "c" : "w"}|${pairing}|${productId}`;
-/** Was this visual approved for this workshop product of this pairing? On the workshop the content read must be the same too. */
-export async function approvedFor(ctx, role, pairing, productId, hash, contentHash = null) {
-  if (!/^[0-9a-f]{64}$/.test(String(hash))) return false;
+/** The print zone as one text "x,y,w,h" (hundredths of a percent, whole numbers, as the catalogue sends it), "" when it does not hold. */
+export function zoneKeyOf(z) {
+  if (!isObj(z)) return "";
+  const xs = [z.x, z.y, z.w, z.h];
+  return xs.every((n) => Number.isSafeInteger(n) && n >= 0 && n <= 10_000) ? xs.join(",") : "";
+}
+/**
+ * Was this visual approved for this workshop product of this pairing, with the SAME option (its colour or size is part of it) and the SAME print zone? On the workshop
+ * the content read must be the same too. A record without its option or its zone (written before they were kept) is never reused: "unknown" means a proof.
+ */
+export async function approvedFor(ctx, role, pairing, productId, hash, { contentHash = null, optionId = "", zone = "" } = {}) {
+  if (!/^[0-9a-f]{64}$/.test(String(hash)) || !L.idOk(optionId) || !zone) return false;
   const rows = (await ctx.api.store.listByKey("approvedArtworks", approvedKey(role, pairing, productId), { limit: 200 })).items;
-  return rows.some((r) => L.sameHash(r.data?.artworkHash, hash) && (role === "client" || L.sameHash(r.data?.contentHash, contentHash)));
+  return rows.some((r) => L.sameHash(r.data?.artworkHash, hash) && r.data?.optionId === optionId && r.data?.zone === zone && (role === "client" || L.sameHash(r.data?.contentHash, contentHash)));
 }
 async function recordApproved(ctx, role, x, now) {
   const hash = role === "client" ? artworkHashOf(x.visual) : x.artworkHash;
   const contentHash = role === "client" ? null : x.contentHash;
-  if (await approvedFor(ctx, role, x.pairing, x.productId, hash, contentHash)) return;
-  await ctx.api.store.add("approvedArtworks", { pairingId: x.pairing, workshopProductId: x.productId, artworkHash: hash, ...(contentHash ? { contentHash } : {}), approvedAt: now }, { key: approvedKey(role, x.pairing, x.productId) });
+  const look = { contentHash, optionId: x.variantId, zone: String(x.zone ?? "") };
+  if (!look.zone || await approvedFor(ctx, role, x.pairing, x.productId, hash, look)) return;   // an order without its zone (made before it was kept) records nothing
+  await ctx.api.store.add("approvedArtworks", { pairingId: x.pairing, workshopProductId: x.productId, optionId: x.variantId, zone: look.zone, artworkHash: hash, ...(contentHash ? { contentHash } : {}), approvedAt: now }, { key: approvedKey(role, x.pairing, x.productId) });
 }
 
 // ── The outbox ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -251,9 +271,10 @@ export async function onPaid(ctx, orderId, now = Date.now()) {
         if (quote && !used) await ctx.api.store.add("netQuoteUse", { netOrderId: id, expiresAt: Number(quote.validUntil) + Cat.QUOTE_KEEP_MS }, { key: quote.quoteId });
         const path = D.VISUAL_URL.test(String(n.visual ?? "")) ? n.visual : "";
         const art = path ? await newArtToken(ctx, path, id, now) : null;
-        const skip = path ? await approvedFor(ctx, "client", n.pairing, n.productId, artworkHashOf(path)) : false;   // the same visual approved before: no proof
+        const zone = zoneKeyOf(n.zone);
+        const skip = path ? await approvedFor(ctx, "client", n.pairing, n.productId, artworkHashOf(path), { optionId: n.variantId, zone }) : false;   // the same visual, option and zone approved before: no proof
         const x = { id, role: "client", pairing: n.pairing, orderId: order.id, orderNumber: String(order.number).slice(0, 30), title, productId: n.productId, variantId: n.variantId, qty: Math.min(qty, MAX_QTY),
-          quote: quote && !used ? quote : null, unitCents: NP.quoteBody(n.quote)?.unitCents ?? 0, currency: String(n.currency || order.currency), visual: path, rights: n.rights === true,
+          zone, quote: quote && !used ? quote : null, unitCents: NP.quoteBody(n.quote)?.unitCents ?? 0, currency: String(n.currency || order.currency), visual: path, rights: n.rights === true,
           tokenHash: art ? hashOf(art.token) : "", state: "requested", inSeq: 0, outSeq: 0, proofSkip: skip, proof: null, proofSeq: 0, change: null, stamps: { requested: now },
           createdAt: now, sentAt: null, reason: "", ideas: "", tracking: "", failed: "" };
         const rowId = await ctx.api.store.add("netOrders", x, { key: keyOf("client", n.pairing, id) });
@@ -335,6 +356,7 @@ async function onClient(ctx, p, env, now) {
   }
   if (!Number.isSafeInteger(b.seq) || b.seq < 1 || b.seq > now + Net.WINDOW_MS) return no("refused", true);
   if (env.op === "order.proof") return onProof(ctx, p, x, b, now);
+  if (env.op === "order.settle") return onSettle(ctx, x, b, now);
   const want = env.op === "order.answer" ? (b.decision === "accepted" ? "accepted" : b.decision === "refused" ? "refused" : null) : ["shipped", "delivered", "cancelled"].includes(b.state) ? b.state : null;
   if (!want) return no("refused", true);
   // older than what was applied: OK when it asks what is already true (the same message again), refused otherwise
@@ -356,6 +378,18 @@ async function onClient(ctx, p, env, now) {
     await log(ctx, "shop.net.order", { order: x.id, state: want });
   }
   return { ok: true, body: { netOrderId: x.id, state: want } };
+}
+
+/** `order.settle` on the shop that sells: the state of the settlement, as the workshop's mode module says it. Strict fields; an older `seq` changes nothing. */
+async function onSettle(ctx, x, b, now) {
+  const S = await settleOf();
+  const st = b.settlement;
+  if (Object.keys(b).some((k) => !["netOrderId", "seq", "settlement"].includes(k)) || !isObj(st) || Object.keys(st).some((k) => !["mode", "state"].includes(k))
+    || !/^[a-z][a-z0-9-]{1,30}$/.test(String(st.mode)) || !S.STATES.includes(st.state)) return no("refused", true);
+  if (b.seq <= (Number(x.settleSeq) || 0)) return { ok: true, body: { netOrderId: x.id, state: x.settlement?.state ?? "" } };
+  await change(ctx, x, (z) => (b.seq <= (Number(z.settleSeq) || 0) ? null : { ...z, settleSeq: b.seq, settlement: { mode: st.mode, state: st.state, at: now } }));
+  await log(ctx, "shop.net.order", { order: x.id, state: `settle_${st.state}` });
+  return { ok: true, body: { netOrderId: x.id, state: st.state } };
 }
 
 // ── The proof, on the shop that sells ─────────────────────────────────────────────────────────────────────────
@@ -481,6 +515,7 @@ async function onOrder(ctx, p, env, now) {
   if (known) return { ok: true, body: { netOrderId: known.id, state: known.state } };   // the same order again: the same answer
   const terms = await Pair.workshopTerms(ctx);
   if (!terms) return no("closed");
+  if (!(await (await settleOf()).canTake(ctx, p))) return no("closed");   // the way of settling the other shop chose is not ready here: no order is taken (the tab says why)
   const q = NP.quoteBody(b.quote);
   if (!q || q.currency !== L.currencyOf(ctx) || b.lines.some((l) => l.productId !== q.productId || l.variantId !== q.variantId)) return no("refused");
   const peek = await Cat.consumeQuote(ctx, p.id, b.quote, now, { mark: false });
@@ -496,9 +531,10 @@ async function onOrder(ctx, p, env, now) {
     if (!used.ok) return no("refused");
     const qty = b.lines.reduce((n, l) => n + l.qty, 0);
     const artworkHash = artworkHashOf(b.artwork.path);
-    const skip = await approvedFor(ctx, "workshop", p.id, q.productId, artworkHash, art.contentHash);   // the same visual, the same content, approved before
+    const zone = zoneKeyOf(Cat.zoneBp(Cat.offeredOf(product).zone));
+    const skip = await approvedFor(ctx, "workshop", p.id, q.productId, artworkHash, { contentHash: art.contentHash, optionId: q.variantId, zone });   // the same visual, content, option and zone approved before
     const x = { id: b.netOrderId, role: "workshop", pairing: p.id, productId: q.productId, variantId: q.variantId, title: L.clean(product.title, L.LIMITS.title), qty,
-      unitCents: used.quote.unitCents, currency: used.quote.currency, quoteId: used.quote.quoteId, artwork: art.artwork, rights: b.rights, delivery: b.delivery,
+      unitCents: used.quote.unitCents, currency: used.quote.currency, quoteId: used.quote.quoteId, quote: used.quote, zone, artwork: art.artwork, rights: b.rights, delivery: b.delivery,
       artworkHash, contentHash: art.contentHash, proofSkip: skip, proof: null, proofSeq: 0, proofTokenHash: "", proofFiles: [], change: null, inSeq: 0, stamps: { requested: now },
       state: "requested", outSeq: 0, createdAt: now, tracking: "", reason: "", ideas: "", hold: false, erasedAt: null };
     await ctx.api.store.add("netOrders", x, { key: keyOf("workshop", p.id, x.id) });
@@ -538,7 +574,22 @@ async function move(ctx, x, from, to, extra, body, now, guard = () => true) {
   return { ok: true, order: y };
 }
 /** Accept in one click: only an order whose visual was approved before for this product (`proofSkip`); any other one needs its proof approved first. */
-export const accept = (ctx, x, now = Date.now()) => move(ctx, x, ["requested"], "accepted", {}, { decision: "accepted" }, now, (z) => z.proofSkip === true);
+export async function accept(ctx, x, now = Date.now()) {
+  if (!(await settleReady(ctx, x))) return { ok: false, reason: "settle" };
+  const r = await move(ctx, x, ["requested"], "accepted", {}, { decision: "accepted" }, now, (z) => z.proofSkip === true);
+  if (r.ok) await (await settleOf()).openFor(ctx, r.order, now);
+  return r;
+}
+/** The way of settling of the order's pairing is ready on this workshop (else nothing is accepted and no proof is sent: the order waits). */
+async function settleReady(ctx, x) {
+  const p = await Pair.getPairing(ctx, x.pairing);
+  return (await settleOf()).canTake(ctx, p);
+}
+/** The settlement hears what happened to the order (settlement.mjs forwards it while the gate is open, else the next pass). */
+async function settleEvent(ctx, r, event, now) {
+  if (r.ok && r.order?.settlement?.ref) await (await settleOf()).forward(ctx, r.order, event, now);
+  return r;
+}
 /** A refusal needs a reason of the list AND at least one written idea of what can be done instead. → { ok } | { ok: false, errors: { reason?, ideas? } } */
 export function refuse(ctx, x, { reason, ideas } = {}, now = Date.now()) {
   const errors = {};
@@ -546,13 +597,13 @@ export function refuse(ctx, x, { reason, ideas } = {}, now = Date.now()) {
   const text = L.clean(ideas, IDEAS_MAX, true);
   if (text.length < 3) errors.ideas = "ideas";
   if (Object.keys(errors).length) return Promise.resolve({ ok: false, errors });
-  return move(ctx, x, ["requested"], "refused", { reason, ideas: text }, { decision: "refused", reason, ideas: text }, now);
+  return move(ctx, x, ["requested"], "refused", { reason, ideas: text }, { decision: "refused", reason, ideas: text }, now).then((r) => settleEvent(ctx, r, "refused", now));
 }
 export function ship(ctx, x, { tracking = "" } = {}, now = Date.now()) {
   const t = L.clean(tracking, L.LIMITS.tracking);
-  return move(ctx, x, ["accepted"], "shipped", { tracking: t }, { state: "shipped", tracking: t }, now);
+  return move(ctx, x, ["accepted"], "shipped", { tracking: t }, { state: "shipped", tracking: t }, now).then((r) => settleEvent(ctx, r, "shipped", now));
 }
-export const deliver = (ctx, x, now = Date.now()) => move(ctx, x, ["accepted", "shipped"], "delivered", { deliveredAt: now }, { state: "delivered" }, now);
+export const deliver = (ctx, x, now = Date.now()) => move(ctx, x, ["accepted", "shipped"], "delivered", { deliveredAt: now }, { state: "delivered" }, now).then((r) => settleEvent(ctx, r, "delivered", now));
 
 /** The proof's token on the workshop: the preview path it opens, kept by its hash only, TOKEN_TTL_MS at most. */
 async function newProofToken(ctx, x, path, now) {
@@ -578,6 +629,7 @@ export async function sendProof(ctx, x, { preview, note = "", dimensions = "" } 
   else if (personal(d, x.delivery)) errors.dimensions = "personal";
   if (Object.keys(errors).length) return { ok: false, errors };
   if (x.role !== "workshop" || x.state !== "requested") return { ok: false, reason: "state" };
+  if (!(await settleReady(ctx, x))) return { ok: false, reason: "settle" };
   if (dry) return { ok: true };   // checked only (the caller keeps the file after this)
   const token = await newProofToken(ctx, x, preview, now);
   const r = await move(ctx, x, ["requested"], "proof", (z, seq) => ({ proof: { path: preview, note: n, dimensions: d, at: now }, proofSeq: seq, proofSkip: false, change: null, proofTokenHash: proofHashOf(token),
@@ -609,7 +661,7 @@ async function onDecision(ctx, p, env, now) {
   });
   if (!done) return no("refused");
   await revokeProof(ctx, x);
-  if (approve) await recordApproved(ctx, "workshop", y, now);
+  if (approve) { await recordApproved(ctx, "workshop", y, now); await (await settleOf()).openFor(ctx, y, now); }
   await log(ctx, "shop.net.order", { order: x.id, state: approve ? "accepted" : "change" });
   return { ok: true, body: { netOrderId: x.id, state: want } };
 }

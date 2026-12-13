@@ -16,6 +16,7 @@ Une petite boutique sur votre site. Pas encore publiée : elle est encore en con
 ## Ça marche bien avec
 
 - [Paiements Mollie](entry:payment-mollie)
+- [Relevés entre boutiques](entry:shop-settle-invoice)
 
 ## Bon à savoir
 
