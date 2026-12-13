@@ -152,7 +152,7 @@ test("canonical JSON: key order never changes the text, the digest or the signat
   assert.throws(() => Net.canonicalJson({ "caf\u00e9": 1, "cafe\u0301": 2 }), /duplicate key/);
   for (const f of [1.5, 0.1, 2 ** 53, -(2 ** 53), 1e21]) assert.throws(() => Net.canonicalJson({ total: f }), /safe integers/, String(f));
   assert.equal(Net.canonicalJson({ total: -5, big: 2 ** 53 - 1 }), '{"big":9007199254740991,"total":-5}');
-  assert.throws(() => Net.makeEnvelope({ op: "ping", from: "x", to: "y", body: { price: 9.99 }, privateKey: Net.generateKeyPair().privateKey }), /safe integers/);
+  assert.throws(() => Net.makeEnvelope({ op: "ping", from: "x", to: "y", body: { ratio: 1.5 }, privateKey: Net.generateKeyPair().privateKey }), /safe integers/);
   for (const x of [undefined, NaN, Infinity, () => 1, new Date(), new Map(), 1n, Symbol("x")]) assert.throws(() => Net.canonicalJson({ x }), TypeError);
   // a body whose keys arrive in another order still verifies
   const { camille, lune } = twoShops();
