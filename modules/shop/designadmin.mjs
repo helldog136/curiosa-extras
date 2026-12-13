@@ -1,0 +1,204 @@
+// Shop (beta): the SCREENS of the design negotiated before « Put on sale » (T-084 D2). The rules are in netdesign.mjs; this file only draws and calls them.
+// The shop that sells (right `manage`), on the page of a product made by a workshop (`?preview=<id>`, netproduct.mjs): a section « Design » that is the ONE way
+// forward: a state pill (a shape AND a word), the visual in the print zone with its placement, what the workshop wrote back (a change asked, a refusal) in plain
+// text, and the single next action:
+//  - draft (or not sent): « Send the design to the workshop » (a note, the size folded);
+//  - waiting for the workshop: nothing to do; « Withdraw the design » is a secondary button;
+//  - change requested: « Send the changed design » (the visual and the note);
+//  - refused or validated: « Change the design » opens a window (the visual and the note); a validated design says, right above it and always visible, what a
+//    change loses: the product goes off sale (or must be validated again before the sale).
+// « See the messages » leads to the design's ticket (desk.mjs: the thread, plain text) for the people who may read the messages (right network.orders).
+// The workshop (right `network.orders`): a section « Designs » on the main page, ONE table (live search, a filter on the state, the shop, the product, the version,
+// « Open »), and a page per design (`?design=<row>`): one sentence of purpose, the shop's visual as a link opened in a new tab, the product, option and placement,
+// the shop's note; « Validate the design » is the one main button; « Ask for a change » (ideas required) and « Refuse » (a reason and ideas, a red button that says
+// what it does) open a window each. An error is said once, under its field (the core draws the action's `errors`).
+// Everything the other shop wrote (a note, ideas) is plain text: cleaned again here (control and direction characters out, bounded) and escaped; never Markdown.
+const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
+const L = await import(`./lib.mjs${v}`);
+const D = await import(`./data.mjs${v}`);
+const ND = await import(`./netdesign.mjs${v}`);
+const Pair = await import(`./pairing.mjs${v}`);
+const PA = await import(`./pairadmin.mjs${v}`);
+const Desk = await import(`./desk.mjs${v}`);
+
+const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
+const fail = (ctx, key) => ({ error: ctx.t(key) });
+/** The other shop's words, as shown: plain text on one paragraph per line, bounded, escaped. */
+export const peerHtml = (s, max) => L.esc(L.clean(s, max, true)).replace(/\n/g, "<br>");
+/** A state pill outside a table: the same look as the core's StatusPill (a shape hidden from screen readers, then the word). */
+const GLYPH = { ok: "✓", warn: "▲", danger: "✕", info: "i", accent: "●", neutral: "–" };
+const TONE = { ok: "bg-ok-soft text-ok-text", warn: "bg-warn-soft text-warn-text", danger: "bg-danger-soft text-danger-text", info: "bg-sky-500/15 text-sky-800", accent: "bg-accent-tint text-accent-text", neutral: "bg-neutral-soft text-neutral-text" };
+export function pillHtml(tone, text) {
+  return `<p><span data-pill="${L.esc(tone)}" class="inline-flex min-h-6 max-w-full items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium leading-5 ${TONE[tone]}"><span aria-hidden="true" class="mr-1 text-[0.7rem] leading-none">${GLYPH[tone]}</span>${L.esc(text)}</span></p>`;
+}
+/** The state of a design of the shop that sells, as shown: a draft that could not leave reads « Not sent ». */
+export const shopStateOf = (d) => (d.state === "draft" && d.notSent === true ? "notSent" : d.state);
+export const SHOP_TONE = { draft: "neutral", notSent: "warn", pending: "info", change_requested: "warn", refused: "danger", validated: "ok" };
+export const WORKSHOP_TONE = { pending: "warn", change_requested: "info", refused: "danger", validated: "ok", withdrawn: "neutral" };
+
+// ── The shop that sells ───────────────────────────────────────────────────────────────────────────────────────
+/** The visual in the print zone, with its placement inside the zone (the whole zone by default). Static, no script; every value escaped or a number. */
+export function previewHtml(ctx, product, placement = ND.FULL) {
+  const n = D.netOf(product);
+  if (!n?.visual || !n.zone) return "";
+  const place = ND.placementOf(placement) ?? { ...ND.FULL };
+  const pc = (bp) => `${(bp / 100).toFixed(2)}%`;
+  const alt = ctx.t("makePreviewAlt", { name: product.title });
+  return `<div data-preview="" style="max-width:20rem;aspect-ratio:1/1;position:relative;border:1px solid var(--v-line);border-radius:12px;background:var(--v-surface)">`
+    + `<div data-zone="" style="position:absolute;left:${pc(n.zone.x)};top:${pc(n.zone.y)};width:${pc(n.zone.w)};height:${pc(n.zone.h)};outline:2px dashed var(--v-muted)">`
+    + `<div data-placement="" style="position:absolute;left:${pc(place.x)};top:${pc(place.y)};width:${pc(place.w)};height:${pc(place.h)};display:flex;align-items:center;justify-content:center;overflow:hidden">`
+    + `<img src="${L.esc(n.visual)}" alt="${L.esc(alt)}" style="max-width:100%;max-height:100%;object-fit:contain;display:block"></div></div></div>`;
+}
+/** The ticket of a design, for « See the messages »: only for the people who may read the messages (R35). → its address or "" */
+async function ticketHref(ctx, d) {
+  if (!can(ctx, Desk.RIGHT) || (d.state === "draft" && !d.version)) return "";
+  const t = await Desk.getTicket(ctx, d.pairingId, `g${d.id}`);
+  return t ? `?ticket=${t._row}` : "";
+}
+
+/**
+ * The section « Design » of a product made by a workshop (right manage; the caller checked it). `gate` = netdesign.mjs saleGate of the product (pairing first).
+ * → blocks
+ */
+export async function shopSection(ctx, p, gate) {
+  const d = (await ND.designOf(ctx, p)) ?? (await ND.ensureDesign(ctx, p.id));
+  if (!d) return [];
+  const s = shopStateOf(d);
+  const parts = [pillHtml(SHOP_TONE[s], ctx.t(`designState_${s}`)), previewHtml(ctx, p, d.placement)];
+  // what the workshop wrote back, in plain text: the reason of a refusal, the ideas, its note
+  if (["change_requested", "refused"].includes(d.state) && d.refusal) {
+    if (d.state === "refused") parts.push(`<p><strong>${L.esc(ctx.t(`netReason_${d.refusal.reason}`))}</strong></p>`);
+    parts.push(`<p>${peerHtml(d.refusal.ideas, ND.IDEAS_MAX)}</p>`);
+  }
+  if (d.answerNote) parts.push(`<p>${peerHtml(d.answerNote, ND.NOTE_MAX)}</p>`);
+  const blocks = [{ type: "heading", text: ctx.t("designTitle") }, { type: "html", html: parts.filter(Boolean).join("") }];
+  const thread = await ticketHref(ctx, d);
+  const hidden = { name: "id", kind: "hidden", value: p.id };
+  const sendable = ["draft", "change_requested", "refused"].includes(d.state);
+  // the pairing does not run (or newer terms wait): nothing can be sent; the way forward is the tab « Paired shops »
+  if (sendable && !gate.ok && (gate.reason === "pairing" || gate.reason === "terms")) blocks.push({ type: "banner", tone: "warning", text: ctx.t(gate.reason === "terms" ? "errNetTermsReview" : "designGate_pairing"), href: PA.HERE });
+  else if (d.state === "draft") blocks.push({ type: "adminForm", touch: true, action: "designSubmit", submitLabel: ctx.t("designSend"),
+    fields: [hidden, { name: "note", label: ctx.t("designFNote"), kind: "textarea", value: d.note ?? "", example: ctx.t("designExNote") }, { name: "dims", label: ctx.t("designFSize"), value: d.artwork?.dims ?? "", example: ctx.t("designExSize"), folded: true }] });
+  else if (d.state === "pending") blocks.push({ type: "adminForm", touch: true, action: "designWithdraw", submitLabel: ctx.t("designWithdraw"), submitStyle: "secondary", fields: [hidden] });
+  else if (d.state === "change_requested") blocks.push({ type: "adminForm", touch: true, action: "designChange", submitLabel: ctx.t("designSendChanged"), fields: changeFields(ctx, p, d) });
+  else {
+    // refused or validated: the change opens a window; a validated design says, always visible, what a change loses (R24)
+    if (d.state === "validated") blocks.push({ type: "html", html: `<p data-warning=""><span aria-hidden="true">▲ </span><strong>${L.esc(ctx.t(p.status === "published" ? "designWarnOnSale" : "designWarnValidated"))}</strong></p>` });
+    blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("designChange"), href: `?preview=${p.id}&change=1`, presentation: "dialog" }] });
+  }
+  if (thread) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("designSeeMessages"), href: thread }] });
+  return blocks;
+}
+function changeFields(ctx, p, d) {
+  const n = D.netOf(p);
+  return [{ name: "id", kind: "hidden", value: p.id },
+    { name: "visual", label: ctx.t("makeFVisual"), kind: "gallery", accept: ["image"], max: 1, min: 1, required: true, value: JSON.stringify(n?.visual ? [{ src: n.visual }] : []) },
+    { name: "note", label: ctx.t("designFNote"), kind: "textarea", value: "", example: ctx.t("designExNote") }];
+}
+/** `?preview=<id>&change=1`: the window « Change the design » (a refused or a validated design). */
+export async function changeDialog(ctx, productId) {
+  if (!can(ctx, "manage")) return [];
+  const p = await D.getProduct(ctx, productId);
+  const d = p && D.netOf(p) ? await ND.designOf(ctx, p) : null;
+  if (!d || !["refused", "validated"].includes(d.state)) return [];
+  return [{ type: "adminForm", touch: true, presentation: "dialog", action: "designChange", cancelHref: `?preview=${p.id}`, title: ctx.t("designChange"), submitLabel: ctx.t("designSendChanged"), fields: changeFields(ctx, p, d) }];
+}
+
+// ── The workshop ──────────────────────────────────────────────────────────────────────────────────────────────
+const namesOf = async (ctx) => new Map((await Pair.listPairings(ctx)).map((p) => [p.id, L.clean(p.peerName || PA.hostOf(p.peerUrl), L.LIMITS.name)]));
+const ORDER = { pending: 0, change_requested: 1, refused: 2, validated: 3, withdrawn: 4 };
+/** The section « Designs » of the main page (right network.orders): nothing until a shop has sent a design. */
+export async function workshopSection(ctx) {
+  if (!can(ctx, Desk.RIGHT)) return [];
+  const list = (await ND.listDesigns(ctx)).filter((d) => d.role === "workshop").sort((a, b) => (ORDER[a.state] ?? 9) - (ORDER[b.state] ?? 9) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+  if (!list.length) return [];
+  const names = await namesOf(ctx);
+  return [{ type: "heading", text: ctx.t("designsTitle") }, {
+    type: "table", touch: true, columns: [ctx.t("designColProduct"), ctx.t("netColShop"), ctx.t("designColVersion"), ctx.t("netColState")], searchable: true, filters: [{ column: 3 }], truncate: [0], pageSize: 50,
+    rowIds: list.map((d) => d._row),
+    rows: list.map((d) => { const what = L.clean(d.title, L.LIMITS.title); return [{ text: what, title: what }, names.get(d.pairingId) ?? "", String(d.version), { text: ctx.t(`designWState_${d.state}`), badge: WORKSHOP_TONE[d.state] ?? "neutral" }]; }),
+    rowActions: [{ label: ctx.t("open"), href: "?design={id}" }],
+  }];
+}
+/** The workshop's words for the placement: the whole print zone, or its size and place inside it (percent of the zone). */
+function placementText(ctx, pl) {
+  const x = ND.placementOf(pl);
+  if (!x || (x.x === 0 && x.y === 0 && x.w === 10_000 && x.h === 10_000)) return ctx.t("designPlaceWhole");
+  const pc = (bp) => new Intl.NumberFormat(ctx.locale, { maximumFractionDigits: 1 }).format(bp / 100);
+  return ctx.t("designPlacePart", { w: pc(x.w), h: pc(x.h), x: pc(x.x), y: pc(x.y) });
+}
+/** `?design=<row>`: a design sent to this workshop, a page of its own; `answer` = "change" | "refuse" opens its window. */
+export async function workshopPage(ctx, rowId, answer = "") {
+  const back = { type: "links", touch: true, items: [{ label: ctx.t("back"), href: "?" }] };
+  if (!can(ctx, Desk.RIGHT)) return [{ type: "banner", tone: "warning", text: ctx.t("noRightOrders") }, back];
+  const d = await ND.byRow(ctx, rowId);
+  if (d?.role !== "workshop") return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }, back];
+  const name = (await namesOf(ctx)).get(d.pairingId) ?? "";
+  const title = L.clean(d.title, L.LIMITS.title);
+  const product = await D.getProduct(ctx, d.workshopProductId);
+  // the option, when the product has several (its own label, or the core's word for the first one)
+  const option = product?.variants?.length > 1 ? L.clean(L.labelOf(ctx, product.variants.find((x) => x.id === d.optionId)), L.LIMITS.title) : "";
+  const t = await Desk.getTicket(ctx, d.pairingId, `g${d.id}`);
+  const pending = d.state === "pending";
+  const blocks = [];
+  const hidden = { name: "id", kind: "hidden", value: d._row };
+  if (pending && answer === "change") blocks.push({ type: "adminForm", touch: true, presentation: "dialog", action: "designAnswer", cancelHref: `?design=${d._row}`, title: ctx.t("designAskChange"), submitLabel: ctx.t("designAskChange"),
+    fields: [hidden, { name: "result", kind: "hidden", value: "change_requested" }, { name: "reason", kind: "hidden", value: "other" }, { name: "ideas", label: ctx.t("designFIdeas"), kind: "textarea", required: true, value: "", example: ctx.t("designExIdeas") }] });
+  if (pending && answer === "refuse") blocks.push({ type: "adminForm", touch: true, presentation: "dialog", action: "designAnswer", cancelHref: `?design=${d._row}`, title: ctx.t("designRefuseTitle"), submitLabel: ctx.t("designRefuse"), danger: true,
+    fields: [hidden, { name: "result", kind: "hidden", value: "refused" },
+      { name: "reason", label: ctx.t("netFReason"), kind: "segmented", required: true, value: "", help: ctx.t("designRefuseHelp"), options: ND.REASONS.map((r) => ({ value: r, label: ctx.t(`netReason_${r}`) })) },
+      { name: "ideas", label: ctx.t("netFIdeas"), kind: "textarea", required: true, value: "", example: ctx.t("designExIdeas") }] });
+  blocks.push({ type: "heading", text: `${title} · ${name}` });
+  if (pending) blocks.push({ type: "html", html: `<p>${L.esc(ctx.t("designPagePurpose", { name }))}</p>` });
+  blocks.push(back);
+  // the shop's visual: a link to the shop's own site, opened in a new tab (the core shows no image of another site here); then what it is made for
+  const facts = [pillHtml(WORKSHOP_TONE[d.state] ?? "neutral", ctx.t(`designWState_${d.state}`))];
+  const url = typeof d.artwork?.url === "string" && /^https:\/\/[^\s"'<>]+$/.test(d.artwork.url) ? d.artwork.url : "";
+  if (url && d.state !== "withdrawn") facts.push(`<p><a href="${L.esc(url)}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[44px] items-center underline underline-offset-2 hover:text-accent">${L.esc(ctx.t("netOpenVisual"))}</a></p>`);
+  facts.push(`<p>${L.esc([title, option, ctx.t("designVersion", { n: d.version })].filter(Boolean).join(" · "))}</p>`, `<p>${L.esc(placementText(ctx, d.placement))}</p>`);
+  if (d.artwork?.dims) facts.push(`<p>${peerHtml(d.artwork.dims, ND.DIMS_MAX)}</p>`);
+  if (d.note) facts.push(`<p>${peerHtml(d.note, ND.NOTE_MAX)}</p>`);
+  blocks.push({ type: "html", html: facts.join("") });
+  if (pending) {
+    blocks.push({ type: "adminForm", touch: true, action: "designAnswer", submitLabel: ctx.t("designValidate"), fields: [hidden, { name: "result", kind: "hidden", value: "validated" }] });
+    blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("designAskChange"), href: `?design=${d._row}&answer=change`, presentation: "dialog" }, { label: ctx.t("designRefuse"), href: `?design=${d._row}&answer=refuse`, presentation: "dialog" }] });
+  }
+  if (t) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("designSeeMessages"), href: `?ticket=${t._row}` }] });
+  return blocks;
+}
+
+// ── The action « Send the changed design » (right manage) ─────────────────────────────────────────────────────
+const SUBMIT_REASON = { pairing: "designErrPairing", state: "designErrState", visual: "designErrVisual", tooManyOpen: "designErrTooManyOpen", limit: "designErrLimit", notFound: "notFound" };
+export const actions = {
+  /**
+   * A new visual (and a note): the design becomes a draft (a validated one takes the product off sale at once, netdesign.mjs changeLook), then it is sent.
+   * The same visual again is sent as it is after a change asked or a refusal; a validated design needs another visual.
+   */
+  async designChange(ctx, values) {
+    if (!can(ctx, "manage") || !L.idOk(values.id)) return fail(ctx, "noRight");
+    const p = await D.getProduct(ctx, values.id);
+    const n = D.netOf(p);
+    const d = n ? await ND.designOf(ctx, p) : null;
+    if (!d) return fail(ctx, "notFound");
+    if (!["change_requested", "refused", "validated"].includes(d.state)) return fail(ctx, "designErrState");
+    const errors = {};
+    const photos = D.parsePhotos(values.visual);
+    const visual = photos.ok && photos.list.length === 1 && D.VISUAL_URL.test(photos.list[0].src) ? photos.list[0].src : null;
+    if (!visual) errors.visual = ctx.t("makeErrVisual");
+    else if (visual === n.visual && d.state === "validated") errors.visual = ctx.t("designErrSameVisual");
+    const note = String(values.note ?? "");
+    if (note.length > ND.NOTE_MAX) errors.note = ctx.t("designErrLong", { max: ND.NOTE_MAX });
+    else if (ND.personalText(note)) errors.note = ctx.t("designErrPersonal");
+    if (Object.keys(errors).length) return { errors };
+    if (visual !== n.visual) {
+      const c = await ctx.api.files.claim(visual);
+      if (!c.ok && !(await ctx.api.files.owns(visual))) return { errors: { visual: ctx.t("errPhotoKept") } };
+      const r = await ND.changeLook(ctx, p.id, { visual });
+      if (!r.ok) return fail(ctx, "saveFailed");
+    }
+    const r = await ND.submit(ctx, p.id, { note, dims: d.artwork?.dims ?? "" });
+    if (r.errors) return { errors: { note: ctx.t("designErrPersonal") } };
+    return r.ok ? { ok: ctx.t("designSent") } : fail(ctx, SUBMIT_REASON[r.reason] ?? "saveFailed");
+  },
+};
+export const RIGHTS = { designChange: "manage" };

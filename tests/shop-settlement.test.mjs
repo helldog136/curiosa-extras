@@ -190,7 +190,7 @@ test("path: accepted → a statement line at the workshop (amount = frozen quote
   assert.equal(line.data.peerName, "lune_douce");
   const cx = await latest(w.C, "client");
   assert.equal(cx.settlement.state, "due", "the shop that sells is told by a signed message");
-  const row = (await panel(w.C)).find((b) => b.type === "table" && b.columns?.includes(EN.netColShop)).rows[0];
+  const row = (await panel(w.C)).find((b) => b.type === "table" && b.columns?.includes(EN.netColShop) && b.columns.includes(EN.netColOrder)).rows[0];
   assert.match(row.find((c) => c?.badge)?.title ?? "", new RegExp(EN.netSettle_due));
   // shipped: the event reaches the mode
   assert.ok((await NO.ship(w.S.ctx, sx, { tracking: "TRK-1" })).ok);
@@ -215,10 +215,10 @@ test("path: accepted → a statement line at the workshop (amount = frozen quote
   await sync(w);
   assert.equal((await latest(w.C, "client")).settlement.state, "paid", "paid on both sides");
   // N9-4: the shop that sells cannot check it: « Paid, according to the workshop »; the workshop reads its own word
-  const crow = (await panel(w.C)).find((b) => b.type === "table" && b.columns?.includes(EN.netColShop)).rows[0];
+  const crow = (await panel(w.C)).find((b) => b.type === "table" && b.columns?.includes(EN.netColShop) && b.columns.includes(EN.netColOrder)).rows[0];
   assert.match(crow.find((c) => c?.badge)?.title ?? "", new RegExp(EN.netSettleClient_paid));
   assert.equal(EN.netSettleClient_paid, "Paid, according to the workshop"); assert.equal(FR.netSettleClient_paid, "Payé, selon l'atelier");
-  const wrow = (await panel(w.S)).find((b) => b.type === "table" && b.columns?.includes(EN.netColShop)).rows[0];
+  const wrow = (await panel(w.S)).find((b) => b.type === "table" && b.columns?.includes(EN.netColShop) && b.columns.includes(EN.netColOrder)).rows[0];
   assert.match(wrow.find((c) => c?.badge)?.title ?? "", new RegExp(EN.netSettle_paid));
   for (const c of ["lines", "statements", "refs"]) assert.ok(!/Sentinelle|Imaginaire|camille/i.test(JSON.stringify(w.S.inv.ctx.api.store.dump(c))), c);
   assert.ok(w.S.ctx.dumpLog().filter((l) => l.action === "shop.net.order").every((l) => Object.values(l.data).every((x) => /^[A-Za-z0-9_-]+$/.test(String(x)))));
@@ -316,7 +316,7 @@ test("N9-2: the shop compares every total a mode answers with its own frozen quo
   const y = await latest(w.S, "workshop");
   assert.deepEqual([y.settlement.state, y.settleMismatch], ["due", 1]);
   assert.ok(w.S.ctx.dumpLog().some((l) => l.action === "shop.net.order" && l.data.state === "settle_mismatch"));
-  const row = (await panel(w.S)).find((b) => b.type === "table" && b.columns?.includes(EN.netColShop)).rows[0];
+  const row = (await panel(w.S)).find((b) => b.type === "table" && b.columns?.includes(EN.netColShop) && b.columns.includes(EN.netColOrder)).rows[0];
   assert.match(row.find((c) => c?.badge)?.title ?? "", new RegExp(EN.netSettleMismatch));
   // a mode whose opening answers another total: nothing kept, the opening is cancelled at the mode
   const w2 = await world({ mode: "fake" });

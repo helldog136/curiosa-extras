@@ -439,13 +439,14 @@ export async function titleOf(ctx, d) {
   if (d.role === "workshop") return String(d.title ?? "");
   return String((await D.getProduct(ctx, d.productId))?.title ?? "");
 }
-/** A design by the id the two shops share, as the messaging may know it: { pairingId, title } or null (desknet.mjs). */
+/** A design by the id the two shops share, as the messaging may know it: { pairingId, title, href, right } or null (desknet.mjs). */
 export async function view(ctx, id) {
   const d = (await getShopDesign(ctx, id)) ?? (await listDesigns(ctx)).find((x) => x.role === "workshop" && x.id === id) ?? null;
-  return d ? { pairingId: d.pairingId, title: await titleOf(ctx, d) } : null;
+  // the page where the design is answered or changed: the workshop's design page, or the product's page of the shop that sells
+  return d ? { pairingId: d.pairingId, title: await titleOf(ctx, d), href: d.role === "workshop" ? `?design=${d._row}` : `?preview=${d.productId}`, right: d.role === "workshop" ? "network.orders" : "manage" } : null;
 }
 
-// ── Actions (the screens come with D2; the rights are checked by the core before `run` and again here) ─────────
+// ── Actions (the screens are in designadmin.mjs; the rights are checked by the core before `run` and again here) ─
 const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
 const fail = (ctx, key) => ({ error: ctx.t(key) });
 const ERR = { long: "designErrLong", personal: "designErrPersonal", reason: "netErrReason", ideas: "netErrIdeas", result: "designErrResult" };

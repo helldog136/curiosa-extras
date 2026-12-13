@@ -380,7 +380,7 @@ test("path: accepted → a payment link at the workshop's payment module (amount
   await sync(w);
   const cpaid = await latest(w.C, "client");
   assert.equal(cpaid.settlement.state, "paid"); assert.equal(cpaid.settlement.action, undefined);
-  const row = (await panel(w.C)).find((b) => b.type === "table" && b.columns?.includes(EN.netColShop)).rows[0];
+  const row = (await panel(w.C)).find((b) => b.type === "table" && b.columns?.includes(EN.netColShop) && b.columns.includes(EN.netColOrder)).rows[0];
   assert.match(row.find((c) => c?.badge)?.title ?? "", new RegExp(EN.netSettleClient_paid));
   assert.equal(NO.todoOf(cpaid), null);
 });
@@ -503,7 +503,7 @@ for (const [name, stop, resume] of [
     const y = await latest(w.S, "workshop");
     assert.equal(y.settlement.state, "held");
     assert.equal(NO.todoOf(y), null, "never « paid », never made, never redone");
-    const row = (await panel(w.S)).find((b) => b.type === "table" && b.columns?.includes(EN.netColShop)).rows[0];
+    const row = (await panel(w.S)).find((b) => b.type === "table" && b.columns?.includes(EN.netColShop) && b.columns.includes(EN.netColOrder)).rows[0];
     assert.match(row.find((c) => c?.badge)?.title ?? "", new RegExp(EN.netPay_held));
   });
 }

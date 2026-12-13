@@ -6,8 +6,8 @@
 //     never below the floor), the sentence under it says the lowest price. Title, description and margin are under « More options ». One click creates it.
 //  3. The product is a DRAFT, attributed to the workshop (`source`: « by <name> » everywhere a customer reads it), and keeps a reference to the workshop's product, option,
 //     template and zone, the signed quote (whose price drives the pause when it rises) and the visual (claimed, removed with the product). `?preview=<id>` shows the
-//     visual in the print zone and the separate « Put on sale », which needs the product's DESIGN validated by the workshop (netdesign.mjs): until then the page
-//     says the way forward (send the design, wait for the workshop, read the change asked).
+//     product's section « Design » (designadmin.mjs: its state, the visual in the print zone, the one next step of the design) and the separate « Put on sale »,
+//     shown once the DESIGN is validated by the workshop (netdesign.mjs).
 // What the browser sends is never trusted: the window carries only a random id of the list this person read (kept in this process's memory 15 minutes, like the
 // pairing screens), the action reads the workshop's item from there, checks the quote again and computes the floor itself.
 // The workshop's template image lives on ANOTHER site: the core shows no image of an undeclared host in the administration, and `ctx.api.net` reads text only, so the
@@ -20,6 +20,7 @@ const PA = await import(`./pairadmin.mjs${v}`);
 const Cat = await import(`./netcatalog.mjs${v}`);
 const NP = await import(`./netprice.mjs${v}`);
 const ND = await import(`./netdesign.mjs${v}`);   // the design negotiated with the workshop: « Put on sale » needs it validated
+const DA = await import(`./designadmin.mjs${v}`);   // its section « Design » on the product's page
 
 export const RIGHT = "manage";
 const can = (ctx, right = RIGHT) => typeof ctx.can === "function" && ctx.can(right) === true;
@@ -40,7 +41,7 @@ export const readyPairing = (p) => Boolean(p) && p.role === "client" && p.state 
 export async function readyWorkshops(ctx) {
   try { return (await Pair.listPairings(ctx)).filter(readyPairing).sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0)); } catch { return []; }
 }
-const nameOf = (p) => p.peerName || PA.hostOf(p.peerUrl);
+const nameOf = (p) => L.clean(p.peerName || PA.hostOf(p.peerUrl), L.LIMITS.name);
 
 /** The proposed price: the workshop price plus the margin, rounded UP to the cent. Pure. */
 export const proposedCents = (unitCents, marginBp) => Math.ceil((unitCents * (10_000 + marginBp)) / 10_000);
@@ -160,36 +161,29 @@ async function makeDialog(ctx, list, pick, here) {
   }];
 }
 
-// ── The preview of a product made by a workshop ───────────────────────────────────────────────────────────────
-/** The visual in the print zone: a neutral frame (the template is another site's image, not shown here), the zone in percent, the visual inside. Static, no script. */
-export function previewHtml(ctx, product) {
-  const n = D.netOf(product);
-  if (!n?.visual || !n.zone) return "";
-  const pc = (bp) => `${(bp / 100).toFixed(2)}%`;
-  const alt = ctx.t("makePreviewAlt", { name: product.title });
-  return `<div style="max-width:20rem;aspect-ratio:1/1;position:relative;border:1px solid var(--v-line);border-radius:12px;background:var(--v-surface)">`
-    + `<div style="position:absolute;left:${pc(n.zone.x)};top:${pc(n.zone.y)};width:${pc(n.zone.w)};height:${pc(n.zone.h)};outline:2px dashed var(--v-muted);display:flex;align-items:center;justify-content:center;overflow:hidden">`
-    + `<img src="${L.esc(n.visual)}" alt="${L.esc(alt)}" style="max-width:100%;max-height:100%;object-fit:contain;display:block"></div></div>`;
-}
+// ── The page of a product made by a workshop ──────────────────────────────────────────────────────────────────
+/** The visual in the print zone (designadmin.mjs draws it with the design's placement). */
+export const previewHtml = (ctx, product, placement) => DA.previewHtml(ctx, product, placement);
 
-/** `?preview=<id>`: the preview and, while it is a draft, the ONE way forward: « Put on sale », or what blocks it with the way to fix it. */
-export async function previewPage(ctx, id) {
+/**
+ * `?preview=<id>`: the product, its section « Design » (designadmin.mjs: the state, the visual in the print zone, the ONE next step of the design) and, once the
+ * design is validated, « Put on sale » or what else blocks it (the floor, the fees) with the way to fix it. What the design section says is never said again here.
+ */
+export async function previewPage(ctx, id, { change = false } = {}) {
   const back = { type: "links", touch: true, items: [{ label: ctx.t("back"), href: "?" }, ...(can(ctx) ? [{ label: ctx.t("edit"), href: `?edit=${id}`, presentation: "dialog" }] : [])] };
   if (!can(ctx)) return [{ type: "banner", tone: "warning", text: ctx.t("noRight") }, back];
   const p = await D.getProduct(ctx, id);
   if (!p || !D.netOf(p)) return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }, back];
-  const blocks = [{ type: "heading", text: p.title }];
+  const blocks = [...(change ? await DA.changeDialog(ctx, p.id) : []), { type: "heading", text: p.title }];
   const by = D.sourceOf(p);
   if (by) blocks.push({ type: "markdown", text: ctx.t("madeBy", { name: PA.mdText(by.name) }) });
-  const html = previewHtml(ctx, p);
-  if (html) blocks.push({ type: "html", html });
-  if (p.status !== "published") {
+  const g = await ND.saleGate(ctx, p);
+  blocks.push(...(await DA.shopSection(ctx, p, g)));
+  // the design validated: « Put on sale », or the floor that blocks it; a design not validated (or a pairing that does not run) is said by the section above
+  if (p.status !== "published" && g.ok) {
     const f = await NP.productFloor(ctx, p);
-    const g = await ND.saleGate(ctx, p);
     if (!f.ok) blocks.push({ type: "banner", tone: "warning", text: ctx.t(floorKey(f.reason)), href: f.reason === "fees" || f.reason === "impossible" ? "?tab=settings" : f.reason === "terms" ? PA.HERE : `?edit=${p.id}` });
     else if (D.netOf(p).held || p.variants[0].price < f.floor) blocks.push({ type: "banner", tone: "warning", text: floorError(ctx, f.floor), href: `?edit=${p.id}` });
-    // the design: validated by the workshop for the product as it is now (netdesign.mjs saleGate), else the way forward
-    else if (!g.ok) blocks.push({ type: "banner", tone: "warning", text: ctx.t(g.reason === "terms" ? "errNetTermsReview" : `designGate_${g.reason}`), ...(g.reason === "terms" || g.reason === "pairing" ? { href: PA.HERE } : {}) });
     else blocks.push({ type: "adminForm", touch: true, action: "setPublished", submitLabel: ctx.t("makePublish"), fields: [{ name: "id", kind: "hidden", value: p.id }, { name: "enabled", kind: "hidden", value: "1" }] });
   }
   blocks.push(back);

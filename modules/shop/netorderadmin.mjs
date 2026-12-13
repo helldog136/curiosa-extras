@@ -50,7 +50,8 @@ export async function clientOrderOf(ctx, rowId) {
   return x?.role === "client" ? x.orderId : null;
 }
 
-const namesOf = async (ctx) => new Map((await Pair.listPairings(ctx)).map((p) => [p.id, p.peerName || PA.hostOf(p.peerUrl)]));
+/** The other shops' names, cleaned again where they are shown (they came from the other shop: control and direction characters out, bounded). */
+const namesOf = async (ctx) => new Map((await Pair.listPairings(ctx)).map((p) => [p.id, L.clean(p.peerName || PA.hostOf(p.peerUrl), L.LIMITS.name)]));
 /** A network order whose next step is a PAGE, not a window: the payment of an order (the shop that sells, way of settling « paylink »). → blocks, or null. */
 export async function pageOf(ctx, rowId) {
   if (!can(ctx)) return null;
@@ -114,7 +115,7 @@ export async function todoBlocks(ctx) {
       lines.push({ type: "banner", tone: "warning", text, href: can(ctx, "setup") ? `?refund=${o.id}` : `?order=${o.id}` });
     }
   }
-  // the designs: the shop that sells reads what the workshop sent back (right manage), on the product's page; the workshop answers (network.orders), in the design's ticket
+  // the designs: the shop that sells reads what the workshop sent back (right manage), on the product's page; the workshop answers (network.orders), on the design's page
   if (can(ctx, "manage")) {
     for (const d of await ND.toReview(ctx)) {
       const key = d.state === "change_requested" ? "designTodoChange" : d.state === "refused" ? "designTodoRefused" : "designTodoNotSent";
@@ -122,10 +123,7 @@ export async function todoBlocks(ctx) {
     }
   }
   if (can(ctx)) {
-    for (const d of await ND.toValidate(ctx)) {
-      const t = await Desk.getTicket(ctx, d.pairingId, `g${d.id}`);
-      if (t) lines.push({ type: "links", touch: true, items: [{ label: L.clipText(ctx.t("designTodoValidate", { what: d.title ?? "" }), 60), href: `?ticket=${t._row}` }] });
-    }
+    for (const d of await ND.toValidate(ctx)) lines.push({ type: "links", touch: true, items: [{ label: L.clipText(ctx.t("designTodoValidate", { what: L.clean(d.title, 80) }), 60), href: `?design=${d._row}` }] });
     for (const x of (await NO.listNetOrders(ctx)).slice().sort((a, b) => a.createdAt - b.createdAt)) {
       const kind = NO.todoOf(x);
       if (!kind) continue;
@@ -232,7 +230,9 @@ export const actions = {
     const x = await workshopRow(ctx, values);
     if (!x) return fail(ctx, "notFound");
     const r = await NO.accept(ctx, x);
-    return r.ok ? { ok: ctx.t("netOrderAccepted") } : (r.reason === "settle" ? fail(ctx, await blockedKey(ctx, x)) : fail(ctx, r.reason === "design" ? "netErrDesignChanged" : "netNotWaiting"));
+    if (r.ok) return { ok: ctx.t("netOrderAccepted") };
+    if (r.reason === "settle") return fail(ctx, await blockedKey(ctx, x));
+    return fail(ctx, { design: "netErrDesignChanged", designFile: "netErrDesignFile", artwork: "netErrArtworkUnavailable" }[r.reason] ?? "netNotWaiting");
   },
   async netOrderRefuse(ctx, values) {
     if (!can(ctx)) return fail(ctx, "noRightOrders");

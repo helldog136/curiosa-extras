@@ -177,7 +177,7 @@ test("happy path: paid → sent through the outbox → accepted in one click (th
   assert.match(mails[0].text, /\/admin\/instances\//);
   // the workshop's section and the window: accept in one click, no preview per order
   const page = await panel(S);
-  const table = page.find((b) => b.type === "table" && !b.tab && b.columns.includes(EN.netColShop));
+  const table = page.find((b) => b.type === "table" && !b.tab && b.columns.includes(EN.netColShop) && b.columns.includes(EN.netColOrder));
   assert.equal(table.searchable, true); assert.equal(table.pageSize, 50);
   assert.equal(table.rows[0][2].text, EN.netState_toAccept);
   assert.deepEqual(problems(page), []);
@@ -196,10 +196,10 @@ test("happy path: paid → sent through the outbox → accepted in one click (th
   assert.deepEqual(await run(S, "netOrderDeliver", { id: sx._row }), { ok: EN.netOrderDelivered });
   await flushBoth(w);
   assert.equal((await netOrders(C, "client"))[0].state, "delivered");
-  // no token opens the visual any more: the design's token was withdrawn when the design was validated, and an order never makes one
+  // no token opens the visual any more: the design's token was withdrawn when the design was validated, the order's own (R-D1) once the workshop answered
   const route = await ROUTES["net/artwork"](new Request(`https://lune.example.test/m/${C.key}/net/artwork?t=${"a".repeat(43)}`), C.ctx);
   assert.equal(route.status, 404);
-  assert.equal(C.ctx.api.store.dump("netArtTokens").length, 1, "one token, the design's");
+  assert.equal(C.ctx.api.store.dump("netArtTokens").length, 2, "two tokens: the design's, and the order's own read token");
   assert.ok(C.ctx.api.store.dump("netArtTokens").every((r) => r.data.revoked === true));
   // erased after the delay (30 days by default), unless kept for a dispute; then the receipt
   const end = (await netOrders(S, "workshop"))[0].endedAt;
@@ -267,7 +267,10 @@ const C_tokenRevoked = (w) => w.C.ctx.api.store.dump("netArtTokens").every((r) =
 async function body(w, over = {}) {
   const n = D.netOf(await D.getProduct(w.C.ctx, w.cid));
   const q = n.quote;
-  return { netOrderId: over.netOrderId ?? Net.newMessageId(), quote: over.quote ?? q, lines: [{ workshopProductId: q.productId, optionId: q.variantId, qty: 1 }], design: over.design ?? { ...n.design }, delivery: { name: "Camille Sentinelle", address: CUSTOMER.address, country: "BE" }, artworkRights: true, ...(over.extra ?? {}) };
+  const id = over.netOrderId ?? Net.newMessageId();
+  // the order's own read token of the design's visual (R-D1), as the outbox of the shop that sells issues it
+  const art = await NO.newArtToken(w.C.ctx, n.visual, id);
+  return { netOrderId: id, quote: over.quote ?? q, lines: [{ workshopProductId: q.productId, optionId: q.variantId, qty: 1 }], design: over.design ?? { ...n.design }, artwork: { token: art.token, expiresAt: art.expiresAt }, delivery: { name: "Camille Sentinelle", address: CUSTOMER.address, country: "BE" }, artworkRights: true, ...(over.extra ?? {}) };
 }
 const send = async (w, b) => Pair.sendSigned(w.C.ctx, await Pair.getPairing(w.C.ctx, w.c), "order", "order", b);
 test("refused by the workshop, with one fixed answer each: a changed quote, an expired quote, the same quote twice, an unknown field, a design that is not the validated one", async () => {

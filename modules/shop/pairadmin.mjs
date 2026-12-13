@@ -199,7 +199,7 @@ function todo(ctx, pairings) {
   const give = (p) => ({ type: "markdown", text: ctx.t("pairWaitFacts", { control: p.control }) });
   for (const p of pairings) {
     if (!/^\d{6}$/.test(String(p.control ?? ""))) continue;
-    const name = p.peerName || hostOf(p.peerUrl), host = hostOf(p.peerUrl);
+    const name = L.clean(p.peerName || hostOf(p.peerUrl), L.LIMITS.name), host = hostOf(p.peerUrl);   // the other shop's name: cleaned again where it is shown
     const workshop = p.role === "supplier";
     const g = [];
     out.push(g);
@@ -237,7 +237,7 @@ function settleCards(ctx, pairings, settle) {
   const out = [];
   for (const [mode, s] of settle) {
     if (s.state === "ready") continue;
-    const names = pairings.filter((p) => needsMode(p) && p.settlementMode === mode).map((p) => p.peerName || hostOf(p.peerUrl)).join(", ");
+    const names = pairings.filter((p) => needsMode(p) && p.settlementMode === mode).map((p) => L.clean(p.peerName || hostOf(p.peerUrl), L.LIMITS.name)).join(", ");
     const card = { type: "connection", id: `settle-${mode}`, title: ctx.t("settleCardTitle", { mode: ctx.t(`settle_${mode}`) }), summary: names };
     if (s.state === "missing") out.push({ ...card, state: "notConfigured", reason: ctx.t(`settleReasonMissing_${mode}`), setup: [{ type: "suggestInstall", service: Settle.SERVICE, reason: ctx.t(`settleSuggest_${mode}`) }] });
     else out.push({ ...card, state: "degraded", reason: ctx.t(s.provider?.blocked === "live" ? "settleReasonLive" : "settleReasonNotReady"), primary: { label: ctx.t("settleOpenModule"), href: `/admin/instances/${s.provider.id}` }, edit: { href: `/admin/instances/${s.provider.id}` } });   // one destination: the core shows ONE button (R3)
@@ -251,7 +251,7 @@ function table(ctx, pairings, workshop, settle = new Map()) {
   const rows = shown.map((p) => {
     // the card above says « Degraded », why and how to fix it: the row keeps its own state and only says, in its tooltip, that its orders wait (R33: said once)
     const blocked = needsMode(p) && settle.get(p.settlementMode) && settle.get(p.settlementMode).state !== "ready";
-    const s = stateOf(p), name = p.peerName || hostOf(p.peerUrl);
+    const s = stateOf(p), name = L.clean(p.peerName || hostOf(p.peerUrl), L.LIMITS.name);
     const role = p.role === "supplier" ? { text: ctx.t("pairRole_shop"), badge: "info" } : { text: ctx.t("pairRole_workshop"), badge: "accent" };
     const tip = s.key === "stopped" ? ctx.t(p.role === "supplier" ? "pairStoppedTip_workshop" : "pairStoppedTip_shop") : blocked ? ctx.t("settleRowTip") : "";
     const state = { text: ctx.t(`pairState_${s.key}`), badge: s.tone, ...(tip ? { title: tip } : {}) };
