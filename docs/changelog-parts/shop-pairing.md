@@ -1,7 +1,7 @@
-## Shop 0.4.0: pairing two shops, server side / Boutique 0.4.0 : jumeler deux boutiques, côté serveur
+## Shop 0.5.0: pairing two shops, server side / Boutique 0.5.0 : jumeler deux boutiques, côté serveur
 
-*EN: Shop 0.4.0, still in beta. Nothing changes on screen yet: the pairing of two shops works on the server and in the tests; its screens come in a later release.*
-*FR : Boutique 0.4.0, toujours en bêta. Rien ne change encore à l'écran : le jumelage de deux boutiques marche côté serveur et dans les tests ; ses écrans arrivent plus tard.*
+*EN: Shop 0.5.0, still in beta. Nothing changes on screen yet: the pairing of two shops works on the server and in the tests; its screens come in a later release.*
+*FR : Boutique 0.5.0, toujours en bêta. Rien ne change encore à l'écran : le jumelage de deux boutiques marche côté serveur et dans les tests ; ses écrans arrivent plus tard.*
 
 ### What changes for you / Ce qui change pour vous
 
@@ -12,6 +12,6 @@
 
 ### For developers
 
-- `shop` 0.3.2 to 0.4.0. Permission `secrets` (`minCore` 0.59.0 already covers 0.48.0). New right `network.pair` (sensitive). New files `pairing.mjs` (invites, commit-then-reveal pairing, approval, suspension, revocation, restore detection, limits), `netroutes.mjs` (routes `net/terms`, `net/pair`, `net/suspend`, `net/revoke`), `netaddr.mjs` (address text and DNS check), `netadmin.mjs` (actions, no screen). `net.mjs`: `controlNumber(secret, transcript)` replaces the number made from the two keys; `commitTo`, `pairNonce`, `storeMessageStore`; `claimMessage` takes a `scope`.
+- `shop` 0.4.0 to 0.5.0. Permission `secrets` (`minCore` 0.59.0 already covers 0.48.0). New right `network.pair` (sensitive). New files `pairing.mjs` (invites, commit-then-reveal pairing, approval, suspension, revocation, restore detection, limits), `netroutes.mjs` (routes `net/terms`, `net/pair`, `net/suspend`, `net/revoke`), `netaddr.mjs` (address text and DNS check), `netadmin.mjs` (actions, no screen). `net.mjs`: `controlNumber(secret, transcript)` replaces the number made from the two keys; `commitTo`, `pairNonce`, `storeMessageStore`; `claimMessage` takes a `scope`.
 - Storage: `pairings`, `invites` (code hash only), `netNonces`, `netMsgIds` (scoped by the sending pairing, expired rows removed on write and by the cleanup task), `config/netKey` (public key only), `config/netClock`.
 - New test `tests/shop-pairing.test.mjs`: two and three simulated shops linked by a fake network, a fake name resolver, three mutation checks.

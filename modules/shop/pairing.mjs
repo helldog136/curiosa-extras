@@ -256,10 +256,10 @@ export async function workshopTerms(ctx) {
   const modes = Array.isArray(terms?.settlementModes) ? terms.settlementModes : [];
   return terms && modes.length ? { version: d.version, terms, modes } : null;
 }
-/** Terms read by their SCHEMA only: short keys; values are safe integers, short lower-case words, or lists of them. Anything else is dropped. Never throws. */
+/** Terms read by their SCHEMA only: short keys; values are safe integers, short words (letters, digits, underscore), or lists of them. Anything else is dropped. Never throws. */
 export function safeTerms(d) {
   if (!isObj(d)) return null;
-  const word = (x) => typeof x === "string" && /^[a-z][a-z0-9_]{0,39}$/.test(x);
+  const word = (x) => typeof x === "string" && /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(x);
   const out = {};
   for (const [k, x] of Object.entries(d).slice(0, 30)) {
     if (k === "schema" || k === "version" || !/^[A-Za-z][A-Za-z0-9]{0,39}$/.test(k)) continue;
