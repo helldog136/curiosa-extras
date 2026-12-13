@@ -1,5 +1,5 @@
 // Shop (beta): the WORKSHOP screens. The tab "Workshop" of the module's page (one sentence, one card: the state and ONE "Edit" button that opens a window with the switch and the terms),
-// and, per product, one window "For paired shops" reached from the line's menu (the template image and the print zone in view, the product sheet folded).
+// and, per product, one window "For other shops" reached from the line's menu (the template image and the print zone in view, the product sheet folded).
 // Everything here asks for the right "supplier.manage", on the page AND again in every action: the core checks it before an action runs, and the action checks it once more.
 // Nothing here reaches the network; the rules (what a terms document or a zone is) are in supplier.mjs.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
@@ -35,7 +35,7 @@ export async function workshopBlocks(ctx, query) {
 }
 
 /**
- * The window of the workshop. In view: the switch and four answers (making time, returns, who pays for a return, VAT status); the reprint rule and the question of the artwork are folded.
+ * The window of the workshop. In view: the switch and three answers (making time, returns, who pays for a return); the VAT answer, the reprint rule and the question of the artwork are folded.
  * Every answer starts from the terms already saved, then from a sensible default; the VAT status starts from what the seller said about the shop, and from nothing else.
  */
 async function workshopDialog(ctx, enabled, terms) {
@@ -44,10 +44,10 @@ async function workshopDialog(ctx, enabled, terms) {
     type: "adminForm", touch: true, presentation: "dialog", action: "saveWorkshop", cancelHref: HERE, tab: TAB, title: ctx.t("workshopTitle"), submitLabel: ctx.t("saveWorkshop"),
     fields: [
       { name: "enabled", label: ctx.t("fWorkshopEnabled"), kind: "switch", value: enabled ? "on" : "" },
-      { name: "delayDays", label: ctx.t("fDelayDays"), kind: "number", min: Sup.DELAY.min, max: Sup.DELAY.max, step: 1, unit: ctx.t("days"), value: String(t.delayDays), help: ctx.t("delayDaysHelp") },
+      { name: "delayDays", label: ctx.t("fDelayDays"), kind: "number", min: Sup.DELAY.min, max: Sup.DELAY.max, step: 1, unit: ctx.t("days"), value: String(t.delayDays) },
       { name: "returns", label: ctx.t("fReturns"), kind: "segmented", value: t.returns, options: segmented(ctx, "returns", Sup.RETURNS) },
       { name: "returnCostBy", label: ctx.t("fReturnCostBy"), kind: "segmented", value: t.returnCostBy, options: segmented(ctx, "returnCostBy", Sup.RETURN_COST_BY) },
-      { name: "vatStatus", label: ctx.t("fWorkshopVat"), kind: "segmented", value: t.vatStatus ?? "", options: segmented(ctx, "workshopVat", Sup.VAT_STATUSES) },
+      { name: "vatStatus", label: ctx.t("fWorkshopVat"), kind: "segmented", value: t.vatStatus ?? "", options: segmented(ctx, "workshopVat", Sup.VAT_STATUSES), folded: true },
       { name: "reprintPolicy", label: ctx.t("fReprint"), kind: "segmented", value: t.reprintPolicy, options: segmented(ctx, "reprint", Sup.REPRINT_POLICIES), folded: true },
       { name: "artworkResponsibility", label: ctx.t("fArtwork"), kind: "segmented", value: t.artworkResponsibility, options: segmented(ctx, "artwork", Sup.ARTWORK_RESPONSIBILITY), folded: true },
     ],
@@ -66,7 +66,7 @@ export async function productDialog(ctx, id) {
       { name: "id", kind: "hidden", value: p.id },
       { name: "offered", label: ctx.t("fOffered"), kind: "switch", value: s.offered ? "on" : "" },
       { name: "template", label: ctx.t("fTemplate"), kind: "gallery", accept: ["image"], max: 1, value: JSON.stringify(s.templateUrl ? [{ src: s.templateUrl }] : []), help: ctx.t("templateHelp") },
-      { name: "zone", label: ctx.t("fZone"), value: Sup.zoneText(s.zone ?? Sup.ZONE_DEFAULT), example: "10, 10, 80, 80", help: ctx.t("zoneHelp") },
+      { name: "zone", label: ctx.t("fZone"), value: Sup.zoneText(s.zone ?? Sup.ZONE_DEFAULT), help: ctx.t("zoneHelp") },
       { name: "material", label: ctx.t("fMaterial"), value: s.gpsr.material, example: ctx.t("exMaterial"), folded: true },
       { name: "care", label: ctx.t("fCare"), value: s.gpsr.care, example: ctx.t("exCare"), folded: true },
       { name: "manufacturer", label: ctx.t("fManufacturer"), value: s.gpsr.manufacturer, example: ctx.t("exManufacturer"), folded: true },

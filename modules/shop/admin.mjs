@@ -610,9 +610,9 @@ const actions = {
     const now = Date.now();
     for (const v of p.variants) if ((await S.readAll(ctx, p.id, v.id)).some((r) => r.data.state === "held" && r.data.expiresAt > now)) return fail(ctx, "errDeleteBusy");   // in a cart or an order waiting for payment
     await ctx.api.store.remove(p.id);                                    // placed orders keep their own copy of the lines
-    for (const ph of p.photos ?? []) await ctx.api.files.remove(ph.src);
+    for (const ph of p.photos ?? []) await ctx.api.files.remove(ph.src);   // the photos go with the product (nothing else uses them)
     const template = Sup.supplierOf(p)?.templateUrl;
-    if (template) await ctx.api.files.remove(template);   // the template of the workshop goes with the product   // and the photos go with the product (nothing else uses them)
+    if (template) await ctx.api.files.remove(template);   // the template of the workshop goes with the product
     return { ok: ctx.t("deleted") };
   },
   async markPaid(ctx, values) {

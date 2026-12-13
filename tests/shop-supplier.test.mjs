@@ -42,7 +42,7 @@ async function product(ctx, over = {}) {
   const r = D.normaliseProduct({ title: "Plush fox", price: "12.50", stockMode: "unlimited", published: "on", ...over });
   return D.getProduct(ctx, await D.saveProduct(ctx, null, r.value));
 }
-const TERMS = { vatStatus: "exempt" };
+const TERMS = { vatStatus: "notCharged" };
 const saveWorkshop = (ctx, over = {}) => def.adminActions.saveWorkshop.run(ctx, { enabled: "on", ...TERMS, ...over });
 
 // ── 1. The pure rules ────────────────────────────────────────────────────────────────────────
@@ -70,35 +70,39 @@ test("the template: nothing, or one upload of the site in PNG, JPEG or WebP (no 
 });
 
 test("the terms: defaults, the version starts at 1 and goes up by one only when an answer really changed", () => {
-  const first = S.normaliseTerms({ vatStatus: "registered" }, null);
+  const first = S.normaliseTerms({ vatStatus: "charged" }, null);
   assert.equal(first.changed, true);
-  assert.deepEqual(first.value, { schema: 1, version: 1, reprintPolicy: "defects", delayDays: 7, returns: "defects", returnCostBy: "client", artworkResponsibility: "client", vatStatus: "registered", settlementModes: ["invoice"] });
-  const again = S.normaliseTerms({ vatStatus: "registered", delayDays: "7", returns: "defects" }, first.value);
+  assert.deepEqual(first.value, { schema: 1, version: 1, reprintPolicy: "defects", delayDays: 7, returns: "defects", returnCostBy: "client", artworkResponsibility: "client", vatStatus: "charged", settlementModes: ["invoice"] });
+  const again = S.normaliseTerms({ vatStatus: "charged", delayDays: "7", returns: "defects" }, first.value);
   assert.equal(again.changed, false); assert.deepEqual(again.value, first.value, "the same answers: the same document, the same version");
   const six = S.normaliseTerms({ delayDays: "10" }, first.value);
-  assert.equal(six.changed, true); assert.equal(six.value.version, 2); assert.equal(six.value.delayDays, 10); assert.equal(six.value.vatStatus, "registered", "an absent field keeps its stored value");
-  const third = S.normaliseTerms({ returns: "refused" }, six.value);
+  assert.equal(six.changed, true); assert.equal(six.value.version, 2); assert.equal(six.value.delayDays, 10); assert.equal(six.value.vatStatus, "charged", "an absent field keeps its stored value");
+  const third = S.normaliseTerms({ returns: "accepted" }, six.value);
   assert.equal(third.value.version, 3);
-  for (const [name, value] of [["reprintPolicy", "never"], ["returns", "accepted"], ["returnCostBy", "supplier"], ["artworkResponsibility", "shared"], ["vatStatus", "exempt"], ["delayDays", "8"]]) {
+  for (const [name, value] of [["reprintPolicy", "request"], ["returns", "accepted"], ["returnCostBy", "supplier"], ["artworkResponsibility", "shared"], ["vatStatus", "notCharged"], ["delayDays", "8"]]) {
     const r = S.normaliseTerms({ [name]: value }, first.value);
     assert.equal(r.value.version, 2, `${name} changed: one more version`);
     assert.equal(S.normaliseTerms({ [name]: String(first.value[name]) }, first.value).changed, false, `${name} sent as it is: nothing changes`);
   }
   assert.equal(S.normaliseTerms({ delayDays: 7 }, first.value).changed, false, "a number and its text are the same answer");
   assert.equal(S.normaliseTerms({ delayDays: "" }, six.value).value.delayDays, 7, "an empty field is the default shown beside it");
-  assert.equal(S.normaliseTerms({ delayDays: "", vatStatus: "exempt" }, null).value.delayDays, 7);
+  assert.equal(S.normaliseTerms({ delayDays: "", vatStatus: "notCharged" }, null).value.delayDays, 7);
 });
 
 test("the terms: the delay is a whole number from 1 to 60, every answer is one of the known words, nothing is corrected silently", () => {
-  const ok = (over) => S.normaliseTerms({ vatStatus: "exempt", ...over }, null);
+  const ok = (over) => S.normaliseTerms({ vatStatus: "notCharged", ...over }, null);
   for (const d of ["1", "60", 1, 60, " 30 "]) assert.equal(ok({ delayDays: d }).value.delayDays, Number(d), String(d));
   for (const d of ["0", "61", "-1", "1.5", "7 days", "abc", "1e1", "999", "9999", 0, 61, 1.5, NaN]) assert.equal(ok({ delayDays: d }).errors?.delayDays, "delayDays", String(d));
   for (const [name, bad] of [["reprintPolicy", "always"], ["returns", "maybe"], ["returnCostBy", "both"], ["artworkResponsibility", "supplier"], ["vatStatus", "subject"]]) assert.equal(ok({ [name]: bad }).errors?.[name], name, `${name}: ${bad}`);
   assert.equal(ok({ vatStatus: "" }).errors?.vatStatus, "vatStatus", "an empty answer is not a default");
   assert.equal(S.normaliseTerms({}, null).errors.vatStatus, "vatStatus", "the VAT status has no default");
   assert.deepEqual(Object.keys(S.normaliseTerms({ vatStatus: "x", delayDays: "0", returns: "z" }, null).errors).sort(), ["delayDays", "returns", "vatStatus"], "every wrong answer is told at once");
-  for (const vat of ["registered", "exempt"]) assert.equal(ok({ vatStatus: vat }).value.vatStatus, vat);
-  assert.deepEqual(S.VAT_STATUSES, ["registered", "exempt"]);
+  for (const vat of ["charged", "notCharged"]) assert.equal(ok({ vatStatus: vat }).value.vatStatus, vat);
+  assert.deepEqual(S.VAT_STATUSES, ["charged", "notCharged"]); assert.deepEqual(S.RETURNS, ["accepted", "defects"]); assert.deepEqual(S.REPRINT_POLICIES, ["defects", "request"]);
+  for (const [name, gone] of [["reprintPolicy", "never"], ["returns", "refused"]]) assert.equal(ok({ [name]: gone }).errors?.[name], name, `${gone} is no longer offered`);
+  assert.equal(ok({ vatStatus: "exempt" }).value.vatStatus, "notCharged", "the earlier word is read as the answer it meant"); assert.equal(ok({ vatStatus: "registered" }).value.vatStatus, "charged");
+  const stored = ok({}).value;
+  for (const [name, gone] of [["reprintPolicy", "never"], ["returns", "refused"]]) assert.equal(S.termsOf({ ...stored, [name]: gone })[name], "defects", `a stored ${gone} reads as the default`);
   assert.deepEqual(Object.keys(ok({}).value).sort(), ["artworkResponsibility", "delayDays", "reprintPolicy", "returnCostBy", "returns", "schema", "settlementModes", "vatStatus", "version"], "the document holds these answers and nothing else: no free text, no tax sentence");
 });
 
@@ -108,7 +112,7 @@ test("the settlement modes: a list, only the known modes, each once; unknown one
   assert.deepEqual(S.normaliseModes(["invoice", "invoice", "card", "", null, 3]), ["invoice"]);
   assert.deepEqual(S.normaliseModes("invoice, card"), ["invoice"]);
   assert.deepEqual(S.normaliseModes(["card", "cash"]), []); assert.deepEqual(S.normaliseModes(undefined), []); assert.deepEqual(S.normaliseModes({ invoice: true }), []);
-  const base = S.normaliseTerms({ vatStatus: "exempt" }, null).value;
+  const base = S.normaliseTerms({ vatStatus: "notCharged" }, null).value;
   assert.deepEqual(base.settlementModes, ["invoice"], "the default is the invoice");
   assert.equal(S.normaliseTerms({ settlementModes: ["invoice", "card"] }, base).changed, false, "an unknown mode is dropped, so nothing changed");
   assert.equal(S.normaliseTerms({ settlementModes: ["card"] }, base).errors.settlementModes, "settlementModes");
@@ -116,12 +120,12 @@ test("the settlement modes: a list, only the known modes, each once; unknown one
 });
 
 test("stored terms are read with the same bounds: a damaged or foreign document counts as no terms", () => {
-  const good = S.normaliseTerms({ vatStatus: "exempt" }, null).value;
+  const good = S.normaliseTerms({ vatStatus: "notCharged" }, null).value;
   assert.deepEqual(S.termsOf(good), good);
   assert.equal(S.termsOf(null), null); assert.equal(S.termsOf("x"), null);
   for (const bad of [{ schema: 2 }, { version: 0 }, { version: 1.5 }, { version: "2" }, { delayDays: 0 }, { delayDays: 61 }, { delayDays: "x" }, { returns: "x" }, { vatStatus: "subject" }, { settlementModes: [] }, { settlementModes: ["card"] }, { reprintPolicy: undefined }]) assert.equal(S.termsOf({ ...good, ...bad }), null, JSON.stringify(bad));
   assert.deepEqual(S.termsOf({ ...good, settlementModes: ["card", "invoice"] }).settlementModes, ["invoice"], "an unknown mode stored by a later version is dropped on reading");
-  assert.equal(S.vatFromIdentity({ vatStatus: "subject" }), "registered"); assert.equal(S.vatFromIdentity({ vatStatus: "franchise" }), "exempt");
+  assert.equal(S.vatFromIdentity({ vatStatus: "subject" }), "charged"); assert.equal(S.vatFromIdentity({ vatStatus: "franchise" }), "notCharged");
   assert.equal(S.vatFromIdentity(null), ""); assert.equal(S.vatFromIdentity({ vatStatus: "" }), "");
 });
 
@@ -160,7 +164,7 @@ test("the tab: one sentence and one card; off it says so with one button, on it 
   const ctx = mk();
   const off = inTab(await panel(ctx));
   assert.deepEqual(off.map((b) => b.type), ["markdown", "connection"]);
-  assert.equal(off[0].text, "Offer your products to other shops, which add their own artwork.");
+  assert.equal(off[0].text, en.workshopIntro);
   assert.deepEqual([off[1].state, off[1].title, off[1].primary.label, off[1].primary.presentation], ["notConfigured", "Make products for other shops", "Set up the workshop", "dialog"]);
   assert.equal(off.some((b) => b.type === "adminForm"), false, "no field until the button is pressed");
   assert.ok((await saveWorkshop(ctx, { delayDays: "10", returns: "accepted" })).ok);
@@ -176,16 +180,17 @@ test("the tab: one sentence and one card; off it says so with one button, on it 
   assert.deepEqual(problems(await panel(ctx)), []); assert.deepEqual(problems(await panel(broken)), []);
 });
 
-test("the window: at most 5 fields in view (the switch and four answers), two folded, every answer prefilled, the VAT status from what the seller said, one precise button", async () => {
+test("the window: at most 4 fields in view (the switch and three answers), three folded, every answer prefilled, the VAT status from what the seller said, one precise button", async () => {
   const ctx = mk();
   const f = form(await panel(ctx, { tab: "workshop", workshop: "1" }), "saveWorkshop");
   assert.equal(f.presentation, "dialog"); assert.equal(f.cancelHref, "?tab=workshop"); assert.equal(f.submitLabel, "Save the workshop"); assert.equal(f.tab, "workshop");
-  assert.deepEqual(visible(f).map((x) => [x.name, x.kind]), [["enabled", "switch"], ["delayDays", "number"], ["returns", "segmented"], ["returnCostBy", "segmented"], ["vatStatus", "segmented"]]);
-  assert.ok(visible(f).length <= FORM_FIELDS_MAX);
-  assert.deepEqual(f.fields.filter((x) => x.folded).map((x) => x.name), ["reprintPolicy", "artworkResponsibility"]);
+  assert.deepEqual(visible(f).map((x) => [x.name, x.kind]), [["enabled", "switch"], ["delayDays", "number"], ["returns", "segmented"], ["returnCostBy", "segmented"]]);
+  assert.ok(visible(f).length <= 4 && visible(f).length <= FORM_FIELDS_MAX);
+  assert.deepEqual(f.fields.filter((x) => x.folded).map((x) => x.name), ["vatStatus", "reprintPolicy", "artworkResponsibility"]);
+  assert.equal(f.fields.find((x) => x.name === "delayDays").help, undefined, "one help only: the bounds and the default come with the field");
   const get = (name) => f.fields.find((x) => x.name === name);
   assert.deepEqual([get("delayDays").value, get("delayDays").min, get("delayDays").max, get("delayDays").unit, get("enabled").value], ["7", 1, 60, "days", ""], "the default is shown, with its unit and bounds (R20)");
-  assert.equal(get("vatStatus").value, "exempt", "the shop said it is not subject to VAT (the seller of the test shop): the answer starts from it");
+  assert.equal(get("vatStatus").value, "notCharged", "the shop said it is not subject to VAT (the seller of the test shop): the answer starts from it");
   for (const x of f.fields.filter((y) => y.kind === "segmented")) assert.ok(x.options.length >= 2 && x.options.length <= 4, x.name);
   assert.deepEqual(problems([f]), []);
   const noIdentity = mk();   // a shop that never said how it is taxed starts with no VAT answer
@@ -196,7 +201,7 @@ test("the window: at most 5 fields in view (the switch and four answers), two fo
 test("saving the window: the terms are checked, the version goes up only on a real change, turning it off keeps the terms for later", async () => {
   const ctx = mk();
   const bad = await saveWorkshop(ctx, { delayDays: "90", vatStatus: "" });
-  assert.match(bad.errors.delayDays, /whole number of days from 1 to 60, for example 7/); assert.match(bad.errors.vatStatus, /for example Subject to VAT/);
+  assert.match(bad.errors.delayDays, /whole number of days from 1 to 60, for example 7/); assert.match(bad.errors.vatStatus, /for example VAT charged/);
   assert.equal(await S.isEnabled(ctx), false, "nothing saved when an answer is wrong"); assert.equal(await S.readTerms(ctx), null);
   assert.ok((await saveWorkshop(ctx)).ok);
   assert.equal(await S.isEnabled(ctx), true); assert.equal((await S.readTerms(ctx)).version, 1);
@@ -205,7 +210,7 @@ test("saving the window: the terms are checked, the version goes up only on a re
   assert.ok((await saveWorkshop(ctx, { returns: "accepted", delayDays: "14" })).ok);
   assert.deepEqual([(await S.readTerms(ctx)).version, (await S.readTerms(ctx)).returns, (await S.readTerms(ctx)).delayDays], [2, "accepted", 14]);
   assert.equal(ctx.api.store.dump("config").length, rowsBefore, "the terms are one document that is updated, not a pile of rows");
-  assert.ok((await def.adminActions.saveWorkshop.run(ctx, { enabled: "", delayDays: "3", vatStatus: "registered" })).ok);
+  assert.ok((await def.adminActions.saveWorkshop.run(ctx, { enabled: "", delayDays: "3", vatStatus: "charged" })).ok);
   assert.equal(await S.isEnabled(ctx), false); assert.deepEqual([(await S.readTerms(ctx)).version, (await S.readTerms(ctx)).delayDays], [2, 14], "off: only the switch moved, nothing typed beside it was saved");
   assert.ok((await saveWorkshop(ctx, { returns: "accepted", delayDays: "14" })).ok); assert.equal((await S.readTerms(ctx)).version, 2, "back on with the same answers: still version 2");
   const frCtx = mk({ locale: "fr" });
@@ -225,15 +230,16 @@ test("the line's menu offers the product window only while the workshop is on an
   assert.equal(form(await panel(ctx, { supplier: p.id }), "saveSupplierProduct"), undefined, "workshop off: the window is not drawn, whatever the address says");
   assert.ok((await saveWorkshop(ctx)).ok);
   const actions = productTable(await panel(ctx)).rowActions;
-  assert.deepEqual(actions.map((a) => a.label), ["Edit", "Variants", "For paired shops"]);
-  assert.deepEqual(actions[2], { label: "For paired shops", href: "?supplier={id}", presentation: "dialog", inMenu: true }, "a menu entry: at most two actions in view (R16)");
+  assert.deepEqual(actions.map((a) => a.label), ["Edit", "Variants", "For other shops"]);
+  assert.deepEqual(actions[2], { label: "For other shops", href: "?supplier={id}", presentation: "dialog", inMenu: true }, "a menu entry: at most two actions in view (R16)");
   const f = form(await panel(ctx, { supplier: p.id }), "saveSupplierProduct");
-  assert.equal(f.title, "Plush fox for paired shops"); assert.equal(f.submitLabel, "Save the offer"); assert.equal(f.presentation, "dialog"); assert.equal(f.cancelHref, "?");
+  assert.equal(f.title, "Plush fox for other shops"); assert.equal(f.submitLabel, "Save the offer"); assert.equal(f.presentation, "dialog"); assert.equal(f.cancelHref, "?");
   assert.deepEqual(visible(f).map((x) => [x.name, x.kind]), [["offered", "switch"], ["template", "gallery"], ["zone", undefined]], "three fields in view");
   assert.deepEqual(f.fields.filter((x) => x.folded).map((x) => x.name), ["material", "care", "manufacturer"]);
   assert.deepEqual(f.fields.filter((x) => x.kind === "gallery").map((x) => [x.accept, x.max]), [[["image"], 1]], "one image, no video");
   assert.equal(f.fields.find((x) => x.name === "zone").value, "10, 10, 80, 80", "a sensible zone is already there (R8)");
-  for (const x of f.fields.filter((y) => y.folded || y.name === "zone")) assert.ok(x.example, `${x.name} has an example`);
+  for (const x of f.fields.filter((y) => y.folded)) assert.ok(x.example, `${x.name} has an example`);
+  const zone = f.fields.find((x) => x.name === "zone"); assert.ok(!zone.example && /10, 10, 80, 80/.test(en.zoneHelp) && /10, 10, 80, 80/.test(fr.zoneHelp), "one help with its example, no second text");
   assert.deepEqual(problems([f]), []);
   const manager = mk({ rights: ["manage"], store: ctx.api.store });
   assert.deepEqual(productTable(await panel(manager)).rowActions.map((a) => a.label), ["Edit", "Variants"], "without the right: the line says nothing of the workshop");
@@ -308,9 +314,9 @@ test("without the right nothing is drawn, nothing is saved, and the refusal says
   const denied = mk({ rights: ["manage", "setup", "email.view"], store: ctx.api.store });
   const blocks = await panel(denied, { tab: "workshop", workshop: "1", supplier: p.id });
   assert.deepEqual(blocks.filter((b) => b.tab === "workshop" || b.action === "saveWorkshop" || b.action === "saveSupplierProduct" || b.type === "connection" && b.id === "workshop"), [], "no card, no window, no field");
-  assert.ok(!JSON.stringify(blocks).includes("paired shops"), "no word of it, not even a menu entry");
+  assert.ok(!JSON.stringify(blocks).includes("other shops"), "no word of it, not even a menu entry");
   const before = JSON.stringify(ctx.api.store.dump("config"));
-  for (const [name, values] of [["saveWorkshop", { enabled: "", delayDays: "30", vatStatus: "registered", returns: "accepted" }], ["saveSupplierProduct", { id: p.id, ...SHEET, template: "[]" }]]) {
+  for (const [name, values] of [["saveWorkshop", { enabled: "", delayDays: "30", vatStatus: "charged", returns: "accepted" }], ["saveSupplierProduct", { id: p.id, ...SHEET, template: "[]" }]]) {
     assert.deepEqual(await def.adminActions[name].run(denied, values), { error: en.noRightWorkshop }, name);
   }
   assert.match(en.noRightWorkshop, /Ask the administration/); assert.match(fr.noRightWorkshop, /Demandez à l'administration/);
@@ -318,17 +324,17 @@ test("without the right nothing is drawn, nothing is saved, and the refusal says
   assert.equal((await D.getProduct(ctx, p.id)).supplier, undefined);
   const allowed = mk({ rights: ["supplier.manage"], store: ctx.api.store });
   assert.ok(card(await panel(allowed)), "the right alone draws the tab");
-  assert.equal(productTable(await panel(allowed)).rowActions.map((a) => a.label).join(), "For paired shops");
+  assert.equal(productTable(await panel(allowed)).rowActions.map((a) => a.label).join(), "For other shops");
 });
 
 // ── 5. The texts ───────────────────────────────────────────────────────────────────────────
-const NEW_KEYS = Object.keys(en).filter((k) => /workshop|Workshop|supplier|Supplier|^(fDelayDays|days|delayDaysHelp|fReturns|returns_|fReturnCostBy|returnCostBy_|fReprint|reprint_|fArtwork|artwork_|fOffered|fTemplate|templateHelp|fZone|zoneHelp|fMaterial|exMaterial|fCare|exCare|fManufacturer|exManufacturer)/.test(k));
+const NEW_KEYS = Object.keys(en).filter((k) => /workshop|Workshop|supplier|Supplier|^(fDelayDays|days|fReturns|returns_|fReturnCostBy|returnCostBy_|fReprint|reprint_|fArtwork|artwork_|fOffered|fTemplate|templateHelp|fZone|zoneHelp|fMaterial|exMaterial|fCare|exCare|fManufacturer|exManufacturer)/.test(k));
 const LABELS = NEW_KEYS.filter((k) => /^(f[A-Z]|workshopTitle|workshopSetUp|saveWorkshop|saveSupplierProduct|supplierAction|returns_|returnCostBy_|workshopVat_|reprint_|artwork_)/.test(k));
 const HELPS = NEW_KEYS.filter((k) => /Help$/.test(k));
 const SENTENCES = NEW_KEYS.filter((k) => /^(workshopIntro|workshopOff|workshopNoTerms|errWorkshop_|errSupplier_|noRightWorkshop|workshopOffError)/.test(k));
 
 test("texts: the new keys exist in both languages with the same {variables}; labels, helps and messages follow the rules of the kit (length, no colon, no code words, tone)", () => {
-  assert.ok(NEW_KEYS.length >= 50 && LABELS.length >= 25 && HELPS.length === 3 && SENTENCES.length >= 15, `${NEW_KEYS.length} keys, ${LABELS.length} labels, ${HELPS.length} helps, ${SENTENCES.length} sentences`);
+  assert.ok(NEW_KEYS.length >= 50 && LABELS.length >= 25 && HELPS.length === 2 && SENTENCES.length >= 15, `${NEW_KEYS.length} keys, ${LABELS.length} labels, ${HELPS.length} helps, ${SENTENCES.length} sentences`);
   assert.deepEqual(Object.keys(en).sort(), Object.keys(fr).sort());
   const vars = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join();
   for (const k of NEW_KEYS) { assert.ok(en[k] && fr[k], k); assert.equal(vars(fr[k]), vars(en[k]), k); }
@@ -336,13 +342,15 @@ test("texts: the new keys exist in both languages with the same {variables}; lab
     for (const k of LABELS) { assert.ok(l[k].length <= 60, `${lang} ${k}`); assert.deepEqual(labelProblems(l[k]), [], `${lang} ${k}`); assert.deepEqual(forbiddenWords(l[k], "shop"), [], `${lang} ${k}`); }
     for (const k of HELPS) { assert.ok(l[k].length <= 60, `${lang} ${k}: ${l[k].length} characters`); assert.deepEqual(forbiddenWords(l[k], "shop"), [], `${lang} ${k}`); }
     for (const k of [...SENTENCES, ...HELPS]) { assert.deepEqual(toneProblems(l[k], lang), [], `${lang} ${k}`); assert.deepEqual(forbiddenWords(l[k], "shop"), [], `${lang} ${k}`); assert.ok(!/!/.test(l[k]), `${lang} ${k}: no exclamation mark`); }
-    for (const k of ["workshopSumReturns_accepted", "workshopSumReturns_defects", "workshopSumReturns_refused", "workshopSummary"]) assert.deepEqual(forbiddenWords(l[k], "shop"), [], `${lang} ${k}`);
+    for (const k of ["workshopSumReturns_accepted", "workshopSumReturns_defects", "workshopSummary"]) assert.deepEqual(forbiddenWords(l[k], "shop"), [], `${lang} ${k}`);
     for (const k of NEW_KEYS) assert.ok(!/\b(extension|plugin|fonctionnalit)/i.test(l[k]), `${lang} ${k}: « module » is the only word for an installed piece`);
     for (const k of NEW_KEYS) assert.ok(!/[€$£]|\b\d+\s?%|commission|price|prix|tarif|legal|juridique|loi\b|law\b/i.test(l[k].replace("in % of the image", "").replace("en % de l'image", "")), `${lang} ${k}: no money, no rate, no legal word`);
   }
   for (const k of ["fWorkshopEnabled", "fOffered"]) assert.notEqual(en[k], fr[k]);
   assert.equal(en.fWorkshopEnabled, "Make products for other shops");
   assert.equal(fr.workshopTitle, "Atelier");
+  for (const l of [en, fr]) assert.match(l.workshopIntro, /\bplus?\b|yet|encore/i, "the intro says the exchange is not active yet");
+  assert.match(en.workshopIntro, /Not active yet/); assert.match(fr.workshopIntro, /Pas encore actif/);
   assert.ok(en.workshopIntro.split(/\s+/).length <= 20 && fr.workshopIntro.split(/\s+/).length <= 20, "one short sentence (R1)");
 });
 
@@ -352,7 +360,7 @@ test("texts: neutral and polite in French (vous, no « Veuillez »), and every m
   for (const m of src.matchAll(/ctx\.t\("([A-Za-z_]+)"/g)) assert.ok(en[m[1]] && fr[m[1]], `ctx.t("${m[1]}") is written in both languages`);
   for (const code of ["delayDays", "returns", "returnCostBy", "vatStatus", "reprintPolicy", "artworkResponsibility", "settlementModes"]) assert.ok(en[`errWorkshop_${code}`] && fr[`errWorkshop_${code}`], `error of ${code}`);
   for (const code of ["template", "templateNeeded", "zone_format", "zone_range", "zoneNeeded"]) assert.ok(en[`errSupplier_${code}`] && fr[`errSupplier_${code}`], `error of ${code}`);
-  for (const lang of [en, fr]) for (const code of ["delayDays", "vatStatus"]) assert.match(lang[`errWorkshop_${code}`], /\d|Subject|Assujetti/, "an example in the message");
+  for (const lang of [en, fr]) for (const code of ["delayDays", "vatStatus"]) assert.match(lang[`errWorkshop_${code}`], /\d|VAT charged|TVA facturée/, "an example in the message");
 });
 
 // ── 6. Nothing leaves the shop ───────────────────────────────────────────────────────────

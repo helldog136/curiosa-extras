@@ -8,15 +8,18 @@ const { clean } = await import(`./lib.mjs${v}`);
 // ── The terms ──────────────────────────────────────────────────────────────────────────────
 export const TERMS_SCHEMA = 1;
 export const DELAY = { min: 1, max: 60, default: 7 };
-/** When the workshop prints again: if the item is faulty, whenever the other shop asks, or never. */
-export const REPRINT_POLICIES = ["defects", "request", "never"];
+/** When the workshop prints again: if the item is faulty, or whenever the other shop asks. */
+export const REPRINT_POLICIES = ["defects", "request"];
 /** Which returns the workshop takes back. */
-export const RETURNS = ["accepted", "defects", "refused"];
+export const RETURNS = ["accepted", "defects"];
 export const RETURN_COST_BY = ["supplier", "client"];
 /** Who answers for the artwork the other shop sends: the other shop alone, or both. */
 export const ARTWORK_RESPONSIBILITY = ["client", "shared"];
-/** A statement about the workshop, not a promise: the terms only carry the answer, no tax text. */
-export const VAT_STATUSES = ["registered", "exempt"];
+/** What the workshop states about the VAT on its invoices (a fact it declares, not a tax status): the terms only carry the answer, no tax text. */
+export const VAT_STATUSES = ["charged", "notCharged"];
+/** Values written by an earlier head of this feature or removed from the choices: read as the answer they meant, or as the default. */
+const LEGACY = { vatStatus: { registered: "charged", exempt: "notCharged" }, reprintPolicy: { never: "defects" }, returns: { refused: "defects" } };
+const upgraded = (name, value) => LEGACY[name]?.[value] ?? value;
 /** How the other shop can settle with the workshop. Only the invoice exists for now; the list grows later and unknown values are dropped. */
 export const SETTLEMENT_MODES = ["invoice"];
 /** What a first save starts from (the VAT status has no default: it is a statement about the seller). */
@@ -46,8 +49,8 @@ export function termsOf(doc) {
   if (!doc || typeof doc !== "object" || doc.schema !== TERMS_SCHEMA) return null;
   const delayDays = wholeDays(doc.delayDays), version = doc.version;
   const t = {
-    schema: TERMS_SCHEMA, version, reprintPolicy: pick(REPRINT_POLICIES, doc.reprintPolicy), delayDays, returns: pick(RETURNS, doc.returns), returnCostBy: pick(RETURN_COST_BY, doc.returnCostBy),
-    artworkResponsibility: pick(ARTWORK_RESPONSIBILITY, doc.artworkResponsibility), vatStatus: pick(VAT_STATUSES, doc.vatStatus), settlementModes: normaliseModes(doc.settlementModes),
+    schema: TERMS_SCHEMA, version, reprintPolicy: pick(REPRINT_POLICIES, upgraded("reprintPolicy", doc.reprintPolicy)), delayDays, returns: pick(RETURNS, upgraded("returns", doc.returns)), returnCostBy: pick(RETURN_COST_BY, doc.returnCostBy),
+    artworkResponsibility: pick(ARTWORK_RESPONSIBILITY, doc.artworkResponsibility), vatStatus: pick(VAT_STATUSES, upgraded("vatStatus", doc.vatStatus)), settlementModes: normaliseModes(doc.settlementModes),
   };
   const ok = Number.isSafeInteger(version) && version >= 1 && Number.isInteger(delayDays) && delayDays >= DELAY.min && delayDays <= DELAY.max && t.settlementModes.length > 0
     && [t.reprintPolicy, t.returns, t.returnCostBy, t.artworkResponsibility, t.vatStatus].every((x) => x !== null);
@@ -64,7 +67,7 @@ export function normaliseTerms(values, existing) {
   const given = (name) => values?.[name] !== undefined && values[name] !== null;
   const errors = {}, next = {};
   const choose = (name, list) => {
-    if (given(name)) { const x = pick(list, String(values[name])); if (x === null) errors[name] = name; else next[name] = x; }
+    if (given(name)) { const x = pick(list, name === "vatStatus" ? upgraded(name, String(values[name])) : String(values[name])); if (x === null) errors[name] = name; else next[name] = x; }
     else next[name] = before?.[name] ?? DEFAULT_TERMS[name] ?? null;
   };
   choose("reprintPolicy", REPRINT_POLICIES);
@@ -87,7 +90,7 @@ export function normaliseTerms(values, existing) {
 }
 
 /** The VAT answer the terms start from, taken from what the seller already said about the shop (nothing when nothing was said). */
-export const vatFromIdentity = (identity) => (identity?.vatStatus === "subject" ? "registered" : identity?.vatStatus === "franchise" ? "exempt" : "");
+export const vatFromIdentity = (identity) => (identity?.vatStatus === "subject" ? "charged" : identity?.vatStatus === "franchise" ? "notCharged" : "");
 
 // ── A product: template image, print zone, product sheet ───────────────────────────────────────────
 /** The template is one of the site's own uploads, in a format a print preview can draw (no GIF). */

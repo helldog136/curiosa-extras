@@ -5,10 +5,10 @@
 
 ### What changes for you / Ce qui change pour vous
 
-- **EN: a new tab "Workshop" to say that your shop makes products for other shops, and on what terms (making time, returns, who pays for a return, VAT status).** Only people with the new right can see it; the Administration has it by default.
-- **FR : un nouvel onglet « Atelier » pour dire que votre boutique fabrique pour d'autres boutiques, et à quelles conditions (délai, retours, qui paie un retour, statut de TVA).** Seules les personnes qui ont le nouveau droit le voient ; l'Administration l'a par défaut.
-- **EN: on each product, "For paired shops" in the line menu: offer the product, add its template image and its print zone, and fill a short product sheet.**
-- **FR : sur chaque produit, « Pour les boutiques jumelées » dans le menu de la ligne : proposer le produit, ajouter son image de gabarit et sa zone d'impression, remplir une courte fiche produit.**
+- **EN: a new tab "Workshop" to say that your shop makes products for other shops, and on what terms (making time, returns, who pays for a return, what you state about VAT).** Only people with the new right can see it; the Administration has it by default.
+- **FR : un nouvel onglet « Atelier » pour dire que votre boutique fabrique pour d'autres boutiques, et à quelles conditions (délai, retours, qui paie un retour, TVA facturée ou non).** Seules les personnes qui ont le nouveau droit le voient ; l'Administration l'a par défaut.
+- **EN: on each product, "For other shops" in the line menu: offer the product, add its template image and its print zone, and fill a short product sheet.**
+- **FR : sur chaque produit, « Pour d'autres boutiques » dans le menu de la ligne : proposer le produit, ajouter son image de gabarit et sa zone d'impression, remplir une courte fiche produit.**
 
 ### For developers
 
