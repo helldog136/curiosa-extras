@@ -239,10 +239,11 @@ test("approve: the task « to do » shows the shop's name, address and control n
     assert.equal(b.filter((x) => x.type === "adminForm" && !x.submitStyle).length, 1, "ONE main button on the page (R3)");
     assert.deepEqual(mainTable(b).rows.map((x) => x.map(cellText)), [["Lune Douce", t.pairState_toApprove, ""]]);
     assert.deepEqual(problems(b), []);
-    // a wrong number: under the field, with an example; nothing changes
+    // a wrong number: ONE message, with an example (next to the button right under the field: a field error would add the core's « A field needs fixing »); nothing changes
     for (const wrong of ["", "12345", "abcdef", String((Number(r.control) + 1) % 1_000_000).padStart(6, "0")]) {
       const e = await run(S, "netApprove", { id: r.s, control: wrong });
-      assert.deepEqual(e, { errors: { control: t.errNetControl } }, wrong); assert.deepEqual(errorMessageProblems(e.errors.control), []);
+      assert.deepEqual(e, { error: t.errNetControl }, wrong); assert.deepEqual(errorMessageProblems(e.error), []);
+      assert.equal("errors" in e, false, "exactly one error: no field error, so no second « A field needs fixing » line");
     }
     assert.equal((await Pair.getPairing(S.ctx, r.s)).state, "pending");
     // typed with a space, as read aloud
@@ -326,7 +327,7 @@ test("after a restore: « To confirm again » with the number to compare, typed 
   assert.deepEqual([f.submitLabel, visible(f).map((x) => x.label)], [FR.pairResume, [FR.pairFControl]]);
   assert.equal(mainTable(b).rows[0][1].text, FR.pairState_reconfirm);
   assert.deepEqual(problems(b), []);
-  assert.deepEqual(await run(S, "netReconfirm", { id: r.s, control: "000000" === r.control ? "111111" : "000000" }), { errors: { control: FR.errNetControl } });
+  assert.deepEqual(await run(S, "netReconfirm", { id: r.s, control: "000000" === r.control ? "111111" : "000000" }), { error: FR.errNetControl });
   assert.deepEqual(await run(S, "netReconfirm", { id: r.s, control: r.control }), { ok: FR.netResumed });
   assert.equal(await def.dashboard.tasks.pairings(S.ctx), 0);
 });
@@ -391,7 +392,7 @@ test("S-3: « Ask to pair » runs only from the page's form (the token of the te
   assert.equal((await Pair.listPairings(C.ctx)).length, 0); assert.equal((await Pair.listPairings(S.ctx)).length, 0, "nothing reached the workshop");
 });
 
-test("one main button: asking, then what waits, then « Invite a shop »; every other form is secondary; a field error is said once, under the field", async () => {
+test("one main button: asking, then what waits, then « Invite a shop »; every other form is secondary; a wrong number is said once", async () => {
   const { S, C } = pairOfShops();
   assert.equal(form(await tab(S), "netInvite").submitStyle, undefined, "nothing else: inviting is the main action");
   const inv = await run(S, "netInvite");
@@ -400,11 +401,19 @@ test("one main button: asking, then what waits, then « Invite a shop »; every 
   assert.equal(b.filter((x) => x.type === "adminForm" && !x.submitStyle).map((x) => x.action).join(), "netJoin");
   const r = await request(S, C);
   const e = await run(S, "netApprove", { id: r.s, control: "12" });
-  assert.deepEqual(Object.keys(e), ["errors"], "under the field only, no general error beside it");
-  // the table comes right after the actions: no long text between them
+  assert.deepEqual(Object.keys(e), ["error"], "exactly one error shown: the core adds « A field needs fixing » to any field error, so the answer is the one sentence");
+  // the table comes first: right after the sentence and the one main action; the other cards follow it
   const page = await tab(S);
-  const at = page.indexOf(mainTable(page));
+  const at = page.indexOf(mainTable(page)), main = page.findIndex((x) => x.type === "adminForm" && !x.submitStyle);
   assert.ok(page.slice(0, at).filter((x) => x.type === "markdown").length <= 1, "only the sentence of the tab above the table when a request waits");
+  assert.ok(main < at, "the one main action is above the table");
+  assert.ok(page.slice(main + 1, at).every((x) => x.action === "netEnd"), "between the main action and the table: only its own « Refuse »");
+  for (const a of ["netInvite"]) assert.ok(page.indexOf(form(page, a)) > at, `${a}: below the table`);
+  assert.ok(page.findIndex((x) => x.type === "links") > at, "« Join a workshop »: below the table");
+  // nothing waits: the sentence, « Invite a shop », the table, then « Join a workshop »
+  await run(S, "netEnd", { id: r.s });
+  const idle = await tab(S);
+  assert.deepEqual(idle.map((x) => x.type === "table" ? "table" : x.action ?? x.type).slice(0, 4), ["markdown", "netInvite", "table", "links"]);
   assert.equal(PA.onePrimary([{ type: "adminForm" }, { type: "adminForm" }, { type: "adminForm", presentation: "dialog" }]).map((x) => x.submitStyle ?? "main").join(), "main,secondary,main");
 });
 

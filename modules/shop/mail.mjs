@@ -11,6 +11,7 @@
 import { readFile } from "node:fs/promises";
 const v = new URL(import.meta.url).search;
 const { LIMITS, DAY, limited, withLock, formatMoney } = await import(`./lib.mjs${v}`);
+const { sourceOf } = await import(`./data.mjs${v}`);
 
 const RETRY_LIMITED_MS = 10 * 60_000;
 const BACKOFF_MS = [5 * 60_000, 30 * 60_000, 2 * 3_600_000, 12 * 3_600_000, 24 * 3_600_000];   // after the 1st..5th real failure; the 6th gives up
@@ -63,6 +64,10 @@ export async function customerMail(ctx, order, kind, extra = {}, now = Date.now(
       vars.url = `${ctx.api.siteUrl}${pathPrefix(ctx, lang)}/track/${extra.token}`;
       const manual = String(ctx.setting("manualPayment") ?? "").trim();
       extraText = order.payment ? await say(ctx, lang, "mailPlacedOnline", vars) : manual ? await say(ctx, lang, "mailPlacedManual", { ...vars, how: manual }) : await say(ctx, lang, "mailPlacedNoHow", vars);
+      // A product made by a workshop says by whom (its name only), one line each.
+      const made = [];
+      for (const l of order.lines ?? []) { const s = sourceOf(l); if (s) made.push(await say(ctx, lang, "mailMadeBy", { title: l.title, name: s.name })); }
+      if (made.length) extraText = `${[...new Set(made)].join("\n")}\n\n${extraText}`;
     }
     if (kind === "shipped") extraText = order.tracking ? await say(ctx, lang, "mailShippedTracking", vars) : "";
     const body = await say(ctx, lang, `mail_${kind}_body`, { ...vars, extra: extraText });
