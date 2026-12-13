@@ -28,6 +28,8 @@ const fail = (ctx, key) => ({ error: ctx.t(key) });
 /** Text of another shop on one line, bounded (it is shown, never interpreted). */
 const flat = (s, max) => L.clipText(String(s ?? "").replace(/\s+/g, " ").trim(), max);
 const PILL = { toAccept: "warn", toProof: "warn", toApprove: "warn", proofSent: "neutral", waiting: "neutral", accepted: "info", refused: "danger", shipped: "info", delivered: "ok", cancelled: "neutral", failed: "danger" };
+/** The settlement's state in the person's words (tooltip of the state pill); a state not listed here shows nothing. */
+const SETTLE_WORD = { due: "netSettle_due", paid: "netSettle_paid", cancelled: "netSettle_cancelled" };
 const pillOf = (x) => {
   if (x.state === "requested") return x.role === "workshop" ? (x.proofSkip === true ? "toAccept" : "toProof") : "waiting";
   if (x.state === "proof") return x.role === "workshop" ? "proofSent" : "toApprove";
@@ -70,9 +72,10 @@ async function proofPage(ctx, x) {
   return [
     { type: "heading", text: ctx.t("netProofTitle", { qty: x.qty, title: x.title ?? "", name }) }, back,
     { type: "html", html: parts.join("") },
-    { type: "adminForm", touch: true, action: "netProofApprove", submitLabel: ctx.t("netApproveProof"), fields: [hidden] },
-    { type: "adminForm", touch: true, action: "netProofChange", submitLabel: ctx.t("netAskChange"), submitStyle: "secondary",
-      fields: [hidden, { name: "message", label: ctx.t("netFChange"), kind: "textarea", required: true, value: "", example: ctx.t("netExChange") }] },
+    // ONE card (N8b, R32: no card around a lone button): « Approve the proof » is the main button; « Ask for a change » sends the same form with its message,
+    // which is folded (the core opens it when the message is missing and says so under the field)
+    { type: "adminForm", touch: true, action: "netProofApprove", submitLabel: ctx.t("netApproveProof"), extraActions: [{ label: ctx.t("netAskChange"), action: "netProofChange" }],
+      fields: [hidden, { name: "message", label: ctx.t("netFChange"), kind: "textarea", value: "", example: ctx.t("netExChange"), folded: true }] },
   ];
 }
 
@@ -135,7 +138,9 @@ function table(ctx, list, names) {
   const rows = list.map((x) => {
     const what = x.role === "workshop" ? `${x.qty} × ${x.title}` : `${x.orderNumber} · ${x.qty} × ${x.title ?? ""}`;
     const key = pillOf(x);
-    const state = { text: ctx.t(`netState_${key}`), badge: PILL[key] ?? "neutral", ...(x.state === "refused" && x.role === "client" ? { title: `${ctx.t(`netReason_${x.reason}`)} · ${flat(x.ideas, 300)}` } : x.tracking ? { title: flat(x.tracking, 80) } : {}) };
+    const settled = SETTLE_WORD[x.settlement?.state] ? ctx.t(SETTLE_WORD[x.settlement.state]) : "";   // the settlement's state, as the workshop's mode module says it
+    const tip = [x.state === "refused" && x.role === "client" ? `${ctx.t(`netReason_${x.reason}`)} · ${flat(x.ideas, 300)}` : x.tracking ? flat(x.tracking, 80) : "", settled].filter(Boolean).join(" · ");
+    const state = { text: ctx.t(`netState_${key}`), badge: PILL[key] ?? "neutral", ...(tip ? { title: tip } : {}) };
     const dir = x.role === "workshop" ? { text: ctx.t("netDir_in"), badge: "info" } : { text: ctx.t("netDir_out"), badge: "accent" };
     return [{ text: what, title: what }, names.get(x.pairing) ?? "", ...(mixed ? [dir] : []), state, L.dayCellText(new Date(x.createdAt), ctx.locale)];
   });
@@ -208,7 +213,7 @@ export const actions = {
     const x = await workshopRow(ctx, values);
     if (!x) return fail(ctx, "notFound");
     const r = await NO.accept(ctx, x);
-    return r.ok ? { ok: ctx.t("netOrderAccepted") } : fail(ctx, "netNotWaiting");
+    return r.ok ? { ok: ctx.t("netOrderAccepted") } : fail(ctx, r.reason === "settle" ? "netSettleBlocked" : "netNotWaiting");
   },
   /** The workshop sends a proof: its own preview (sent to this site by the person, claimed here), a note, a size. */
   async netProofSend(ctx, values) {
@@ -220,7 +225,7 @@ export const actions = {
     const errs = (r) => ({ errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, ctx.t(PROOF_ERR[code] ?? "netErrPreview", { max: k === "note" ? NO.PROOF_NOTE_MAX : NO.PROOF_SIZE_MAX })])) });
     const check = await NO.sendProof(ctx, x, { preview: preview || null, note: values.note, dimensions: values.dimensions }, Date.now(), { dry: true });
     if (check.errors) return errs(check);
-    if (!check.ok) return fail(ctx, "netNotWaiting");
+    if (!check.ok) return fail(ctx, check.reason === "settle" ? "netSettleBlocked" : "netNotWaiting");
     const c = await ctx.api.files.claim(preview);
     if (!c.ok && !(await ctx.api.files.owns(preview))) return { errors: { preview: ctx.t("errPhotoKept") } };
     const r = await NO.sendProof(ctx, x, { preview, note: values.note, dimensions: values.dimensions });

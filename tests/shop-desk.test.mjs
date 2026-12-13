@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { pathToFileURL } from "node:url";
+import { plugInvoice } from "./helpers/settlement.mjs";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
 import { memStore } from "./helpers/contactsStore.mjs";
 import { fakeResolver, PUBLIC_V4, PUBLIC_V6 } from "./helpers/fakeResolver.mjs";
@@ -54,6 +55,7 @@ function shop(name, host, { supplier = false, settings = {}, uploads = [], local
   ctx.api.store = memStore({ start: Date.now() - 3_600_000 });
   ctx.api.store.seed([{ collection: "config", key: "seller", data: { ...SELLER, name } }, { collection: "config", key: "shipping", data: SHIPPING }]);
   if (supplier) ctx.api.store.seed([{ collection: "config", key: "supplier", data: { enabled: true } }, { collection: "config", key: "supplierTerms", data: TERMS }]);
+  if (supplier) plugInvoice(ctx);   // the way of settling the shops choose (shop.settlement): the real invoice module
   ctx.instance.id = `inst-${key}`;
   ctx.can = () => true;
   return { name, ctx, key, host };
@@ -212,6 +214,9 @@ test("order ticket: made by itself with each network order, on both sides, with 
   const [x] = await NO.listNetOrders(w.C.ctx);
   const c = (await tickets(w.C)).find((t) => t.type === "order"), s = (await tickets(w.S)).find((t) => t.type === "order");
   assert.equal(c.id, `o${x.id}`); assert.equal(s.id, c.id); assert.equal(c.orderId, x.id);
+  const quiet = await panel(w.S, { ticket: s._row });
+  assert.ok(!quiet.some((b) => b.type === "table" && b.columns.includes(EN.deskColFrom)), "no message yet: no empty « From / Message / Date » card (N8b)");
+  assert.ok(quiet.some((b) => b.action === "deskReply"), "the reply says what to do");
   assert.deepEqual(await run(w.S, "deskReply", { id: s._row, text: "The proof is ready." }), { ok: EN.deskSent });
   await sync(w);
   assert.equal((await thread(w.C, c.id))[0].text, "The proof is ready.");
@@ -569,7 +574,7 @@ test("T14: the live search runs on the server over this shop's subjects and mess
   assert.equal((await panel(w.S, { [Desk.SEARCH_PARAM]: "colour mug" })).find((b) => b.columns?.includes(EN.deskColTicket)).rows.length, 1, "every word");
   assert.equal(Desk.matches({}, ["abc"], `abc${"x".repeat(200)}`), false, "bounded to SEARCH_MAX: the query is cut, not run in full");
   assert.doesNotMatch(fs.readFileSync(new URL("desk.mjs", SHOP_DIR), "utf8"), /new RegExp/);
-  assert.deepEqual(table.filters, [{ column: 2 }, { column: 3 }], "filters on the kind and the state");
+  assert.deepEqual(table.filters, [{ column: 3 }], "ONE row of filters, on the state (N8b, R30: never two rows of « All »); the kind is a pill and is searched");
 });
 
 test("T15: open « design » tickets per pairing are bounded, when sending and when receiving", async () => {

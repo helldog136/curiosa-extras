@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { pathToFileURL } from "node:url";
+import { plugInvoice } from "./helpers/settlement.mjs";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
 import { memStore } from "./helpers/contactsStore.mjs";
 import { fakeResolver, PUBLIC_V4, PUBLIC_V6 } from "./helpers/fakeResolver.mjs";
@@ -53,6 +54,7 @@ function shop(name, host, { supplier = false, settings = {}, uploads = [], local
   ctx.api.store = memStore({ start: Date.now() - 3_600_000 });
   ctx.api.store.seed([{ collection: "config", key: "seller", data: { ...SELLER, name } }, { collection: "config", key: "shipping", data: SHIPPING }]);
   if (supplier) ctx.api.store.seed([{ collection: "config", key: "supplier", data: { enabled: true } }, { collection: "config", key: "supplierTerms", data: TERMS }]);
+  if (supplier) plugInvoice(ctx);   // the way of settling the shops choose (shop.settlement): the real invoice module
   ctx.instance.id = `inst-${key}`;
   ctx.can = () => true;
   return { name, ctx, key, host };
@@ -188,7 +190,9 @@ test("approve: the workshop sends a proof (preview + note, size folded); the sho
   assert.ok(href?.startsWith(`https://etoile.example.test/m/${w.S.key}/net/proof?t=`), href);
   assert.ok(!/<img\b/i.test(html), "never an image of another site inside the page");
   assert.ok(html.includes("4 thread colours on ecru fabric") && html.includes("8 cm wide"));
-  assert.deepEqual(page.filter((b) => b.type === "adminForm").map((b) => [b.action, b.submitLabel, b.submitStyle ?? "primary"]), [["netProofApprove", EN.netApproveProof, "primary"], ["netProofChange", EN.netAskChange, "secondary"]]);
+  // ONE card (N8b, R32): « Approve the proof » the main button, « Ask for a change » an extra button of the same form, its message folded
+  assert.deepEqual(page.filter((b) => b.type === "adminForm").map((b) => [b.action, b.submitLabel, b.submitStyle ?? "primary", JSON.stringify(b.extraActions)]), [["netProofApprove", EN.netApproveProof, "primary", JSON.stringify([{ label: EN.netAskChange, action: "netProofChange" }])]]);
+  assert.ok(page.every((b) => b.type !== "adminForm" || b.fields.some((f) => f.kind !== "hidden")), "no form that is only a button in an empty card");
   assert.deepEqual(problems(page), []);
   // the link opens the preview on the workshop's site while its token holds
   const open = await proofRoute(w, href);
@@ -216,8 +220,8 @@ test("change: one message (required, with an example) goes back to the workshop;
   const w = await world();
   const { cx } = await proofSent(w);
   const first = (await latest(w.S, "workshop")).proofTokenHash;
-  const form = (await panel(w.C, { no: cx._row })).find((b) => b.action === "netProofChange");
-  assert.deepEqual(form.fields.filter((f) => f.kind !== "hidden").map((f) => [f.name, f.required, Boolean(f.example)]), [["message", true, true]]);
+  const form = (await panel(w.C, { no: cx._row })).find((b) => b.extraActions?.some((x) => x.action === "netProofChange"));
+  assert.deepEqual(form.fields.filter((f) => f.kind !== "hidden").map((f) => [f.name, f.folded, Boolean(f.example)]), [["message", true, true]], "folded: the core opens it when the message is missing");
   assert.deepEqual(await run(w.C, "netProofChange", { id: cx._row, message: " " }), { errors: { message: EN.netErrChange } });
   assert.deepEqual(errorMessageProblems(EN.netErrChange), []); assert.deepEqual(errorMessageProblems(FR.netErrChange), []);
   assert.deepEqual(await run(w.C, "netProofChange", { id: cx._row, message: "Make the star 1 cm bigger" }), { ok: EN.netChangeSent, redirect: "?" });
@@ -250,7 +254,8 @@ test("reuse: an approved visual skips the proof on the next order of the same pr
   const { cx } = await proofSent(w);
   await run(w.C, "netProofApprove", { id: cx._row }); await sync(w);
   const recC = w.C.ctx.api.store.dump("approvedArtworks"), recS = w.S.ctx.api.store.dump("approvedArtworks");
-  assert.deepEqual(Object.keys(recC[0].data).sort(), ["approvedAt", "artworkHash", "pairingId", "workshopProductId"]);
+  assert.deepEqual(Object.keys(recC[0].data).sort(), ["approvedAt", "artworkHash", "optionId", "pairingId", "workshopProductId", "zone"], "the option and the print zone are part of what was approved (N8-1)");
+  assert.deepEqual([recC[0].data.optionId, recC[0].data.zone, recS[0].data.zone], ["v1", "1000,1000,8000,8000", "1000,1000,8000,8000"]);
   assert.deepEqual([recC[0].data.pairingId, recS[0].data.pairingId, recC[0].data.artworkHash], [w.c, w.s, recS[0].data.artworkHash]);
   // the same product, the same visual
   await buy(w); await sync(w);
@@ -274,6 +279,31 @@ test("reuse: an approved visual skips the proof on the next order of the same pr
   w.net.files.get("lune.example.test").set(w.visual, { type: "image/png", text: `${PNG_TEXT}changed` });
   await buy(w); await sync(w);
   assert.equal((await latest(w.S, "workshop")).proofSkip, false, "the workshop compares the content it read too");
+});
+
+test("reuse needs the same option AND the same print zone (N8-1): a changed zone at the workshop, or a changed zone or option at the shop that sells, asks a proof again; an old record without them is never reused", async () => {
+  const w = await world();
+  const { cx } = await proofSent(w);
+  await run(w.C, "netProofApprove", { id: cx._row }); await sync(w);
+  // same everything: reused on both sides
+  await buy(w); await sync(w);
+  assert.deepEqual([(await latest(w.C, "client")).proofSkip, (await latest(w.S, "workshop")).proofSkip], [true, true], "same visual, option and zone: reused");
+  // the workshop moves its print zone: the same visual needs a proof again there
+  const prow = w.S.ctx.api.store.dump("products")[0];
+  await w.S.ctx.api.store.update(prow.id, { ...prow.data, supplier: { ...prow.data.supplier, zone: { x: 20, y: 10, w: 70, h: 80 } } });
+  await buy(w); await sync(w);
+  const s3 = await latest(w.S, "workshop");
+  assert.equal(s3.proofSkip, false, "a changed zone is not the approved look");
+  assert.deepEqual(await run(w.S, "netOrderAccept", { id: s3._row }), { error: EN.netNotWaiting }, "no one-click accept: a proof first");
+  // at the shop that sells: another zone or another option of the record is not the approved look
+  const look = { optionId: s3.variantId, zone: "1000,1000,8000,8000" };
+  const hash = NO.artworkHashOf(w.visual);
+  assert.equal(await NO.approvedFor(w.C.ctx, "client", w.c, s3.productId, hash, look), true);
+  assert.equal(await NO.approvedFor(w.C.ctx, "client", w.c, s3.productId, hash, { ...look, zone: "2000,1000,7000,8000" }), false, "changed zone");
+  assert.equal(await NO.approvedFor(w.C.ctx, "client", w.c, s3.productId, hash, { ...look, optionId: "v2" }), false, "changed option (its colour or size)");
+  // a record written before N8-1 (no option, no zone): never reused
+  for (const r of w.C.ctx.api.store.dump("approvedArtworks")) { const { optionId, zone, ...old } = r.data; await w.C.ctx.api.store.update(r.id, old); }
+  assert.equal(await NO.approvedFor(w.C.ctx, "client", w.c, s3.productId, hash, look), false, "unknown option and zone: a proof");
 });
 
 // ── 4. The token ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -543,8 +573,9 @@ test("mutation: matching an approved visual without its hash reuses the approval
   await run(w.C, "netProofApprove", { id: cx._row }); await sync(w);
   const sx = await latest(w.S, "workshop");
   const other = NO.artworkHashOf(w.visual2);
-  assert.equal(await NO.approvedFor(w.C.ctx, "client", w.c, sx.productId, other), false, "the real file: another visual needs its proof");
-  assert.equal(await NO.approvedFor(w.S.ctx, "workshop", w.s, sx.productId, other, sx.contentHash), false);
+  const look = { optionId: sx.variantId, zone: sx.zone };
+  assert.equal(await NO.approvedFor(w.C.ctx, "client", w.c, sx.productId, other, look), false, "the real file: another visual needs its proof");
+  assert.equal(await NO.approvedFor(w.S.ctx, "workshop", w.s, sx.productId, other, { ...look, contentHash: sx.contentHash }), false);
   const Mut = await mutant("netorder.mjs", "rows.some((r) => L.sameHash(r.data?.artworkHash, hash) && ", "rows.some((r) => ");
-  assert.equal(await Mut.approvedFor(w.C.ctx, "client", w.c, sx.productId, other), true, "the mutant reuses it wrongly");
+  assert.equal(await Mut.approvedFor(w.C.ctx, "client", w.c, sx.productId, other, look), true, "the mutant reuses it wrongly");
 });

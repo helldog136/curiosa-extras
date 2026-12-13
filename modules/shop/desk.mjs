@@ -80,7 +80,7 @@ export function plainText(raw, max = TEXT_MAX, multiline = true) {
   return t.trim().slice(0, max);
 }
 /** A short random id (letters and digits first). */
-const newId = () => { for (;;) { const s = randomBytes(12).toString("base64url"); if (/^[A-Za-z0-9]/.test(s)) return s; } };
+const newId = () => { for (;;) { const s = randomBytes(12).toString("base64url"); if (/^[A-Za-np-z0-9]/.test(s)) return s; } };   // never "o" first: that is the mark of an ORDER ticket (`o<netOrderId>`)
 const fold = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 /** The live search: plain words found in the texts (ctx.search when the core offers it). Never a regular expression; the query is bounded. */
 export function matches(ctx, parts, raw) {
@@ -564,7 +564,7 @@ export async function sectionBlocks(ctx, q = {}) {
   if (paired.length) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("deskNew"), href: "?newmsg=1", presentation: "dialog" }] });
   blocks.push({
     type: "table", touch: true, searchable: "server", searchParam: SEARCH_PARAM, columns: [ctx.t("deskColTicket"), ctx.t("deskColShop"), ctx.t("deskColType"), ctx.t("deskColState"), ctx.t("colDate")],
-    filters: [{ column: 2 }, { column: 3 }], truncate: [0], pageSize: 50, empty: ctx.t(paired.length ? "deskEmpty" : "deskEmptyNoShop"), rowIds: shown.map((t) => t._row),
+    filters: [{ column: 3 }], truncate: [0], pageSize: 50, empty: ctx.t(paired.length ? "deskEmpty" : "deskEmptyNoShop"), rowIds: shown.map((t) => t._row),
     rows: shown.map((t) => {
       const s = shownOf(t);
       const what = `${ctx.t("deskNumber", { n: t.number })} · ${t.subject}`;
@@ -611,7 +611,8 @@ export async function ticketPage(ctx, rowId, { closing = false } = {}) {
     if (frieze) blocks.push(frieze);
     if (o?.todo) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t(o.todo.label), href: o.todo.href, ...(o.todo.dialog ? { presentation: "dialog" } : {}) }] });
   }
-  blocks.push({
+  // the thread: drawn only when there is a message (N8b: no empty card with its headings); the reply below says what to do
+  if (msgs.length || t.textErasedAt) blocks.push({
     type: "table", touch: true, columns: [ctx.t("deskColFrom"), ctx.t("deskColMessage"), ctx.t("colDate")], rowIds: msgs.map((m) => m._row), pageSize: 50, truncate: [1],
     empty: ctx.t(t.textErasedAt ? "deskTextErased" : "deskThreadEmpty"),
     rows: msgs.map((m) => {

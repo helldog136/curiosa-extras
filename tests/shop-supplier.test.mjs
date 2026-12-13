@@ -370,9 +370,10 @@ test("nothing of the workshop is exposed: only the terms document leaves through
   assert.equal(Object.keys(manifest.i18n?.fr ?? {}).some((k) => k.startsWith("mcp.")), false);
   assert.deepEqual(Object.keys(def).sort(), ["adminActions", "adminBadge", "adminDownloads", "adminPanel", "dashboard", "hooks", "page", "routes", "services", "tasks"], "the module hands the core no new entry point (the dashboard only counts pairings to check)");
   assert.deepEqual(Object.keys(def.dashboard), ["tasks"]); assert.deepEqual(Object.keys(def.dashboard.tasks), ["pairings", "workshop-price", "net-accept", "net-proof-approve", "net-refund", "desk-waiting"]);
-  assert.deepEqual(Object.keys(def.services), ["payment.consumer"], "no new service offered to other modules");
+  assert.deepEqual(Object.keys(def.services), ["payment.consumer", "shop.settlement.consumer"], "one service only for the settlement modes (N9): check and notify by a ref, nothing of the workshop");
+  assert.deepEqual(Object.keys(def.services["shop.settlement.consumer"]), ["check", "notify"]);
   assert.deepEqual(Object.keys(def.adminDownloads), ["customerData"]);
-  assert.deepEqual((manifest.offers ?? []).map((o) => o.service), ["payment.consumer"]);
+  assert.deepEqual((manifest.offers ?? []).map((o) => o.service), ["payment.consumer", "shop.settlement.consumer"]);
 
   const t = up("png");
   const ctx = mk({ uploads: [t] });

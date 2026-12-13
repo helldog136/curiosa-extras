@@ -1616,6 +1616,23 @@
         "shop"
       ],
       "shots": 0
+    },
+    {
+      "id": "shop-settle-invoice",
+      "category": "tools",
+      "order": 53,
+      "title": {
+        "en": "Statements between shops",
+        "fr": "Relevés entre boutiques"
+      },
+      "pitch": {
+        "en": "Keeps a statement of the orders other shops place with your workshop. No money moves through the site.",
+        "fr": "Tient un relevé des commandes que d'autres boutiques passent à votre atelier. Aucun argent ne passe par le site."
+      },
+      "tags": [
+        "shop"
+      ],
+      "shots": 0
     }
   ]
 }
