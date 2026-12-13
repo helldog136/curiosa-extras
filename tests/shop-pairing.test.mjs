@@ -25,7 +25,7 @@ const manifest = JSON.parse(fs.readFileSync(new URL("module.json", SHOP_DIR), "u
 const EN = JSON.parse(fs.readFileSync(new URL("locales/en.json", SHOP_DIR), "utf8"));
 const DAY = 24 * 3_600_000;
 
-const TERMS = { schema: 1, version: 1, reprintPolicy: "defects", delayDays: 7, returns: "defects", returnCostBy: "client", artworkResponsibility: "client", vatStatus: "exempt", settlementModes: ["invoice"] };
+const TERMS = { schema: 1, version: 1, reprintPolicy: "defects", delayDays: 7, returns: "defects", returnCostBy: "client", artworkResponsibility: "client", vatStatus: "notCharged", settlementModes: ["invoice"] };
 const HOSTS = { "etoile.example.test": PUBLIC_V4, "lune.example.test": PUBLIC_V6, "soleil.example.test": "93.184.215.15", "nuage.example.test": "93.184.215.16" };
 Addr.hooks.resolve = fakeResolver(HOSTS);
 

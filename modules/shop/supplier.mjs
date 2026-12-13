@@ -17,9 +17,6 @@ export const RETURN_COST_BY = ["supplier", "client"];
 export const ARTWORK_RESPONSIBILITY = ["client", "shared"];
 /** What the workshop states about the VAT on its invoices (a fact it declares, not a tax status): the terms only carry the answer, no tax text. */
 export const VAT_STATUSES = ["charged", "notCharged"];
-/** Values written by an earlier head of this feature or removed from the choices: read as the answer they meant, or as the default. */
-const LEGACY = { vatStatus: { registered: "charged", exempt: "notCharged" }, reprintPolicy: { never: "defects" }, returns: { refused: "defects" } };
-const upgraded = (name, value) => LEGACY[name]?.[value] ?? value;
 /** How the other shop can settle with the workshop. Only the invoice exists for now; the list grows later and unknown values are dropped. */
 export const SETTLEMENT_MODES = ["invoice"];
 /** What a first save starts from (the VAT status has no default: it is a statement about the seller). */
@@ -49,8 +46,8 @@ export function termsOf(doc) {
   if (!doc || typeof doc !== "object" || doc.schema !== TERMS_SCHEMA) return null;
   const delayDays = wholeDays(doc.delayDays), version = doc.version;
   const t = {
-    schema: TERMS_SCHEMA, version, reprintPolicy: pick(REPRINT_POLICIES, upgraded("reprintPolicy", doc.reprintPolicy)), delayDays, returns: pick(RETURNS, upgraded("returns", doc.returns)), returnCostBy: pick(RETURN_COST_BY, doc.returnCostBy),
-    artworkResponsibility: pick(ARTWORK_RESPONSIBILITY, doc.artworkResponsibility), vatStatus: pick(VAT_STATUSES, upgraded("vatStatus", doc.vatStatus)), settlementModes: normaliseModes(doc.settlementModes),
+    schema: TERMS_SCHEMA, version, reprintPolicy: pick(REPRINT_POLICIES, doc.reprintPolicy), delayDays, returns: pick(RETURNS, doc.returns), returnCostBy: pick(RETURN_COST_BY, doc.returnCostBy),
+    artworkResponsibility: pick(ARTWORK_RESPONSIBILITY, doc.artworkResponsibility), vatStatus: pick(VAT_STATUSES, doc.vatStatus), settlementModes: normaliseModes(doc.settlementModes),
   };
   const ok = Number.isSafeInteger(version) && version >= 1 && Number.isInteger(delayDays) && delayDays >= DELAY.min && delayDays <= DELAY.max && t.settlementModes.length > 0
     && [t.reprintPolicy, t.returns, t.returnCostBy, t.artworkResponsibility, t.vatStatus].every((x) => x !== null);
@@ -67,7 +64,7 @@ export function normaliseTerms(values, existing) {
   const given = (name) => values?.[name] !== undefined && values[name] !== null;
   const errors = {}, next = {};
   const choose = (name, list) => {
-    if (given(name)) { const x = pick(list, name === "vatStatus" ? upgraded(name, String(values[name])) : String(values[name])); if (x === null) errors[name] = name; else next[name] = x; }
+    if (given(name)) { const x = pick(list, String(values[name])); if (x === null) errors[name] = name; else next[name] = x; }
     else next[name] = before?.[name] ?? DEFAULT_TERMS[name] ?? null;
   };
   choose("reprintPolicy", REPRINT_POLICIES);
