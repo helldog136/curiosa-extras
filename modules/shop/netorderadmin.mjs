@@ -89,7 +89,7 @@ async function openDialog(ctx, rowId, names) {
   if (x.state === "accepted") return [{ ...base, action: "netOrderShip", title: ctx.t("netShipTo", { address: addressOf(ctx, x) }), submitLabel: ctx.t("netShip"), fields: [hidden(x), { name: "tracking", label: ctx.t("trackingNumber"), value: "", example: "TRK-0001" }] }];
   if (x.state === "shipped") return [{ ...base, action: "netOrderDeliver", title: ctx.t("netShipTo", { address: addressOf(ctx, x) }), submitLabel: ctx.t("netDeliver") }];
   if (x.erasedAt) return [{ type: "banner", tone: "warning", text: ctx.t("netErased") }];
-  return [{ ...base, action: "netOrderHold", title: what, submitLabel: ctx.t("saveOrder"), fields: [hidden(x), { name: "hold", label: ctx.t("fHold"), kind: "switch", value: x.hold ? "on" : "", help: ctx.t("holdHelp") }] }];
+  return [{ ...base, action: "netOrderHold", title: what, submitLabel: ctx.t("saveOrder"), fields: [hidden(x), { name: "hold", label: ctx.t("fHold"), kind: "switch", value: NO.holdActive(x) ? "on" : "", help: ctx.t("netHoldHelp") }] }];
 }
 
 /** Screen 4: refuse, with a reason (four choices) and at least one idea of what can be done instead (required, with an example). */
