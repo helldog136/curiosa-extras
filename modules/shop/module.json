@@ -34,6 +34,24 @@
         },
         "href": "?",
         "right": "manage"
+      },
+      {
+        "id": "net-accept",
+        "label": {
+          "en": "Orders to accept ({n})",
+          "fr": "Commandes à accepter ({n})"
+        },
+        "href": "?",
+        "right": "network.orders"
+      },
+      {
+        "id": "net-refund",
+        "label": {
+          "en": "Refund to make ({n})",
+          "fr": "Remboursement à faire ({n})"
+        },
+        "href": "?",
+        "right": "setup"
       }
     ]
   },
@@ -353,6 +371,22 @@
         "admin": true,
         "editor": false
       }
+    },
+    {
+      "id": "network.orders",
+      "label": {
+        "en": "handle orders between shops",
+        "fr": "traiter les commandes entre boutiques"
+      },
+      "help": {
+        "en": "Accept, refuse and ship; sees delivery details.",
+        "fr": "Accepter, refuser, expédier ; voit l'adresse de livraison."
+      },
+      "sensitive": true,
+      "default": {
+        "admin": true,
+        "editor": false
+      }
     }
   ],
   "offers": [
@@ -659,6 +693,49 @@
       "label": {
         "en": "Pairing {pairing}: new workshop conditions accepted (version {version})",
         "fr": "Jumelage {pairing} : nouvelles conditions de l'atelier acceptées (version {version})"
+      }
+    },
+    {
+      "key": "shop.net.order",
+      "fields": [
+        {
+          "key": "order",
+          "type": "text"
+        },
+        {
+          "key": "state",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Network order {order}: {state}",
+        "fr": "Commande du réseau {order} : {state}"
+      }
+    },
+    {
+      "key": "shop.net.order.dropped",
+      "fields": [
+        {
+          "key": "count",
+          "type": "number"
+        }
+      ],
+      "label": {
+        "en": "Network messages given up after their delay: {count}",
+        "fr": "Messages du réseau abandonnés après leur délai : {count}"
+      }
+    },
+    {
+      "key": "shop.net.erased",
+      "fields": [
+        {
+          "key": "orders",
+          "type": "number"
+        }
+      ],
+      "label": {
+        "en": "Delivery details erased for {orders} order(s) from other shops",
+        "fr": "Coordonnées de livraison effacées pour {orders} commande(s) d'autres boutiques"
       }
     }
   ]
