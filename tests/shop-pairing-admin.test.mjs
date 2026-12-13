@@ -90,10 +90,11 @@ async function request(S, C) {
 async function paired(S, C) { const r = await request(S, C); assert.ok((await run(S, "netApprove", { id: r.s, control: r.control })).ok); return r; }
 
 // ── The manifest ────────────────────────────────────────────────────────────────────────────────────────────
-test("the manifest: a tab « Paired shops » with blocks only, and one dashboard task for the people with the right to pair", () => {
+test("the manifest: a tab « Paired shops » with blocks only, one dashboard task for the people with the right to pair, one for the people who manage the shop", () => {
   assert.deepEqual(manifest.tabs.find((t) => t.id === "pairings"), { id: "pairings", label: { en: "Paired shops", fr: "Boutiques jumelées" }, panel: true });
   assert.ok(manifest.tabs.length <= 3, "three tabs added at most (kit: tabs.reasonable)");
-  assert.deepEqual(manifest.dashboard, { tasks: [{ id: "pairings", label: { en: "Pairings to check ({n})", fr: "Jumelages à vérifier ({n})" }, href: "?tab=pairings", right: "network.pair" }] });
+  assert.deepEqual(manifest.dashboard, { tasks: [{ id: "pairings", label: { en: "Pairings to check ({n})", fr: "Jumelages à vérifier ({n})" }, href: "?tab=pairings", right: "network.pair" },
+    { id: "workshop-price", label: { en: "Workshop price changed ({n})", fr: "Prix de l'atelier changé ({n})" }, href: "?", right: "manage" }] });
   assert.equal(typeof def.dashboard.tasks.pairings, "function");
 });
 

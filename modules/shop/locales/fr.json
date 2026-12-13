@@ -654,5 +654,9 @@
   "errNetInviteGone": "Cette invitation est déjà utilisée ou expirée.",
   "errNetJoinExpired": "Les conditions ont été lues il y a trop longtemps. Collez de nouveau le lien.",
   "netRefused": "Demande refusée. L'autre boutique est prévenue.",
-  "netResumedOwn": "Votre suspension est levée. L'autre boutique suspend encore le jumelage."
+  "netResumedOwn": "Votre suspension est levée. L'autre boutique suspend encore le jumelage.",
+  "errNetFloor": "Écrivez au moins {min} pour couvrir prix de l'atelier, port, frais de paiement au pire et TVA, réductions comprises.",
+  "errNetFees": "Indiquez d'abord les frais de paiement au pire dans l'onglet Réglages, par exemple 1,00 + 1 %.",
+  "errNetUndelivered": "L'atelier ne livre dans aucun pays. Demandez à l'atelier de régler son envoi.",
+  "errNetQuote": "Le prix de l'atelier a expiré. Vérifiez le jumelage avec l'atelier."
 }

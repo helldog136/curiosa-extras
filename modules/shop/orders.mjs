@@ -8,9 +8,12 @@ const S = await import(`./stock.mjs${v}`);
 const Promo = await import(`./promo.mjs${v}`);
 const M = await import(`./mail.mjs${v}`);
 const Ship = await import(`./shipping.mjs${v}`);
-const { cartIsLive } = await import(`./cart.mjs${v}`);
+const { cartIsLive, pricingLine } = await import(`./cart.mjs${v}`);
+const NP = await import(`./netprice.mjs${v}`);   // never at a loss: products made by a workshop
 const Legal = await import(`./legal.mjs${v}`);
 
+/** A line made by a workshop keeps a COPY of its frozen quote (the network order sends it later; it is never computed again). */
+const netCopy = (product) => { const n = D.netOf(product); return n ? { net: { pairing: n.pairing, productId: n.productId, variantId: n.variantId, quote: n.quote } } : {}; };
 const event = (state, now, by = "system") => ({ s: state, at: new Date(now).toISOString(), by });
 const newNumber = (now) => `N-${new Date(now).toISOString().slice(2, 10).replace(/-/g, "")}-${String(Math.floor(Math.random() * 9000) + 1000)}`;
 
@@ -45,15 +48,33 @@ export async function checkout(ctx, cartToken, form, now = Date.now(), { holdMs 
     if (!product || !variant) return { ok: false, reason: "changed" };
     found.push({ l, product, variant });
   }
+  // A product made by a workshop: its frozen quote must still hold, it must not be paused for a price change, the workshop must deliver to this country, and its price
+  // must be at or above its floor. Checked BEFORE the discount code is taken, so a refusal here holds nothing.
+  const country = Ship.isCountry(String(form.country ?? "")) ? String(form.country) : null;
+  for (const { product, variant } of found) {
+    const net = D.netOf(product);
+    if (!net) continue;
+    if (net.held) return { ok: false, reason: "changed" };
+    const f = await NP.productFloor(ctx, product, { country, now });
+    if (!f.ok && f.reason === "undelivered" && country) return { ok: false, errors: { country: "undelivered" } };
+    if (!f.ok || variant.price < f.floor) return { ok: false, reason: "changed" };
+  }
   // Every amount comes from the stored products and the shipping setup, and is computed in one place (money.mjs): the browser only ever sent ids and quantities.
-  const pricingLines = found.map(({ l, product, variant }) => ({ productId: product.id, unitCents: variant.price, qty: l.qty, taxRate: product.taxRate ?? 0 }));
+  const pricingLines = [];
+  for (const { l, product, variant } of found) pricingLines.push(await pricingLine(ctx, product, variant, l.qty, now));
   // One discount code at most, checked again now against these very lines (dates, switch, limit of uses, one use per person); the customer reads the same sentence whatever the cause.
   const promo = cart.promo ? await Promo.finalize(ctx, cart, email, pricingLines, now) : { ok: true, none: true };
   if (!promo.ok) return { ok: false, errors: { promo: "promo" } };
   const priced = priceOrder(pricingLines, promo.none ? null : promo.pricing, { priceCents: ship.price, includedTaxCents: ship.tax });
   // A total of 0 cannot be paid through a payment module: the code is refused like any other refusal and its use goes back.
   if (!promo.none && priced.totalCents < 1) { await Promo.release(ctx, promo.useId); return { ok: false, errors: { promo: "promo" } }; }
-  const lines = found.map(({ l, product, variant }, i) => ({ rid: l.rid, productId: product.id, variantId: variant.id, kind: product.kind, title: product.title, label: labelOf(ctx, variant), qty: l.qty, unit: variant.price, sum: priced.lines[i].sumCents, taxRate: product.taxRate ?? 0, includedTax: priced.lines[i].includedTaxCents, ...(D.sourceOf(product) ? { source: D.sourceOf(product) } : {}) }));   // `source`: where a product of another shop comes from; absent for the shop's own, shown nowhere yet
+  // The amount to pay is fixed here: every line made by a workshop is checked once more against its FROZEN quote, with the customer's country and its discount.
+  for (const [i, { l, product }] of found.entries()) {
+    if (!D.netOf(product)) continue;
+    const f = await NP.productFloor(ctx, product, { qty: l.qty, country, now });
+    if (!f.ok || priced.lines[i].sumCents - priced.lines[i].discountCents < f.floor) { if (!promo.none) await Promo.release(ctx, promo.useId); return { ok: false, reason: "changed" }; }
+  }
+  const lines = found.map(({ l, product, variant }, i) => ({ rid: l.rid, productId: product.id, variantId: variant.id, kind: product.kind, title: product.title, label: labelOf(ctx, variant), qty: l.qty, unit: variant.price, sum: priced.lines[i].sumCents, taxRate: product.taxRate ?? 0, includedTax: priced.lines[i].includedTaxCents, ...(D.sourceOf(product) ? { source: D.sourceOf(product) } : {}), ...netCopy(product) }));   // `source`: where a product of another shop comes from; absent for the shop's own, shown nowhere yet
   const shipping = { mode: ship.mode, zone: ship.zone ?? null, country: ship.country ?? "", pickup: ship.pickup, price: ship.price, includedTax: ship.tax };   // the price is copied: a later change of the shipping setup never touches this order
   const total = priced.totalCents, tax = priced.includedTaxCents;
   const holdUntil = now + (holdMs ?? manualHoldMs(ctx));

@@ -654,5 +654,9 @@
   "errNetInviteGone": "This invite is already used or expired.",
   "errNetJoinExpired": "The conditions were read too long ago. Paste the link again.",
   "netRefused": "Request refused. The other shop is told.",
-  "netResumedOwn": "Your suspension is lifted. The other shop still suspends the pairing."
+  "netResumedOwn": "Your suspension is lifted. The other shop still suspends the pairing.",
+  "errNetFloor": "Enter at least {min} to cover the workshop price, shipping, worst-case payment fees and VAT, discounts included.",
+  "errNetFees": "Fill in the worst-case payment fees in the Settings tab first, for example 1.00 + 1 %.",
+  "errNetUndelivered": "The workshop delivers to no country. Ask the workshop to set its shipping.",
+  "errNetQuote": "The workshop price has expired. Check the pairing with the workshop."
 }

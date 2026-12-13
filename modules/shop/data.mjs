@@ -51,6 +51,16 @@ export function sourceOf(x) {
   try { const u = new URL(String(s.url ?? "")); if (u.protocol === "https:" && !u.username && !u.password) url = u.toString().slice(0, 300); } catch { /* no address */ }
   return name && url && origin ? { name, url, origin } : null;
 }
+/**
+ * A product of THIS shop made by a paired workshop: `net` = { pairing (this shop's pairing id), productId, variantId (the workshop's), quote (the signed quote kept as
+ * received, see netcatalog.mjs), held ("" or "price": paused because the workshop's price went up) }. Filled only by the network (netcatalog.mjs), never by what the
+ * browser sends. Read with bounds; anything else = not a network product.
+ */
+export function netOf(x) {
+  const n = x?.net;
+  if (!n || typeof n !== "object" || !/^[a-z2-7]{16}$/.test(String(n.pairing)) || !idOk(n.productId) || !idOk(n.variantId) || !n.quote || typeof n.quote !== "object") return null;
+  return { pairing: n.pairing, productId: n.productId, variantId: n.variantId, quote: n.quote, held: n.held === "price" ? "price" : "" };
+}
 const wholeOrNaN = (v) => (typeof v === "number" ? v : typeof v === "string" && /^\d{1,9}$/.test(v.trim()) ? Number(v) : NaN);
 export function normaliseProduct(values, existing) {
   const errors = {};
@@ -95,7 +105,8 @@ export function normaliseProduct(values, existing) {
   else if (!existing) dormant.marginBp = DEFAULT_MARGIN_BP;
   if (Object.keys(errors).length) return { errors };
   const source = sourceOf(existing);   // kept as it is on a product that has one; a new product never has one
-  return { value: { kind: "physical", ...dormant, ...(source ? { source } : {}), ...(existing?.supplier ? { supplier: existing.supplier } : {}), photos, title, description: clean(values.description, LIMITS.description, true), status: values.published === undefined ? (existing?.status ?? "published") : values.published === "on" ? "published" : "draft", taxRate, variants } };
+  const net = netOf(existing);          // the same for a product made by a workshop
+  return { value: { kind: "physical", ...dormant, ...(source ? { source } : {}), ...(net ? { net } : {}), ...(existing?.supplier ? { supplier: existing.supplier } : {}), photos, title, description: clean(values.description, LIMITS.description, true), status: values.published === undefined ? (existing?.status ?? "published") : values.published === "on" ? "published" : "draft", taxRate, variants } };
 }
 export async function saveProduct(ctx, id, value) {
   if (id) { const ok = await ctx.api.store.update(id, value); return ok ? id : null; }

@@ -1,4 +1,4 @@
-// Shop (beta): the four routes of the shop network, served on /m/<key>/net/<name>. Every answer is one of a few FIXED answers: nothing the other shop sent,
+// Shop (beta): the six routes of the shop network, served on /m/<key>/net/<name>. Every answer is one of a few FIXED answers: nothing the other shop sent,
 // and no detail of why a message was refused, is ever written back (the real cause stays in this shop's limiter and journal).
 // Order of the checks, the cheap ones first: method, size of the raw body (before any parsing), JSON, version, one server, the restore check, then the work of
 // pairing.mjs. The source and whole-shop pause is checked here only for the two pairing steps made before any key is pinned (`pair.commit`, `pair.reveal`);
@@ -7,8 +7,9 @@ const v = new URL(import.meta.url).search;   // the module's version travels to 
 const L = await import(`./lib.mjs${v}`);
 const Net = await import(`./net.mjs${v}`);
 const Pair = await import(`./pairing.mjs${v}`);
+const Cat = await import(`./netcatalog.mjs${v}`);   // the catalogue and the quotes: their effect, called by pairing.mjs onSigned after every check
 
-/** These routes only carry small pairing messages: their raw body is refused above this size, before it is read in full or parsed. */
+/** These routes only carry small messages (a pairing step, a question for the catalogue or a quote): their raw body is refused above this size, before it is read in full or parsed. */
 export const RAW_MAX_BYTES = 16 * 1024;
 const TERMS_PER_SOURCE_PER_HOUR = 30, TERMS_PER_HOUR = 600;
 
@@ -94,4 +95,14 @@ async function revoke(request, ctx) {
   const f = await front(request, ctx);
   return f instanceof Response ? f : answer(await Pair.onSigned(ctx, f.msg, f.fp, "revoke"));
 }
-export default { "net/terms": terms, "net/pair": pair, "net/suspend": suspend, "net/revoke": revoke };
+/** POST: one page of the workshop's catalogue, for a paired shop (signed `catalog.list`). */
+async function catalog(request, ctx) {
+  const f = await front(request, ctx);
+  return f instanceof Response ? f : answer(await Pair.onSigned(ctx, f.msg, f.fp, "catalog", Date.now(), { handle: Cat.onCatalog }));
+}
+/** POST: a signed quote for one option, for a paired shop (signed `quote.ask`). */
+async function quote(request, ctx) {
+  const f = await front(request, ctx);
+  return f instanceof Response ? f : answer(await Pair.onSigned(ctx, f.msg, f.fp, "quote", Date.now(), { handle: Cat.onQuote }));
+}
+export default { "net/terms": terms, "net/pair": pair, "net/suspend": suspend, "net/revoke": revoke, "net/catalog": catalog, "net/quote": quote };
