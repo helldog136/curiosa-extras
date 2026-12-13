@@ -49,6 +49,13 @@ export const OPEN_MAX = 10;
 export const SUBMITS_PER_HOUR = 20;
 /** The whole print zone: the placement when the shop chose none. */
 export const FULL = Object.freeze({ x: 0, y: 0, w: 10_000, h: 10_000 });
+/** The smallest side of a placement, in hundredths of a percent of the zone (5 %): below that a print is not readable. Checked on both shops. */
+export const MIN_SIDE_BP = 500;
+/** T-080: where the shop puts its visual inside the workshop's print zone: a POSITION and a SIZE, one control each, mapped to the stored rectangle. */
+export const POSITIONS = ["center", "top", "bottom", "left", "right"];
+export const SIZES = ["small", "medium", "large", "whole"];
+/** The side of each size in hundredths of a percent of the zone (the visual keeps the zone's proportions; « whole » is the zone itself). */
+export const SIZE_BP = Object.freeze({ small: 3_000, medium: 5_000, large: 7_500, whole: 10_000 });
 export const ROUTE = "design";
 export const OPS = ["design.submit", "design.answer", "design.withdraw"];
 const NOID = /^[A-Za-z0-9][A-Za-z0-9_-]{15,63}$/;
@@ -78,8 +85,48 @@ export function placementOf(x) {
   if (x === undefined || x === null) return { ...FULL };
   if (!isObj(x) || !onlyKeys(x, ["x", "y", "w", "h"])) return null;
   const n = [x.x, x.y, x.w, x.h];
-  if (!n.every((k) => Number.isSafeInteger(k) && k >= 0 && k <= 10_000) || x.w < 1 || x.h < 1 || x.x + x.w > 10_000 || x.y + x.h > 10_000) return null;
+  if (!n.every((k) => Number.isSafeInteger(k) && k >= 0 && k <= 10_000) || x.w < MIN_SIDE_BP || x.h < MIN_SIDE_BP || x.x + x.w > 10_000 || x.y + x.h > 10_000) return null;
   return { x: x.x, y: x.y, w: x.w, h: x.h };
+}
+/** The rectangle of a position and a size (« whole » fills the zone, whatever the position), or null for an unknown choice. Pure. */
+export function presetPlacement(position, size) {
+  if (!POSITIONS.includes(position) || !SIZES.includes(size)) return null;
+  const side = SIZE_BP[size], free = 10_000 - side, mid = Math.round(free / 2);
+  return { x: position === "left" ? 0 : position === "right" ? free : mid, y: position === "top" ? 0 : position === "bottom" ? free : mid, w: side, h: side };
+}
+/** The position and size a rectangle comes from, or null when it was typed exactly (« More options »). The whole zone reads « center, whole ». Pure. */
+export function presetOf(placement) {
+  const p = placementOf(placement);
+  if (!p) return null;
+  for (const size of SIZES) for (const position of POSITIONS) { const r = presetPlacement(position, size); if (r.x === p.x && r.y === p.y && r.w === p.w && r.h === p.h) return { position, size }; }
+  return null;
+}
+/** A rectangle as the person types it under « More options »: left, top, width, height in percent of the zone (two decimals at most, « . » or « , »). */
+export function exactText(placement, locale = "en") {
+  const p = placementOf(placement) ?? { ...FULL };
+  const f = new Intl.NumberFormat(locale, { maximumFractionDigits: 2, useGrouping: false });
+  return [p.x, p.y, p.w, p.h].map((bp) => f.format(bp / 100)).join("; ");
+}
+/** Four numbers typed by the person → the rectangle (bounds of placementOf: inside the zone, MIN_SIDE_BP at least), or null. Pure. */
+export function parseExact(text) {
+  const t = String(text ?? "").trim();
+  if (!t || t.length > 80 || !/^[\d\s.,;]+$/.test(t)) return null;
+  const nums = t.match(/\d{1,3}(?:[.,]\d{1,2})?(?!\d)/g) ?? [];
+  if (nums.length !== 4 || t.replace(/\d{1,3}(?:[.,]\d{1,2})?(?!\d)/g, "").replace(/[\s,;]/g, "") !== "") return null;
+  const [x, y, w, h] = nums.map((s) => Math.round(Number(s.replace(",", ".")) * 100));
+  return placementOf({ x, y, w, h });
+}
+/**
+ * The window « Change the placement »: `position` and `size` (the short path), or the exact rectangle typed under « More options » (`exact`, used only when it differs
+ * from what the window showed, `exactWas`). No size chosen (a rectangle typed earlier) keeps `current`. → { ok, placement } | { ok: false, errors: { field: code } }
+ */
+export function placementFromForm(values, current = FULL) {
+  const exact = String(values?.exact ?? "").trim(), was = String(values?.exactWas ?? "").trim();
+  if (exact !== was) { const p = parseExact(exact); return p ? { ok: true, placement: p } : { ok: false, errors: { exact: "exact" } }; }
+  const size = String(values?.size ?? ""), position = String(values?.position ?? "");
+  if (size === "") return { ok: true, placement: placementOf(current) ?? { ...FULL } };
+  const p = presetPlacement(position, size);
+  return p ? { ok: true, placement: p } : { ok: false, errors: { [SIZES.includes(size) ? "position" : "size"]: "choice" } };
 }
 /** The key of a design: the same text on both shops. */
 export const keyOf = ({ artworkHash, optionId, zone, placement }) =>

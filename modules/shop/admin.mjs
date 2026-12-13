@@ -38,7 +38,7 @@ export async function adminPanel(ctx, { query } = {}) {
   if (idOk(one(q.export))) return exportPage(ctx, one(q.export));
   if (idOk(one(q.variants))) return variantsPage(ctx, one(q.variants), one(q.variant));
   if (one(q.make) === "1") return NM.makePage(ctx, q);
-  if (idOk(one(q.preview))) return NM.previewPage(ctx, one(q.preview), { change: one(q.change) === "1" });
+  if (idOk(one(q.preview))) return NM.previewPage(ctx, one(q.preview), { change: one(q.change) === "1", place: one(q.place) === "1" });
   if (idOk(one(q.design))) return DA.workshopPage(ctx, one(q.design), one(q.answer));
   if (idOk(one(q.art))) return NOA.artworkPage(ctx, one(q.art));
   if (idOk(one(q.ticket))) return Desk.ticketPage(ctx, one(q.ticket), { closing: one(q.close) === "1" });

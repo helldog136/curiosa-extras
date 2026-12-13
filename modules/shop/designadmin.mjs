@@ -37,17 +37,44 @@ export const SHOP_TONE = { draft: "neutral", notSent: "warn", pending: "info", c
 export const WORKSHOP_TONE = { pending: "warn", change_requested: "info", refused: "danger", validated: "ok", withdrawn: "neutral" };
 
 // ── The shop that sells ───────────────────────────────────────────────────────────────────────────────────────
-/** The visual in the print zone, with its placement inside the zone (the whole zone by default). Static, no script; every value escaped or a number. */
+/**
+ * The print zone on a neutral frame and the placement inside it (CSS only, static, no script; every value escaped or a number). With `img` the visual fills the
+ * placement (the shop that sells: its own file); without, the placement is a hatched box named for screen readers (the workshop: the file is on another site).
+ */
+function frameHtml(zone, place, { img = null, label = "" } = {}) {
+  const pc = (bp) => `${(bp / 100).toFixed(2)}%`;
+  const inner = img
+    ? `<img src="${L.esc(img.src)}" alt="${L.esc(img.alt)}" style="max-width:100%;max-height:100%;object-fit:contain;display:block">`
+    : `<span role="img" aria-label="${L.esc(label)}" style="display:block;width:100%;height:100%;background:repeating-linear-gradient(45deg,var(--v-accent) 0 2px,transparent 2px 8px);outline:2px solid var(--v-accent)"></span>`;
+  return `<div data-preview="" style="max-width:20rem;aspect-ratio:1/1;position:relative;border:1px solid var(--v-line);border-radius:12px;background:var(--v-surface)">`
+    + `<div data-zone="" style="position:absolute;left:${pc(zone.x)};top:${pc(zone.y)};width:${pc(zone.w)};height:${pc(zone.h)};outline:2px dashed var(--v-muted)">`
+    + `<div data-placement="" style="position:absolute;left:${pc(place.x)};top:${pc(place.y)};width:${pc(place.w)};height:${pc(place.h)};display:flex;align-items:center;justify-content:center;overflow:hidden">`
+    + `${inner}</div></div></div>`;
+}
+/** The visual in the print zone, with its placement inside the zone (the whole zone by default). */
 export function previewHtml(ctx, product, placement = ND.FULL) {
   const n = D.netOf(product);
   if (!n?.visual || !n.zone) return "";
   const place = ND.placementOf(placement) ?? { ...ND.FULL };
-  const pc = (bp) => `${(bp / 100).toFixed(2)}%`;
-  const alt = ctx.t("makePreviewAlt", { name: product.title });
-  return `<div data-preview="" style="max-width:20rem;aspect-ratio:1/1;position:relative;border:1px solid var(--v-line);border-radius:12px;background:var(--v-surface)">`
-    + `<div data-zone="" style="position:absolute;left:${pc(n.zone.x)};top:${pc(n.zone.y)};width:${pc(n.zone.w)};height:${pc(n.zone.h)};outline:2px dashed var(--v-muted)">`
-    + `<div data-placement="" style="position:absolute;left:${pc(place.x)};top:${pc(place.y)};width:${pc(place.w)};height:${pc(place.h)};display:flex;align-items:center;justify-content:center;overflow:hidden">`
-    + `<img src="${L.esc(n.visual)}" alt="${L.esc(alt)}" style="max-width:100%;max-height:100%;object-fit:contain;display:block"></div></div></div>`;
+  return frameHtml(n.zone, place, { img: { src: n.visual, alt: ctx.t("makePreviewAlt", { name: product.title }) } });
+}
+/** The same frame on the workshop: its print zone as the design names it ("x,y,w,h"), the placement as a named box. */
+export function workshopPreviewHtml(ctx, d) {
+  const z = String(d?.zone ?? "").split(",").map(Number);
+  const place = ND.placementOf(d?.placement);
+  if (z.length !== 4 || !z.every((x) => Number.isSafeInteger(x)) || !place) return "";
+  return frameHtml({ x: z[0], y: z[1], w: z[2], h: z[3] }, place, { label: placementText(ctx, place) });
+}
+/** The placement in the person's words: « Whole print zone », « Medium, at the top », or the exact rectangle (`exact`: the workshop reads the numbers too). */
+export function placementText(ctx, pl, { exact = false } = {}) {
+  const x = ND.placementOf(pl);
+  if (!x || (x.x === 0 && x.y === 0 && x.w === 10_000 && x.h === 10_000)) return ctx.t("designPlaceWhole");
+  const pc = (bp) => new Intl.NumberFormat(ctx.locale, { maximumFractionDigits: 2 }).format(bp / 100);
+  const part = ctx.t("designPlacePart", { w: pc(x.w), h: pc(x.h), x: pc(x.x), y: pc(x.y) });
+  const preset = ND.presetOf(x);
+  if (!preset) return part;
+  const named = ctx.t("designPlacePreset", { size: ctx.t(`designSize_${preset.size}`), position: ctx.t(`designPos_${preset.position}`) });
+  return exact ? `${named} · ${part}` : named;
 }
 /** The ticket of a design, for « See the messages »: only for the people who may read the messages (R35). → its address or "" */
 async function ticketHref(ctx, d) {
@@ -64,7 +91,7 @@ export async function shopSection(ctx, p, gate) {
   const d = (await ND.designOf(ctx, p)) ?? (await ND.ensureDesign(ctx, p.id));
   if (!d) return [];
   const s = shopStateOf(d);
-  const parts = [pillHtml(SHOP_TONE[s], ctx.t(`designState_${s}`)), previewHtml(ctx, p, d.placement)];
+  const parts = [pillHtml(SHOP_TONE[s], ctx.t(`designState_${s}`)), previewHtml(ctx, p, d.placement), `<p data-place-summary="">${L.esc(placementText(ctx, d.placement))}</p>`];
   // what the workshop wrote back, in plain text: the reason of a refusal, the ideas, its note
   // under ONE short label, so the person knows who wrote it (it is the workshop's own text, plain)
   const said = [];
@@ -74,7 +101,9 @@ export async function shopSection(ctx, p, gate) {
   }
   if (d.answerNote && ["change_requested", "refused", "validated"].includes(d.state)) said.push(`<p>${peerHtml(d.answerNote, ND.NOTE_MAX)}</p>`);
   if (said.length) parts.push(`<div data-from-workshop=""><p class="text-sm text-muted">${L.esc(ctx.t("designFromWorkshop"))}</p>${said.join("")}</div>`);
-  const blocks = [{ type: "heading", text: ctx.t("designTitle") }, { type: "html", html: parts.filter(Boolean).join("") }];
+  // the placement is set in its own window (T-080), reachable in every state; a change of a design that was sent makes it a draft again (netdesign.mjs changeLook)
+  const blocks = [{ type: "heading", text: ctx.t("designTitle") }, { type: "html", html: parts.filter(Boolean).join("") },
+    { type: "links", touch: true, items: [{ label: ctx.t("designPlaceChange"), href: `?preview=${p.id}&place=1`, presentation: "dialog" }] }];
   const thread = await ticketHref(ctx, d);
   const hidden = { name: "id", kind: "hidden", value: p.id };
   const sendable = ["draft", "change_requested", "refused"].includes(d.state);
@@ -112,6 +141,35 @@ export async function changeDialog(ctx, productId) {
   return [{ type: "adminForm", touch: true, presentation: "dialog", action: "designChange", cancelHref: `?preview=${p.id}`, title: ctx.t("designChange"), submitLabel: ctx.t("designSendChanged"), fields: changeFields(ctx, p, d) }];
 }
 
+/**
+ * `?preview=<id>&place=1`: the window « Change the placement » (T-080). Two fields in view, each one control (R6): the position (five places: a list, R19) and the
+ * size (four: side-by-side buttons). The exact rectangle is folded under « More options ». Plain form fields with their labels: the keyboard and a phone work alike.
+ * A design that was validated says in the window what a change costs (the page says it too, always visible).
+ */
+export async function placeDialog(ctx, productId) {
+  if (!can(ctx, "manage")) return [];
+  const p = await D.getProduct(ctx, productId);
+  if (!p || !D.netOf(p)) return [];
+  const d = (await ND.designOf(ctx, p)) ?? (await ND.ensureDesign(ctx, p.id));
+  if (!d) return [];
+  const preset = ND.presetOf(d.placement);
+  const exact = ND.exactText(d.placement, ctx.locale);
+  const warn = d.state === "validated" ? ctx.t(p.status === "published" ? "designPlaceWarnOnSale" : "designPlaceWarnValidated") : d.state === "pending" ? ctx.t("designPlaceWarnPending") : "";
+  const sizes = ND.SIZES.map((x) => ({ value: x, label: ctx.t(`designSize_${x}`) }));
+  return [{
+    type: "adminForm", touch: true, presentation: "dialog", action: "designPlace", cancelHref: `?preview=${p.id}`, title: ctx.t("designPlaceChange"), submitLabel: ctx.t("designPlaceSave"),
+    fields: [
+      { name: "id", kind: "hidden", value: p.id },
+      { name: "exactWas", kind: "hidden", value: exact },
+      { name: "position", label: ctx.t("designFPosition"), kind: "select", required: true, value: preset?.position ?? "center", options: ND.POSITIONS.map((x) => ({ value: x, label: ctx.t(`designPos_${x}`) })), ...(warn ? { help: warn } : {}) },
+      // a rectangle typed earlier is no size of the list: the choice starts on « Exact values » (a list then, since side-by-side buttons always check one)
+      preset ? { name: "size", label: ctx.t("designFPlaceSize"), kind: "segmented", required: true, value: preset.size, options: sizes }
+        : { name: "size", label: ctx.t("designFPlaceSize"), kind: "select", value: "", options: [{ value: "", label: ctx.t("designSizeExact") }, ...sizes] },
+      { name: "exact", label: ctx.t("designFExact"), value: exact, example: "25; 25; 50; 50", help: ctx.t("designExactHelp"), folded: true },
+    ],
+  }];
+}
+
 // ── The workshop ──────────────────────────────────────────────────────────────────────────────────────────────
 const namesOf = async (ctx) => new Map((await Pair.listPairings(ctx)).map((p) => [p.id, L.clean(p.peerName || PA.hostOf(p.peerUrl), L.LIMITS.name)]));
 const ORDER = { pending: 0, change_requested: 1, refused: 2, validated: 3, withdrawn: 4 };
@@ -127,13 +185,6 @@ export async function workshopSection(ctx) {
     rows: list.map((d) => { const what = L.clean(d.title, L.LIMITS.title); return [{ text: what, title: what }, names.get(d.pairingId) ?? "", String(d.version), { text: ctx.t(`designWState_${d.state}`), badge: WORKSHOP_TONE[d.state] ?? "neutral" }]; }),
     rowActions: [{ label: ctx.t("open"), href: "?design={id}" }],
   }];
-}
-/** The workshop's words for the placement: the whole print zone, or its size and place inside it (percent of the zone). */
-function placementText(ctx, pl) {
-  const x = ND.placementOf(pl);
-  if (!x || (x.x === 0 && x.y === 0 && x.w === 10_000 && x.h === 10_000)) return ctx.t("designPlaceWhole");
-  const pc = (bp) => new Intl.NumberFormat(ctx.locale, { maximumFractionDigits: 1 }).format(bp / 100);
-  return ctx.t("designPlacePart", { w: pc(x.w), h: pc(x.h), x: pc(x.x), y: pc(x.y) });
 }
 /** `?design=<row>`: a design sent to this workshop, a page of its own; `answer` = "change" | "refuse" opens its window. */
 export async function workshopPage(ctx, rowId, answer = "") {
@@ -163,7 +214,7 @@ export async function workshopPage(ctx, rowId, answer = "") {
   const facts = [pillHtml(WORKSHOP_TONE[d.state] ?? "neutral", ctx.t(`designWState_${d.state}`))];
   const url = typeof d.artwork?.url === "string" && /^https:\/\/[^\s"'<>]+$/.test(d.artwork.url) ? d.artwork.url : "";
   if (url && d.state !== "withdrawn") facts.push(`<p><a href="${L.esc(url)}" target="_blank" rel="noopener noreferrer" data-touch="" style="display:inline-flex;align-items:center;min-height:44px;min-width:44px;text-decoration:underline;text-underline-offset:2px">${L.esc(ctx.t("netOpenVisual"))}</a></p>`);
-  facts.push(`<p>${L.esc([title, option, ctx.t("designVersion", { n: d.version })].filter(Boolean).join(" · "))}</p>`, `<p>${L.esc(placementText(ctx, d.placement))}</p>`);
+  facts.push(`<p>${L.esc([title, option, ctx.t("designVersion", { n: d.version })].filter(Boolean).join(" · "))}</p>`, `<p data-place-summary="">${L.esc(placementText(ctx, d.placement, { exact: true }))}</p>`, workshopPreviewHtml(ctx, d));
   if (d.artwork?.dims) facts.push(`<p>${peerHtml(d.artwork.dims, ND.DIMS_MAX)}</p>`);
   if (d.note) facts.push(`<p>${peerHtml(d.note, ND.NOTE_MAX)}</p>`);
   blocks.push({ type: "html", html: facts.join("") });
@@ -211,4 +262,21 @@ export const actions = {
     return r.ok ? { ok: ctx.t("designSent") } : fail(ctx, SUBMIT_REASON[r.reason] ?? "saveFailed");
   },
 };
-export const RIGHTS = { designChange: "manage" };
+/**
+ * « Save the placement » (right manage, T-080): the position and size (or the exact rectangle) become the design's placement. Bounds are checked here (inside the
+ * zone, MIN_SIDE_BP at least): an error is said under its field with an example. A design that was sent becomes a draft again (a validated one takes the product
+ * off sale: netdesign.mjs changeLook); the answer says so.
+ */
+actions.designPlace = async (ctx, values) => {
+  if (!can(ctx, "manage") || !L.idOk(values.id)) return fail(ctx, "noRight");
+  const p = await D.getProduct(ctx, values.id);
+  const d = p && D.netOf(p) ? await ND.ensureDesign(ctx, p.id) : null;
+  if (!d) return fail(ctx, "notFound");
+  const r = ND.placementFromForm(values, d.placement);
+  if (!r.ok) return { errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, ctx.t(code === "exact" ? "designErrExact" : "designErrPlaceChoice")])) };
+  const c = await ND.changeLook(ctx, p.id, { placement: r.placement });
+  if (c.errors) return { errors: { exact: ctx.t("designErrExact") } };
+  if (!c.ok) return fail(ctx, "saveFailed");
+  return { ok: ctx.t(c.reset ? "designPlacedReset" : "designPlaced") };
+};
+export const RIGHTS = { designChange: "manage", designPlace: "manage" };
