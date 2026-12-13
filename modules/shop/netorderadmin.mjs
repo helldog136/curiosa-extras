@@ -166,6 +166,8 @@ function table(ctx, list, names) {
   };
 }
 
+/** A line of information in the body of a window (the core truncates titles): a labelled text box holding plain text, set as text and never read as HTML; the actions ignore it. */
+const readout = (name, label, value) => ({ name, label, kind: "textarea", value });
 const hidden = (x) => ({ name: "id", kind: "hidden", value: x._row });
 const addressOf = (ctx, x) => (x.erasedAt ? ctx.t("netErased") : `${flat(x.delivery?.name, 80)}, ${flat(x.delivery?.address, 200)}, ${x.delivery?.country ?? ""}`);
 
@@ -175,17 +177,20 @@ async function openDialog(ctx, rowId, names) {
   if (!x || x.role !== "workshop") return x ? [] : [{ type: "banner", tone: "warning", text: ctx.t("notFound") }];
   const base = { type: "adminForm", touch: true, presentation: "dialog", cancelHref: HERE, fields: [hidden(x)] };
   const typed = customText(ctx, x);
-  const what = [ctx.t("netWhat", { qty: x.qty, title: x.title, name: names.get(x.pairing) ?? "" }), typed].filter(Boolean).join(" · ");
-  const titled = x.rights ? what : `${what} · ${ctx.t("netRightsMissing")}`;
+  // The window's title stays short (the core truncates it): what the order is, the customer's text and the missing check are lines of its BODY, plain text in a box.
+  const what = ctx.t("netWhat", { qty: x.qty, title: x.title, name: names.get(x.pairing) ?? "" });
+  const info = [hidden(x), readout("order", ctx.t("netOrderLabel"), what), ...(typed ? [readout("customerText", ctx.t("orderCustomText"), typed)] : []), ...(x.rights ? [] : [readout("visual", ctx.t("netRightsLabel"), ctx.t("netRightsMissing"))])];
+  const titled = ctx.t("netOrderTitle");
+  const ship = (action, submitLabel, extra = []) => ({ ...base, action, title: ctx.t("netShipTitle"), submitLabel, fields: [hidden(x), readout("address", ctx.t("fAddress"), addressOf(ctx, x)), ...extra] });
   // the design was validated before the sale: accept in one click (no preview per order)
   // the check of the visual expired (the order waited past its read token): it can no longer be accepted; the one way forward is « Refuse », with a reason of the person's own
   if (x.state === "requested" && NO.artworkExpired(x)) return [{ type: "banner", tone: "warning", text: ctx.t("netErrArtworkExpired"), href: `?refuse=${x._row}` }];
-  if (x.state === "requested") return [{ ...base, action: "netOrderAccept", title: titled, submitLabel: ctx.t("netAccept") }];
+  if (x.state === "requested") return [{ ...base, action: "netOrderAccept", title: titled, submitLabel: ctx.t("netAccept"), fields: info }];
   if (x.state === "accepted" && !(await NO.productionAllowed(ctx, x))) return [{ type: "banner", tone: "warning", text: ctx.t("netNotPaid") }];
-  if (x.state === "accepted") return [{ ...base, action: "netOrderShip", title: ctx.t("netShipTo", { address: addressOf(ctx, x) }), submitLabel: ctx.t("netShip"), fields: [hidden(x), { name: "tracking", label: ctx.t("trackingNumber"), value: "", example: "TRK-0001" }] }];
-  if (x.state === "shipped") return [{ ...base, action: "netOrderDeliver", title: ctx.t("netShipTo", { address: addressOf(ctx, x) }), submitLabel: ctx.t("netDeliver") }];
+  if (x.state === "accepted") return [ship("netOrderShip", ctx.t("netShip"), [{ name: "tracking", label: ctx.t("trackingNumber"), value: "", example: "TRK-0001" }])];
+  if (x.state === "shipped") return [ship("netOrderDeliver", ctx.t("netDeliver"))];
   if (x.erasedAt) return [{ type: "banner", tone: "warning", text: ctx.t("netErased") }];
-  return [{ ...base, action: "netOrderHold", title: what, submitLabel: ctx.t("saveOrder"), fields: [hidden(x), { name: "hold", label: ctx.t("fHold"), kind: "switch", value: NO.holdActive(x) ? "on" : "", help: ctx.t("netHoldHelp") }] }];
+  return [{ ...base, action: "netOrderHold", title: titled, submitLabel: ctx.t("saveOrder"), fields: [...info, { name: "hold", label: ctx.t("fHold"), kind: "switch", value: NO.holdActive(x) ? "on" : "", help: ctx.t("netHoldHelp") }] }];
 }
 
 /** The customer's text of a workshop's order, as shown (plain text, one line, cleaned again): « Name on the bag: Camille », or "" (none, or erased). */
@@ -197,7 +202,7 @@ async function refuseDialog(ctx, rowId) {
   if (!x || x.role !== "workshop") return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }];
   if (x.state !== "requested") return [{ type: "banner", tone: "warning", text: ctx.t("netNotWaiting") }];
   return [{
-    type: "adminForm", touch: true, presentation: "dialog", action: "netOrderRefuse", cancelHref: HERE, title: ctx.t("netRefuseTitle", { qty: x.qty, title: x.title }), submitLabel: ctx.t("netRefuse"),
+    type: "adminForm", touch: true, presentation: "dialog", action: "netOrderRefuse", cancelHref: HERE, title: ctx.t("netRefuseTitle", { qty: x.qty, title: L.clipText(x.title, 24) }), submitLabel: ctx.t("netRefuse"),
     fields: [hidden(x),
       // no choice made for the person (the core's side-by-side buttons always check the first one): a list that starts on « Choose a reason »
       { name: "reason", label: ctx.t("netFReason"), kind: "select", required: true, value: "", options: [{ value: "", label: ctx.t("netReasonPick") }, ...NO.REFUSAL_REASONS.map((r) => ({ value: r, label: ctx.t(`netReason_${r}`) }))] },

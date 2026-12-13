@@ -378,7 +378,7 @@ async function stockDialog(ctx, id) {
   const first = p.variants.find((v) => v.stockMode !== "unlimited");
   const pick = p.variants.filter((v) => v.stockMode !== "unlimited");
   return [{
-    type: "adminForm", touch: true, presentation: "dialog", action: "saveStock", cancelHref: "?", title: ctx.t("stockTitle", { name: p.title }), submitLabel: ctx.t("saveStock"),
+    type: "adminForm", touch: true, presentation: "dialog", action: "saveStock", cancelHref: "?", title: ctx.t("stockTitle", { name: clipText(p.title, 26) }), submitLabel: ctx.t("saveStock"),
     fields: [
       { name: "id", kind: "hidden", value: p.id },
       ...(pick.length > 1 ? [{ name: "variant", label: ctx.t("fVariantPick"), kind: "select", value: first.id, options: pick.map((v) => ({ value: v.id, label: `${labelOf(ctx, v) || p.title} (${v.onHand})` })) }] : [{ name: "variant", kind: "hidden", value: first.id }]),
@@ -479,11 +479,14 @@ async function orderDialog(ctx, id) {
     fields.push({ name: "note", label: ctx.t("fNote"), kind: "textarea", value: o.privateNote ?? "", example: ctx.t("exNote"), folded: true });
     fields.push({ name: "hold", label: ctx.t("fHold"), kind: "switch", value: o.hold ? "on" : "", help: ctx.t("holdHelp"), folded: true });
   }
-  // The customer's text (T-081) is printed or engraved by the workshop, so the shop that sells reads it here and nowhere else: plain text in the window's title (set as text, never HTML), one line per product, cleaned again.
+  // The customer's text (T-081) is printed or engraved by the workshop, so the shop that sells reads it here and nowhere else: plain text in the window's body, one line per product, cleaned again.
   const typed = o.erased ? [] : (o.lines ?? []).map((l) => Custom.lineOf(l.custom)).filter(Boolean).map((c) => Custom.lineText(ctx, c));
+  // What the window must say stays in its BODY (the core truncates a title): the customer's text, one line per product (a text box, set as text, never HTML), and the delivery.
+  if (typed.length) fields.unshift({ name: "customerText", label: ctx.t("orderCustomText"), kind: "textarea", value: typed.join("\n") });
+  if (o.shipping) fields.push({ name: "shippingInfo", label: ctx.t("shipLabel"), value: o.shipping.pickup ? ctx.t("shipPickup") : `${o.shipping.price === 0 ? ctx.t("shipFree") : money(o.shipping.price)}${o.shipping.country ? ` (${Ship.countryName(o.shipping.country, ctx.locale)})` : ""}` });
   const erasable = can(ctx, "setup") && !o.erased && Ret.ENDED.includes(o.state) && !Ret.holdReason(o);
   return [{
-    type: "adminForm", touch: true, presentation: "dialog", action: "saveOrder", cancelHref: "?", title: `${ctx.t("orderNumber", { n: o.number })} · ${money(o.total)}${typed.map((x) => ` · ${x}`).join("")}${o.shipping ? ` · ${ctx.t("shipLabel")} ${o.shipping.pickup ? ctx.t("shipPickup") : `${o.shipping.price === 0 ? ctx.t("shipFree") : money(o.shipping.price)}${o.shipping.country ? ` (${Ship.countryName(o.shipping.country, ctx.locale)})` : ""}`}` : ""}`, submitLabel: ctx.t("saveOrder"),
+    type: "adminForm", touch: true, presentation: "dialog", action: "saveOrder", cancelHref: "?", title: `${ctx.t("orderNumber", { n: o.number })} · ${money(o.total)}`, submitLabel: ctx.t("saveOrder"),
     ...(erasable ? { secondaryAction: { label: ctx.t("eraseNow"), action: "eraseNow", confirm: ctx.t("eraseConfirm") } } : {}),
     fields,
   }];

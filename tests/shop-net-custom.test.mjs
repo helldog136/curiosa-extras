@@ -112,13 +112,18 @@ test("the window « Customer text »: off by default, three fields in view (swit
     const dlg = await customDialog(w.C, w.cid);
     assert.equal(dlg.presentation, "dialog");
     assert.equal(dlg.fields.find((f) => f.name === "enabled").value, "", "the switch starts OFF");
-    assert.deepEqual(visible(dlg).map((f) => f.name), ["enabled", "label", "max"], "three fields in view (R2, R4)");
+    assert.deepEqual(visible(dlg).map((f) => f.name), ["enabled", "label", "max", "ack"], "three fields and the warning to tick in view (R2, R4)");
     assert.deepEqual(dlg.fields.filter((f) => f.folded).map((f) => f.name), ["hint"]);
     const max = dlg.fields.find((f) => f.name === "max");
     assert.deepEqual([max.kind, max.min, max.max, max.placeholder, max.unit], ["number", 1, 60, "30", T.customUnit], "unit, bounds and the default shown (R20)");
     assert.ok(dlg.fields.find((f) => f.name === "label").example, "an example (R11)");
     assert.deepEqual(dlg.fields.filter((f) => f.help).map((f) => f.name), [], "no grey help in the window: the length field has no help of its own (its default and bounds are drawn by the field), once");
-    assert.ok(dlg.title.includes(T.designPlaceWarnOnSale) || dlg.title.includes(T.designPlaceWarnValidated), "a validated design: the loss-avoiding warning stays VISIBLE, in the title (R32)");
+    const ack = dlg.fields.find((f) => f.name === "ack");
+    assert.ok(ack && [T.designPlaceWarnOnSale, T.designPlaceWarnValidated].includes(ack.label) && ack.required && ack.kind === "checkbox", "a validated design: the loss-avoiding warning is VISIBLE text of the window's BODY, the last field above the save button (R32, R24)");
+    assert.equal(dlg.fields.at(-1).name, "ack", "directly above the save button");
+    assert.equal(dlg.title, T.customTitle, "a short title: the core truncates window titles");
+    assert.ok(!dlg.title.includes(ack.label) && dlg.title.length <= 40);
+    assert.ok(!dlg.fields.find((f) => f.name === "ack").help, "plain text, not grey help");
     assert.deepEqual(problems(await panel(w.C, { preview: w.cid, custom: "1" })), [], locale);
     // errors under their field, with an example (R22)
     const bad = await run(w.C, "designCustom", { id: w.cid, enabled: "on", label: "", max: "0" });
@@ -250,7 +255,9 @@ test("the order carries the text: the order line, the confirmation page and e-ma
   for (const a of w.net.answers) assert.ok(!a.text.includes("onerror") && !a.text.includes("Zephyrine"), "the workshop's answers never echo it");
   // the workshop's window (the dialog's title is text) and production view (escaped html); never in the table, the « To do by you » lines or the search
   const win = form(await panel(w.S, { no: sx._row }), "netOrderAccept");
-  assert.ok(win.title.includes(EN.customLine.replace("{label}", LABEL).replace("{text}", HOSTILE)));
+  const wantLine = EN.customLine.replace("{label}", LABEL).replace("{text}", HOSTILE);
+  assert.ok(win.fields.some((f) => f.value === wantLine), "the workshop's window: the text is in the body");
+  assert.ok(!win.title.includes(LABEL) && !win.title.includes(HOSTILE) && win.title.length <= 40, "never in the title");
   const art = htmlOf(await panel(w.S, { art: sx._row }));
   assert.ok(art.includes(L.esc(HOSTILE)) && !art.includes("<img src=x"), "plain text in the production view");
   const main = await panel(w.S);
@@ -468,12 +475,15 @@ test("order window of the shop that sells: the text under the shop's own label, 
   const stored = o.lines[0].custom.text;
   assert.ok(stored.includes("<b>"), "kept as the customer typed it (plain text); it is never read as HTML");
   const f = await orderForm(w.C, orderId);
-  assert.ok(f.title.includes(`${LABEL}: ${stored}`), "label: text, one line");
-  assert.ok(!/[\n\r]/.test(f.title));
-  assert.equal(f.title.split(LABEL).length, 2, "once");
+  const line = f.fields.find((x) => x.name === "customerText");
+  assert.equal(line?.value, `${LABEL}: ${stored}`, "label: text, one line, in the BODY (plain text, escaped by the core)");
+  assert.equal(line.kind, "textarea");
+  assert.ok(!f.title.includes(LABEL) && !f.title.includes(stored), "never in the window's title (the core truncates it)");
+  assert.ok(f.title.length <= 40 && !/[\n\r]/.test(f.title), "a short title: the order number");
+  assert.equal(JSON.stringify(f).split(LABEL).length, 2, "once");
   for (const one of ["manage", "network.orders", "supplier.manage", "network.pair", "email.view"]) {
     w.C.ctx.can = (x) => x === one;
-    const shown = (await panel(w.C, { order: orderId })).some((b) => b.action === "saveOrder" && b.title.includes(stored));
+    const shown = (await panel(w.C, { order: orderId })).some((b) => b.action === "saveOrder" && b.fields.some((x) => x.value?.includes?.(stored)));
     assert.equal(shown, one === "manage", `${one}: the order window`);
   }
   w.C.ctx.can = () => true;
@@ -491,7 +501,21 @@ test("order window: an order without a text, and a product of the shop's own, sh
   await turnOn(w);
   const { orderId } = await buyWith(w, "");
   const f = await orderForm(w.C, orderId);
-  assert.ok(!f.title.includes(LABEL));
+  assert.ok(!JSON.stringify(f).includes(LABEL));
+});
+test("window titles stay short and carry nothing essential: the warning and the customer's text are in the BODY blocks (R32, R24)", async () => {
+  const w = await world();
+  await turnOn(w);
+  const { orderId } = await buyWith(w, TEXT);
+  const dlg = await customDialog(w.C, w.cid);
+  const order = await orderForm(w.C, orderId);
+  for (const win of [dlg, order]) assert.ok(win.title.length <= 40, win.title);
+  assert.ok(dlg.fields.some((f) => f.kind === "checkbox" && f.required && f.label === EN.designPlaceWarnOnSale), "the warning is a field of the body");
+  assert.ok(![EN.designPlaceWarnOnSale, EN.designPlaceWarnValidated].some((x) => dlg.title.includes(x)));
+  assert.ok(order.fields.some((f) => f.name === "customerText" && f.value.includes(TEXT)) && !order.title.includes(TEXT));
+  assert.ok(!dlg.fields.find((f) => f.name === "label").example, "the example never repeats the value shown");
+  const off = await customDialog((await world()).C, (await world()).cid).catch(() => null);
+  assert.ok(off === null || off.fields.find((f) => f.name === "label").example, "no value: an example");
 });
 
 // ── 10. Runtime: the placeholders, and the cart's lifetime ────────────────────────────────────────────────────
@@ -524,7 +548,7 @@ test("placeholders at runtime, both languages: a label made of « {text} », « 
     const mail = w.C.ctx.calls.mail.find((m) => String(m.to).includes("camille"));
     assert.ok(mail?.text?.includes(want), `${locale}: the e-mail`);
     const win = (await panel(w.C, { order: orderId })).find((b) => b.action === "saveOrder");
-    assert.ok(win.title.includes(want), `${locale}: the order window`);
+    assert.ok(win.fields.some((f) => f.value === want) && !win.title.includes(want), `${locale}: the order window`);
   }
 });
 test("the cart's lifetime: an expired cart line is dropped together with its text (when the cart is used again, and by the sweep); the text is on no other row", async () => {
