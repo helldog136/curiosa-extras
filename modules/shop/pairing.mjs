@@ -2,7 +2,7 @@
 // Read with net.mjs (the signed envelope), netaddr.mjs (is an address safe) and netroutes.mjs (the four routes).
 //
 // The three steps (a workshop S, a shop C that wants to sell its products):
-//  1. S creates an INVITE: a short code (net.mjs shortCode, kept as a hash only, 7 days, used once, 10 open at most) and a link that carries S's address and the code.
+//  1. S creates an INVITE: a short code (net.mjs shortCode, kept only SEALED with this site's own secret, 24 hours, used once, 10 open at most) and a link that carries S's address and the code.
 //  2. C pastes the link. C's server reads S's terms (`net/terms`, public, no signature) and shows them. When the person accepts, C sends `pair.commit`: its pairing id,
 //     its address, its name, the terms version it read and a COMMITMENT to its key (net.mjs commitTo). The message carries an HMAC keyed with the invite secret: only
 //     someone who holds the code can send it. S answers with its key and a fresh nonce, under the same HMAC. C then sends `pair.reveal`, signed with its key, with
@@ -20,6 +20,9 @@
 //  - A pairing request is the claim of a shop that holds the code. Its address is not proven to be its own (S does not call it back before approval): the person who
 //    approves compares the control number with the other shop by another channel.
 //  - No key rotation yet: a leaked key is revoked (`revoke`, signed with the old key) and every pairing must be made again.
+//  - The source and whole-shop pause (sourceBlocked) applies only to what is not signed by a pinned key: `pair.commit`, `pair.reveal`, and messages whose signature
+//    fails. A message signed by the pinned key is checked first and never refused because of those counters: an unknown party must not stop a shop from signalling.
+//  - Signed messages have their own limit per pairing (SIGNED_PER_HOUR, MAX_STORED_IDS): above it, only messages that close things are still applied.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const L = await import(`./lib.mjs${v}`);
@@ -28,7 +31,8 @@ const Addr = await import(`./netaddr.mjs${v}`);
 const Guard = await import(`./promoguard.mjs${v}`);
 const State = await import(`./state.mjs${v}`);
 
-export const INVITE_TTL_MS = 7 * L.DAY;
+/** An invite lasts this long (short: its code is short). */
+export const INVITE_TTL_MS = 24 * L.HOUR;
 export const MAX_OPEN_INVITES = 10;
 /** The reveal must follow the commit within this time. */
 export const FLOW_TTL_MS = 10 * L.MIN;
@@ -41,9 +45,19 @@ export const STATES = ["invited", "pending", "paired", "suspended", "ended"];
 /** Why a pairing is suspended, the most serious first. `revoke` and `keylost` are never lifted: the pairing must be made again. */
 export const HOLDS = ["revoke", "keylost", "restore", "auto", "peer", "self"];
 const FINAL_HOLDS = ["revoke", "keylost"];
-/** Messages that only close: they pass the kill switches. */
+/** Messages that only close: they pass the kill switches, and the limit of signed messages per pairing. */
 const CLOSING = new Set(["suspend", "revoke", "pair.end"]);
+/** Messages that change a state carry `seq` in their signed body: it only grows, per pairing and per direction (see nextSeq). */
+const SEQUENCED = new Set(["suspend", "revoke", "pair.end", "pair.approve"]);
+/** Final effects (a revocation, an end) cannot be undone by order: a late one still applies. The others need a `seq` greater than the last one applied. */
+const FINAL_OPS = new Set(["revoke", "pair.end"]);
+/** Signed messages one paired shop may send per hour. Above it, a message is refused with the fixed answer "limit" and counts as abuse (ABUSE_MAX). */
+export const SIGNED_PER_HOUR = 120;
+/** Message ids kept for one sending pairing (each is kept Net.MSG_ID_TTL_MS). Above it, same as SIGNED_PER_HOUR. */
+export const MAX_STORED_IDS = 2000;
 const SECRET = "netPrivateKey";
+/** A random value of this site, in the sealed secrets: the invite secrets are kept in the store only sealed with it. */
+const INSTANCE_SECRET = "netInstanceSecret";
 const SRC_NS = "netin";
 
 const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
@@ -173,6 +187,32 @@ export async function myKey(ctx, { create = false } = {}) {
   });
 }
 
+// ── This site's own secret, and the sealed invite secrets ─────────────────────────────────────────────────────
+/**
+ * A random value of this site, kept in the sealed secrets (never in the store or a backup in clear), made on first use (`create`). Unreadable (a backup restored on
+ * another server) or absent without `create`: null, and no open invite can be opened (they also expire with the restore check). → string | null
+ */
+async function instanceSecret(ctx, { create = false } = {}) {
+  return L.withLock(`${ctx.instance.key}|netsecret`, async () => {
+    const st = await ctx.api.secrets?.state?.(INSTANCE_SECRET);
+    if (st === "set") { const s = await ctx.api.secrets.get(INSTANCE_SECRET); if (s) return s; }
+    if (st === "rate-limited" || !create) return null;
+    const s = randomBytes(32).toString("base64url");
+    const set = await ctx.api.secrets?.set?.(INSTANCE_SECRET, s);
+    return set?.ok ? s : null;
+  });
+}
+/**
+ * The invite secret (the hash of the code, which the other shop computes from the code it typed) is kept in the store only XORed with HMAC(site secret, invite id).
+ * Whoever reads the store or a backup without the sealed secrets holds no value that depends on the code alone: they cannot test a guessed code, forge `pair.commit`
+ * or compute the control number of an open invite. The same function seals and opens.
+ */
+export function sealInvite(siteSecret, inviteId, hex) {
+  const mask = createHmac("sha256", String(siteSecret)).update(`curiosa:shop:net:inviteseal:v1|${inviteId}`).digest();
+  const b = Buffer.from(String(hex ?? ""), "hex");
+  return b.length === 32 && /^[0-9a-f]{64}$/.test(String(hex)) ? Buffer.from(b.map((x, i) => x ^ mask[i])).toString("hex") : null;
+}
+
 // ── Restore detection (B0 M13) ────────────────────────────────────────────────────────────────────────────────
 const SEEN = (globalThis[Symbol.for("curiosa.shop.netSeen")] ??= new Map());   // instance → the latest network event this process wrote (a restore while running sets the store back)
 /**
@@ -227,6 +267,37 @@ export async function sourceFailed(ctx, fp, now = Date.now()) {
   for (const scope of started) if (scope !== "code") await log(ctx, "shop.net.limited", { scope });
   return started;
 }
+/**
+ * A message that was NOT verified as signed by a pinned key (unknown pairing, bad signature, copy, clock). A source already paused gets the fixed "rate" answer;
+ * otherwise the failure is counted for the source and the whole shop. Never against a pairing.
+ */
+async function unverified(ctx, fp, now = Date.now()) {
+  const b = await sourceBlocked(ctx, fp, now);
+  if (b.blocked) return no("rate", { until: b.until });
+  await sourceFailed(ctx, fp, now);
+  return no();
+}
+/** Is this pairing above its limit of signed messages (per hour, or message ids kept)? */
+function overLimit(p, now) {
+  const t = p.traffic;
+  const hour = t && now - Number(t.since) < L.HOUR ? Number(t.count) : 0;
+  return hour >= SIGNED_PER_HOUR || storedIds(t, now) >= MAX_STORED_IDS;
+}
+/** Message ids kept for this pairing: counted per day, the days older than the life of an id dropped (an upper bound: rows expire within their day). */
+const firstDay = (now) => Math.floor((now - Net.MSG_ID_TTL_MS) / L.DAY);
+const storedIds = (t, now) => Object.entries(t?.idDays ?? {}).reduce((n, [d, c]) => (Number(d) >= firstDay(now) ? n + Number(c) : n), 0);
+/** Count one accepted signed message (and one id row when it is new). */
+function counted(x, fresh, now) {
+  const t = x.traffic ?? {};
+  const inHour = t.since && now - Number(t.since) < L.HOUR;
+  const idDays = Object.fromEntries(Object.entries(t.idDays ?? {}).filter(([d]) => Number(d) >= firstDay(now)));
+  const today = String(Math.floor(now / L.DAY));
+  if (fresh) idDays[today] = Number(idDays[today] ?? 0) + 1;
+  return { ...x, traffic: { since: inHour ? Number(t.since) : now, count: inHour ? Number(t.count) + 1 : 1, idDays } };
+}
+/** A nonce store that reads but never writes: used above the limit, so a flood of signed messages adds no row. */
+const readOnly = (store) => ({ get: store.get, put: async () => {} });
+
 /**
  * A signed message from the pinned key that is refused for its CONTENT (an id reused for other content, a body that breaks the rules): only the paired shop could
  * have made it. ABUSE_MAX of them in an hour suspend the pairing (hold `auto`, lifted by a person after checking).
@@ -283,9 +354,11 @@ export async function createInvite(ctx, now = Date.now()) {
     if ((await openInvites(ctx, now)).length >= MAX_OPEN_INVITES) return { ok: false, reason: "too_many" };
     const key = await myKey(ctx, { create: true });
     if (!key.ok) return { ok: false, reason: key.reason };
+    const site = await instanceSecret(ctx, { create: true });
+    if (!site) return { ok: false, reason: "secrets" };
     const code = Net.shortCode();
     const id = newPairingId();
-    await ctx.api.store.add("invites", { id, codeHash: Net.hashCode(code), expiresAt: now + INVITE_TTL_MS, usedAt: null, createdAt: now }, { key: id });
+    await ctx.api.store.add("invites", { id, codeSeal: sealInvite(site, id, Net.hashCode(code)), expiresAt: now + INVITE_TTL_MS, usedAt: null, createdAt: now }, { key: id });
     await log(ctx, "shop.net.invited");
     await touchClock(ctx, now);
     return { ok: true, code, link: `${myBase(ctx)}/net/terms#${code}`, expiresAt: now + INVITE_TTL_MS };
@@ -313,13 +386,16 @@ export function parseInvite(text, codeText) {
 
 // ── HMAC of the unsigned pairing step ─────────────────────────────────────────────────────────────────────────
 const MAC_DOMAIN = "curiosa:shop:net:pairmac:v1";
-/** The invite secret: the stored hash of the code (both sides can compute it: S stored it, C typed the code). */
+/** The invite secret: the hash of the code (C computes it from the code it typed; S opens it from the sealed copy in its store, see sealInvite). */
 const secretOf = (code) => Net.hashCode(code);
 export const macOf = (secret, msg) => createHmac("sha256", secret).update(`${MAC_DOMAIN}|${Net.canonicalJson({ v: msg.v, op: msg.op, ts: msg.ts, nonce: msg.nonce, body: msg.body })}`).digest("hex");
 function macMessage(secret, op, body, now) {
   const m = { v: Net.VERSION, op, ts: now, nonce: Net.newNonce(), body };
   return { ...m, mac: macOf(secret, m) };
 }
+
+/** The next `seq` this shop signs for a pairing: greater than the last one, and at least the clock (a restored store never sends a number already used). */
+const nextSeq = (p, now) => Math.max((Number(p?.outSeq) || 0) + 1, now);
 
 // ── Outgoing requests ─────────────────────────────────────────────────────────────────────────────────────────
 const NET_OPTS = { method: "POST", timeoutMs: 8000, maxBytes: 64 * 1024, retry: 0 };
@@ -343,6 +419,10 @@ export async function sendSigned(ctx, p, route, op, body, now = Date.now()) {
   if (!g.open) return { ok: false, reason: "closed", level: g.level };
   const key = await myKey(ctx);
   if (!key.ok) return { ok: false, reason: key.reason };
+  if (SEQUENCED.has(op)) {
+    const q = await change(ctx, p.id, (x) => ({ ...x, outSeq: nextSeq(x, now) }));
+    body = { ...body, seq: q?.outSeq ?? nextSeq(p, now) };
+  }
   const env = Net.makeEnvelope({ op, from: p.id, to: p.peerId, body, privateKey: key.privateKey, now });
   const r = await post(ctx, p.peerUrl, route, env);
   if (!r.ok) return r;
@@ -504,7 +584,8 @@ export async function onCommit(ctx, msg, fp, now = Date.now()) {
   const terms = await workshopTerms(ctx);
   if (!terms) return no("closed");
   // the invite whose secret makes this HMAC (at most 10 are open: each one is tried, in constant time)
-  const invite = (await openInvites(ctx, now)).find((i) => sameHex(macOf(i.codeHash, msg), msg.mac));
+  const site = await instanceSecret(ctx);
+  const invite = site ? (await openInvites(ctx, now)).map((i) => ({ ...i, secret: sealInvite(site, i.id, i.codeSeal) })).find((i) => i.secret && sameHex(macOf(i.secret, msg), msg.mac)) : null;
   if (!invite) { await sourceFailed(ctx, fp, now); return no(); }
   const c = msg.body.client, nonce = await Net.claimNonce(ctx, nonceStore(ctx), msg.nonce, now);
   if (!nonce.ok) return no(nonce.reason === "single_server" ? "unavailable" : "refused");
@@ -529,7 +610,7 @@ export async function onCommit(ctx, msg, fp, now = Date.now()) {
     termsVersionAccepted: terms.version, settlementMode: msg.body.settlementMode, state: "invited", suspendedBy: null, holds: {}, createdAt: now, flowExpiresAt: now + FLOW_TTL_MS, myNonce: nS });
   await touchClock(ctx, now);
   const answer = { v: Net.VERSION, op: "pair.commit.ok", ts: now, nonce: Net.newNonce(), body: { supplier: { id, key: key.publicKey, nonce: nS }, req: msg.mac } };
-  return { ok: true, json: { ...answer, mac: macOf(invite.codeHash, answer) } };
+  return { ok: true, json: { ...answer, mac: macOf(invite.secret, answer) } };
 }
 
 /** `pair.reveal` (signed by the key that was committed to). */
@@ -546,9 +627,11 @@ async function onReveal(ctx, env, fp, now) {
   const vr = await Net.verify(env, { ctx, pairing: { self: p.id, peer: p.peerId, peerPublicKey: b.key }, nonceStore: nonceStore(ctx), now });
   if (!vr.ok) { await sourceFailed(ctx, fp, now); return no(vr.reason === "single_server" ? "unavailable" : "refused"); }
   const inv = await ctx.api.store.getByKey("invites", p.inviteId);
+  const site = await instanceSecret(ctx);
+  const secret = site && inv?.data?.codeSeal ? sealInvite(site, p.inviteId, inv.data.codeSeal) : null;
   const key = await myKey(ctx);
-  if (!inv?.data?.codeHash || !key.ok) return no("unavailable");
-  const control = Net.controlNumber(inv.data.codeHash, { supplier: { id: p.id, key: key.publicKey, nonce: p.myNonce }, client: { id: p.peerId, key: b.key, nonce: b.nonce }, termsVersion: p.termsVersionAccepted });
+  if (!secret || !key.ok) return no("unavailable");
+  const control = Net.controlNumber(secret, { supplier: { id: p.id, key: key.publicKey, nonce: p.myNonce }, client: { id: p.peerId, key: b.key, nonce: b.nonce }, termsVersion: p.termsVersionAccepted });
   const done = await change(ctx, p.id, (x) => (x.state === "invited" ? { ...x, state: "pending", peerKey: b.key, peerNonce: b.nonce, control, flowExpiresAt: null } : null));
   if (done?.state !== "pending") return no();
   await log(ctx, "shop.net.requested", { pairing: p.id });
@@ -558,42 +641,54 @@ async function onReveal(ctx, env, fp, now) {
 
 /**
  * A signed message on a pinned pairing: `pair.approve`, `pair.end`, `pair.ping` (route `pair`), `suspend` (route `suspend`), `revoke` (route `revoke`).
- * Order: the pairing named by `to` must exist with this `from` and a pinned key (else: source limit), verify (else: source limit, NEVER the pairing), the id register
- * (scoped by the sending pairing), the kill switches, then the effect. Every effect here only sets a state, so a duplicate (a retry already handled) is applied again
- * rather than skipped: nothing is lost when the process stops between the register and the effect.
+ * Order: the pairing named by `to` must exist with this `from` and a pinned key, then the signature (cheap). Anything not verified goes to the source limit
+ * (unverified: a paused source gets "rate"), NEVER the pairing. A VERIFIED message is never refused because of the source or whole-shop counters.
+ * Then the limit of this pairing (SIGNED_PER_HOUR, MAX_STORED_IDS: above it only closing messages pass, and nothing is stored), the id register (scoped by the
+ * sending pairing), the kill switches, the order of `seq`, then the effect. Every effect only sets a state, so a duplicate (a retry already handled) is applied
+ * again rather than skipped: nothing is lost when the process stops between the register and the effect.
  */
 export async function onSigned(ctx, env, fp, route, now = Date.now()) {
   if (route === "pair" && env.op === "pair.reveal") return onReveal(ctx, env, fp, now);
   const ops = { pair: ["pair.approve", "pair.end", "pair.ping"], suspend: ["suspend"], revoke: ["revoke"] }[route] ?? [];
   const p = typeof env.to === "string" ? await getPairing(ctx, env.to) : null;
-  if (!p || p.peerId !== env.from || !p.peerKey || p.state === "ended") { await sourceFailed(ctx, fp, now); return no(); }
-  const vr = await Net.verify(env, { ctx, pairing: pinOf(p), nonceStore: nonceStore(ctx), now });
+  if (!p || p.peerId !== env.from || !p.peerKey || p.state === "ended") return unverified(ctx, fp, now);
+  const over = overLimit(p, now);
+  const vr = await Net.verify(env, { ctx, pairing: pinOf(p), nonceStore: over ? readOnly(nonceStore(ctx)) : nonceStore(ctx), now });
   if (!vr.ok) {
     if (vr.reason === "single_server") return no("unavailable");
-    await sourceFailed(ctx, fp, now);   // a copy, a bad clock, a bad signature: maybe not the paired shop at all
-    return no();
+    return unverified(ctx, fp, now);   // a copy, a bad clock, a bad signature: maybe not the paired shop at all
   }
   // from here on only the paired shop could have made this message
-  const claim = await Net.claimMessage(messageStore(ctx, env.from), env.id, env.digest, { ctx, scope: env.from, now });
-  if (!claim.ok) { await abused(ctx, p.id, now); return no(); }
   if (!ops.includes(env.op)) { await abused(ctx, p.id, now); return no(); }
+  if (over && !CLOSING.has(env.op)) { await abused(ctx, p.id, now); return no("limit"); }
+  if (!over) {
+    const claim = await Net.claimMessage(messageStore(ctx, env.from), env.id, env.digest, { ctx, scope: env.from, now });
+    if (!claim.ok) { await abused(ctx, p.id, now); return no(); }
+    await change(ctx, p.id, (x) => counted(x, claim.fresh, now));
+  }
   const g = await gateFor(ctx, p, env.op);
   if (!g.open) return no("closed");
+  const b = env.body;
+  if (SEQUENCED.has(env.op)) {
+    // `seq` only grows (nextSeq); at most the clock window ahead, so a message can never push it far into the future
+    if (!Number.isSafeInteger(b.seq) || b.seq < 1 || b.seq > now + Net.WINDOW_MS) { await abused(ctx, p.id, now); return no(); }
+    if (!FINAL_OPS.has(env.op) && b.seq <= (Number(p.inSeq) || 0)) return no();   // older than a state already applied: a late or replayed message changes nothing
+  }
   const key = await myKey(ctx);
   if (!key.ok) return no("unavailable");
   const reply = (body) => ({ ok: true, json: Net.makeResponse(env, { op: `${env.op}.ok`, body, privateKey: key.privateKey, now }) });
-  const b = env.body;
+  const seqOf = (y) => (SEQUENCED.has(env.op) ? { inSeq: Math.max(Number(y.inSeq) || 0, b.seq) } : {});
   let out;
   switch (env.op) {
     case "pair.approve": {
       if (p.role !== "client" || !["pending", "paired"].includes(p.state)) { await abused(ctx, p.id, now); return no(); }
-      const x = await change(ctx, p.id, (y) => (y.state === "pending" ? { ...y, state: "paired", pairedAt: now } : null));
+      const x = await change(ctx, p.id, (y) => (y.state === "pending" ? { ...y, ...seqOf(y), state: "paired", pairedAt: now } : { ...y, ...seqOf(y) }));
       if (x?.state === "paired" && p.state === "pending") await log(ctx, "shop.net.paired", { pairing: p.id });
       out = reply({ state: "paired" });
       break;
     }
     case "pair.end": {
-      await change(ctx, p.id, (y) => (y.state === "ended" ? null : { ...y, state: "ended", endedAt: now }));
+      await change(ctx, p.id, (y) => (y.state === "ended" ? null : { ...y, ...seqOf(y), state: "ended", endedAt: now }));
       await log(ctx, "shop.net.ended", { pairing: p.id });
       out = reply({ state: "ended" });
       break;
@@ -601,13 +696,14 @@ export async function onSigned(ctx, env, fp, route, now = Date.now()) {
     case "pair.ping": out = reply({ pong: true }); break;
     case "suspend": {
       if (typeof b.suspended !== "boolean" || !["paired", "suspended"].includes(p.state)) { await abused(ctx, p.id, now); return no(); }
-      const x = await change(ctx, p.id, (y) => settle({ ...y, holds: { ...y.holds, peer: b.suspended } }));
-      if (Boolean(p.holds?.peer) !== b.suspended) await log(ctx, b.suspended ? "shop.net.suspended" : "shop.net.resumed", b.suspended ? { pairing: p.id, by: "peer" } : { pairing: p.id });
+      // the order is checked again under the lock: two messages handled at once apply in the order of their seq
+      const x = await change(ctx, p.id, (y) => (b.seq <= (Number(y.inSeq) || 0) ? null : settle({ ...y, ...seqOf(y), holds: { ...y.holds, peer: b.suspended } })));
+      if (Boolean(p.holds?.peer) !== b.suspended && x?.inSeq === b.seq) await log(ctx, b.suspended ? "shop.net.suspended" : "shop.net.resumed", b.suspended ? { pairing: p.id, by: "peer" } : { pairing: p.id });
       out = reply({ state: x.state });
       break;
     }
     case "revoke": {
-      const x = await change(ctx, p.id, (y) => (y.state === "pending" || y.state === "invited" ? { ...y, state: "ended", endedAt: now } : settle({ ...y, holds: { ...y.holds, revoke: true } })));
+      const x = await change(ctx, p.id, (y) => (y.state === "pending" || y.state === "invited" ? { ...y, ...seqOf(y), state: "ended", endedAt: now } : settle({ ...y, ...seqOf(y), holds: { ...y.holds, revoke: true } })));
       if (!p.holds?.revoke) await log(ctx, "shop.net.suspended", { pairing: p.id, by: "revoke" });
       out = reply({ state: x.state });
       break;
