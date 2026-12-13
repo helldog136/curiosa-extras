@@ -84,6 +84,17 @@ export async function noteOwner(ctx, order, event, now = Date.now()) {
   } catch { /* the digest is a courtesy */ }
 }
 
+/**
+ * One e-mail to the owner that asks for an action (a network order to accept): a fixed subject and a link, never a customer detail. Once per `key`. Off with `notifyOwner`.
+ */
+export async function ownerNotice(ctx, key, subjectKey, bodyKey, vars = {}, now = Date.now()) {
+  try {
+    if (ctx.setting("notifyOwner") === false) return { ok: false, reason: "off" };
+    const lang = ctx.defaultLocale || "en", all = { site: await siteName(ctx), ...vars };
+    return await enqueue(ctx, { kind: "owner", orderId: key, key, to: "owner", subject: await say(ctx, lang, subjectKey, all), text: await say(ctx, lang, bodyKey, all) }, now);
+  } catch { return { ok: false, reason: "error" }; }
+}
+
 // ── The owner's digest ──────────────────────────────────────────────────────────────────────────────────────────
 async function mailState(ctx) {
   const r = await ctx.api.store.getByKey("mailstate", "s");

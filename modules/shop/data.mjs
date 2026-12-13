@@ -75,6 +75,7 @@ function netLookOf(n) {
   const z = n.zone, bp = (v) => Number.isSafeInteger(v) && v >= 0 && v <= 10_000;
   if (z && typeof z === "object" && [z.x, z.y, z.w, z.h].every(bp) && z.w > 0 && z.h > 0 && z.x + z.w <= 10_000 && z.y + z.h <= 10_000) out.zone = { x: z.x, y: z.y, w: z.w, h: z.h };
   if (typeof n.visual === "string" && VISUAL_URL.test(n.visual)) out.visual = n.visual;
+  if (n.rights === true) out.rights = true;   // the person said, when creating it, that they may have this visual printed (sent with every network order)
   return out;
 }
 const wholeOrNaN = (v) => (typeof v === "number" ? v : typeof v === "string" && /^\d{1,9}$/.test(v.trim()) ? Number(v) : NaN);
@@ -197,6 +198,21 @@ export async function createCart(ctx, token, expiresAt, now) {
 export async function saveCart(ctx, cart) {
   const { id, at, ...data } = cart;
   return ctx.api.store.update(id, data);   // `key` omitted = unchanged
+}
+
+/**
+ * Is a file of this shop still used by a product (its photos, its workshop template, its visual) other than `exceptProduct`, or by an order line (the visual a network
+ * order announces)? A claimed file is removed only when nothing uses it any more: two products may share one visual.
+ */
+export async function fileInUse(ctx, src, { exceptProduct = null } = {}) {
+  if (typeof src !== "string" || !src) return false;
+  for (const p of await listProducts(ctx)) {
+    if (p.id === exceptProduct) continue;
+    if ((p.photos ?? []).some((x) => x.src === src) || p.supplier?.templateUrl === src || p.net?.visual === src) return true;
+  }
+  let used = false;
+  await eachOrder(ctx, (o) => { if (o.lines.some((l) => l.net?.visual === src)) { used = true; return false; } return true; });
+  return used;
 }
 
 // ── Orders ─────────────────────────────────────────────────────────────────────────────────────────────────────

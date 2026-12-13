@@ -25,6 +25,10 @@ const one = (x) => (typeof x === "string" ? x : Array.isArray(x) ? String(x[0] ?
 const fail = (ctx, key) => ({ error: ctx.t(key) });
 const centsToText = (c) => `${Math.floor(c / 100)}.${String(c % 100).padStart(2, "0")}`;
 const money = (ctx, c) => L.formatMoney(c, L.currencyOf(ctx), ctx.locale);
+/** The floor error, ONE sentence under the price: the minimum and an example (the minimum rounded up to a whole unit), both in the site's own number format. */
+export const floorError = (ctx, floor) => ctx.t("errNetFloor", { min: money(ctx, floor), example: money(ctx, Math.ceil(floor / 100) * 100) });
+/** A number in the person's own format (« 99,99 » in French), for the bounds a help sentence says. */
+const numText = (ctx, n) => new Intl.NumberFormat(ctx.locale, { maximumFractionDigits: 2 }).format(n);
 const TOKEN = /^[a-z2-7]{16}$/;
 /** Workshops shown at once on the list (each is one signed question). */
 const MAX_WORKSHOPS = 5;
@@ -144,10 +148,12 @@ async function makeDialog(ctx, list, pick, here) {
       { name: "pick", kind: "hidden", value: pick },
       { name: "proposed", kind: "hidden", value: centsToText(s.proposed) },
       { name: "visual", label: ctx.t("makeFVisual"), kind: "gallery", accept: ["image"], max: 1, min: 1, required: true, value: "[]", help: ctx.t("makeVisualHelp") },
-      { name: "price", label: ctx.t("makeFPrice"), kind: "number", min: 0.01, max: L.LIMITS.maxPrice / 100, step: 0.01, unit: L.currencyOf(ctx), required: true, value: centsToText(s.proposed), help },
+      // No `min`/`max` on the field: the core would write them in one notation for every language; the help says the minimum in the site's format, the action checks it.
+      { name: "price", label: ctx.t("makeFPrice"), kind: "number", unit: L.currencyOf(ctx), required: true, value: centsToText(s.proposed), help },
+      { name: "rights", label: ctx.t("makeFRights"), kind: "switch", required: true, value: "" },
       { name: "title", label: ctx.t("fTitle"), value: L.clean(title, L.LIMITS.title), example: ctx.t("exTitle"), folded: true },
       { name: "description", label: ctx.t("fDescription"), kind: "textarea", value: "", example: ctx.t("makeExDescription"), folded: true },
-      { name: "margin", label: ctx.t("makeFMargin"), kind: "number", min: 0, max: D.MAX_MARGIN_BP / 100, step: 0.01, unit: "%", value: marginText(D.DEFAULT_MARGIN_BP), help: ctx.t("makeMarginHelp"), folded: true },
+      { name: "margin", label: ctx.t("makeFMargin"), kind: "number", unit: "%", value: marginText(D.DEFAULT_MARGIN_BP), help: ctx.t("makeMarginHelp", { max: numText(ctx, D.MAX_MARGIN_BP / 100) }), folded: true },
     ],
   }];
 }
@@ -178,7 +184,7 @@ export async function previewPage(ctx, id) {
   if (p.status !== "published") {
     const f = await NP.productFloor(ctx, p);
     if (!f.ok) blocks.push({ type: "banner", tone: "warning", text: ctx.t(floorKey(f.reason)), href: f.reason === "fees" || f.reason === "impossible" ? "?tab=settings" : f.reason === "terms" ? PA.HERE : `?edit=${p.id}` });
-    else if (D.netOf(p).held || p.variants[0].price < f.floor) blocks.push({ type: "banner", tone: "warning", text: ctx.t("errNetFloor", { min: money(ctx, f.floor) }), href: `?edit=${p.id}` });
+    else if (D.netOf(p).held || p.variants[0].price < f.floor) blocks.push({ type: "banner", tone: "warning", text: floorError(ctx, f.floor), href: `?edit=${p.id}` });
     else blocks.push({ type: "adminForm", touch: true, action: "setPublished", submitLabel: ctx.t("makePublish"), fields: [{ name: "id", kind: "hidden", value: p.id }, { name: "enabled", kind: "hidden", value: "1" }] });
   }
   blocks.push(back);
@@ -201,10 +207,12 @@ export const actions = {
     const photos = D.parsePhotos(values.visual);
     const visual = photos.ok && photos.list.length === 1 && D.VISUAL_URL.test(photos.list[0].src) ? photos.list[0].src : null;
     if (!visual) errors.visual = ctx.t("makeErrVisual");
+    // The person says the visual is theirs to print: every network order of this product carries it (netorder.mjs `artworkRights`).
+    if (values.rights !== "on") errors.rights = ctx.t("makeErrRights");
     const marginBp = values.margin === undefined || String(values.margin).trim() === "" ? D.DEFAULT_MARGIN_BP : parseMarginBp(values.margin);
     if (marginBp === null) errors.margin = ctx.t("makeErrMargin");
     const typed = L.parseMoney(values.price);
-    if (!typed) errors.price = ctx.t("err_price");
+    if (!typed || typed > L.LIMITS.maxPrice) errors.price = ctx.t("err_price");
     if (Object.keys(errors).length) return { errors };
     const q = await quoteOf(ctx, x);
     if (!q.ok) return fail(ctx, q.reason === "terms" ? "errNetTermsReview" : "makeQuoteFailed");
@@ -218,11 +226,11 @@ export const actions = {
     const product = {
       ...base.value, marginBp, status: "draft",
       source: { name: L.clean(q.pairing.peerName || PA.hostOf(q.pairing.peerUrl), L.LIMITS.name), url: q.pairing.peerUrl, origin: "workshop" },
-      net: { pairing: x.pairing, productId: x.item.productId, variantId: x.variantId, quote: q.quote, held: "", templateUrl: x.item.templateUrl, zone: x.item.zone, visual },
+      net: { pairing: x.pairing, productId: x.item.productId, variantId: x.variantId, quote: q.quote, held: "", templateUrl: x.item.templateUrl, zone: x.item.zone, visual, rights: true },
     };
     // Never at a loss: the same floor as the product window, the cart and the checkout.
     const f = await NP.productFloor(ctx, product);
-    if (f.ok && price < f.floor) return { errors: { price: ctx.t("errNetFloor", { min: money(ctx, f.floor) }) } };
+    if (f.ok && price < f.floor) return { errors: { price: floorError(ctx, f.floor) } };
     if (!f.ok && f.reason !== "fees") return { errors: { price: ctx.t(floorKey(f.reason)) } };
     // The visual is kept (claimed) by the shop, or said under its field; it leaves with the product (admin.mjs deleteProduct).
     const c = await ctx.api.files.claim(visual);

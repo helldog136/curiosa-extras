@@ -358,9 +358,8 @@ test("saving the price of a workshop product: the sentence under the field says 
   const floor = Money.floorCents({ unit: 1000, ship: 1000, fees: Money.parseFees(FEES), vat: 0 });   // the seller does not charge VAT (SELLER: franchise)
   const save = (price, extra = {}) => Admin.adminActions.saveProduct.run(C.ctx, { id, title: "Tote by the workshop", price, stockMode: "unlimited", published: "on", ...extra });
   const low = await save("20.00");
-  assert.equal(low.errors.price, EN.errNetFloor.replace("{min}", `€${(floor / 100).toFixed(2)}`));
-  assert.match(low.errors.price, /workshop price, shipping, worst-case payment fees and VAT, discounts included/);
-  assert.match(FR.errNetFloor, /prix de l'atelier, port, frais de paiement au pire et TVA, réductions comprises/);
+  assert.equal(low.errors.price, EN.errNetFloor.replace("{min}", `€${(floor / 100).toFixed(2)}`).replace("{example}", `€${(Math.ceil(floor / 100)).toFixed(2)}`));
+  assert.ok(low.errors.price.split(/\s+/).length <= 20, "one short sentence: the minimum and an example (R13, R22)");
   assert.ok((await save((floor / 100).toFixed(2))).ok, "at the floor exactly: accepted");
   // VAT on: the floor goes up with the product's rate
   const seller = C.ctx.api.store.dump("config").find((x) => x.key === "seller");
@@ -393,7 +392,7 @@ test("cart and checkout: a 100 % code or a fixed code bigger than the margin nev
     const r = await O.checkout(C.ctx, add.token, { firstName: "Camille", lastName: "Lune", email: "camille@example.org", address: "1 Example street, 1000 Brussels", terms: TERMS_ID });
     assert.equal(r.ok, true, JSON.stringify(r.errors ?? r.reason));
     assert.equal(r.order.total, floor, `${code}: paid = the floor`);
-    assert.deepEqual(r.order.lines[0].net, { pairing: c, productId: pid, variantId: "v1", currency: "EUR", quote: q.quote }, "the frozen quote and its currency are copied, never computed again");
+    assert.deepEqual(r.order.lines[0].net, { pairing: c, productId: pid, variantId: "v1", currency: "EUR", quote: q.quote, visual: "", rights: false }, "the frozen quote and its currency are copied, never computed again");
   }
 });
 test("checkout re-reads the frozen quote: an expired quote or a product paused for a price change is refused before anything is taken", async () => {
@@ -488,7 +487,7 @@ test("manifest: the fees setting has no default and an example; the task « Work
   for (const lang of ["en", "fr"]) { assert.ok(f.label[lang].length <= 60 && !/:\s*$/.test(f.label[lang])); assert.ok(f.help[lang].length <= 60); }
   const task = manifest.dashboard.tasks.find((t) => t.id === "workshop-price");
   assert.equal(task.right, "manage");
-  assert.deepEqual(manifest.rights.map((r) => r.id), ["manage", "email.view", "setup", "supplier.manage", "network.pair"]);
+  assert.deepEqual(manifest.rights.map((r) => r.id), ["manage", "email.view", "setup", "supplier.manage", "network.pair", "network.orders"]);
   assert.ok(manifest.logEvents.some((e) => e.key === "shop.net.paused"));
   assert.equal(Admin.adminActions.saveProduct.right ?? "manage", "manage");
 });

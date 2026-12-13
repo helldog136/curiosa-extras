@@ -14,6 +14,7 @@ const { LIMITS, DAY, retentionDaysOf, newToken, withLock } = await import(`./lib
 const D = await import(`./data.mjs${v}`);
 const R = await import(`./refunds.mjs${v}`);
 const Promo = await import(`./promo.mjs${v}`);
+const netOrders = () => import(`./netorder.mjs${v}`);   // read when needed (netorder → pairing → state → payments → refunds): a network order still waiting to leave holds the delivery address: it goes with the order's data; the workshop's own erasure
 
 /** States that end an order. */
 export const ENDED = ["delivered", "cancelled", "expired"];
@@ -66,6 +67,7 @@ async function eraseNow(ctx, orderId, { now = Date.now(), manual = false } = {})
   // A new, never shown tracking token: the old private link stops working. The data and the key change in ONE write.
   if (!(await D.rotateOrderToken(ctx, { id, ...next }, newToken()))) return { ok: false, reason: "unknown" };
   await dropOutbox(ctx, id);
+  await (await netOrders()).dropForOrder(ctx, id);
   if (order.promoUseId) await Promo.forgetPerson(ctx, order.promoUseId);   // the key made from the e-mail address goes with it; the code, the date and the amount stay
   return { ok: true, erased: true };
 }
@@ -93,5 +95,6 @@ export async function runRetention(ctx, now = Date.now()) {
     return true;
   });
   if (erased) await ctx.api.log?.write?.({ action: "shop.erased", data: { orders: erased } });   // never throws; how many, never whose
+  await (await netOrders()).runRetention(ctx, now);   // the workshop: the customer's name and address of the network orders that ended, then a receipt to the shop that sold
   return { erased, scanned };
 }
