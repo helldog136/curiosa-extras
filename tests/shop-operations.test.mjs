@@ -157,7 +157,7 @@ test("the pause is said once in the core journal, with no personal data, and say
   assert.deepEqual(ctx.calls.log.map((l) => l.action), ["shop.paused", "shop.reopened"]);
   assert.ok(ctx.calls.log.every((l) => Object.keys(l.data).length === 0 && l.target === ""), "nothing but the event: no data, no target");
   const declared = manifest.logEvents.map((e) => e.key);
-  assert.deepEqual(declared.sort(), ["shop.erased", "shop.paused", "shop.promo.blocked", "shop.promo.dates", "shop.promo.exhausted", "shop.promo.oneserver", "shop.promo.person", "shop.promo.unknown", "shop.promo.unusable", "shop.promo.used", "shop.refunded", "shop.reopened"]);
+  assert.deepEqual(declared.sort(), ["shop.erased", "shop.net.ended", "shop.net.invited", "shop.net.keylost", "shop.net.limited", "shop.net.paired", "shop.net.requested", "shop.net.restored", "shop.net.resumed", "shop.net.revoked", "shop.net.suspended", "shop.paused", "shop.promo.blocked", "shop.promo.dates", "shop.promo.exhausted", "shop.promo.oneserver", "shop.promo.person", "shop.promo.unknown", "shop.promo.unusable", "shop.promo.used", "shop.refunded", "shop.reopened"]);
   for (const e of manifest.logEvents) { assert.ok(e.label.en && e.label.fr); if (e.key === "shop.paused" || e.key === "shop.reopened") assert.equal(e.fields, undefined); }
 });
 
@@ -286,7 +286,8 @@ test("rights: each action asks for a right the module declares; managing keeps t
   for (const name of Object.keys(def.adminActions)) assert.equal(may(admin, name), true, `Administration: ${name}`);
   for (const name of Object.keys(def.adminActions)) assert.equal(may(editor, name), false, `Editorial role without the rights: ${name}`);
   for (const name of Object.keys(def.adminActions)) assert.equal(may(reader, name), false, `a custom role with only the right to open: ${name}`);
-  for (const name of Object.keys(def.adminActions)) assert.equal(may(manager, name), ![...SUPPLIER, "saveSeller", "savePayment", "saveLegal", "refund", "eraseNow"].includes(name), `a custom role with the single right « manage »: ${name}`);
+  const pairing = (name) => def.adminActions[name].right === "network.pair";   // the shop network: its own sensitive right (tests/shop-pairing.test.mjs)
+  for (const name of Object.keys(def.adminActions)) assert.equal(may(manager, name), ![...SUPPLIER, "saveSeller", "savePayment", "saveLegal", "refund", "eraseNow"].includes(name) && !pairing(name), `a custom role with the single right « manage »: ${name}`);
   for (const name of Object.keys(def.adminActions)) assert.equal(may(setter, name), ["saveSeller", "savePayment", "saveLegal", "refund", "eraseNow"].includes(name), `a custom role with the single right « set up »: ${name}`);
 });
 test("rights: the page shows each person only what they can use, and a refusal says who can help", async () => {

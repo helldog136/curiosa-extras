@@ -16,6 +16,7 @@ const Ret = await import(`./retention.mjs${v}`);
 const PA = await import(`./promoadmin.mjs${v}`);
 const SA = await import(`./supplieradmin.mjs${v}`);
 const Sup = await import(`./supplier.mjs${v}`);
+const NA = await import(`./netadmin.mjs${v}`);   // the shop network: pairing actions (no screen yet)
 
 const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
 const one = (x) => (typeof x === "string" ? x : Array.isArray(x) ? String(x[0] ?? "") : "");
@@ -681,6 +682,8 @@ actions.refund = async (ctx, values) => {
   return fail(ctx, r.reason === "unknown" ? "notFound" : `errRefund_${r.reason}`);
 };
 Object.assign(actions, PA.actions, SA.actions);   // the discount-code screen: create / change, preview, switch, delete (all asked of the right to manage the shop)
+for (const name of Object.keys(NA.actions)) RIGHT[name] = "network.pair";   // the shop network: the sensitive right of the Administration (no screen yet, see netadmin.mjs)
+Object.assign(actions, NA.actions);
 export const adminActions = Object.fromEntries(Object.entries(actions).map(([name, run]) => [name, { right: RIGHT[name] ?? "manage", run }]));
 export async function adminBadge(ctx) {
   return (await D.listOrders(ctx)).filter((o) => o.state === "paid" || o.state === "paid_to_resolve" || o.flag || R.secondDue(o)).length;
