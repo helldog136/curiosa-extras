@@ -102,11 +102,14 @@ export async function makePage(ctx, q) {
   // A workshop that does not answer: one fixed sentence (never its own words) and ONE way forward, asking again.
   for (const x of list.problems) blocks.push({ type: "markdown", text: ctx.t(x.closed ? "makeClosed" : "makeUnreachable", { name: PA.mdText(x.name) }) }, { type: "links", touch: true, items: [{ label: ctx.t("makeRetry"), href: q.w ? `?make=1&w=${one(q.w)}&at=${one(q.at)}` : "?make=1" }] });
   if (!list.problems.length || list.items.length) {
-    const several = list.several && new Set(list.items.map((x) => x.pairing)).size > 1;
+    // T-082: two ready workshops or more: the workshop of each line is a written and coloured pill, with its quick filter (R30); one workshop: nothing to tell apart (R14).
+    // A workshop that does not answer has its own line above (a fixed sentence and « Ask again »), and never hides the others; a suspended one is not asked.
+    const several = list.several;
     blocks.push({
       type: "table", touch: true, columns: [ctx.t("makeColProduct"), ctx.t("makeColPrice"), ...(several ? [ctx.t("makeColWorkshop")] : [])], searchable: true, truncate: [0], pageSize: 50,
+      ...(several ? { filters: [{ column: 2 }] } : {}),
       empty: ctx.t("makeEmpty"), rowIds: list.items.map((_, i) => String(i)),
-      rows: list.items.map((x) => [x.label ? `${x.item.title} (${x.label})` : x.item.title, money(ctx, x.unitCents), ...(several ? [x.workshop] : [])]),
+      rows: list.items.map((x) => [x.label ? `${x.item.title} (${x.label})` : x.item.title, money(ctx, x.unitCents), ...(several ? [{ text: x.workshop, badge: "info" }] : [])]),
       rowActions: [{ label: ctx.t("makeChoose"), href: `${here}&pick={id}`, presentation: "dialog" }],
     });
   }

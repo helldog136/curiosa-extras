@@ -85,12 +85,19 @@ async function overview(ctx, q = {}) {
   if (!products.length) {
     // The first time: ONE empty state (no second card, no second "Add a product"): the main action is the button above, the example is one click and puts a paused sample product in the list.
     blocks.push(manage ? { type: "adminForm", touch: true, action: "addExample", title: ctx.t("productsEmpty"), submitLabel: ctx.t("addExample"), submitStyle: "secondary", fields: [{ name: "id", kind: "hidden", value: "" }] } : { type: "markdown", text: ctx.t("productsEmpty") });
-  } else blocks.push({
-    type: "table", touch: true, columns: [ctx.t("colProduct"), ctx.t("colPrice"), ctx.t("colStock"), ctx.t("colStatus")], searchable: true, filters: [{ column: 3 }], truncate: [0], pageSize: 50,
+  } else {
+    // T-082: where each product comes from, once the list mixes origins (the shop's own and a workshop, or two workshops): a written and coloured pill, its quick
+    // filter next to the status filter (R30); with one origin only, nothing tells the lines apart, so there is no column (R14). The live search reads it too.
+    const origin = (p) => { const by = D.sourceOf(p); return by ? { text: ctx.t("madeBy", { name: by.name }), badge: "info" } : { text: ctx.t("originMine"), badge: "neutral" }; };
+    const mixed = new Set(products.map((p) => origin(p).text)).size > 1;
+    blocks.push({
+    type: "table", touch: true, columns: [ctx.t("colProduct"), ...(mixed ? [ctx.t("colOrigin")] : []), ctx.t("colPrice"), ctx.t("colStock"), ctx.t("colStatus")], searchable: true,
+    filters: [{ column: mixed ? 4 : 3 }, ...(mixed ? [{ column: 1 }] : [])], truncate: [0], pageSize: 50,
     rowIds: products.map((p) => p.id),
-    rows: products.map((p) => productRow(ctx, p, stockOf, currency, manage, low)),
+    rows: products.map((p) => { const r = productRow(ctx, p, stockOf, currency, manage, low); return mixed ? [r[0], origin(p), ...r.slice(1)] : r; }),
     rowActions: [...(manage ? [{ label: ctx.t("edit"), href: "?edit={id}", presentation: "dialog" }, { label: ctx.t("variantsAction"), href: "?variants={id}", inMenu: true }] : []), ...SA.rowAction(ctx, await Sup.isEnabled(ctx))],
   });
+  }
 
   // Orders: with no product and no order there is nothing to list (the products above say what to do).
   if (products.length || orders.length) {

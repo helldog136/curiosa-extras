@@ -48,6 +48,8 @@
   "colPrice": "Price",
   "colStock": "In stock",
   "colStatus": "Status",
+  "colOrigin": "Origin",
+  "originMine": "My products",
   "ordersEmpty": "No order yet.",
   "productsEmpty": "No product yet, try an example",
   "open": "Open",
