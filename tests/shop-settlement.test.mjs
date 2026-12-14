@@ -18,6 +18,7 @@ import { adminPageErgonomicsProblems, forbiddenWords, labelProblems, toneProblem
 import { decideAdminAction } from "@/core/modules/adminActionAccess";
 import { rightsCatalogue, systemRights } from "@/core/auth/rights";
 import { designValidated } from "./helpers/netDesign.mjs";
+import { moduleSources, holderOf, writeCopies } from "./helpers/moduleFiles.mjs";
 
 const Pair = await import("../modules/shop/pairing.mjs");
 const Addr = await import("../modules/shop/netaddr.mjs");
@@ -132,11 +133,13 @@ async function accepted(w, qty = 1) {
 }
 async function mutant(dir, file, from, to) {
   const here = new URL(dir).pathname;
-  let src = fs.readFileSync(path.join(here, file), "utf8");
+  const sources = moduleSources(here, file);
+  const at = holderOf(sources, file, from);
+  let src = sources[at];
   assert.ok(src.includes(from), "the mutation applies");
-  src = src.replace(from, to).replace(/import\(`\.\/(\w+)\.mjs\$\{v\}`\)/g, (_m, f) => `import(${JSON.stringify(pathToFileURL(path.join(here, `${f}.mjs`)).href)})`);
+  sources[at] = src.replace(from, to);
   const tmp = makeTempDir("settle-mutant-");
-  try { const f = path.join(tmp, file); fs.writeFileSync(f, src); return await import(pathToFileURL(f).href); } finally { removeTempDir(tmp); }
+  try { const f = writeCopies(sources, file, here, tmp); return await import(pathToFileURL(f).href); } finally { removeTempDir(tmp); }
 }
 
 /** A valid order and quote for the contract (invented ids, round amounts). */

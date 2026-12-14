@@ -18,6 +18,7 @@ import { adminPageErgonomicsProblems, labelProblems, toneProblems, forbiddenWord
 import { submitted, answered, designValidated, shopDesign, workshopDesign } from "./helpers/netDesign.mjs";
 import { decideAdminAction } from "@/core/modules/adminActionAccess";
 import { rightsCatalogue, systemRights } from "@/core/auth/rights";
+import { moduleSources, holderOf, writeCopies } from "./helpers/moduleFiles.mjs";
 
 const Pair = await import("../modules/shop/pairing.mjs");
 const Addr = await import("../modules/shop/netaddr.mjs");
@@ -424,13 +425,14 @@ test("R-D1: the same bytes: accepted, the order's token then withdrawn; the shop
 // ── 7. Mutations ──────────────────────────────────────────────────────────────────────────────────────────────
 async function mutant(file, from, to) {
   const here = new URL(SHOP_DIR).pathname;
-  let src = fs.readFileSync(path.join(here, file), "utf8");
+  const sources = moduleSources(here, file);
+  const at = holderOf(sources, file, from);
+  let src = sources[at];
   assert.ok(src.includes(from), "the mutation applies");
-  src = src.replace(from, to).replace(/import\(`\.\/(\w+)\.mjs\$\{v\}`\)/g, (_m, f) => `import(${JSON.stringify(pathToFileURL(path.join(here, `${f}.mjs`)).href)})`);
+  sources[at] = src.replace(from, to);
   const dir = makeTempDir("ds-mutant-");
   try {
-    const f = path.join(dir, file);
-    fs.writeFileSync(f, src);
+    const f = writeCopies(sources, file, here, dir);
     return await import(pathToFileURL(f).href);
   } finally { removeTempDir(dir); }
 }

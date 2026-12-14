@@ -17,6 +17,7 @@ import { labelProblems, toneProblems } from "./helpers/ergonomics.mjs";
 import { makeTempDir, removeTempDir } from "./helpers/tmp.mjs";
 import { decideAdminAction } from "@/core/modules/adminActionAccess";
 import { rightsCatalogue, systemRights } from "@/core/auth/rights";
+import { moduleSources, holderOf, writeCopies, withCompanions } from "./helpers/moduleFiles.mjs";
 
 const ND = await import("../modules/shop/netdesign.mjs");
 const DA = await import("../modules/shop/designadmin.mjs");
@@ -365,7 +366,7 @@ test("SENTINEL: the customer's text is never in a journal, a dashboard task, an 
   assert.ok(JSON.stringify(await X.customerData(w.C.ctx, orderId)).includes(TEXT));
   assert.equal(MANIFEST.mcp, undefined, "no assistant tool");
   // the source: the text never goes into a log call, an address or a file name
-  for (const f of ["custom.mjs", "cart.mjs", "orders.mjs", "netorder.mjs", "netorderadmin.mjs", "public.mjs", "mail.mjs", "designadmin.mjs"]) {
+  for (const f of withCompanions(SHOP_DIR, ["custom.mjs", "cart.mjs", "orders.mjs", "netorder.mjs", "netorderadmin.mjs", "public.mjs", "mail.mjs", "designadmin.mjs"])) {
     const src = fs.readFileSync(new URL(f, SHOP_DIR), "utf8");
     for (const line of src.split("\n").filter((l) => /log\.write|\blog\(ctx/.test(l))) assert.doesNotMatch(line, /custom\b(?!")|\.text\b/, `${f}: ${line.trim().slice(0, 80)}`);
   }
@@ -412,13 +413,14 @@ test("texts: both languages with the same keys and {variables}; labels short and
 // ── 9. Mutations ──────────────────────────────────────────────────────────────────────────────────────────────
 async function mutant(file, from, to) {
   const here = new URL(SHOP_DIR).pathname;
-  let src = fs.readFileSync(path.join(here, file), "utf8");
+  const sources = moduleSources(here, file);
+  const at = holderOf(sources, file, from);
+  let src = sources[at];
   assert.ok(src.includes(from), "the mutation applies");
-  src = src.replace(from, to).replace(/import\(`\.\/(\w+)\.mjs\$\{v\}`\)/g, (_m, f) => `import(${JSON.stringify(pathToFileURL(path.join(here, `${f}.mjs`)).href)})`);
+  sources[at] = src.replace(from, to);
   const dir = makeTempDir("custom-mutant-");
   try {
-    const f = path.join(dir, file);
-    fs.writeFileSync(f, src);
+    const f = writeCopies(sources, file, here, dir);
     return await import(pathToFileURL(f).href);
   } finally { removeTempDir(dir); }
 }

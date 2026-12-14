@@ -17,6 +17,7 @@ import { adminPageErgonomicsProblems, errorMessageProblems, forbiddenWords, labe
 import { decideAdminAction } from "@/core/modules/adminActionAccess";
 import { rightsCatalogue, systemRights } from "@/core/auth/rights";
 import { designValidated } from "./helpers/netDesign.mjs";
+import { moduleSources, holderOf, writeCopies } from "./helpers/moduleFiles.mjs";
 
 const Money = await import("../modules/shop/money.mjs");
 const L = await import("../modules/shop/lib.mjs");
@@ -390,13 +391,14 @@ test("French pages: the kit's checks on the list, the window and the preview", a
 // ── 8. Mutation ───────────────────────────────────────────────────────────────────────────────────────────────
 async function mutant(file, from, to) {
   const here = new URL(SHOP_DIR).pathname;
-  let src = fs.readFileSync(path.join(here, file), "utf8");
+  const sources = moduleSources(here, file);
+  const at = holderOf(sources, file, from);
+  let src = sources[at];
   assert.ok(src.includes(from), "the mutation applies");
-  src = src.replace(from, to).replace(/import\(`\.\/(\w+)\.mjs\$\{v\}`\)/g, (_m, f) => `import(${JSON.stringify(pathToFileURL(path.join(here, `${f}.mjs`)).href)})`);
+  sources[at] = src.replace(from, to);
   const dir = makeTempDir("mk-mutant-");
   try {
-    const f = path.join(dir, file);
-    fs.writeFileSync(f, src);
+    const f = writeCopies(sources, file, here, dir);
     return await import(pathToFileURL(f).href);
   } finally { removeTempDir(dir); }
 }

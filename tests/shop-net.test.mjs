@@ -10,6 +10,7 @@ import { pathToFileURL } from "node:url";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
 import { makeTempDir, removeTempDir } from "./helpers/tmp.mjs";
 import { memStore } from "./helpers/contactsStore.mjs";
+import { moduleSources, holderOf, writeCopies } from "./helpers/moduleFiles.mjs";
 
 const SRC = new URL("../modules/shop/net.mjs", import.meta.url);
 const Net = await import(SRC.href);
@@ -402,14 +403,14 @@ test("no private key is written anywhere by this library", () => {
 // ── Mutation checks ───────────────────────────────────────────────────────────────────────────────────────────
 /** Load a copy of net.mjs with one line changed. The copy imports its neighbours by absolute address. */
 async function mutant(name, from, to) {
-  let src = fs.readFileSync(SRC, "utf8");
+  const here = path.dirname(SRC.pathname), base = path.basename(SRC.pathname);
+  const sources = moduleSources(here, base);
+  const at = holderOf(sources, base, from);
+  let src = sources[at];
   assert.ok(src.includes(from), `mutation target for "${name}" not found: the test must follow the code`);
-  src = src.replace(from, to);
+  sources[at] = src.replace(from, to);
   const dir = makeTempDir("net-mutant-");
-  const here = path.dirname(SRC.pathname);
-  src = src.replace(/import\(`\.\/(\w+)\.mjs\$\{v\}`\)/g, (_m, f) => `import(${JSON.stringify(pathToFileURL(path.join(here, `${f}.mjs`)).href)})`);
-  const file = path.join(dir, `${name}.mjs`);
-  fs.writeFileSync(file, src);
+  const file = writeCopies(sources, base, here, dir, { outName: `${name}.mjs` });
   try { return await import(pathToFileURL(file).href); } finally { removeTempDir(dir); }
 }
 

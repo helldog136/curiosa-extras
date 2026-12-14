@@ -18,6 +18,7 @@ import { adminPageErgonomicsProblems, errorMessageProblems, forbiddenWords, labe
 import { decideAdminAction } from "@/core/modules/adminActionAccess";
 import { rightsCatalogue, systemRights } from "@/core/auth/rights";
 import { designValidated } from "./helpers/netDesign.mjs";
+import { moduleSources, holderOf, writeCopies, withCompanions } from "./helpers/moduleFiles.mjs";
 
 const L = await import("../modules/shop/lib.mjs");
 const Net = await import("../modules/shop/net.mjs");
@@ -449,7 +450,7 @@ test("texts: both languages with the same {variables}; labels short; sentences s
     }
   }
   for (const k of KEYS) assert.ok(!/\bveuillez\b|\btu\b|\btoi\b|\bton\b|\bta\b|\btes\b/i.test(FR[k]), k);
-  for (const f of ["netorder.mjs", "netorderadmin.mjs"]) {
+  for (const f of withCompanions(SHOP_DIR, ["netorder.mjs", "netorderadmin.mjs"])) {
     const src = fs.readFileSync(new URL(f, SHOP_DIR), "utf8");
     for (const m of src.matchAll(/ctx\.t\(\s*"([A-Za-z_]+)"/g)) assert.ok(EN[m[1]] && FR[m[1]], `${f}: ${m[1]}`);
     for (const m of src.matchAll(/(?:say\(ctx, lang, |ownerNotice\(ctx, `[^`]+`, )"([A-Za-z_]+)"(?:, "([A-Za-z_]+)")?/g)) for (const k of [m[1], m[2]].filter(Boolean)) assert.ok(EN[k] && FR[k], k);
@@ -470,13 +471,14 @@ test("French pages: the kit's checks on the section and the windows", async () =
 // ── 9. Mutation ───────────────────────────────────────────────────────────────────────────────────────────────
 async function mutant(file, from, to) {
   const here = new URL(SHOP_DIR).pathname;
-  let src = fs.readFileSync(path.join(here, file), "utf8");
+  const sources = moduleSources(here, file);
+  const at = holderOf(sources, file, from);
+  let src = sources[at];
   assert.ok(src.includes(from), "the mutation applies");
-  src = src.replace(from, to).replace(/import\(`\.\/(\w+)\.mjs\$\{v\}`\)/g, (_m, f) => `import(${JSON.stringify(pathToFileURL(path.join(here, `${f}.mjs`)).href)})`);
+  sources[at] = src.replace(from, to);
   const dir = makeTempDir("no-mutant-");
   try {
-    const f = path.join(dir, file);
-    fs.writeFileSync(f, src);
+    const f = writeCopies(sources, file, here, dir);
     return await import(pathToFileURL(f).href);
   } finally { removeTempDir(dir); }
 }

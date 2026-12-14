@@ -12,6 +12,7 @@ import { memStore } from "./helpers/contactsStore.mjs";
 import { fakeResolver, PUBLIC_V4, PUBLIC_V6 } from "./helpers/fakeResolver.mjs";
 import { makeTempDir, removeTempDir } from "./helpers/tmp.mjs";
 import { SELLER } from "./helpers/shopOpen.mjs";
+import { moduleSources, holderOf, writeCopies } from "./helpers/moduleFiles.mjs";
 
 const Net = await import("../modules/shop/net.mjs");
 const Pair = await import("../modules/shop/pairing.mjs");
@@ -677,17 +678,16 @@ test("no private key, code or address in the journal, the store (backup) or any 
 /** pairing.mjs with one change, plus a copy of netroutes.mjs that uses it. Neighbours are imported by absolute address (the same instances as the tests use). */
 async function mutant(name, from, to) {
   const here = SHOP_DIR.pathname;
-  const abs = (src) => src.replace(/import\(`\.\/(\w+)\.mjs\$\{v\}`\)/g, (_m, f) => `import(${JSON.stringify(pathToFileURL(path.join(here, `${f}.mjs`)).href)})`);
-  let src = fs.readFileSync(new URL("pairing.mjs", SHOP_DIR), "utf8");
+  const sources = moduleSources(SHOP_DIR, "pairing.mjs");
+  const at = holderOf(sources, "pairing.mjs", from);
+  let src = sources[at];
   assert.ok(src.includes(from), `mutation target for "${name}" not found: the test must follow the code`);
-  src = abs(src.replace(from, to));
+  sources[at] = src.replace(from, to);
   const dir = makeTempDir("pair-mutant-");
   try {
-    const pfile = path.join(dir, `pairing-${name}.mjs`);
-    fs.writeFileSync(pfile, src);
-    const rsrc = abs(fs.readFileSync(new URL("netroutes.mjs", SHOP_DIR), "utf8").replace("import(`./pairing.mjs${v}`)", `import(${JSON.stringify(pathToFileURL(pfile).href)})`));
-    const rfile = path.join(dir, `netroutes-${name}.mjs`);
-    fs.writeFileSync(rfile, rsrc);
+    const pfile = writeCopies(sources, "pairing.mjs", here, dir, { outName: `pairing-${name}.mjs` });
+    // netroutes.mjs (and its companion file, when it has one) import the mutant pairing
+    const rfile = writeCopies(moduleSources(SHOP_DIR, "netroutes.mjs"), "netroutes.mjs", here, dir, { outName: `netroutes-${name}.mjs`, edit: (s) => s.replace("import(`./pairing.mjs${v}`)", `import(${JSON.stringify(pathToFileURL(pfile).href)})`) });
     const routes = (await import(pathToFileURL(rfile).href)).default;
     const P = await import(pathToFileURL(pfile).href);
     return { P, routes };

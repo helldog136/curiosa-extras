@@ -19,6 +19,7 @@ import { adminPageErgonomicsProblems, errorMessageProblems, forbiddenWords, labe
 import { submitted, answered, designValidated, shopDesign, workshopDesign } from "./helpers/netDesign.mjs";
 import { decideAdminAction } from "@/core/modules/adminActionAccess";
 import { rightsCatalogue, systemRights } from "@/core/auth/rights";
+import { moduleSources, holderOf, writeCopies, withCompanions } from "./helpers/moduleFiles.mjs";
 
 const L = await import("../modules/shop/lib.mjs");
 const Net = await import("../modules/shop/net.mjs");
@@ -531,7 +532,7 @@ test("texts: both languages with the same keys and {variables}; short, polite, n
   }
   // the words: « design » and « aperçu » / « preview », never « proof » or « épreuve », in the texts, the manifest and the journal labels
   for (const [where, text] of [["en", JSON.stringify(EN)], ["fr", JSON.stringify(FR)], ["manifest", JSON.stringify({ d: manifest.dashboard, l: manifest.logEvents, r: manifest.rights, t: manifest.tabs, p: manifest.privacy })]]) assert.ok(!/proof|épreuve|epreuve/i.test(text), where);
-  for (const f of ["netdesign.mjs", "netorder.mjs", "netorderadmin.mjs", "netproduct.mjs", "netfrieze.mjs", "desknet.mjs", "admin.mjs"]) {
+  for (const f of withCompanions(SHOP_DIR, ["netdesign.mjs", "netorder.mjs", "netorderadmin.mjs", "netproduct.mjs", "netfrieze.mjs", "desknet.mjs", "admin.mjs"])) {
     const src = fs.readFileSync(new URL(f, SHOP_DIR), "utf8");
     for (const m of src.matchAll(/ctx\.t\(\s*"([A-Za-z_]+)"/g)) assert.ok(EN[m[1]] && FR[m[1]], `${f}: ${m[1]}`);
     for (const m of src.matchAll(/"(design(?:Gate_|Err|Todo|Answered_|Idea|Mail|Sent|Withdrawn|RefusedFixed)[A-Za-z_]*)"/g)) assert.ok(EN[m[1]] && FR[m[1]], `${f}: ${m[1]}`);
@@ -584,13 +585,14 @@ test("pages in both languages: the kit's checks on the product's page at each st
 // ── 8. Mutations ──────────────────────────────────────────────────────────────────────────────────────────────
 async function mutant(file, from, to) {
   const here = new URL(SHOP_DIR).pathname;
-  let src = fs.readFileSync(path.join(here, file), "utf8");
+  const sources = moduleSources(here, file);
+  const at = holderOf(sources, file, from);
+  let src = sources[at];
   assert.ok(src.includes(from), "the mutation applies");
-  src = src.replace(from, to).replace(/import\(`\.\/(\w+)\.mjs\$\{v\}`\)/g, (_m, f) => `import(${JSON.stringify(pathToFileURL(path.join(here, `${f}.mjs`)).href)})`);
+  sources[at] = src.replace(from, to);
   const dir = makeTempDir("dg-mutant-");
   try {
-    const f = path.join(dir, file);
-    fs.writeFileSync(f, src);
+    const f = writeCopies(sources, file, here, dir);
     return await import(pathToFileURL(f).href);
   } finally { removeTempDir(dir); }
 }
