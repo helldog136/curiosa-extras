@@ -3,11 +3,9 @@ const v = new URL(import.meta.url).search;   // the module's version travels to 
 const L = await import(`./lib.mjs${v}`);
 const Net = await import(`./net.mjs${v}`);
 const Cat = await import(`./netcatalog.mjs${v}`);
-const D = await import(`./data.mjs${v}`);
 const Custom = await import(`./custom.mjs${v}`);
-const M = await import(`./mail.mjs${v}`);
 const NO = await import(`./netorder.mjs${v}`);
-const deskOf = () => import(`./desk.mjs${v}`);   // the ticket of each design (read when needed: desk.mjs reaches the shop through desknet.mjs only)
+const host = (await import(`./host.mjs${v}`)).host;   // what the workshop side asks of the rest of the shop: the contract shop.network (host.mjs, T-088 T2)
 let ART_PATH, DIMS_MAX, HEX, IDEAS_MAX, NOID, NOTE_MAX, OPEN_MAX, REASONS, REASON_TEXT, RESULTS, RIGHTS, ROUTE, SUBMITS_PER_HOUR, TOKEN, ZONE, byRow, can, change, errorsOf, fail, getWorkshopDesign, isObj, keyOf, listDesigns, log, nextSeq, no, onlyKeys, peerText, personalText, placementOf, workshopKey;   // from netdesign.mjs (wire)
 export function wire(shared) { ({ ART_PATH, DIMS_MAX, HEX, IDEAS_MAX, NOID, NOTE_MAX, OPEN_MAX, REASONS, REASON_TEXT, RESULTS, RIGHTS, ROUTE, SUBMITS_PER_HOUR, TOKEN, ZONE, byRow, can, change, errorsOf, fail, getWorkshopDesign, isObj, keyOf, listDesigns, log, nextSeq, no, onlyKeys, peerText, personalText, placementOf, workshopKey } = shared); }
 
@@ -49,7 +47,7 @@ async function onSubmit(ctx, p, raw, now) {
   }
   const open = (await listDesigns(ctx)).filter((x) => x.role === "workshop" && x.pairingId === p.id && x.state === "pending" && x.id !== b.designId).length;
   if (open >= OPEN_MAX || L.limited(`netdesign|${ctx.instance.key}|in|${p.id}`, SUBMITS_PER_HOUR, L.HOUR, now)) return no("limit", true);
-  const product = await D.getProduct(ctx, b.workshopProductId);
+  const product = (await host.offerRead(ctx, { productId: b.workshopProductId })).product;
   if (!zoneNow(product) || !product.variants.some((x) => x.id === b.optionId)) return no("refused");   // the product level of the kill switches: no longer offered
   const art = await NO.fetchArtwork(ctx, p, b.artwork, now);
   if (!art.ok) return art;
@@ -60,10 +58,9 @@ async function onSubmit(ctx, p, raw, now) {
       artwork: { path: b.artwork.path, url: art.artwork.url, type: b.artwork.type, size: art.artwork.size, hash: b.artwork.hash, contentHash: art.contentHash, dims: b.artwork.dims, checkedAt: now },
       note: b.note, custom: b.custom, state: "pending", version: b.version, key, inSeq: b.seq, outSeq: again?.outSeq ?? 0, refusal: null, answerNote: "", validatedKey: "", createdAt: again?.createdAt ?? now, updatedAt: now };
     if (again) await ctx.api.store.update(again._row, x); else await ctx.api.store.add("designs", x, { key: workshopKey(p.id, x.id) });
-    await (await deskOf()).designTicket(ctx, { pairingId: p.id, designId: x.id, title: x.title }, now);
+    await host.ticket(ctx, { kind: "design", pairingId: p.id, id: x.id, title: x.title, now });
     await log(ctx, x.id, "pending");
-    await M.ownerNotice(ctx, `netdesign:${x.id}:${x.version}`, "designMailSubject", "designMailBody", { url: `${String(ctx.api.siteUrl ?? "").replace(/\/+$/, "")}/admin/instances/${ctx.instance.id}` }, now);
-    M.flushSoon(ctx);
+    await host.notifyOwner(ctx, { kind: "design", id: x.id, version: x.version, now });
     return { ok: true, body: { designId: x.id, state: "pending" } };
   });
 }
@@ -97,7 +94,7 @@ export async function answer(ctx, d, { result, reason, ideas = "", note = "" } =
   let out = { result, ...(asks ? { reason, ideas: idea } : {}), note: text };
   let fixed = false;
   if (result === "validated") {
-    const product = await D.getProduct(ctx, d.workshopProductId);
+    const product = (await host.offerRead(ctx, { productId: d.workshopProductId })).product;
     const zone = zoneNow(product);
     if (!zone || !product.variants.some((x) => x.id === d.optionId)) { out = { result: "refused", reason: "capacity", ideas: ctx.t("designIdeaNotOffered"), note: "" }; fixed = true; }
     else if (zone !== d.zone) { out = { result: "refused", reason: "feasibility", ideas: ctx.t("designIdeaZone"), note: "" }; fixed = true; }
@@ -107,11 +104,11 @@ export async function answer(ctx, d, { result, reason, ideas = "", note = "" } =
     validatedKey: out.result === "validated" ? z.key : "",
   }));
   if (y?.state !== out.result || y.version !== d.version) return { ok: false, reason: "state" };
-  await NO.queue(ctx, `danswer-${y.outSeq}`, { id: y.id, pairing: y.pairingId }, { route: ROUTE, op: "design.answer", design: "workshop", body: {
+  await host.send(ctx, { kind: `danswer-${y.outSeq}`, ref: { id: y.id, pairing: y.pairingId }, now, message: { route: ROUTE, op: "design.answer", design: "workshop", body: {
     designId: y.id, version: y.version, seq: y.outSeq, result: out.result, ...(out.result === "validated" ? {} : { reason: out.reason, ideas: out.ideas }), ...(out.note ? { note: out.note } : {}),
-  } }, now);
+  } } });
   await log(ctx, y.id, out.result);
-  NO.flushSoon(ctx);
+  host.flush(ctx);
   return { ok: true, design: y, fixed };
 }
 
@@ -124,7 +121,7 @@ export async function designForOrder(ctx, p, ref, q) {
   const d = await getWorkshopDesign(ctx, p.id, ref.id);
   if (!d || d.state !== "validated" || !L.sameHash(d.validatedKey, ref.key) || !L.sameHash(d.key, ref.key)) return null;
   if (d.workshopProductId !== q.productId || d.optionId !== q.variantId) return null;
-  return zoneNow(await D.getProduct(ctx, d.workshopProductId)) === d.zone ? d : null;
+  return zoneNow((await host.offerRead(ctx, { productId: d.workshopProductId })).product) === d.zone ? d : null;
 }
 
 /** Designs the workshop must answer (right network.orders). */

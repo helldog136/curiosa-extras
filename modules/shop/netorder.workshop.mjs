@@ -6,13 +6,11 @@ const Pair = await import(`./pairing.mjs${v}`);
 const Addr = await import(`./netaddr.mjs${v}`);
 const Cat = await import(`./netcatalog.mjs${v}`);
 const NP = await import(`./netprice.mjs${v}`);
-const D = await import(`./data.mjs${v}`);
-const M = await import(`./mail.mjs${v}`);
-const deskOf = () => import(`./desk.mjs${v}`);
 const Custom = await import(`./custom.mjs${v}`);
-const settleOf = () => import(`./settlement.mjs${v}`);   // the settlement of each network order (settlement.mjs, contract "shop.settlement")   // the ticket of each network order (read when needed: desk.mjs reaches the network through desknet.mjs only)
-let ARTWORK_MAX_BYTES, ART_PATH, ART_TYPES, DISPUTE_HOLD_MS, ENDED, IDEAS_MAX, MAX_LINES, MAX_QTY, NOID, REFUSAL_REASONS, TOKEN, TOKEN_TTL_MS, change, contentHashOf, designOf, enqueue, flushSoon, getNetOrder, holdActive, isObj, keyOf, listNetOrders, log, nextSeq, no, stamp, todoOf;   // from netorder.mjs (wire)
-export function wire(shared) { ({ ARTWORK_MAX_BYTES, ART_PATH, ART_TYPES, DISPUTE_HOLD_MS, ENDED, IDEAS_MAX, MAX_LINES, MAX_QTY, NOID, REFUSAL_REASONS, TOKEN, TOKEN_TTL_MS, change, contentHashOf, designOf, enqueue, flushSoon, getNetOrder, holdActive, isObj, keyOf, listNetOrders, log, nextSeq, no, stamp, todoOf } = shared); }
+const settleOf = () => import(`./settlement.mjs${v}`);   // the settlement of each network order (settlement.mjs, contract "shop.settlement")
+const host = (await import(`./host.mjs${v}`)).host;   // what the workshop side asks of the rest of the shop: the contract shop.network (host.mjs, T-088 T2)
+let ARTWORK_MAX_BYTES, ART_PATH, ART_TYPES, DISPUTE_HOLD_MS, ENDED, IDEAS_MAX, MAX_LINES, MAX_QTY, NOID, REFUSAL_REASONS, TOKEN, TOKEN_TTL_MS, change, contentHashOf, designOf, getNetOrder, holdActive, isObj, keyOf, listNetOrders, log, nextSeq, no, stamp, todoOf;   // from netorder.mjs (wire)
+export function wire(shared) { ({ ARTWORK_MAX_BYTES, ART_PATH, ART_TYPES, DISPUTE_HOLD_MS, ENDED, IDEAS_MAX, MAX_LINES, MAX_QTY, NOID, REFUSAL_REASONS, TOKEN, TOKEN_TTL_MS, change, contentHashOf, designOf, getNetOrder, holdActive, isObj, keyOf, listNetOrders, log, nextSeq, no, stamp, todoOf } = shared); }
 
 // ── The workshop ──────────────────────────────────────────────────────────────────────────────────────────────
 /** The only fields of an order message: anything else refuses it (and counts against the pairing). */
@@ -83,10 +81,11 @@ async function onOrder(ctx, p, env, now) {
   if (!terms) return no("closed");
   if (!(await (await settleOf()).canTake(ctx, p))) return no("closed");   // the way of settling the other shop chose is not ready here: no order is taken (the tab says why)
   const q = NP.quoteBody(b.quote);
-  if (!q || q.currency !== L.currencyOf(ctx) || b.lines.some((l) => l.productId !== q.productId || l.variantId !== q.variantId)) return no("refused");
+  const { currency } = await host.settings(ctx);
+  if (!q || q.currency !== currency || b.lines.some((l) => l.productId !== q.productId || l.variantId !== q.variantId)) return no("refused");
   const peek = await Cat.consumeQuote(ctx, p.id, b.quote, now, { mark: false });
   if (!peek.ok) return no(peek.reason === "single_server" ? "unavailable" : "refused");
-  const product = await D.getProduct(ctx, q.productId);
+  const product = (await host.offerRead(ctx, { productId: q.productId })).product;
   if (!product?.variants.some((x) => x.id === q.variantId) || !Cat.offeredOf(product)) return no("closed");
   // the design validated before the sale, with the SAME key: else the fixed answer « design » (the shop that sells then has the order to refund)
   const design = await (await designOf()).designForOrder(ctx, p, b.design, q);
@@ -110,13 +109,14 @@ async function onOrder(ctx, p, env, now) {
       state: "requested", outSeq: 0, createdAt: now, tracking: "", reason: "", ideas: "", hold: false, erasedAt: null };
     await ctx.api.store.add("netOrders", x, { key: keyOf("workshop", p.id, x.id) });
     await log(ctx, "shop.net.order", { order: x.id, state: "requested" });
-    await (await deskOf()).orderTicket(ctx, { pairingId: p.id, netOrderId: x.id, title: `${qty} × ${x.title}` }, now);
-    await M.ownerNotice(ctx, `netorder:${x.id}`, "netMailSubject", "netMailBody", { url: `${String(ctx.api.siteUrl ?? "").replace(/\/+$/, "")}/admin/instances/${ctx.instance.id}` }, now);
-    M.flushSoon(ctx);
+    await host.ticket(ctx, { kind: "order", pairingId: p.id, id: x.id, title: `${qty} × ${x.title}`, now });
+    await host.notifyOwner(ctx, { kind: "order", id: x.id, now });
     return { ok: true, body: { netOrderId: x.id, state: "requested" } };
   });
 }
 
+/** What the outbox keeps of an order (host.mjs send): its id, side, pairing and customer order. */
+const refOf = (x) => ({ id: x.id, role: x.role, pairing: x.pairing, orderId: x.orderId });
 /** A change made by the workshop: the new state is kept, then the signed message waits in the outbox. */
 async function move(ctx, x, from, to, extra, body, now, guard = () => true) {
   let done = false;
@@ -129,9 +129,9 @@ async function move(ctx, x, from, to, extra, body, now, guard = () => true) {
   if (!done) return { ok: false, reason: "state" };
   const kind = to === "accepted" || to === "refused" ? "answer" : `state-${to}`;
   const op = to === "accepted" || to === "refused" ? "order.answer" : "order.state";
-  await enqueue(ctx, kind, y, { op, body: { netOrderId: y.id, seq: y.outSeq, ...(typeof body === "function" ? body(y) : body) } }, now);
+  await host.send(ctx, { kind, ref: refOf(y), message: { op, body: { netOrderId: y.id, seq: y.outSeq, ...(typeof body === "function" ? body(y) : body) } }, now });
   await log(ctx, "shop.net.order", { order: y.id, state: to });
-  flushSoon(ctx);
+  host.flush(ctx);
   return { ok: true, order: y };
 }
 /**
@@ -139,7 +139,7 @@ async function move(ctx, x, from, to, extra, body, now, guard = () => true) {
  * the mode); « invoice » keeps its own rule (no wait). The mode is the settlement's, or the pairing's while the settlement is not open yet.
  */
 export async function productionAllowed(ctx, x) {
-  const mode = x?.settlement?.mode ?? (await Pair.getPairing(ctx, x?.pairing))?.settlementMode;
+  const mode = x?.settlement?.mode ?? (await host.pairingRead(ctx, { pairingId: x?.pairing })).pairing?.settlementMode;
   return mode !== "paylink" || x?.settlement?.state === "paid";
 }
 /**
@@ -218,8 +218,8 @@ export const setHold = (ctx, x, on, now = Date.now()) => change(ctx, x, (z) => (
 async function eraseDelivery(ctx, x, now) {
   const y = await change(ctx, x, (z) => (z.erasedAt || holdActive(z, now) ? null : { ...withoutCustom(z), delivery: { name: "", address: "", country: z.delivery?.country ?? "" }, erasedAt: now }));
   if (y?.erasedAt !== now) return null;
-  await enqueue(ctx, "receipt", y, { op: "erase.receipt", body: { netOrderId: y.id, erasedAt: now } }, now);
-  await (await deskOf()).eraseOrderText(ctx, y.id, { now });   // the messages of the order go with its name and address, here and (signed) at the shop that sold
+  await host.send(ctx, { kind: "receipt", ref: refOf(y), message: { op: "erase.receipt", body: { netOrderId: y.id, erasedAt: now } }, now });
+  await host.ticketErase(ctx, { netOrderId: y.id, now });   // the messages of the order go with its name and address, here and (signed) at the shop that sold
   return y;
 }
 /** A workshop's order without the customer's text (it goes with the name and address). */
@@ -243,7 +243,7 @@ async function onEraseRequest(ctx, p, env, now) {
   if (!x) return no("refused");
   if (!x.erasedAt) {
     await change(ctx, x, (z) => (z.eraseRequested ? null : { ...z, eraseRequested: true }));
-    if (await eraseDelivery(ctx, { ...x, eraseRequested: true }, now)) { await log(ctx, "shop.net.erased", { orders: 1 }); flushSoon(ctx); }
+    if (await eraseDelivery(ctx, { ...x, eraseRequested: true }, now)) { await log(ctx, "shop.net.erased", { orders: 1 }); host.flush(ctx); }
   }
   const y = await getNetOrder(ctx, "workshop", p.id, x.id);
   return { ok: true, body: { netOrderId: x.id, erased: Boolean(y?.erasedAt) } };
