@@ -3,7 +3,9 @@
 //  2. EVERY method refuses every caller that is not an instance of shop-custom-items (the third argument the core gives, core 0.48.0), and a call without one:
 //     nothing is read, written or signed for it.
 //  3. Each method, for the allowed caller: its input checked, its output by its listed fields only.
-//  4. The private key never appears in any answer, in the journal or on the console; `signQuote` gives the signature only.
+//  4. The private key never appears in any answer, in the journal or on the console. What is signed: `signQuote` signs one quote (fixed fields) and gives its
+//     signature only; `send` queues one message of the five SEND_OPS with the caller's body, signed when the outbox sends it (no signature comes back), under
+//     the outbox key prefix the op fixes (any other `kind` is refused and takes no key).
 //  5. The two availability methods (T-090) answer a fixed neutral state and store nothing.
 // Every name is invented.
 import test from "node:test";
@@ -146,14 +148,14 @@ test("contract shop.network: a pairing and its conditions, by listed fields: no 
   assert.deepEqual(await call(w, "pairingRead", {}), { ok: true, pairing: null });
 });
 
-test("contract shop.network: send puts a message of the closed list in the shop's outbox; flush sends it; any other op is refused", async () => {
+test("contract shop.network: send queues one message of the five ops with the caller's body (signed by the shop when the outbox sends it); flush sends it; any other op is refused", async () => {
   const w = await world();
   const n0 = w.S.ctx.api.store.dump("netOutbox").length;
-  const ok = await call(w, "send", { kind: "contract", ref: { id: "contract-1", pairing: w.s }, message: { op: "order.state", body: { netOrderId: "contract-1", seq: 1, state: "shipped" } }, now: 1_700_000_000_000 });
+  const ok = await call(w, "send", { kind: "state-shipped", ref: { id: "contract-1", pairing: w.s }, message: { op: "order.state", body: { netOrderId: "contract-1", seq: 1, state: "shipped" } }, now: 1_700_000_000_000 });
   assert.deepEqual(ok, { ok: true });
-  const row = await w.S.ctx.api.store.getByKey("netOutbox", "contract:contract-1");
+  const row = await w.S.ctx.api.store.getByKey("netOutbox", "state-shipped:contract-1");
   assert.deepEqual([row.data.op, row.data.pairing, row.data.role, row.data.orderId, row.data.nextAt, "route" in row.data, "design" in row.data], ["order.state", w.s, "", "", 1_700_000_000_000, false, false]);
-  const d = await call(w, "send", { kind: "danswer-9", ref: { id: "design-1", pairing: w.s }, message: { route: "design", op: "design.answer", design: "workshop", body: { designId: "design-1" } } });
+  const d = await call(w, "send", { kind: "danswer-9", ref: { id: "design-1", pairing: w.s }, message: { route: "design", op: "design.answer", design: "workshop", body: { designId: "design-1", seq: 9 } } });
   assert.deepEqual(d, { ok: true });
   assert.deepEqual([(await w.S.ctx.api.store.getByKey("netOutbox", "danswer-9:design-1")).data.route, (await w.S.ctx.api.store.getByKey("netOutbox", "danswer-9:design-1")).data.design], ["design", "workshop"]);
   for (const message of [{ op: "order", body: {} }, { op: "catalog.list", body: {} }, { op: "desk.msg", body: {} }, { op: "pair.end", body: {} }, { op: "order.state", body: "x" }, { op: "order.state", body: {}, route: "desk" }, { op: "design.answer", body: {}, design: "shop" }]) {
@@ -165,6 +167,40 @@ test("contract shop.network: send puts a message of the closed list in the shop'
   await NO.settle();
 });
 
+test("contract shop.network: send takes the outbox key prefix (`kind`) the op fixes, no other: an unknown kind is refused and takes no key; a known one works as before", async () => {
+  const w = await world();
+  const ref = (id) => ({ id, pairing: w.s });
+  const msg = {
+    answer: { op: "order.answer", body: { netOrderId: "k-1", seq: 5, decision: "accepted" } },
+    shipped: { op: "order.state", body: { netOrderId: "k-1", seq: 6, state: "shipped" } },
+    settle: { op: "order.settle", body: { netOrderId: "k-1", seq: 7, settlement: { mode: "invoice", state: "open" } } },
+    receipt: { op: "erase.receipt", body: { netOrderId: "k-1", erasedAt: 1 } },
+    design: { route: "design", op: "design.answer", design: "workshop", body: { designId: "k-1", version: 1, seq: 8, result: "validated" } },
+  };
+  assert.deepEqual([...H.ORDER_STATES], ["shipped", "delivered", "cancelled"]);
+  const before = JSON.stringify(w.S.ctx.api.store.dump("netOutbox"));
+  // kinds the shop uses for other things (its own order, its erasure request), free text, a kind of another op, a seq that is not the message's
+  const wrong = [
+    ["order", msg.answer], ["erasereq", msg.receipt], ["contract", msg.shipped], ["answer ", msg.answer], ["Answer", msg.answer], ["state-shipped", msg.answer],
+    ["answer", msg.shipped], ["state-delivered", msg.shipped], ["state-", msg.shipped], ["receipt", msg.settle], ["settle-6", msg.settle], ["settle-07", msg.settle],
+    ["settle", msg.settle], ["danswer-7", msg.design], ["danswer-8", msg.settle], ["answer", msg.receipt], ["x".repeat(100), msg.answer],
+    ["state-paid", { op: "order.state", body: { netOrderId: "k-1", seq: 6, state: "paid" } }], ["settle-0", { op: "order.settle", body: { netOrderId: "k-1", seq: 0 } }],
+    ["danswer-1.5", { ...msg.design, body: { ...msg.design.body, seq: 1.5 } }], ["danswer-undefined", { ...msg.design, body: { designId: "k-1" } }],
+  ];
+  for (const [kind, message] of wrong) assert.deepEqual(await call(w, "send", { kind, ref: ref("k-1"), message }), { ok: false, reason: "invalid" }, `${kind} ${message.op}`);
+  assert.equal(JSON.stringify(w.S.ctx.api.store.dump("netOutbox")), before, "no key taken, nothing queued");
+  for (const kind of ["order", "erasereq", "contract", "settle-6", "danswer-7"]) assert.equal(await w.S.ctx.api.store.getByKey("netOutbox", `${kind}:k-1`), null, kind);
+  // the kinds the shop forms itself (netorder.workshop.mjs, netorder.mjs, netdesign.workshop.mjs): queued under their key, as before
+  for (const [kind, message] of [["answer", msg.answer], ["state-shipped", msg.shipped], ["settle-7", msg.settle], ["receipt", msg.receipt], ["danswer-8", msg.design]]) {
+    assert.deepEqual(await call(w, "send", { kind, ref: ref("k-1"), message, now: 1_700_000_000_000 }), { ok: true }, kind);
+    const row = await w.S.ctx.api.store.getByKey("netOutbox", `${kind}:k-1`);
+    assert.deepEqual([row.data.kind, row.data.op, row.data.body], [kind, message.op, message.body], kind);
+  }
+  assert.deepEqual(["delivered", "cancelled"].map((state) => H.kindOf("order.state", { state })), ["state-delivered", "state-cancelled"]);
+  assert.equal(H.kindOf("order", {}), null); assert.equal(H.kindOf("erase.request", {}), null);
+  await NO.settle();
+});
+
 test("contract shop.network: signQuote signs a quote of this shop's workshop and gives the signature ONLY (the same signature the quote carries)", async () => {
   const w = await world();
   const q = await issued(w);
@@ -173,7 +209,7 @@ test("contract shop.network: signQuote signs a quote of this shop's workshop and
   assert.equal(r.sig, q.quote.sig, "the very signature of the workshop's quote");
   const sp = await Pair.getPairing(w.C.ctx, w.c);
   assert.ok(Net.verifySignature(sp.peerKey, NP.quoteSignedText(q.body), r.sig), "made with the workshop's pinned key");
-  // the closed list: a quote, for a workshop pairing of this shop, well formed; nothing else is signed
+  // the closed list of signQuote: a quote, for a workshop pairing of this shop, well formed; signQuote signs nothing else (send signs its five ops, never answering a signature)
   assert.deepEqual(await call(w, "signQuote", { quote: { ...q.body, workshop: "zzzzzzzzzzzzzzzz" } }), { ok: false, reason: "pairing" });
   for (const quote of [undefined, null, "text", { ...q.body, unitCents: -1 }, { ...q.body, extra: 1 }, { text: "curiosa:shop:net:msg:v1|anything" }]) assert.deepEqual(await call(w, "signQuote", { quote }), { ok: false, reason: "invalid" }, JSON.stringify(quote));
   // the shop that sells has no workshop pairing: it signs nothing

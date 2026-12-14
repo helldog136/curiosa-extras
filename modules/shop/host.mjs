@@ -12,12 +12,16 @@
 //      product, written with supplier.mjs normaliseSupplierProduct (values: offered, template, zone, material, care, manufacturer). A new template must already
 //      be a file of this shop (a service call carries no person, so nothing is claimed here).
 //  - pairingRead({ pairingId })                 → { ok, pairing: { id, role, state, peerId, peerName, settlementMode, termsVersionAccepted } | null }. No key, no address.
-//  - send({ kind, ref, message, now })          → { ok } | { ok: false, reason: "invalid" }: one signed message put in the shop's outbox (netorder.mjs), sent later by the
-//      shop with its key, through every check of the network. `kind`: the outbox key prefix; `ref` = { id, pairing, role?, orderId? }; `message` = { op, body,
-//      route?, design? } with `op` in SEND_OPS, `route` absent (order route) or "design", `design` absent or "workshop".
+//  - send({ kind, ref, message, now })          → { ok } | { ok: false, reason: "invalid" }: one message put in the shop's outbox (netorder.mjs), signed and sent later
+//      by the shop with its key, through every check of the network. `message` = { op, body, route?, design? } with `op` one of the five SEND_OPS (order.answer,
+//      order.state, order.settle, erase.receipt, design.answer), `route` absent (order route) or "design", `design` absent or "workshop". The BODY is the
+//      caller's: the shop signs whatever body the allowed caller gives for one of these five ops (the receiving shop checks its fields). `kind`, the outbox key
+//      prefix, is NOT free: it must be the one the shop forms itself for that op and body (kindOf below); any other kind is refused and takes no key.
+//      `ref` = { id, pairing, role?, orderId? }.
 //  - flush()                                    → { ok }: the outbox is sent now, in the background (the same as netorder.mjs flushSoon).
-//  - signQuote({ quote })                       → { ok, sig } | { ok: false, reason: "invalid" | "pairing" | "unavailable" }: the ONE kind of object this shop signs for
-//      its workshop part (SIGNABLE): a quote of netprice.mjs quoteBody, for one of this shop's workshop pairings. Only the signature leaves.
+//  - signQuote({ quote })                       → { ok, sig } | { ok: false, reason: "invalid" | "pairing" | "unavailable" }: the ONE kind of object this shop signs and
+//      hands back for its workshop part (SIGNABLE): a quote of netprice.mjs quoteBody (fixed fields, no other), for one of this shop's workshop pairings. Only the
+//      signature leaves. (`send` signs too, but never returns a signature: see above.)
 //  - shipping()                                 → { ok, shipping: { mode, homeCountry, flat, prices: { home, europe, world } } }: the shop's own shipping (shipping.mjs).
 //  - shopState()                                → { ok, open, paused, currency, vatStatus }: open to the public, paused, its currency, its VAT statement ("charged",
 //      "notCharged" or "" while the seller's identity is not complete).
@@ -49,7 +53,23 @@ const Promo = lazy(() => import(`./promo.mjs${v}`));
 
 /** The ops the workshop part may put in the outbox. */
 export const SEND_OPS = Object.freeze(["order.answer", "order.state", "order.settle", "erase.receipt", "design.answer"]);
-/** The kinds of object this shop signs for its workshop part. */
+/**
+ * The outbox key prefix (`kind`) of each op of `send`, formed from the message exactly as the shop's own workshop files form it (netorder.workshop.mjs move and
+ * erase, netorder.mjs settle, netdesign.workshop.mjs answer). A closed list: a free kind could take a key the shop uses for something else (`order`, `erasereq`).
+ * → the kind, or null when the op or the body cannot have one.
+ */
+export function kindOf(op, body) {
+  const seq = Number.isSafeInteger(body?.seq) && body.seq > 0 ? body.seq : null;
+  if (op === "order.answer") return "answer";
+  if (op === "order.state") return ORDER_STATES.includes(body?.state) ? `state-${body.state}` : null;
+  if (op === "erase.receipt") return "receipt";
+  if (op === "order.settle") return seq ? `settle-${seq}` : null;
+  if (op === "design.answer") return seq ? `danswer-${seq}` : null;
+  return null;
+}
+/** The states an `order.state` message may carry (netorder.mjs reads these, nothing else). */
+export const ORDER_STATES = Object.freeze(["shipped", "delivered", "cancelled"]);
+/** The kinds of object this shop signs AND hands the signature back for its workshop part (`send` signs the five SEND_OPS but returns no signature). */
 export const SIGNABLE = Object.freeze(["quote"]);
 /** The neutral state of the availability methods (T-090): fixed until lot T8. */
 export const UNKNOWN = "unknown";
@@ -113,6 +133,7 @@ export const host = Object.freeze({
     const { kind, ref, message, now } = argsOf(args);
     if (!textOk(kind, 100) || !isObj(ref) || !textOk(ref.id, 100) || !textOk(ref.pairing, 100) || !isObj(message) || !SEND_OPS.includes(message.op) || !isObj(message.body)) return INVALID;
     if ((message.route !== undefined && message.route !== "design") || (message.design !== undefined && message.design !== "workshop")) return INVALID;
+    if (kind !== kindOf(message.op, message.body)) return INVALID;   // a closed kind per op: an unknown one takes no key of the outbox
     const data = { ...(message.route !== undefined ? { route: message.route } : {}), op: message.op, ...(message.design !== undefined ? { design: message.design } : {}), body: message.body };
     await (await Orders()).enqueue(ctx, kind, { id: ref.id, role: typeof ref.role === "string" ? ref.role : "", pairing: ref.pairing, orderId: typeof ref.orderId === "string" ? ref.orderId : "" }, data, timeOf(now));
     return { ok: true };
