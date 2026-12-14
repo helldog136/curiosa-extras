@@ -153,7 +153,7 @@ export function zoneKeyOf(z) {
 }
 
 // ── The outbox ────────────────────────────────────────────────────────────────────────────────────────────────
-async function enqueue(ctx, kind, x, data, now) {
+export async function enqueue(ctx, kind, x, data, now) {
   const key = `${kind}:${x.id}`;
   if (await ctx.api.store.getByKey("netOutbox", key)) return;
   await ctx.api.store.add("netOutbox", { kind, netOrderId: x.id, role: x.role, pairing: x.pairing, orderId: x.orderId ?? "", attempts: 0, nextAt: now, at: now, ...data }, { key });
