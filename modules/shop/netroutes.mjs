@@ -12,6 +12,8 @@ const NO = await import(`./netorder.mjs${v}`);   // the network orders: their ef
 const DeskNet = await import(`./desknet.mjs${v}`);
 const ND = await import(`./netdesign.mjs${v}`);   // the designs negotiated before a product goes on sale: their effect, the same way   // the messages: their effect is in desk.mjs, which registers itself on desknet.mjs
 await import(`./desk.mjs${v}`);
+const W = await import(`./netroutes.workshop.mjs${v}`);   // the workshop side of this file (T-088 T1)
+const { catalog, quote, terms } = W;
 
 /** These routes only carry small messages (a pairing step, a question for the catalogue or a quote): their raw body is refused above this size, before it is read in full or parsed. */
 export const RAW_MAX_BYTES = 16 * 1024;
@@ -71,16 +73,6 @@ async function unsigned(ctx, fp) {
   return blocked.blocked ? ANSWERS.rate(blocked.until) : null;
 }
 
-/** GET: the workshop's name, terms version, terms (by schema) and the hash of its key. Public, no signature, limited per source and for the whole shop. */
-async function terms(request, ctx) {
-  if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { allow: "GET" } });
-  const fp = Pair.sourceOf(ctx, request);
-  if (L.limited(`netterms|${ctx.instance.key}|${fp}`, TERMS_PER_SOURCE_PER_HOUR, L.HOUR) || L.limited(`netterms|${ctx.instance.key}|all`, TERMS_PER_HOUR, L.HOUR)) return ANSWERS.rate(Date.now() + L.HOUR);
-  if (!Net.requireSingleServer(ctx).ok) return ANSWERS.unavailable();
-  await Pair.startNetwork(ctx);
-  const t = await Pair.termsAnswer(ctx);
-  return t ? json(t) : json({ ok: false, error: "not_offered" }, 404);
-}
 /** POST: the pairing steps. `pair.commit` is the only unsigned message (it carries the invite's HMAC); every other one is signed. */
 async function pair(request, ctx) {
   const f = await front(request, ctx);
@@ -100,16 +92,6 @@ async function revoke(request, ctx) {
   const f = await front(request, ctx);
   return f instanceof Response ? f : answer(await Pair.onSigned(ctx, f.msg, f.fp, "revoke"));
 }
-/** POST: one page of the workshop's catalogue, for a paired shop (signed `catalog.list`). */
-async function catalog(request, ctx) {
-  const f = await front(request, ctx);
-  return f instanceof Response ? f : answer(await Pair.onSigned(ctx, f.msg, f.fp, "catalog", Date.now(), { handle: Cat.onCatalog }));
-}
-/** POST: a signed quote for one option, for a paired shop (signed `quote.ask`). */
-async function quote(request, ctx) {
-  const f = await front(request, ctx);
-  return f instanceof Response ? f : answer(await Pair.onSigned(ctx, f.msg, f.fp, "quote", Date.now(), { handle: Cat.onQuote }));
-}
 /** POST: a network order and what follows it (signed `order`, `order.answer`, `order.state`, `erase.receipt`), both ways. */
 async function order(request, ctx) {
   const f = await front(request, ctx);
@@ -126,3 +108,4 @@ async function desk(request, ctx) {
   return f instanceof Response ? f : answer(await Pair.onSigned(ctx, f.msg, f.fp, "desk", Date.now(), { handle: DeskNet.receive }));
 }
 export default { "net/desk": desk, "net/terms": terms, "net/pair": pair, "net/suspend": suspend, "net/revoke": revoke, "net/catalog": catalog, "net/quote": quote, "net/order": order, "net/design": design, "net/artwork": NO.artworkRoute };
+W.wire({ ANSWERS, TERMS_PER_HOUR, TERMS_PER_SOURCE_PER_HOUR, answer, front, json });
