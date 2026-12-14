@@ -3,10 +3,9 @@ const v = new URL(import.meta.url).search;   // the module's version travels to 
 const L = await import(`./lib.mjs${v}`);
 const Net = await import(`./net.mjs${v}`);
 const Pair = await import(`./pairing.mjs${v}`);
-const D = await import(`./data.mjs${v}`);
 const Sup = await import(`./supplier.mjs${v}`);
-const Ship = await import(`./shipping.mjs${v}`);
 const NP = await import(`./netprice.mjs${v}`);
+const host = (await import(`./host.mjs${v}`)).host;   // what the workshop side asks of the rest of the shop: the contract shop.network (host.mjs, T-088 T2)
 let CATALOG_PAGE, PAGE_BYTES, QUOTES_PER_DAY, QUOTE_KEEP_MS, QUOTE_TTL_MS, isObj, no, sameDigest, siteOf;   // from netcatalog.mjs (wire)
 export function wire(shared) { ({ CATALOG_PAGE, PAGE_BYTES, QUOTES_PER_DAY, QUOTE_KEEP_MS, QUOTE_TTL_MS, isObj, no, sameDigest, siteOf } = shared); }
 
@@ -37,7 +36,7 @@ export async function onCatalog(ctx, p, env) {
   if (!w) return no("closed");
   const cursor = env.body?.cursor ?? 0;
   if (!Number.isSafeInteger(cursor) || cursor < 0 || cursor > L.LIMITS.products) return no("refused", true);
-  const offered = (await D.listProducts(ctx)).map((x) => [x, offeredOf(x)]).filter(([, s]) => s);
+  const offered = (await host.offerList(ctx)).items.map((x) => [x, offeredOf(x)]).filter(([, s]) => s);
   const items = [];
   let size = 0, i = cursor;
   for (; i < offered.length && items.length < CATALOG_PAGE; i++) {
@@ -64,7 +63,7 @@ export async function onQuote(ctx, p, env, now = Date.now()) {
   if (!isObj(b) || !L.idOk(b.productId) || !L.idOk(b.variantId)) return no("refused", true);
   const w = await workshopOpen(ctx);
   if (!w) return no("closed");
-  const product = await D.getProduct(ctx, b.productId);
+  const product = (await host.offerRead(ctx, { productId: b.productId })).product;
   const variant = product?.variants.find((x) => x.id === b.variantId);
   if (!product || !variant) return no("refused");   // gone since the catalogue was read: not a broken rule
   if (!Net.gate({ shopPaused: false, pairing: { suspended: false }, product: { paused: !offeredOf(product) } }).open) return no("closed");
@@ -77,17 +76,18 @@ export async function onQuote(ctx, p, env, now = Date.now()) {
     return { ...x, quotes: { day: dayOf(now), count: c + 1 } };
   });
   if (!allowed) return no("limit");
-  const key = await Pair.myKey(ctx);
-  if (!key.ok) return no("unavailable");
-  const ship = shipOffer(await Ship.readConfig(ctx));
+  const ship = shipOffer((await host.shipping(ctx)).shipping);
+  const { currency } = await host.settings(ctx);
   const body = {
-    quoteId: Net.newMessageId(), client: p.peerId, workshop: p.id, productId: product.id, variantId: variant.id, unitCents: variant.price, currency: L.currencyOf(ctx),
+    quoteId: Net.newMessageId(), client: p.peerId, workshop: p.id, productId: product.id, variantId: variant.id, unitCents: variant.price, currency,
     shipFrom: ship.from, shipCents: ship.cents, vatStatus: w.vatStatus, termsVersion: w.version, issuedAt: now, validUntil: now + QUOTE_TTL_MS,
   };
   const checked = NP.quoteBody(body);
   if (!checked) return no("refused");
+  const signed = await host.signQuote(ctx, { quote: checked });   // the key stays in the shop: only the signature comes back
+  if (!signed.ok) return no(signed.reason === "unavailable" ? "unavailable" : "refused");
   await ctx.api.store.add("netQuotes", { pairing: p.id, digest: Net.digestOf(checked), validUntil: checked.validUntil, expiresAt: checked.validUntil + QUOTE_KEEP_MS, usedAt: null }, { key: checked.quoteId });
-  return { ok: true, body: { quote: { ...checked, sig: Net.sign(key.privateKey, NP.quoteSignedText(checked)) } } };
+  return { ok: true, body: { quote: { ...checked, sig: signed.sig } } };
 }
 
 /**
@@ -98,7 +98,7 @@ export async function onQuote(ctx, p, env, now = Date.now()) {
  * → { ok: true, quote } | { ok: false, reason: "single_server" | "malformed" | "unknown" | "pairing" | "tampered" | "expired" | "used" }
  */
 export async function consumeQuote(ctx, pairingId, quote, now = Date.now(), { mark = true } = {}) {
-  if (!Net.requireSingleServer(ctx).ok) return { ok: false, reason: "single_server" };
+  if (!(await host.settings(ctx)).singleServer) return { ok: false, reason: "single_server" };
   const body = NP.quoteBody(quote);
   if (!body) return { ok: false, reason: "malformed" };
   return L.withLock(`${ctx.instance.key}|netquote|${body.quoteId}`, async () => {

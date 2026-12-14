@@ -5,8 +5,8 @@ const L = await import(`./lib.mjs${v}`);
 const Net = await import(`./net.mjs${v}`);
 const Addr = await import(`./netaddr.mjs${v}`);
 const State = await import(`./state.mjs${v}`);
-let FLOW_TTL_MS, INSTANCE_SECRET, INVITE_TTL_MS, MAX_OPEN_INVITES, PID, cfg, change, getPairing, isObj, keyHashOf, listInvites, log, macOf, myBase, myKey, newPairingId, no, nonceStore, safeTerms, sameHex, savePairing, sendSigned, shopName, sourceFailed, startNetwork, touchClock;   // from pairing.mjs (wire)
-export function wire(shared) { ({ FLOW_TTL_MS, INSTANCE_SECRET, INVITE_TTL_MS, MAX_OPEN_INVITES, PID, cfg, change, getPairing, isObj, keyHashOf, listInvites, log, macOf, myBase, myKey, newPairingId, no, nonceStore, safeTerms, sameHex, savePairing, sendSigned, shopName, sourceFailed, startNetwork, touchClock } = shared); }
+let FLOW_TTL_MS, INSTANCE_SECRET, INVITE_TTL_MS, MAX_OPEN_INVITES, PID, cfg, change, getPairing, isObj, listInvites, log, macOf, myBase, myKey, newPairingId, no, nonceStore, safeTerms, sameHex, savePairing, sendSigned, shopName, sourceFailed, startNetwork, termsAnswerOf, touchClock;   // from pairing.mjs (wire)
+export function wire(shared) { ({ FLOW_TTL_MS, INSTANCE_SECRET, INVITE_TTL_MS, MAX_OPEN_INVITES, PID, cfg, change, getPairing, isObj, listInvites, log, macOf, myBase, myKey, newPairingId, no, nonceStore, safeTerms, sameHex, savePairing, sendSigned, shopName, sourceFailed, startNetwork, termsAnswerOf, touchClock } = shared); }
 
 // ── This site's own secret, and the sealed invite secrets ─────────────────────────────────────────────────────
 /**
@@ -95,11 +95,7 @@ export async function approvePairing(ctx, id, { control } = {}, now = Date.now()
 }
 /** The answer of the terms route: name, terms version, terms by schema, the hash of the key. Null while the shop offers no terms. */
 export async function termsAnswer(ctx) {
-  const t = await workshopTerms(ctx);
-  const name = await shopName(ctx);
-  const key = t && name ? await myKey(ctx) : null;
-  if (!t || !name || !key?.ok) return null;
-  return { v: Net.VERSION, name, termsVersion: t.version, terms: t.terms, keyHash: keyHashOf(key.publicKey) };
+  return termsAnswerOf(ctx, await workshopTerms(ctx));
 }
 
 /** `pair.commit` (unsigned, HMAC of an open invite). `fp` = the source fingerprint, for the limit. */
