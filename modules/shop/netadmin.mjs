@@ -6,6 +6,7 @@ const v = new URL(import.meta.url).search;   // the module's version travels to 
 const Pair = await import(`./pairing.mjs${v}`);
 const PA = await import(`./pairadmin.mjs${v}`);
 const Cat = await import(`./netcatalog.mjs${v}`);
+const W = await import(`./netadmin.workshop.mjs${v}`);   // the workshop side of this file (T-088 T1)
 
 const can = (ctx) => typeof ctx.can === "function" && ctx.can("network.pair") === true;
 const fail = (ctx, key) => ({ error: ctx.t(key) });
@@ -25,20 +26,8 @@ const digits = (x) => String(x ?? "").replace(/[\s-]/g, "");
 const id = (values) => String(values.id ?? "");
 
 export const actions = {
-  /** A new invite: its code and link are kept in memory for the page that follows (`?tab=pairings&invite=<id>`), the store keeps a sealed hash only. */
-  async netInvite(ctx) {
-    if (!can(ctx)) return fail(ctx, "noRightNetwork");
-    const r = await Pair.createInvite(ctx);
-    if (!r.ok) return why(ctx, r);
-    PA.stashPut(ctx, "invite", r.id, { code: r.code, link: r.link });
-    return { ok: ctx.t("netInviteReady"), redirect: `${PA.HERE}&invite=${r.id}` };
-  },
-  async netCancelInvite(ctx, values) {
-    if (!can(ctx)) return fail(ctx, "noRightNetwork");
-    const r = await Pair.cancelInvite(ctx, id(values));
-    if (r.ok) PA.stashDrop(ctx, "invite", id(values));
-    return r.ok ? { ok: ctx.t("netInviteCancelled") } : fail(ctx, "errNetInviteGone");
-  },
+  netInvite: W.actions.netInvite,
+  netCancelInvite: W.actions.netCancelInvite,
   /** Step 1 of joining: read the workshop's terms behind the link. The link waits in memory; the next page shows the terms and the one button "Ask to pair". */
   async netPreview(ctx, values) {
     if (!can(ctx)) return fail(ctx, "noRightNetwork");
@@ -63,18 +52,7 @@ export const actions = {
     PA.stashDrop(ctx, "join", token);
     return { ok: ctx.t("netJoinSent"), redirect: PA.HERE };
   },
-  /**
-   * Approve THIS request: the workshop never shows the control number; the person types the number the OTHER shop reads to them (compared with the one computed
-   * here); a different number is said once, next to the button right under the field.
-   */
-  async netApprove(ctx, values) {
-    if (!can(ctx)) return fail(ctx, "noRightNetwork");
-    const typed = digits(values.control);
-    if (!/^\d{6}$/.test(typed)) return wrongNumber(ctx);
-    const r = await Pair.approvePairing(ctx, id(values), { control: typed });
-    if (!r.ok) return r.reason === "control" ? wrongNumber(ctx) : why(ctx, r);
-    return { ok: ctx.t(r.told ? "netApproved" : "netApprovedLater") };
-  },
+  netApprove: W.actions.netApprove,
   /** End a pairing, or refuse a request (the same step: ended here). The answer says what is TRUE: told, or ended on this side only. */
   async netEnd(ctx, values) {
     if (!can(ctx)) return fail(ctx, "noRightNetwork");
@@ -131,3 +109,4 @@ export const actions = {
     return r.ok ? { ok: ctx.t("netRevoked", { count: r.count }) } : why(ctx, r);
   },
 };
+W.wire({ can, digits, fail, id, why, wrongNumber });
