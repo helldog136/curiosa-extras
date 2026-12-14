@@ -7,10 +7,11 @@ const v = new URL(import.meta.url).search;   // the module's version travels to 
 const L = await import(`./lib.mjs${v}`);
 const Net = await import(`./net.mjs${v}`);
 const Pair = await import(`./pairing.mjs${v}`);
-const Cat = await import(`./netcatalog.mjs${v}`);   // the catalogue and the quotes: their effect, called by pairing.mjs onSigned after every check
-const NO = await import(`./netorder.mjs${v}`);   // the network orders: their effect, the same way; and the path of a visual behind its token
+const NO = await import(`./netorder.mjs${v}`);   // the network orders of the shop that sells: their effect, called by pairing.mjs onSigned after every check; and the path of a visual behind its token
+const Workshop = await import(`./workshop.mjs${v}`);   // the messages for a WORKSHOP go through the switch (contract shop.workshop, T-088 T2)
 const DeskNet = await import(`./desknet.mjs${v}`);
-const ND = await import(`./netdesign.mjs${v}`);   // the designs negotiated before a product goes on sale: their effect, the same way   // the messages: their effect is in desk.mjs, which registers itself on desknet.mjs
+const ND = await import(`./netdesign.mjs${v}`);   // the designs negotiated before a product goes on sale (the shop that sells): their effect, the same way
+// the messages: their effect is in desk.mjs, which registers itself on desknet.mjs
 await import(`./desk.mjs${v}`);
 const W = await import(`./netroutes.workshop.mjs${v}`);   // the workshop side of this file (T-088 T1)
 const { catalog, quote, terms } = W;
@@ -92,15 +93,15 @@ async function revoke(request, ctx) {
   const f = await front(request, ctx);
   return f instanceof Response ? f : answer(await Pair.onSigned(ctx, f.msg, f.fp, "revoke"));
 }
-/** POST: a network order and what follows it (signed `order`, `order.answer`, `order.state`, `erase.receipt`), both ways. */
+/** POST: a network order and what follows it (signed `order`, `order.answer`, `order.state`, `erase.receipt`), both ways: `order` and `erase.request` go to the workshop (switch). */
 async function order(request, ctx) {
   const f = await front(request, ctx);
-  return f instanceof Response ? f : answer(await Pair.onSigned(ctx, f.msg, f.fp, "order", Date.now(), { handle: NO.onMessage }));
+  return f instanceof Response ? f : answer(await Pair.onSigned(ctx, f.msg, f.fp, "order", Date.now(), { handle: Workshop.split(NO.onMessage) }));
 }
-/** POST: the designs (signed `design.submit`, `design.answer`, `design.withdraw`), both ways. */
+/** POST: the designs (signed `design.submit`, `design.answer`, `design.withdraw`), both ways: `design.submit` and `design.withdraw` go to the workshop (switch). */
 async function design(request, ctx) {
   const f = await front(request, ctx);
-  return f instanceof Response ? f : answer(await Pair.onSigned(ctx, f.msg, f.fp, ND.ROUTE, Date.now(), { handle: ND.onMessage }));
+  return f instanceof Response ? f : answer(await Pair.onSigned(ctx, f.msg, f.fp, ND.ROUTE, Date.now(), { handle: Workshop.split(ND.onMessage) }));
 }
 /** POST: the messages and tickets (signed `desk.open`, `desk.msg`, `desk.state`, `desk.erase`), both ways. */
 async function desk(request, ctx) {

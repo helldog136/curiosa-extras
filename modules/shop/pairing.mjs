@@ -343,6 +343,16 @@ export function safeTerms(d) {
 }
 /** This shop's public name for another shop: the seller's name of step 1 (no other detail is sent). */
 const shopName = async (ctx) => (await State.readSeller(ctx))?.name ?? "";
+/**
+ * The public answer of `net/terms` for the workshop terms `t` ({ version, terms }, as pairing.workshop.mjs workshopTerms or the contract shop.workshop give them):
+ * this shop's name, the terms version, the terms and the hash of this shop's key (its network identity stays here). Null without terms, name or key.
+ */
+export async function termsAnswerOf(ctx, t) {
+  const name = await shopName(ctx);
+  const key = t && name ? await myKey(ctx) : null;
+  if (!t || !name || !key?.ok) return null;
+  return { v: Net.VERSION, name, termsVersion: t.version, terms: t.terms, keyHash: keyHashOf(key.publicKey) };
+}
 
 /** The link (or "address + code") a person pasted → { base, code } | null. */
 export function parseInvite(text, codeText) {
@@ -674,4 +684,4 @@ export async function cleanupNetwork(ctx, now = Date.now()) {
   }
   return out;
 }
-W.wire({ FLOW_TTL_MS, INSTANCE_SECRET, INVITE_TTL_MS, MAX_OPEN_INVITES, PID, cfg, change, getPairing, isObj, keyHashOf, listInvites, log, macOf, myBase, myKey, newPairingId, no, nonceStore, safeTerms, sameHex, savePairing, sendSigned, shopName, sourceFailed, startNetwork, touchClock });
+W.wire({ FLOW_TTL_MS, INSTANCE_SECRET, INVITE_TTL_MS, MAX_OPEN_INVITES, PID, cfg, change, getPairing, isObj, keyHashOf, listInvites, log, macOf, myBase, myKey, newPairingId, no, nonceStore, safeTerms, sameHex, savePairing, sendSigned, shopName, sourceFailed, startNetwork, termsAnswerOf, touchClock });

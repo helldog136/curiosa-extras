@@ -74,6 +74,9 @@ function offerOf(p) {
   };
 }
 
+/** A pairing as the workshop part may know it: its listed fields, never a key or an address (also what workshop.mjs gives the contract shop.workshop). */
+export const pairingView = (p) => ({ id: p.id, role: p.role, state: p.state, peerId: p.peerId, peerName: p.peerName ?? "", settlementMode: p.settlementMode ?? "", termsVersionAccepted: Number(p.termsVersionAccepted) || 0 });
+
 export const host = Object.freeze({
   async offerList(ctx) {
     const items = (await (await Data()).listProducts(ctx)).filter((p) => isObj(p.supplier) && p.supplier.offered === true).map(offerOf);
@@ -104,8 +107,7 @@ export const host = Object.freeze({
   async pairingRead(ctx, args) {
     const { pairingId } = argsOf(args);
     const p = typeof pairingId === "string" ? await (await Pair()).getPairing(ctx, pairingId) : null;
-    if (!p) return { ok: true, pairing: null };
-    return { ok: true, pairing: { id: p.id, role: p.role, state: p.state, peerId: p.peerId, peerName: p.peerName ?? "", settlementMode: p.settlementMode ?? "", termsVersionAccepted: Number(p.termsVersionAccepted) || 0 } };
+    return { ok: true, pairing: p ? pairingView(p) : null };
   },
   async send(ctx, args) {
     const { kind, ref, message, now } = argsOf(args);
