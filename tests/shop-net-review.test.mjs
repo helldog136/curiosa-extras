@@ -17,6 +17,7 @@ import {
   world, buy, sync, latest, at, panel, run, problems, form, HOSTS,
   EN, FR, MANIFEST, Pair, PA, D, NO, L, ROUTES, def, CUSTOMER,
 } from "./helpers/netWorld.mjs";
+import { moduleSources, holderOf, writeCopies } from "./helpers/moduleFiles.mjs";
 
 const Net = await import("../modules/shop/net.mjs");
 const Guard = await import("../modules/shop/promoguard.mjs");
@@ -41,11 +42,13 @@ async function raw(target, route, payload, ip = "203.0.113.200") {
 const myKey = async (s) => (await Pair.myKey(s.ctx)).privateKey;
 async function mutant(dir, file, from, to) {
   const here = new URL(dir).pathname;
-  let src = fs.readFileSync(path.join(here, file), "utf8");
+  const sources = moduleSources(here, file);
+  const at = holderOf(sources, file, from);
+  let src = sources[at];
   assert.ok(src.includes(from), `the mutation applies to ${file}`);
-  src = src.replace(from, to).replace(/import\(`\.\/(\w+)\.mjs\$\{v\}`\)/g, (_m, f) => `import(${JSON.stringify(pathToFileURL(path.join(here, `${f}.mjs`)).href)})`);
+  sources[at] = src.replace(from, to);
   const tmp = makeTempDir("net-review-");
-  try { const f = path.join(tmp, file); fs.writeFileSync(f, src); return await import(pathToFileURL(f).href); } finally { removeTempDir(tmp); }
+  try { const f = writeCopies(sources, file, here, tmp); return await import(pathToFileURL(f).href); } finally { removeTempDir(tmp); }
 }
 /** Buy, send, accepted in one click: accepted on both sides. */
 async function accepted(w) {

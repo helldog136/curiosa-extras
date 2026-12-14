@@ -5,7 +5,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import path from "node:path";
 import crypto from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { plugInvoice } from "./helpers/settlement.mjs";
@@ -18,6 +17,7 @@ import { adminPageErgonomicsProblems, errorMessageProblems, forbiddenWords, labe
 import { decideAdminAction } from "@/core/modules/adminActionAccess";
 import { rightsCatalogue, systemRights } from "@/core/auth/rights";
 import { designValidated } from "./helpers/netDesign.mjs";
+import { moduleSources, holderOf, writeCopies } from "./helpers/moduleFiles.mjs";
 
 const L = await import("../modules/shop/lib.mjs");
 const Pair = await import("../modules/shop/pairing.mjs");
@@ -754,13 +754,11 @@ test("privacy: the signed erase for one ticket only erases an ORDER ticket of th
 // ── 15. Mutations ─────────────────────────────────────────────────────────────────────────────────────────────
 async function mutant(file, pairs) {
   const here = new URL(SHOP_DIR).pathname;
-  let src = fs.readFileSync(path.join(here, file), "utf8");
-  for (const [from, to] of pairs) { assert.ok(src.includes(from), `the mutation applies: ${from.slice(0, 60)}`); src = src.replace(from, to); }
-  src = src.replace(/import\(`\.\/(\w+)\.mjs\$\{v\}`\)/g, (_m, f) => `import(${JSON.stringify(pathToFileURL(path.join(here, `${f}.mjs`)).href)})`);
+  const sources = moduleSources(here, file);
+  for (const [from, to] of pairs) { const at = holderOf(sources, file, from); let src = sources[at]; assert.ok(src.includes(from), `the mutation applies: ${from.slice(0, 60)}`); src = src.replace(from, to); sources[at] = src; }
   const dir = makeTempDir("desk-mutant-");
   try {
-    const f = path.join(dir, file);
-    fs.writeFileSync(f, src);
+    const f = writeCopies(sources, file, here, dir);
     return await import(pathToFileURL(f).href);
   } finally { removeTempDir(dir); }
 }

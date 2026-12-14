@@ -6,7 +6,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import crypto from "node:crypto";
-import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { plugInvoice } from "./helpers/settlement.mjs";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
@@ -15,6 +14,7 @@ import { fakeResolver, PUBLIC_V4, PUBLIC_V6 } from "./helpers/fakeResolver.mjs";
 import { makeTempDir, removeTempDir } from "./helpers/tmp.mjs";
 import { SELLER, openShop, TERMS_ID } from "./helpers/shopOpen.mjs";
 import { seedValidated } from "./helpers/netDesign.mjs";
+import { moduleSources, holderOf, writeCopies } from "./helpers/moduleFiles.mjs";
 
 const Money = await import("../modules/shop/money.mjs");
 const Net = await import("../modules/shop/net.mjs");
@@ -654,13 +654,14 @@ test("G4 rounding: the floor is the exact value rounded UP, never down; an exact
 /** A copy of one shop file with one change; its neighbours are imported by absolute address (the same instances as the tests use). */
 async function mutant(file, from, to) {
   const here = SHOP_DIR.pathname;
-  let src = fs.readFileSync(new URL(file, SHOP_DIR), "utf8");
+  const sources = moduleSources(SHOP_DIR, file);
+  const at = holderOf(sources, file, from);
+  let src = sources[at];
   assert.ok(src.includes(from), `mutation target in ${file} not found: the test must follow the code`);
-  src = src.replace(from, to).replace(/import\(`\.\/(\w+)\.mjs\$\{v\}`\)/g, (_m, f) => `import(${JSON.stringify(pathToFileURL(path.join(here, `${f}.mjs`)).href)})`);
+  sources[at] = src.replace(from, to);
   const dir = makeTempDir("cat-mutant-");
   try {
-    const f = path.join(dir, file);
-    fs.writeFileSync(f, src);
+    const f = writeCopies(sources, file, here, dir);
     return await import(pathToFileURL(f).href);
   } finally { removeTempDir(dir); }
 }

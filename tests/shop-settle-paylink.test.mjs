@@ -19,6 +19,7 @@ import { adminPageErgonomicsProblems, forbiddenWords, labelProblems, toneProblem
 import { decideAdminAction } from "@/core/modules/adminActionAccess";
 import { rightsCatalogue, systemRights } from "@/core/auth/rights";
 import { designValidated } from "./helpers/netDesign.mjs";
+import { moduleSources, holderOf, writeCopies } from "./helpers/moduleFiles.mjs";
 
 const Pair = await import("../modules/shop/pairing.mjs");
 const SL = await import("../modules/shop/lib.mjs");
@@ -143,11 +144,13 @@ async function accepted(w, qty = 1) {
 }
 async function mutant(dir, file, from, to) {
   const here = new URL(dir).pathname;
-  let src = fs.readFileSync(path.join(here, file), "utf8");
+  const sources = moduleSources(here, file);
+  const at = holderOf(sources, file, from);
+  let src = sources[at];
   assert.ok(src.includes(from), "the mutation applies");
-  src = src.replace(from, to).replace(/import\(`\.\/(\w+)\.mjs\$\{v\}`\)/g, (_m, f) => `import(${JSON.stringify(pathToFileURL(path.join(here, `${f}.mjs`)).href)})`);
+  sources[at] = src.replace(from, to);
   const tmp = makeTempDir("paylink-mutant-");
-  try { const f = path.join(tmp, file); fs.writeFileSync(f, src); return await import(pathToFileURL(f).href); } finally { removeTempDir(tmp); }
+  try { const f = writeCopies(sources, file, here, tmp); return await import(pathToFileURL(f).href); } finally { removeTempDir(tmp); }
 }
 const svcOf = (M) => ({ describe: (c) => M.describe(c), open: (c, a) => M.open(c, a), status: (c, a) => M.status(c, a), onEvent: (c, a) => M.onEvent(c, a), cancel: (c, a) => M.cancel(c, a) });
 const methodsOf = (svc, ctx) => Object.fromEntries(Object.entries(svc).map(([m, fn]) => [m, (args) => fn(ctx, args)]));

@@ -13,6 +13,7 @@ import { SELLER, openShop } from "./helpers/shopOpen.mjs";
 import { adminPageErgonomicsProblems, errorMessageProblems, forbiddenWords, labelProblems, toneProblems, conditionalWording, fillerPhrases } from "./helpers/ergonomics.mjs";
 import { decideAdminAction } from "@/core/modules/adminActionAccess";
 import { rightsCatalogue, systemRights } from "@/core/auth/rights";
+import { withCompanions } from "./helpers/moduleFiles.mjs";
 
 const Pair = await import("../modules/shop/pairing.mjs");
 const PA = await import("../modules/shop/pairadmin.mjs");
@@ -543,7 +544,7 @@ test("texts: every new key in both languages with the same {variables}; labels s
   assert.ok(!/ de \{name\}/.test(FR.pairWaitTitle) && !/ de \{name\}/.test(FR.pairRequestTitle), "never « de Atelier »: the name stands where any name reads well");
   assert.ok(!("netInviteMade" in EN), "the code is never in a message any more");
   // every key the screens and the actions ask for exists
-  const src = ["pairadmin.mjs", "netadmin.mjs"].map((f) => fs.readFileSync(new URL(f, DIR), "utf8")).join("\n");
+  const src = withCompanions(DIR, ["pairadmin.mjs", "netadmin.mjs"]).map((f) => fs.readFileSync(new URL(f, DIR), "utf8")).join("\n");
   for (const m of src.matchAll(/ctx\.t\(\s*"([A-Za-z_]+)"/g)) assert.ok(EN[m[1]] && FR[m[1]], m[1]);
   for (const m of src.matchAll(/`(pair(?:State|Role|Reconfirm|StoppedTip|Empty|TermWho)_)\$\{/g)) assert.ok(Object.keys(EN).some((k) => k.startsWith(m[1])), m[1]);
   for (const s of ["waiting", "toApprove", "paired", "terms", "suspended", "suspendedPeer", "reconfirm", "stopped", "ended"]) assert.ok(EN[`pairState_${s}`] && FR[`pairState_${s}`], s);
