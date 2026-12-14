@@ -23,6 +23,7 @@ const NM = await import(`./netproduct.mjs${v}`);   // create a product with a wo
 const NOA = await import(`./netorderadmin.mjs${v}`);   // the network orders: the section "Orders between shops"
 const Desk = await import(`./desk.mjs${v}`);   // the messages and tickets between paired shops: the section "Messages", a ticket's page
 const ND = await import(`./netdesign.mjs${v}`);   // the design of a product made by a workshop, validated by the workshop before « Put on sale »
+const Custom = await import(`./custom.mjs${v}`);   // the customer's text of a line (T-081): read again with the same cleaning wherever it is shown
 const DA = await import(`./designadmin.mjs${v}`);   // its screens: the section « Design » of the product's page, the workshop's table « Designs » and design page
 
 const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
@@ -38,7 +39,7 @@ export async function adminPanel(ctx, { query } = {}) {
   if (idOk(one(q.export))) return exportPage(ctx, one(q.export));
   if (idOk(one(q.variants))) return variantsPage(ctx, one(q.variants), one(q.variant));
   if (one(q.make) === "1") return NM.makePage(ctx, q);
-  if (idOk(one(q.preview))) return NM.previewPage(ctx, one(q.preview), { change: one(q.change) === "1", place: one(q.place) === "1" });
+  if (idOk(one(q.preview))) return NM.previewPage(ctx, one(q.preview), { change: one(q.change) === "1", place: one(q.place) === "1", custom: one(q.custom) === "1" });
   if (idOk(one(q.design))) return DA.workshopPage(ctx, one(q.design), one(q.answer));
   if (idOk(one(q.art))) return NOA.artworkPage(ctx, one(q.art));
   if (idOk(one(q.ticket))) return Desk.ticketPage(ctx, one(q.ticket), { closing: one(q.close) === "1" });
@@ -86,13 +87,14 @@ async function overview(ctx, q = {}) {
     // The first time: ONE empty state (no second card, no second "Add a product"): the main action is the button above, the example is one click and puts a paused sample product in the list.
     blocks.push(manage ? { type: "adminForm", touch: true, action: "addExample", title: ctx.t("productsEmpty"), submitLabel: ctx.t("addExample"), submitStyle: "secondary", fields: [{ name: "id", kind: "hidden", value: "" }] } : { type: "markdown", text: ctx.t("productsEmpty") });
   } else {
-    // T-082: where each product comes from, once the list mixes origins (the shop's own and a workshop, or two workshops): a written and coloured pill, its quick
-    // filter next to the status filter (R30); with one origin only, nothing tells the lines apart, so there is no column (R14). The live search reads it too.
+    // T-082: where each product comes from, once the list mixes origins (the shop's own and a workshop, or two workshops): a written and coloured pill and its quick
+    // filter (R30); with one origin only, nothing tells the lines apart, so there is no column (R14). ONE row of filter pills only (never two rows that both start
+    // with « All »): the origin's once it is shown, else the status's; the status stays in its column and the live search reads it (« Paused »).
     const origin = (p) => { const by = D.sourceOf(p); return by ? { text: ctx.t("madeBy", { name: by.name }), badge: "info" } : { text: ctx.t("originMine"), badge: "neutral" }; };
     const mixed = new Set(products.map((p) => origin(p).text)).size > 1;
     blocks.push({
     type: "table", touch: true, columns: [ctx.t("colProduct"), ...(mixed ? [ctx.t("colOrigin")] : []), ctx.t("colPrice"), ctx.t("colStock"), ctx.t("colStatus")], searchable: true,
-    filters: [{ column: mixed ? 4 : 3 }, ...(mixed ? [{ column: 1 }] : [])], truncate: [0], pageSize: 50,
+    filters: [{ column: mixed ? 1 : 3 }], truncate: [0], pageSize: 50,
     rowIds: products.map((p) => p.id),
     rows: products.map((p) => { const r = productRow(ctx, p, stockOf, currency, manage, low); return mixed ? [r[0], origin(p), ...r.slice(1)] : r; }),
     rowActions: [...(manage ? [{ label: ctx.t("edit"), href: "?edit={id}", presentation: "dialog" }, { label: ctx.t("variantsAction"), href: "?variants={id}", inMenu: true }] : []), ...SA.rowAction(ctx, await Sup.isEnabled(ctx))],
@@ -376,7 +378,7 @@ async function stockDialog(ctx, id) {
   const first = p.variants.find((v) => v.stockMode !== "unlimited");
   const pick = p.variants.filter((v) => v.stockMode !== "unlimited");
   return [{
-    type: "adminForm", touch: true, presentation: "dialog", action: "saveStock", cancelHref: "?", title: ctx.t("stockTitle", { name: p.title }), submitLabel: ctx.t("saveStock"),
+    type: "adminForm", touch: true, presentation: "dialog", action: "saveStock", cancelHref: "?", title: ctx.t("stockTitle", { name: clipText(p.title, 26) }), submitLabel: ctx.t("saveStock"),
     fields: [
       { name: "id", kind: "hidden", value: p.id },
       ...(pick.length > 1 ? [{ name: "variant", label: ctx.t("fVariantPick"), kind: "select", value: first.id, options: pick.map((v) => ({ value: v.id, label: `${labelOf(ctx, v) || p.title} (${v.onHand})` })) }] : [{ name: "variant", kind: "hidden", value: first.id }]),
@@ -477,9 +479,15 @@ async function orderDialog(ctx, id) {
     fields.push({ name: "note", label: ctx.t("fNote"), kind: "textarea", value: o.privateNote ?? "", example: ctx.t("exNote"), folded: true });
     fields.push({ name: "hold", label: ctx.t("fHold"), kind: "switch", value: o.hold ? "on" : "", help: ctx.t("holdHelp"), folded: true });
   }
+  // The customer's text (T-081) is printed or engraved by the workshop, so the shop that sells reads it here and nowhere else: plain text in the window's body, one line per product, cleaned again.
+  const typed = o.erased ? [] : (o.lines ?? []).map((l) => Custom.lineOf(l.custom)).filter(Boolean).map((c) => Custom.lineText(ctx, c));
+  // What the window must say stays in its BODY (the core truncates a title): the customer's text, one line per product (a text box, set as text, never HTML), and the delivery.
+  if (typed.length) fields.unshift({ name: "customerText", label: ctx.t("orderCustomText"), kind: "textarea", value: typed.join("\n") });
+  if (o.shipping) fields.push({ name: "shippingInfo", label: ctx.t("shipLabel"), value: o.shipping.pickup ? ctx.t("shipPickup") : `${o.shipping.price === 0 ? ctx.t("shipFree") : money(o.shipping.price)}${o.shipping.country ? ` (${Ship.countryName(o.shipping.country, ctx.locale)})` : ""}` });
+  fields.push({ name: "totalInfo", label: ctx.t("colTotal"), value: money(o.total) });
   const erasable = can(ctx, "setup") && !o.erased && Ret.ENDED.includes(o.state) && !Ret.holdReason(o);
   return [{
-    type: "adminForm", touch: true, presentation: "dialog", action: "saveOrder", cancelHref: "?", title: `${ctx.t("orderNumber", { n: o.number })} · ${money(o.total)}${o.shipping ? ` · ${ctx.t("shipLabel")} ${o.shipping.pickup ? ctx.t("shipPickup") : `${o.shipping.price === 0 ? ctx.t("shipFree") : money(o.shipping.price)}${o.shipping.country ? ` (${Ship.countryName(o.shipping.country, ctx.locale)})` : ""}`}` : ""}`, submitLabel: ctx.t("saveOrder"),
+    type: "adminForm", touch: true, presentation: "dialog", action: "saveOrder", cancelHref: "?", title: ctx.t("orderNumber", { n: o.number }), submitLabel: ctx.t("saveOrder"),
     ...(erasable ? { secondaryAction: { label: ctx.t("eraseNow"), action: "eraseNow", confirm: ctx.t("eraseConfirm") } } : {}),
     fields,
   }];

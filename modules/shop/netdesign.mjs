@@ -6,15 +6,16 @@
 // (the workshop's print zone at submission, "x,y,w,h" in hundredths of a percent), placement { x, y, w, h } (hundredths of a percent INSIDE the zone; the whole
 // zone by default), artwork { path, hash, type, dims } (path relative under the shop's own address, `/uploads/<file>`), note (300 characters, plain text), state,
 // version (+1 at every submission), key, outSeq / inSeq (each shop's own signed counter for this design), refusal { reason, ideas }, validatedKey, times }.
-// key = SHA-256 over the visual's hash, the option, the zone and the placement: the same text on both shops (`keyOf`).
-// States on the shop that sells: draft → pending (waiting for the workshop) → change_requested | refused | validated. A change of the visual, the option, the zone or
-// the placement (`changeLook`) makes the design a draft again; when it was validated the product goes OFF SALE at once (never a silent keep).
+// key = SHA-256 over the visual's hash, the option, the zone and the placement, and (T-081) the customer text of the product when the shop turned it on: its
+// field name and its longest length (custom.mjs). The same text on both shops (`keyOf`); a design without the option keeps the key it had before.
+// States on the shop that sells: draft → pending (waiting for the workshop) → change_requested | refused | validated. A change of the visual, the option, the zone,
+// the placement or the customer text (`changeLook`) makes the design a draft again; when it was validated the product goes OFF SALE at once (never a silent keep).
 // On the workshop: pending → change_requested | refused | validated, or withdrawn (the shop took it back).
 //
 // THE PROTOCOL (route `net/design`, the signed envelope of net.mjs, every check of pairing.mjs onSigned, the outbox of netorder.mjs: held during a suspension,
 // sent again only on a click, dropped after its delay):
 //  - `design.submit` (shop → workshop): { designId, workshopProductId, optionId, zone, placement, artwork { path, token, hash, expiresAt, type, dims }, note, version,
-//    seq }. The workshop reads the visual ONCE from the shop's PINNED address (netorder.mjs fetchArtwork: a relative `/uploads/` path only, the token ≤ 7 days, the
+//    seq, custom? { label, max } (only when the shop turned the customer text on for this product) }. The workshop reads the visual ONCE from the shop's PINNED address (netorder.mjs fetchArtwork: a relative `/uploads/` path only, the token ≤ 7 days, the
 //    type by its content, the size bounded) and keeps its checked address, shown to the person as a link that opens in a new tab.
 //  - `design.answer` (workshop → shop): { designId, version, seq, result: validated | change_requested | refused, reason (rights | feasibility | capacity | other) and
 //    ideas (both required for refused and change_requested), note }. An answer to an older version is refused (never abuse).
@@ -34,6 +35,7 @@ const Net = await import(`./net.mjs${v}`);
 const Pair = await import(`./pairing.mjs${v}`);
 const Cat = await import(`./netcatalog.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
+const Custom = await import(`./custom.mjs${v}`);
 const M = await import(`./mail.mjs${v}`);
 const NO = await import(`./netorder.mjs${v}`);
 const deskOf = () => import(`./desk.mjs${v}`);   // the ticket of each design (read when needed: desk.mjs reaches the shop through desknet.mjs only)
@@ -128,16 +130,16 @@ export function placementFromForm(values, current = FULL) {
   const p = presetPlacement(position, size);
   return p ? { ok: true, placement: p } : { ok: false, errors: { [SIZES.includes(size) ? "position" : "size"]: "choice" } };
 }
-/** The key of a design: the same text on both shops. */
-export const keyOf = ({ artworkHash, optionId, zone, placement }) =>
-  createHash("sha256").update(`curiosa:shop:net:design:v1|${artworkHash}|${optionId}|${zone}|${placement.x},${placement.y},${placement.w},${placement.h}`).digest("hex");
-/** The product of the shop that sells as it is NOW, with the design's placement: { path, artworkHash, optionId, zone, placement, key }, or null. */
+/** The key of a design: the same text on both shops. `custom` ({ label, max } or null): the customer text the workshop validates; absent = the key of before. */
+export const keyOf = ({ artworkHash, optionId, zone, placement, custom = null }) =>
+  createHash("sha256").update(`curiosa:shop:net:design:v1|${artworkHash}|${optionId}|${zone}|${placement.x},${placement.y},${placement.w},${placement.h}${Custom.keyText(custom)}`).digest("hex");
+/** The product of the shop that sells as it is NOW, with the design's placement: { path, artworkHash, optionId, zone, placement, custom, key }, or null. */
 export function lookOf(product, placement = FULL) {
   const n = D.netOf(product);
   const zone = n?.zone ? NO.zoneKeyOf(n.zone) : "";
   const place = placementOf(placement);
   if (!n?.visual || !zone || !place) return null;
-  const look = { path: n.visual, artworkHash: NO.artworkHashOf(n.visual), optionId: n.variantId, zone, placement: place };
+  const look = { path: n.visual, artworkHash: NO.artworkHashOf(n.visual), optionId: n.variantId, zone, placement: place, custom: Custom.keyPartOf(n.custom ?? null) };
   return { ...look, key: keyOf(look) };
 }
 
@@ -236,7 +238,7 @@ export async function submit(ctx, productId, { note = "", dims = "" } = {}, now 
   const y = await change(ctx, d, (z) => (!SENDABLE.includes(z.state) ? null : {
     ...z, state: "pending", version: (Number(z.version) || 0) + 1, key: look.key, zone: look.zone, optionId: look.optionId, workshopProductId: n.productId, pairingId: n.pairing,
     artwork: { path: look.path, hash: look.artworkHash, type: look.path.split(".").pop(), dims: size }, note: text, outSeq: nextSeq(z, now), tokenHash, refusal: null, answerNote: "",
-    validatedKey: "", notSent: false, submittedAt: now, updatedAt: now,
+    validatedKey: "", notSent: false, submittedAt: now, updatedAt: now, custom: look.custom,
   }));
   if (y?.state !== "pending" || y.tokenHash !== tokenHash) { await NO.revokeToken(ctx, tokenHash); return { ok: false, reason: "state" }; }
   if (d.tokenHash) await NO.revokeToken(ctx, d.tokenHash);
@@ -244,6 +246,7 @@ export async function submit(ctx, productId, { note = "", dims = "" } = {}, now 
   await NO.queue(ctx, `dsubmit-${y.outSeq}`, { id: y.id, pairing: y.pairingId }, { route: ROUTE, op: "design.submit", design: "shop", body: {
     designId: y.id, workshopProductId: y.workshopProductId, optionId: y.optionId, zone: y.zone, placement: y.placement,
     artwork: { path: look.path, token: art.token, hash: look.artworkHash, expiresAt: art.expiresAt, type: y.artwork.type, dims: size }, note: text, version: y.version, seq: y.outSeq,
+    ...(look.custom ? { custom: { label: look.custom.label, max: look.custom.max } } : {}),
   } }, now);
   await (await deskOf()).designTicket(ctx, { pairingId: y.pairingId, designId: y.id, title: p.title }, now);
   await log(ctx, y.id, "pending");
@@ -273,23 +276,30 @@ async function toDraft(ctx, p, d, patch, now, { tell }) {
 }
 
 /**
- * Change what the design is made of: the visual (`visual`, an image of this shop), the placement inside the zone, the workshop's option or print zone. When the key
+ * Change what the design is made of: the visual (`visual`, an image of this shop), the placement inside the zone, the workshop's option or print zone, or the
+ * customer text (`custom`: { label, max, hint } to turn it on or change it, null to turn it off; custom.mjs). The hint alone never changes the key. When the key
  * changes, a design that was sent becomes a draft again (the workshop is told when it was waiting) and a VALIDATED design takes the product off sale at once.
  * → { ok, design, reset } | { ok: false, errors } | { ok: false, reason }
  */
-export async function changeLook(ctx, productId, { visual, placement, optionId, zone } = {}, now = Date.now()) {
+export async function changeLook(ctx, productId, { visual, placement, optionId, zone, custom } = {}, now = Date.now()) {
   const errors = {};
   if (visual !== undefined && !(typeof visual === "string" && D.VISUAL_URL.test(visual))) errors.visual = "visual";
   const place = placement === undefined ? undefined : placementOf(placement);
   if (placement !== undefined && (placement === null || !place)) errors.placement = "placement";
   if (optionId !== undefined && !L.idOk(optionId)) errors.optionId = "option";
   if (zone !== undefined && !NO.zoneKeyOf(zone)) errors.zone = "zone";
+  const opt = custom === undefined || custom === null ? custom : Custom.optionOf(custom);
+  if (custom !== undefined && custom !== null && !opt) errors.custom = "custom";
   if (Object.keys(errors).length) return { ok: false, errors };
   const d = await ensureDesign(ctx, productId, now);
   if (!d) return { ok: false, reason: "notFound" };
   const before = await D.getProduct(ctx, productId);
   const oldLook = lookOf(before, d.placement);
-  await changeProduct(ctx, productId, (data) => ({ ...data, net: { ...data.net, ...(visual !== undefined ? { visual } : {}), ...(optionId !== undefined ? { variantId: optionId } : {}), ...(zone !== undefined ? { zone: { x: zone.x, y: zone.y, w: zone.w, h: zone.h } } : {}) } }));
+  await changeProduct(ctx, productId, (data) => {
+    const net = { ...data.net, ...(visual !== undefined ? { visual } : {}), ...(optionId !== undefined ? { variantId: optionId } : {}), ...(zone !== undefined ? { zone: { x: zone.x, y: zone.y, w: zone.w, h: zone.h } } : {}), ...(opt ? { custom: opt } : {}) };
+    if (custom === null) delete net.custom;
+    return { ...data, net };
+  });
   const p = await D.getProduct(ctx, productId);
   const look = lookOf(p, place ?? d.placement);
   const patch = { placement: place ?? d.placement, ...(look ? { optionId: look.optionId, zone: look.zone, artwork: { ...d.artwork, path: look.path, hash: look.artworkHash, type: look.path.split(".").pop() } } : {}) };
@@ -346,7 +356,7 @@ async function onAnswer(ctx, p, b, now) {
 // ── The workshop ──────────────────────────────────────────────────────────────────────────────────────────────
 /** What the workshop reads of `design.submit`: known fields only, bounded. Null when anything is missing, unknown or out of bounds. */
 function submitBody(b, now) {
-  if (!isObj(b) || !onlyKeys(b, ["designId", "workshopProductId", "optionId", "zone", "placement", "artwork", "note", "version", "seq"])) return null;
+  if (!isObj(b) || !onlyKeys(b, ["designId", "workshopProductId", "optionId", "zone", "placement", "artwork", "note", "version", "seq", "custom"])) return null;
   const a = b.artwork;
   if (!NOID.test(String(b.designId)) || !L.idOk(b.workshopProductId) || !L.idOk(b.optionId) || typeof b.zone !== "string" || !ZONE.test(b.zone) || !Number.isSafeInteger(b.version) || b.version < 1 || b.version > 100_000
     || !Number.isSafeInteger(b.seq) || b.seq < 1 || b.seq > now + Net.WINDOW_MS || !isObj(a) || !onlyKeys(a, ["path", "token", "hash", "expiresAt", "type", "dims"])) return null;
@@ -354,7 +364,16 @@ function submitBody(b, now) {
   const note = peerText(b.note, NOTE_MAX), dims = a.dims === undefined ? "" : peerText(a.dims, DIMS_MAX);
   if (!placement || b.placement === undefined || note === null || dims === null || typeof a.path !== "string" || !ART_PATH.test(a.path) || !TOKEN.test(String(a.token)) || !HEX.test(String(a.hash))
     || !Number.isSafeInteger(a.expiresAt) || a.type !== a.path.split(".").pop()) return null;
-  return { designId: b.designId, workshopProductId: b.workshopProductId, optionId: b.optionId, zone: b.zone, placement, artwork: { path: a.path, token: a.token, hash: a.hash, expiresAt: a.expiresAt, type: a.type, dims }, note, version: b.version, seq: b.seq };
+  const custom = customPart(b.custom);
+  if (custom === false) return null;
+  return { designId: b.designId, workshopProductId: b.workshopProductId, optionId: b.optionId, zone: b.zone, placement, artwork: { path: a.path, token: a.token, hash: a.hash, expiresAt: a.expiresAt, type: a.type, dims }, note, version: b.version, seq: b.seq, custom };
+}
+/** The customer text a `design.submit` names: absent → null; { label, max } within the bounds of custom.mjs (the label already clean) → it; anything else → false (refused). */
+function customPart(c) {
+  if (c === undefined) return null;
+  if (!isObj(c) || !onlyKeys(c, ["label", "max"]) || typeof c.label !== "string") return false;
+  const opt = Custom.optionOf(c);
+  return opt && opt.label === c.label ? { label: opt.label, max: opt.max } : false;
 }
 /** The workshop's print zone of one of its products as the network says it ("x,y,w,h"), "" when it is not offered. */
 const zoneNow = (product) => { const o = Cat.offeredOf(product); return o ? NO.zoneKeyOf(Cat.zoneBp(o.zone)) : ""; };
@@ -364,7 +383,7 @@ async function onSubmit(ctx, p, raw, now) {
   const b = submitBody(raw, now);
   if (!b) return no("refused", true);
   if (!L.sameHash(b.artwork.hash, NO.artworkHashOf(b.artwork.path))) return no("refused", true);   // the hash names ANOTHER visual: a broken rule
-  const key = keyOf({ artworkHash: b.artwork.hash, optionId: b.optionId, zone: b.zone, placement: b.placement });
+  const key = keyOf({ artworkHash: b.artwork.hash, optionId: b.optionId, zone: b.zone, placement: b.placement, custom: b.custom });
   const known = await getWorkshopDesign(ctx, p.id, b.designId);
   if (known) {
     if (b.version < known.version || b.seq <= (Number(known.inSeq) || 0)) return b.version === known.version && known.key === key ? { ok: true, body: { designId: known.id, state: known.state } } : no("refused");
@@ -381,7 +400,7 @@ async function onSubmit(ctx, p, raw, now) {
     if (again && (again.version >= b.version || b.seq <= (Number(again.inSeq) || 0))) return again.version === b.version && again.key === key ? { ok: true, body: { designId: again.id, state: again.state } } : no("refused");
     const x = { id: b.designId, role: "workshop", pairingId: p.id, workshopProductId: b.workshopProductId, optionId: b.optionId, title: L.clean(product.title, L.LIMITS.title), zone: b.zone, placement: b.placement,
       artwork: { path: b.artwork.path, url: art.artwork.url, type: b.artwork.type, size: art.artwork.size, hash: b.artwork.hash, contentHash: art.contentHash, dims: b.artwork.dims, checkedAt: now },
-      note: b.note, state: "pending", version: b.version, key, inSeq: b.seq, outSeq: again?.outSeq ?? 0, refusal: null, answerNote: "", validatedKey: "", createdAt: again?.createdAt ?? now, updatedAt: now };
+      note: b.note, custom: b.custom, state: "pending", version: b.version, key, inSeq: b.seq, outSeq: again?.outSeq ?? 0, refusal: null, answerNote: "", validatedKey: "", createdAt: again?.createdAt ?? now, updatedAt: now };
     if (again) await ctx.api.store.update(again._row, x); else await ctx.api.store.add("designs", x, { key: workshopKey(p.id, x.id) });
     await (await deskOf()).designTicket(ctx, { pairingId: p.id, designId: x.id, title: x.title }, now);
     await log(ctx, x.id, "pending");
@@ -524,3 +543,4 @@ export const actions = {
     return { ok: ctx.t(r.fixed ? "designRefusedFixed" : `designAnswered_${r.design.state}`) };
   },
 };
+export const _test = { submitBody };

@@ -138,8 +138,11 @@ test("E-1: after a pairing ENDS, an erasure still goes both ways (erase.request,
   assert.equal(Boolean((await latest(w2.C, "client")).workshopErasedAt), false, "not sent after the bound");
   assert.equal((await latest(w2.S, "workshop")).eraseRequested, undefined, "the workshop got nothing");
 });
-test("R3: the privacy text says the workshop receives name, address and country, in both languages", () => {
-  assert.ok(/workshop receives name, address and country/.test(MANIFEST.privacy.en) && /l'atelier reçoit nom, adresse et pays/.test(MANIFEST.privacy.fr));
+test("R3: the privacy text says the workshop receives name, address and country (and the customer's text, T-081), in both languages", () => {
+  assert.ok(/workshop receives name, address, country and your text/i.test(MANIFEST.privacy.en) && /l'atelier reçoit nom, adresse, pays et texte saisi/i.test(MANIFEST.privacy.fr));
+  // T-081: the SHOP keeps the text the customer types (it is in the saved list, erased with the rest), not only the workshop that receives it; both within the 500-character cap
+  assert.ok(/Saved: [^.]*your text for a workshop product\. They are erased/.test(MANIFEST.privacy.en) && /Gardés : [^.]*texte saisi \(produit d'atelier\)\. Ils sont effacés/.test(MANIFEST.privacy.fr));
+  assert.ok(MANIFEST.privacy.en.length <= 500 && MANIFEST.privacy.fr.length <= 500);
 });
 test("D1: a closed ticket's text is erased CLOSED_KEEP_MS after it was closed; an order ticket's text goes with the order's details", async () => {
   const w = await world();

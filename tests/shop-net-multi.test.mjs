@@ -128,6 +128,7 @@ test("three workshops: one answers, one does not (its raw answer never shown), o
     assert.ok(page.indexOf(flagged[0]) < page.indexOf(t), "on its own line, above the list it does not hide");
     assert.ok(!json.includes("SECRET_STACK_TRACE") && !json.includes("internal.js"), "never its raw answer");
     assert.ok(!json.includes("brume_claire") && !json.includes("Cap"), "the suspended workshop is left out");
+    assert.equal(page.filter((b) => b.type === "links" && b.items.some((x) => x.label === T.makeRetry)).length, 1, "ONE « Try again » for every workshop that did not answer");
     assert.deepEqual(problems(page), [], locale);
   }
 });
@@ -139,6 +140,18 @@ test("a workshop that is slow (no answer in time) is flagged the same way; the o
   assert.deepEqual(t.rows.map((r) => [cellText(r[0]), cellText(r[2])]).sort(), [["Cap", "brume_claire"], ["Tote", "etoile_nord"]]);
   assert.equal(page.filter((b) => b.type === "markdown" && b.text.replace(/\\/g, "") === EN.makeUnreachable.replace("{name}", "aurore_brune")).length, 1);
 });
+test("two workshops that do not answer: one sentence each, and ONE « Try again » for both (never two identical buttons)", async () => {
+  const w = await world();
+  w.net.down.add("aurore.example.test");
+  w.net.broken.add("brume.example.test");
+  const page = await panel(w.C, { make: "1" });
+  const sentences = page.filter((b) => b.type === "markdown" && /aurore_brune|brume_claire/.test(b.text.replace(/\\/g, "")));
+  assert.equal(sentences.length, 2, JSON.stringify(page.map((b) => b.text ?? b.type)));
+  const retries = page.filter((b) => b.type === "links" && b.items.some((x) => x.label === EN.makeRetry));
+  assert.equal(retries.length, 1);
+  assert.ok(page.indexOf(retries[0]) > page.indexOf(sentences[1]), "after the sentences");
+  assert.deepEqual(problems(page), []);
+});
 test("one ready workshop only: no workshop column, no filter (nothing to tell apart, R14)", async () => {
   const w = await world();
   await Pair.suspendPairing(w.C.ctx, w.ids.B, true);
@@ -148,7 +161,7 @@ test("one ready workshop only: no workshop column, no filter (nothing to tell ap
 });
 
 // ── (a) the Products table: the origin ────────────────────────────────────────────────────────────────────────
-test("Products table: an ORIGIN column (« My products » / « by <workshop> », written and coloured), its quick filter with the status filter, the live search covers it; « Edit » still opens the product window", async () => {
+test("Products table: an ORIGIN column (« My products » / « by <workshop> », written and coloured), its quick filter as the ONE row of pills, the live search covers it; « Edit » still opens the product window", async () => {
   for (const locale of ["en", "fr"]) {
     const w = await world({ locale });
     const T = w.T;
@@ -159,7 +172,7 @@ test("Products table: an ORIGIN column (« My products » / « by <workshop> »,
     await make(w, "Mug", w.visuals[1]);
     const t = (await panel(w.C)).find((b) => b.type === "table" && b.columns.includes(T.colStatus));
     assert.deepEqual(t.columns, [T.colProduct, T.colOrigin, T.colPrice, T.colStock, T.colStatus]);
-    assert.deepEqual(t.filters, [{ column: 4 }, { column: 1 }], "the status filter, then the origin filter (R30)");
+    assert.deepEqual(t.filters, [{ column: 1 }], "ONE row of filter pills: the origin's (R30); never a second row that starts with « All » again (R14)");
     assert.equal(t.searchable, true, "the live search reads every shown cell, the origin too (R15)");
     const origins = t.rows.map((r) => r[1]);
     assert.deepEqual(origins.map((c) => c.badge).sort(), ["info", "info", "neutral"]);
@@ -191,4 +204,21 @@ test("two products from two workshops have independent designs: validating one, 
   assert.equal(r.reset, true);
   assert.deepEqual([(await shopDesign(w.C, tote)).state, (await shopDesign(w.C, mug)).state], ["draft", "pending"]);
   assert.deepEqual((await shopDesign(w.C, mug)).placement, ND.FULL, "the other keeps its own placement");
+});
+
+// ── (d) the Products table: pills per group ───────────────────────────────────────────────────────────────────
+test("Products table: ONE group of filter pills, at most 10 pills, no second « All » (the core draws one row per filter, each with its own « All »); the status stays reachable through the search", async () => {
+  const w = await world();
+  const T = w.T;
+  await run(w.C, "addExample", {});
+  const only = (await panel(w.C)).find((b) => b.type === "table" && b.columns.includes(T.colStatus));
+  assert.deepEqual(only.filters, [{ column: only.columns.indexOf(T.colStatus) }], "own products only: the status pills");
+  await make(w, "Tote", w.visuals[0]);
+  await make(w, "Mug", w.visuals[1]);
+  const t = (await panel(w.C)).find((b) => b.type === "table" && b.columns.includes(T.colStatus));
+  assert.equal(t.filters.length, 1, "one filter = one group = one « All »");
+  const pills = [...new Set(t.rows.map((r) => cellText(r[t.filters[0].column])))];
+  assert.ok(pills.length + 1 <= 10, "at most 10 pills in the group (R19), « All » included");
+  assert.ok(t.rows.some((r) => cellText(r[t.columns.indexOf(T.colStatus)]) !== ""), "the status is a column the live search reads");
+  assert.equal(t.searchable, true);
 });

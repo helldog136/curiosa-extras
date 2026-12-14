@@ -39,7 +39,10 @@
       var b = el("button", { type: "button", "class": "sh-btn sh-btn-quiet", text: T.remove, "aria-label": T.remove + " " + l.title });
       // The click removes the clicks that were on screen (their reservations), never one made since in another tab.
       b.addEventListener("click", function () { post("remove", { rid: l.rid, rids: (l.rids || [l.rid]).join(",") }); });
-      ul.appendChild(row(l.qty + " \u00d7 " + l.title + (l.label ? " (" + l.label + ")" : "") + (l.by ? " \u00b7 " + T.by.replace("{name}", l.by) : ""), money(l.sum), b));
+      // the customer's text, under its line, as text (never as markup)
+      var typed = l.custom && l.custom.text ? (T.customLine || "{label}: {text}").replace(/\{(label|text)\}/g, function (m, k) { return l.custom[k]; }) : "";
+      var li = ul.appendChild(row(l.qty + " \u00d7 " + l.title + (l.label ? " (" + l.label + ")" : "") + (l.by ? " \u00b7 " + T.by.replace("{name}", l.by) : ""), money(l.sum), b));
+      if (typed) li.firstChild.appendChild(el("span", { "class": "sh-muted sh-block", text: typed }));
     });
     // A discount code: the row that says what it takes off (with the way to remove it), or the folded field to type one (only when the shop has a code turned on).
     if (cart.discount > 0) {
@@ -143,11 +146,27 @@
     });
   }
   function load() { return fetch(base + "/cart?country=" + encodeURIComponent(country), { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(render).catch(function () {}); }
+  // The customer text of a product (when its shop turned it on): one field in the product's card, counted as it is typed, sent with « Add to cart »;
+  // the server checks it (one line, its longest length) and its error is said under the field, which gets the focus.
+  function chars(s) { return Array.from(s || "").length; }
+  document.addEventListener("input", function (e) {
+    var i = e.target; if (!i || i.name !== "custom" || !i.id) return;
+    var c = document.getElementById(i.id + "-count"); if (c) c.textContent = (T.customCount || "{n} / {max}").replace("{n}", String(chars(i.value))).replace("{max}", i.dataset.max || "");
+  });
   document.addEventListener("submit", function (e) {
     var f = e.target; if (!f.classList || !f.classList.contains("sh-add")) return;
     e.preventDefault();
     var data = {}; new FormData(f).forEach(function (v, k) { data[k] = v; });
-    post("add", data);
+    var card = f.closest ? f.closest(".sh-card") : null, ci = card ? card.querySelector("input[name=custom]") : null, ce = ci ? document.getElementById(ci.id + "-err") : null;
+    if (ce) ce.textContent = "";
+    if (ci) data.custom = ci.value;
+    post("add", data, ci ? function (r) {
+      var errs = r.body.errors || {};
+      if (errs.custom && ce) { ce.textContent = errs.custom === "line" ? T.customErrLine : (T.customErrLong || "").replace("{max}", ci.dataset.max || ""); ci.focus(); return; }
+      if (r.body.ok) { ci.value = ""; var c = document.getElementById(ci.id + "-count"); if (c) c.textContent = (T.customCount || "").replace("{n}", "0").replace("{max}", ci.dataset.max || ""); }
+      if (r.body.cart) load();
+      if (!r.body.ok) say(r.body.reason === "closed" ? T.closed : r.body.reason === "sold_out" ? T.sold : r.body.reason === "quantity" ? T.qty : r.body.reason === "rate" ? T.rate : T.generic, true);
+    } : undefined);
   });
   timer = setInterval(function () { if (left > 0) { left -= 1; var c = document.getElementById("sh-left"); if (c) c.textContent = T.left + " " + clock(left); if (left === 0) load(); } }, 1000);
   load();

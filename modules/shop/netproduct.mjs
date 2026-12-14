@@ -99,8 +99,10 @@ export async function makePage(ctx, q) {
   if (stale) blocks.push({ type: "banner", tone: "warning", text: ctx.t("makeExpired"), href: "?make=1" });
   else if (one(q.pick) !== "") blocks.push(...(await makeDialog(ctx, list, one(q.pick), here)));
   blocks.push({ type: "heading", text: ctx.t("makeCreate") }, { type: "markdown", text: ctx.t("makeIntro") }, back);
-  // A workshop that does not answer: one fixed sentence (never its own words) and ONE way forward, asking again.
-  for (const x of list.problems) blocks.push({ type: "markdown", text: ctx.t(x.closed ? "makeClosed" : "makeUnreachable", { name: PA.mdText(x.name) }) }, { type: "links", touch: true, items: [{ label: ctx.t("makeRetry"), href: q.w ? `?make=1&w=${one(q.w)}&at=${one(q.at)}` : "?make=1" }] });
+  // A workshop that does not answer: one fixed sentence each (never its own words), then ONE way forward for all of them, asking again (never one identical
+  // « Ask again » button per workshop).
+  for (const x of list.problems) blocks.push({ type: "markdown", text: ctx.t(x.closed ? "makeClosed" : "makeUnreachable", { name: PA.mdText(x.name) }) });
+  if (list.problems.length) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("makeRetry"), href: q.w ? `?make=1&w=${one(q.w)}&at=${one(q.at)}` : "?make=1" }] });
   if (!list.problems.length || list.items.length) {
     // T-082: two ready workshops or more: the workshop of each line is a written and coloured pill, with its quick filter (R30); one workshop: nothing to tell apart (R14).
     // A workshop that does not answer has its own line above (a fixed sentence and « Ask again »), and never hides the others; a suspended one is not asked.
@@ -148,7 +150,7 @@ async function makeDialog(ctx, list, pick, here) {
   const help = s.floor.ok ? ctx.t("makePriceHelp", { min: money(ctx, s.floor.floor) }) : ctx.t(s.floor.reason === "fees" ? "makeFeesHelp" : floorKey(s.floor.reason));
   const title = x.label ? `${x.item.title} (${x.label})` : x.item.title;
   return [{
-    type: "adminForm", touch: true, presentation: "dialog", action: "makeProduct", cancelHref: here, title: ctx.t("makeDialogTitle", { name: title, workshop: x.workshop }), submitLabel: ctx.t("makeSubmit"),
+    type: "adminForm", touch: true, presentation: "dialog", action: "makeProduct", cancelHref: here, title: ctx.t("makeDialogTitle", { name: L.clipText(title, 16), workshop: L.clipText(x.workshop, 14) }), submitLabel: ctx.t("makeSubmit"),
     fields: [
       { name: "t", kind: "hidden", value: list.token },
       { name: "pick", kind: "hidden", value: pick },
@@ -172,12 +174,12 @@ export const previewHtml = (ctx, product, placement) => DA.previewHtml(ctx, prod
  * `?preview=<id>`: the product, its section « Design » (designadmin.mjs: the state, the visual in the print zone, the ONE next step of the design) and, once the
  * design is validated, « Put on sale » or what else blocks it (the floor, the fees) with the way to fix it. What the design section says is never said again here.
  */
-export async function previewPage(ctx, id, { change = false, place = false } = {}) {
+export async function previewPage(ctx, id, { change = false, place = false, custom = false } = {}) {
   const back = { type: "links", touch: true, items: [{ label: ctx.t("back"), href: "?" }, ...(can(ctx) ? [{ label: ctx.t("edit"), href: `?edit=${id}`, presentation: "dialog" }] : [])] };
   if (!can(ctx)) return [{ type: "banner", tone: "warning", text: ctx.t("noRight") }, back];
   const p = await D.getProduct(ctx, id);
   if (!p || !D.netOf(p)) return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }, back];
-  const blocks = [...(change ? await DA.changeDialog(ctx, p.id) : []), ...(place ? await DA.placeDialog(ctx, p.id) : []), { type: "heading", text: p.title }];
+  const blocks = [...(change ? await DA.changeDialog(ctx, p.id) : []), ...(place ? await DA.placeDialog(ctx, p.id) : []), ...(custom ? await DA.customDialog(ctx, p.id) : []), { type: "heading", text: p.title }];
   const by = D.sourceOf(p);
   if (by) blocks.push({ type: "markdown", text: ctx.t("madeBy", { name: PA.mdText(by.name) }) });
   const g = await ND.saleGate(ctx, p);

@@ -10,8 +10,10 @@
 //    suspension, and an ended pairing for 90 days after its end (pairing.mjs ERASE_AFTER_END_MS); nothing else leaves on an ended pairing.
 //  - A quote is one order: a quote already used by an earlier network order of this shop is replaced by a fresh one before sending (one signed question); a fresh
 //    quote above the price the customer paid on is never sent (the order says "not sent").
-//  - The body: { netOrderId, quote (the copy), lines [{ workshopProductId, optionId, qty }], design { id, key }, delivery { name, address, country }, artworkRights }.
-//    The delivery is MINIMAL (no e-mail, no phone) and lives only in the outbox entry until it is acknowledged: the network order keeps no copy.
+//  - The body: { netOrderId, quote (the copy), lines [{ workshopProductId, optionId, qty }], design { id, key }, delivery { name, address, country }, artworkRights,
+//    custom? { label, text } }. The delivery is MINIMAL (no e-mail, no phone) and lives only in the outbox entry until it is acknowledged: the network order keeps
+//    no copy. `custom` (T-081, custom.mjs): the customer's text of that line, only for a product whose validated design carries the customer text option; it lives
+//    in the outbox entry like the delivery. Two lines with different texts are two network orders.
 //  - The visual is NOT sent with an order any more: the design the workshop validated before the product went on sale (netdesign.mjs) carries it; the order names
 //    that design by its id and key, and carries a read token of the design's visual for this order only (`artwork { token, expiresAt }`, withdrawn when the
 //    workshop answers): `net/artwork?t=<token>` answers the path of a design's visual while its token holds (netdesign.mjs gives and withdraws the design's own).
@@ -21,14 +23,15 @@
 //  - `order` is checked in this order: its shape (strict), the quote (digest kept when it was issued, its time, its pairing, its currency), the product still
 //    offered, the DESIGN it names (the workshop's own copy, validated, with the same key, for the same product, option and print zone: netdesign.mjs
 //    designForOrder; else the fixed answer « design », and the shop that sells gets the task « Refund to make »), then the quote is marked used and the order kept,
-//    state "requested". The same id again answers the same (idempotent). Every refusal is a fixed answer: nothing the other shop sent is written back. The
+//    state "requested". A `custom` text is taken only when that design carries the customer text option, with the same field name and within its longest length;
+//    otherwise the whole order is refused (and counted against the pairing). The same id again answers the same (idempotent). Every refusal is a fixed answer: nothing the other shop sent is written back. The
 //    amounts are those of the quote checked against the workshop's own digest, never a number of the message.
 //  - Accept (one click: no preview per order, the design was validated before the sale; accepted only while that design is still validated with the same key,
 //    AND once the visual, read again with the order's token, has the very content the design was validated with: another file under the same address refuses
 //    the order with a fixed reason, and the shop that sells gets the task « Refund to make »; a site that does not answer lets the person try later) or
 //    refuse (a reason and at least one idea of what can be done instead), then « Shipped » (tracking bounded) and « Delivered »: each one is a
 //    signed message through the same outbox, with `seq` per order (greater than the last one; an older one that asks the current state answers OK).
-//  - The customer's name and address are erased RETENTION after the order ends (setting `retentionDays`, 14 days at least), and NET_MAX_KEEP_MS after the order
+//  - The customer's name and address, and the customer's text, are erased RETENTION after the order ends (setting `retentionDays`, 14 days at least), and NET_MAX_KEEP_MS after the order
 //    arrived whatever its state, unless a dispute hold is on (it ends by itself after DISPUTE_HOLD_MS); also as soon as the shop that sold erased its customer's
 //    details (signed `erase.request`). Then a signed `erase.receipt` tells the client. The journal lines carry ids and counters only.
 // LIMITS (honest):
@@ -53,6 +56,7 @@ const NP = await import(`./netprice.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const M = await import(`./mail.mjs${v}`);
 const deskOf = () => import(`./desk.mjs${v}`);
+const Custom = await import(`./custom.mjs${v}`);
 const settleOf = () => import(`./settlement.mjs${v}`);   // the settlement of each network order (settlement.mjs, contract "shop.settlement")   // the ticket of each network order (read when needed: desk.mjs reaches the network through desknet.mjs only)
 
 export const TOKEN_TTL_MS = 7 * L.DAY;
@@ -186,7 +190,7 @@ async function flushNow(ctx, now) {
       const built = await buildOrder(ctx, e, now);
       if (built.drop) { await drop(built.drop); continue; }
       if (!built.ok) { await backoff(); continue; }
-      entry = { body: built.body, msgId: Net.newMessageId(), delivery: null };
+      entry = { body: built.body, msgId: Net.newMessageId(), delivery: null, custom: null };
       await ctx.api.store.update(row.id, { ...e, ...entry });
     }
     const body = entry.body ?? e.body, msgId = entry.msgId ?? e.msgId;
@@ -265,14 +269,16 @@ export async function onPaid(ctx, orderId, now = Date.now()) {
       for (const l of order.lines ?? []) {
         const n = l.net;
         if (!isObj(n) || !PID.test(String(n.pairing)) || !L.idOk(n.productId) || !L.idOk(n.variantId)) continue;
-        const k = `${n.pairing}|${n.productId}|${n.variantId}`;
+        // a line with a customer text is made apart: two different texts are two network orders (the key is kept in memory only)
+        const custom = Custom.lineOf(l.custom);
+        const k = `${n.pairing}|${n.productId}|${n.variantId}|${custom ? JSON.stringify([custom.label, custom.text]) : ""}`;
         const g = groups.get(k);
-        if (g) g.qty += l.qty; else groups.set(k, { n, qty: l.qty, title: L.clean(l.title, L.LIMITS.title) });
+        if (g) g.qty += l.qty; else groups.set(k, { n, qty: l.qty, title: L.clean(l.title, L.LIMITS.title), custom });
       }
       if (!groups.size) return 0;
       const ids = [];
       const delivery = { name: nameOf(order.customer), address: L.clean(order.customer?.address, L.LIMITS.address, true), country: String(order.shipping?.country ?? "") };
-      for (const { n, qty, title } of groups.values()) {
+      for (const { n, qty, title, custom } of groups.values()) {
         const id = Net.newMessageId();
         const quote = NP.quoteBody(n.quote) ? n.quote : null;
         // a quote is ONE order: one already used here is replaced by a fresh one when the order leaves
@@ -285,7 +291,7 @@ export async function onPaid(ctx, orderId, now = Date.now()) {
           zone: zoneKeyOf(n.zone), quote: quote && !used ? quote : null, unitCents: NP.quoteBody(n.quote)?.unitCents ?? 0, currency: String(n.currency || order.currency), visual: path, rights: n.rights === true,
           design, state: "requested", inSeq: 0, outSeq: 0, stamps: { requested: now }, createdAt: now, sentAt: null, reason: "", ideas: "", tracking: "", failed: "" };
         const rowId = await ctx.api.store.add("netOrders", x, { key: keyOf("client", n.pairing, id) });
-        await enqueue(ctx, "order", { ...x, _row: rowId }, { op: "order", delivery }, now);
+        await enqueue(ctx, "order", { ...x, _row: rowId }, { op: "order", delivery, ...(custom ? { custom } : {}) }, now);
         ids.push(id);
         await log(ctx, "shop.net.order", { order: id, state: "requested" });
         await (await deskOf()).orderTicket(ctx, { pairingId: n.pairing, netOrderId: id, title: `${x.qty} × ${title}` }, now);
@@ -321,6 +327,7 @@ async function buildOrder(ctx, e, now) {
   return { ok: true, body: {
     netOrderId: x.id, quote, lines: [{ workshopProductId: x.productId, optionId: x.variantId, qty: x.qty }],
     design: { id: x.design.id, key: x.design.key }, artwork: { token: art.token, expiresAt: art.expiresAt }, delivery: e.delivery, artworkRights: x.rights === true,
+    ...(Custom.lineOf(e.custom) ? { custom: Custom.lineOf(e.custom) } : {}),
   } };
 }
 async function sent(ctx, id, now) {
@@ -418,7 +425,7 @@ async function onSettle(ctx, x, b, now) {
 
 // ── The workshop ──────────────────────────────────────────────────────────────────────────────────────────────
 /** The only fields of an order message: anything else refuses it (and counts against the pairing). */
-export const ORDER_FIELDS = ["netOrderId", "quote", "lines", "design", "artwork", "delivery", "artworkRights"];
+export const ORDER_FIELDS = ["netOrderId", "quote", "lines", "design", "artwork", "delivery", "artworkRights", "custom"];
 /** What the workshop reads of an order message: known fields only (strict), bounded. Null when anything is missing, unknown or out of bounds. */
 function orderBody(b) {
   if (!isObj(b) || Object.keys(b).some((k) => !ORDER_FIELDS.includes(k)) || !NOID.test(String(b.netOrderId)) || !isObj(b.quote) || !Array.isArray(b.lines) || b.lines.length < 1 || b.lines.length > MAX_LINES) return null;
@@ -428,7 +435,19 @@ function orderBody(b) {
   if (!isObj(a) || Object.keys(a).some((k) => !["token", "expiresAt"].includes(k)) || !TOKEN.test(String(a.token)) || !Number.isSafeInteger(a.expiresAt)) return null;
   const delivery = { name: L.clean(d.name, L.LIMITS.name), address: L.clean(d.address, L.LIMITS.address, true), country: String(d.country ?? "") };
   if (!delivery.name || delivery.address.length < 5 || !/^[A-Z]{2}$/.test(delivery.country)) return null;
-  return { netOrderId: b.netOrderId, quote: b.quote, lines, design: g, artwork: { token: a.token, expiresAt: a.expiresAt }, delivery, rights: b.artworkRights };
+  const custom = customOf(b.custom);
+  if (custom === false) return null;
+  return { netOrderId: b.netOrderId, quote: b.quote, lines, design: g, artwork: { token: a.token, expiresAt: a.expiresAt }, delivery, rights: b.artworkRights, custom };
+}
+/**
+ * The customer's text of an order message (T-081): absent → null; { label, text } with a clean label and ONE line of plain text (custom.mjs: control and direction
+ * characters taken out again, TEXT_MAX_MAX characters at most) → it; anything else (another field, a line break, an empty or far too long text) → false (refused).
+ */
+function customOf(c) {
+  if (c === undefined) return null;
+  if (!isObj(c) || Object.keys(c).some((k) => !["label", "text"].includes(k)) || typeof c.label !== "string" || typeof c.text !== "string") return false;
+  const t = Custom.cleanText(c.text, Custom.TEXT_MAX_MAX), label = L.clean(c.label, Custom.LABEL_MAX);
+  return t.ok && t.text && label && label === c.label ? { label, text: t.text } : false;
 }
 
 /** The first characters of an image as the core decodes the bytes (text, invalid bytes as U+FFFD). → "png" | "jpg" | "webp" | null */
@@ -481,6 +500,11 @@ async function onOrder(ctx, p, env, now) {
   // the design validated before the sale, with the SAME key: else the fixed answer « design » (the shop that sells then has the order to refund)
   const design = await (await designOf()).designForOrder(ctx, p, b.design, q);
   if (!design) { await log(ctx, "shop.net.order", { order: b.netOrderId, state: "refused_design" }); return no("design"); }
+  // a customer's text only for a design the workshop validated WITH the customer text option, the same field name, within its longest length: else a broken rule
+  if (b.custom && !(isObj(design.custom) && design.custom.label === b.custom.label && Custom.lengthOf(b.custom.text) <= Number(design.custom.max))) {
+    await log(ctx, "shop.net.order", { order: b.netOrderId, state: "refused_custom" });
+    return no("refused", true);
+  }
   return L.withLock(`${ctx.instance.key}|netorderin|${p.id}|${b.netOrderId}`, async () => {
     const again = await getNetOrder(ctx, "workshop", p.id, b.netOrderId);
     if (again) return { ok: true, body: { netOrderId: again.id, state: again.state } };
@@ -490,7 +514,7 @@ async function onOrder(ctx, p, env, now) {
     // the visual, its placement and its print zone are those of the validated design (its checked address: « See the visual »)
     const x = { id: b.netOrderId, role: "workshop", pairing: p.id, productId: q.productId, variantId: q.variantId, title: L.clean(product.title, L.LIMITS.title), qty,
       unitCents: used.quote.unitCents, currency: used.quote.currency, quoteId: used.quote.quoteId, quote: used.quote, zone: design.zone, placement: design.placement,
-      artwork: { url: design.artwork.url, type: design.artwork.type, size: design.artwork.size, checkedAt: design.artwork.checkedAt }, rights: b.rights, delivery: b.delivery,
+      artwork: { url: design.artwork.url, type: design.artwork.type, size: design.artwork.size, checkedAt: design.artwork.checkedAt }, rights: b.rights, delivery: b.delivery, ...(b.custom ? { custom: b.custom } : {}),
       designId: design.id, designKey: design.key, artworkHash: design.artwork.hash, contentHash: design.artwork.contentHash, artToken: b.artwork.token, artExpiresAt: b.artwork.expiresAt, inSeq: 0, stamps: { requested: now },
       state: "requested", outSeq: 0, createdAt: now, tracking: "", reason: "", ideas: "", hold: false, erasedAt: null };
     await ctx.api.store.add("netOrders", x, { key: keyOf("workshop", p.id, x.id) });
@@ -637,11 +661,25 @@ export const setHold = (ctx, x, on, now = Date.now()) => change(ctx, x, (z) => (
 
 /** Erase the customer's name and address of one workshop's order, then tell the shop that sold (signed `erase.receipt`). → the order, or null when nothing changed. */
 async function eraseDelivery(ctx, x, now) {
-  const y = await change(ctx, x, (z) => (z.erasedAt || holdActive(z, now) ? null : { ...z, delivery: { name: "", address: "", country: z.delivery?.country ?? "" }, erasedAt: now }));
+  const y = await change(ctx, x, (z) => (z.erasedAt || holdActive(z, now) ? null : { ...withoutCustom(z), delivery: { name: "", address: "", country: z.delivery?.country ?? "" }, erasedAt: now }));
   if (y?.erasedAt !== now) return null;
   await enqueue(ctx, "receipt", y, { op: "erase.receipt", body: { netOrderId: y.id, erasedAt: now } }, now);
   await (await deskOf()).eraseOrderText(ctx, y.id, { now });   // the messages of the order go with its name and address, here and (signed) at the shop that sold
   return y;
+}
+/** A workshop's order without the customer's text (it goes with the name and address). */
+const withoutCustom = (z) => { const { custom, ...rest } = z; return custom ? { ...rest, customErased: true } : rest; };
+/**
+ * The messages of an order were erased (desk.mjs, through desknet.mjs): on the workshop, the customer's text of that order goes too, at once, unless a dispute hold
+ * is on (then it goes with the name and address when the hold ends: a dispute may be about the text itself). Idempotent. → true when a text was erased.
+ */
+export async function eraseCustom(ctx, netOrderId, pairingId = null, now = Date.now()) {
+  for (const x of await listNetOrders(ctx)) {
+    if (x.role !== "workshop" || x.id !== netOrderId || (pairingId && x.pairing !== pairingId) || !x.custom || holdActive(x, now)) continue;
+    await change(ctx, x, (z) => (z.custom && !holdActive(z, now) ? withoutCustom(z) : null));
+    return true;
+  }
+  return false;
 }
 /** `erase.request` on the workshop: the customer's details were erased at the shop that sold; erase them here now (or when the dispute hold ends). */
 async function onEraseRequest(ctx, p, env, now) {
@@ -726,4 +764,4 @@ export async function toRefund(ctx) {
   return out;
 }
 export async function toRefundCount(ctx) { try { return (await toRefund(ctx)).length; } catch { return 0; } }
-export const _test = { orderBody };
+export const _test = { orderBody, customOf };

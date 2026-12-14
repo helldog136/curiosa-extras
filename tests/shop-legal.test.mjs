@@ -598,8 +598,8 @@ test("privacy text: who is responsible, why, who receives the data, how long (th
 });
 test("public privacy text (module.json): the same facts in both languages, the cart cookie holds no personal data, a refund still open holds the data", () => {
   const { en: pe, fr: pf } = manifest.privacy;
-  assert.match(pe, /holds no personal data/); assert.match(pf, /sans donnée personnelle/, "the French text keeps the sentence the English one has");
-  assert.match(pe, /later while a dispute or a refund is open/); assert.match(pf, /plus tard si un litige ou un remboursement est en cours/, "a refund still open (to confirm, or a payment to give back) holds the data");
+  assert.match(pe, /has no personal data/); assert.match(pf, /sans donnée personnelle/, "the French text keeps the sentence the English one has");
+  assert.match(pe, /later during a dispute or refund/); assert.match(pf, /plus tard en cas de litige ou remboursement/, "a refund still open (to confirm, or a payment to give back) holds the data");
   assert.match(pe, /dispute/); assert.match(pf, /litige/);
   assert.doesNotMatch(JSON.stringify([en, fr, manifest.privacy]), /pour de vrai|for real\b/i, "a neutral phrase, not a familiar one");
 });
@@ -680,9 +680,9 @@ test("texts: English and French have the same keys and the same {variables}; eve
 test("privacy text: the time of acceptance in both languages, an open refund holds the data, the workshop receives the delivery details, 500 characters at most", () => {
   const { en: pe, fr: pf } = manifest.privacy;
   assert.ok(pe.length <= 500 && pf.length <= 500, `${pe.length} / ${pf.length}`);
-  assert.match(pe, /terms version and time/); assert.match(pf, /version des conditions acceptée et heure/, "the French text says the time too");
-  assert.match(pe, /a refund is open/); assert.match(pf, /un remboursement est en cours/);
-  assert.match(pe, /For a workshop product, the workshop receives name, address and country\./); assert.match(pf, /Produit d'atelier : l'atelier reçoit nom, adresse et pays\./);
+  assert.match(pe, /terms version and time/); assert.match(pf, /conditions acceptées et heure/, "the French text says the time too");
+  assert.match(pe, /during a dispute or refund/); assert.match(pf, /litige ou remboursement/);
+  assert.match(pe, /The workshop receives name, address, country and your text\./); assert.match(pf, /L'atelier reçoit nom, adresse, pays et texte saisi\./, "and the customer text of a product that asks for one (T-081)");
 });
 test("the helps of the seller window: the dispute body is often required to be confirmed, a person who sells regularly is a business; no named role", () => {
   assert.match(en.mediationHelp, /often required for online sales\. To be confirmed before any real use\./);
