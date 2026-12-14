@@ -158,7 +158,7 @@ test("the manifest: a tab for the workshop, one new right for the Administration
   assert.ok(right.label.en && right.label.fr && right.help.en.length <= 60 && right.help.fr.length <= 60);
   assert.equal(manifest.settings.some((s) => /supplier|workshop/i.test(s.key)), false, "nothing in the settings: the switch is in the tab (R5)");
   assert.equal(manifest.mcp, undefined); assert.equal(def.mcp, undefined);
-  assert.equal(manifest.version, "0.5.0");
+  assert.equal(manifest.version, "0.5.1");
 });
 
 test("the tab: one sentence and one card; off it says so with one button, on it shows the terms in one line with the one Edit button; no field on the page", async () => {
@@ -373,10 +373,10 @@ test("nothing of the workshop is exposed: only the terms document leaves through
   assert.equal(Object.keys(manifest.i18n?.fr ?? {}).some((k) => k.startsWith("mcp.")), false);
   assert.deepEqual(Object.keys(def).sort(), ["adminActions", "adminBadge", "adminDownloads", "adminPanel", "dashboard", "hooks", "page", "routes", "services", "tasks"], "the module hands the core no new entry point (the dashboard only counts pairings to check)");
   assert.deepEqual(Object.keys(def.dashboard), ["tasks"]); assert.deepEqual(Object.keys(def.dashboard.tasks), ["pairings", "workshop-price", "net-accept", "net-designs", "net-refund", "desk-waiting"]);
-  assert.deepEqual(Object.keys(def.services), ["payment.consumer", "shop.settlement.consumer"], "one service only for the settlement modes (N9): check and notify by a ref, nothing of the workshop");
+  assert.deepEqual(Object.keys(def.services), ["payment.consumer", "shop.settlement.consumer", "shop.network"], "one service only for the settlement modes (N9): check and notify by a ref, nothing of the workshop; and the contract shop.network v1 (T-088 T2b)");
   assert.deepEqual(Object.keys(def.services["shop.settlement.consumer"]), ["check", "notify"]);
   assert.deepEqual(Object.keys(def.adminDownloads), ["customerData"]);
-  assert.deepEqual((manifest.offers ?? []).map((o) => o.service), ["payment.consumer", "shop.settlement.consumer"]);
+  assert.deepEqual((manifest.offers ?? []).map((o) => o.service), ["payment.consumer", "shop.settlement.consumer", "shop.network"]);
 
   const t = up("png");
   const ctx = mk({ uploads: [t] });

@@ -5,7 +5,7 @@
     "en": "Shop (beta)",
     "fr": "Boutique (bêta)"
   },
-  "version": "0.5.0",
+  "version": "0.5.1",
   "menuGroup": "tools",
   "minCore": "0.59.0",
   "description": {
@@ -415,6 +415,19 @@
     {
       "service": "shop.settlement.consumer",
       "version": 1
+    },
+    {
+      "service": "shop.network",
+      "version": 1,
+      "readOnly": [
+        "offerList",
+        "offerRead",
+        "pairingRead",
+        "shipping",
+        "shopState",
+        "settings",
+        "availability"
+      ]
     }
   ],
   "requires": [
@@ -425,6 +438,11 @@
     },
     {
       "service": "shop.settlement",
+      "min": 1,
+      "optional": true
+    },
+    {
+      "service": "shop.workshop",
       "min": 1,
       "optional": true
     }

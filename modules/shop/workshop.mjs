@@ -2,8 +2,8 @@
 // address) hand every message meant for a WORKSHOP to this file, which passes it to the provider of the contract `shop.workshop` v1; the shop requires that
 // contract as OPTIONAL (shop-custom-items will offer it). The shop never imports the workshop's code for these messages.
 //
-// The contract `shop.workshop` v1 (what a provider offers; the shop calls it, its caller is the shop). The shop will require it with `optional: true`; that line
-// is not in the manifest yet, because existing tests pin the shop's `requires` (T-088 T2 report): until then the core answers « undeclared », read as no provider.
+// The contract `shop.workshop` v1 (what a provider offers; the shop calls it, its caller is the shop). The shop requires it with `optional: true` (manifest,
+// since 0.5.1, T-088 T2b): without an active provider the core answers « unavailable », read as no provider (an older manifest got « undeclared », read the same).
 //  - handle({ op, pairing, body, now }) → { ok: true, body } | { ok: false, code, abuse? }: one signed message for the workshop, AFTER every check of pairing.mjs
 //    onSigned (signature, pinned key, kill switches, limits, `seq`). `op` is one of OPS. `pairing` = { id, role, state, peerId, peerName, settlementMode,
 //    termsVersionAccepted } (host.mjs pairingView: no key, no address). `code` is one of CODES (the fixed refusals of netroutes.mjs); `abuse: true` counts
@@ -43,7 +43,7 @@ const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 /** One call of the contract through the core, or null (no provider, not declared, failed, no such method): never throws, never writes anything. */
 async function remote(ctx, method, args) {
   try {
-    const r = await ctx.api?.services?.call?.(SERVICE, method, args);   // not declared in the manifest yet (see the head of this file): the core then answers « undeclared », read as « no provider »
+    const r = await ctx.api?.services?.call?.(SERVICE, method, args);   // required as optional: no active provider → « unavailable », read as « no provider »
     return r?.ok === true ? r.value : null;
   } catch { return null; }
 }
