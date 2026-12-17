@@ -26,6 +26,14 @@ Every module with settings or an admin panel says where they live in the admin, 
 - Content-only modules (Blog, Pages, Links, Codes, Collection) have no settings and declare no place.
 - `tests/places.test.mjs` checks all of it: the vocabulary, the table of sections per module, the real previous manifests (an older core sees the same module), the kits `places.valid` and `places.budget`, and the sidebar of the four live sites (`tests/fixtures/places-menus.json`; `PLACES_MENUS_WRITE=1 npm test -- tests/places.test.mjs` rewrites it, read the diff).
 
+## Assistant tools: a right and a theme
+
+Every tool a module offers to AI assistants (`mcp` in `module.json`) declares the right its owner needs (`right`, core 0.46.0): a right the module declares in `rights`, or the implicit `open`. A tool without `right` stays hidden from the AI access of a person. The module also declares its theme with the root key `mcpCategory` (`content`, `appearance`, `audience`, `live`, `partners`, `shop`, `people`, `connections`, `upkeep` or `other`). An older core ignores both keys.
+
+- Reads use `open`; a change uses the right that guards the same change in the admin, or `open` when the module has none.
+- A read that returns private data about people (names, notes, e-mails of contacts, customers, supporters, reviewers…) declares `"default": false`, `"level": "manage"` and `"category": "people"`, and is added to the closed list of `tests/mcp-rights.test.mjs`.
+- Declaring `right` makes a tool visible to the AI accesses of a person. `node scripts/mcp-rights-snapshot.mjs` (or `--base <tag>`, `--json`) lists what becomes visible and the defaults turned off: put its summary in the pull request.
+
 ## Not yet published modules
 
 A module can live in the repository (with its tests and its showcase entry) without being offered to anyone. List its id in `catalogue/unpublished.json`:

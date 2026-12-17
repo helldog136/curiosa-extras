@@ -1,0 +1,106 @@
+// The assistant tools of every module: each one says which right its owner needs (`mcp[].right`, core 0.46.0) and the module says its theme (`mcpCategory`).
+// A tool that reads private data about people is never granted by default: declaring `right` makes a tool visible to the AI accesses of a person, so such a read
+// must stay off until someone grants it (review T-095, conditions C2 and C5). See scripts/mcp-rights-snapshot.mjs for what changes for existing accesses.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { grantedByDefault, snapshot } from "../scripts/mcp-rights-snapshot.mjs";
+
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+
+/** The themes of the assistant rights (T-095 §3.1). */
+const CATEGORIES = new Set(["content", "appearance", "audience", "live", "partners", "shop", "people", "connections", "upkeep", "other"]);
+/** The levels a tool may declare (T-095 §3.2); a module may only make a tool stricter than computed. */
+const LEVELS = ["read", "prepare", "publish", "manage"];
+
+/**
+ * Reads that return private data about people: names, notes or e-mail addresses of contacts, partners' people, customers, supporters, reviewers, guestbook authors,
+ * pending ideas with their nickname, the moderation journal, the Twitch event journal. A closed list: a new read of this kind is added here.
+ */
+const PEOPLE_READS = {
+  contacts: ["contacts_list", "contact_get", "contact_get_private"],
+  partnerships: ["partner_get"],
+  commissions: ["commissions_list"],
+  supporters: ["supporters_list"],
+  testimonials: ["testimonials_list"],
+  "idea-box": ["idea_box_list"],
+  audience: ["audience_journal"],
+  guestbook: ["guestbook_list"],
+  "alerts-overlay": ["twitch_events_list"],
+};
+/** Writes about people outside the address book (linking a contact, filing or forgetting a supporter): in the people theme too, like the core's closed list. */
+const PEOPLE_WRITES = {
+  partnerships: ["partner_link_contact", "partner_unlink_contact"],
+  supporters: ["supporters_file_contacts", "supporters_forget"],
+};
+
+function manifests() {
+  const out = [];
+  for (const group of ["modules", "examples"]) {
+    for (const id of fs.readdirSync(path.join(root, group)).sort()) {
+      const file = path.join(root, group, id, "module.json");
+      if (fs.existsSync(file)) out.push(JSON.parse(fs.readFileSync(file, "utf8")));
+    }
+  }
+  return out;
+}
+const withTools = manifests().filter((m) => Array.isArray(m.mcp) && m.mcp.length > 0);
+
+test("every assistant tool declares the right its owner needs, one of the module's own rights (or open / history)", () => {
+  assert.ok(withTools.length >= 30, "the catalogue has modules with assistant tools");
+  for (const m of withTools) {
+    const declared = new Set(["open", "history", ...(m.rights ?? []).map((r) => r.id)]);
+    for (const t of m.mcp) {
+      assert.equal(typeof t.right, "string", `${m.id}.${t.name} declares no right: it stays hidden from the AI access of a person`);
+      assert.ok(declared.has(t.right), `${m.id}.${t.name}: "${t.right}" is not a right of ${m.id}`);
+    }
+  }
+});
+
+test("every module with assistant tools has a valid theme; a tool's own theme and level are valid too", () => {
+  for (const m of withTools) {
+    assert.ok(CATEGORIES.has(m.mcpCategory), `${m.id}: mcpCategory "${m.mcpCategory}" is not one of ${[...CATEGORIES].join(", ")}`);
+    for (const t of m.mcp) {
+      if (t.category !== undefined) assert.ok(CATEGORIES.has(t.category), `${m.id}.${t.name}: category "${t.category}"`);
+      if (t.level !== undefined) assert.ok(LEVELS.includes(t.level), `${m.id}.${t.name}: level "${t.level}"`);
+      // A declared level never makes a tool looser than computed: a destructive tool and a read that is off by default are "manage".
+      if (t.destructive || (t.readOnly && t.default === false)) assert.ok(t.level === undefined || t.level === "manage", `${m.id}.${t.name}: level "${t.level}" is below manage`);
+    }
+  }
+  const people = withTools.find((m) => m.id === "contacts");
+  assert.equal(people?.mcpCategory, "people", "the address book is in the people theme");
+});
+
+test("a read of private data about people is never granted by default, is level manage and in the people theme", () => {
+  for (const [id, tools] of Object.entries(PEOPLE_READS)) {
+    const m = withTools.find((x) => x.id === id);
+    assert.ok(m, `${id} has assistant tools`);
+    for (const name of tools) {
+      const t = m.mcp.find((x) => x.name === name);
+      assert.ok(t, `${id}.${name} exists`);
+      assert.equal(t.readOnly, true, `${id}.${name} is a read`);
+      assert.equal(t.default, false, `${id}.${name} must declare default: false`);
+      assert.equal(grantedByDefault(t), false);
+      assert.equal(t.level, "manage", `${id}.${name}`);
+      assert.equal(t.category ?? m.mcpCategory, "people", `${id}.${name}`);
+    }
+  }
+  for (const [id, tools] of Object.entries(PEOPLE_WRITES)) {
+    const m = withTools.find((x) => x.id === id);
+    for (const name of tools) assert.equal(m?.mcp.find((x) => x.name === name)?.category, "people", `${id}.${name}`);
+  }
+  // Every tool put in the people theme by hand is in a closed list (no silent addition).
+  const listed = (id, name) => PEOPLE_READS[id]?.includes(name) || PEOPLE_WRITES[id]?.includes(name);
+  for (const m of withTools) for (const t of m.mcp) if (t.category === "people") assert.ok(listed(m.id, t.name), `${m.id}.${t.name} is in the people theme: add it to PEOPLE_READS or PEOPLE_WRITES`);
+});
+
+test("the snapshot replays the core default and reports every tool of the catalogue", () => {
+  assert.equal(grantedByDefault({ readOnly: true }), true);
+  assert.equal(grantedByDefault({ readOnly: true, default: false }), false);
+  assert.equal(grantedByDefault({}), false);
+  assert.equal(grantedByDefault({ default: true, destructive: true }), false);
+  const rows = snapshot("HEAD");
+  assert.equal(rows.length, withTools.reduce((n, m) => n + m.mcp.length, 0));
+  for (const r of rows) assert.ok(r.rightAfter, `${r.module}.${r.tool} has a right in the snapshot`);
+});
