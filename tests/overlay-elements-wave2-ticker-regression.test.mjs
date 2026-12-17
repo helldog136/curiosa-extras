@@ -126,7 +126,7 @@ const GOLDEN = {
     }
   },
   "testimonials": {
-    "manifest": "ec197a10281698bc",
+    "manifest": "3c3bad2bb2117780", // 1.6.1: `testimonials_delete` declares `category: "people"` (hash recomputed; nothing else changed)
     "keys": [
       "adminActions",
       "adminDownloads",

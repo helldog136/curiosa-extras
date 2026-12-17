@@ -88,7 +88,7 @@ const ROLLOUT = {
   "stream-story": ["2.16.0", { main: "calendar.story", styles: "calendar.story.styles" }],
   "supporters": ["1.4.0", { main: "community.supporters" }],
   "telegram": ["1.2.1", { main: "networks.accounts" }],
-  "testimonials": ["1.6.0", { main: "community.reviews", share: "community.reviews.share" }],
+  "testimonials": ["1.6.1", { main: "community.reviews", share: "community.reviews.share" }],
   "thanks-wall": ["1.5.1", { wall: "community.supporters.wall" }],
   "threads": ["1.2.1", { main: "networks.accounts" }],
   "ticker-overlay": ["1.3.0", { main: "obs.overlays.ticker" }],
@@ -288,6 +288,7 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     if (id === "stream-story") rest.mcp = rest.mcp.filter((t) => t.name !== "story_week").map((t) => (t.name === "story_prepare" ? oldRest.mcp.find((o) => o.name === "story_prepare") : t)); // 2.16.0: the week's schedule (a new read tool; story_prepare gains kind, weekStart, weekPart, weekTitle)
     if (id === "stream-story") rest.i18n = { fr: Object.fromEntries(Object.entries(rest.i18n.fr).filter(([k]) => k !== "mcp.story_week")) }; // 2.16.0: the French text of the new tool description
     if (id === "contacts") { delete rest.consumes; rest.permissions = rest.permissions.filter((x) => x !== "topics"); } // 2.8.0: the optional topic core.user (linked cards for the login accounts) and the permission to read it
+    if (id === "testimonials") rest.mcp = rest.mcp.map((t) => { if (t.name !== "testimonials_delete") return t; const { category, ...o } = t; return o; }); // 1.6.1: the area of the deletion (`category: "people"`, ignored by an older core)
     if (id === "partnerships") rest.settings = rest.settings.filter((s) => s.key !== "articlesKey"); // 2.6.0: the module that holds the public articles (advanced setting, works with no setup)
     if (id === "discord") delete rest.requires; // 1.5.0: the optional service of the Discord bot (member count); a core that does not know the connector ignores it
     if (id === "twitch-bot") { rest.requires = rest.requires.filter((r) => r.service !== "streamerbot.bridge"); rest.consumes = rest.consumes.filter((c) => c.topic !== "streamerbot.result"); rest.provides = rest.provides.filter((p) => !["streamerbot.actions", "chat.message", "chat.remove", "chat.clear", "chat.status", "sponsor.promo"].includes(p.topic)); rest.settings = rest.settings.filter((x) => !["chatShare", "sponsorPromo"].includes(x.key)); oldRest.settings = oldRest.settings.filter((x) => x.key !== "onlyWhenLive"); } // 1.25.0: the optional Streamer.bot connector; 1.26.0: the chat feed for other modules (topics and two switches); 1.27.0: the setting "onlyWhenLive" is gone (the bot answers live or not; a stored value is inert)
