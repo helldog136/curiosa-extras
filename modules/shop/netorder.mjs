@@ -59,8 +59,8 @@ const deskOf = () => import(`./desk.mjs${v}`);
 const Custom = await import(`./custom.mjs${v}`);
 const settleOf = () => import(`./settlement.mjs${v}`);   // the settlement of each network order (settlement.mjs, contract "shop.settlement")   // the ticket of each network order (read when needed: desk.mjs reaches the network through desknet.mjs only)
 const W = await import(`./netorder.workshop.mjs${v}`);   // the workshop side of this file (T-088 T1)
-export const { ARTWORK_EXPIRY_MARGIN_MS, ORDER_FIELDS, _test, accept, artworkAgain, artworkExpired, deliver, designStill, eraseCustom, fetchArtwork, productionAllowed, refuse, setHold, ship, sniff, toAcceptCount, toMakeCount, toShipCount } = W;
-const { eraseDelivery, onEraseRequest, onOrder } = W;
+export const { ARTWORK_EXPIRY_MARGIN_MS, ORDER_FIELDS, _test, accept, artworkAgain, artworkExpired, deliver, designStill, eraseCustom, fetchArtwork, productionAllowed, refuse, runRetention, setHold, ship, sniff, toAcceptCount, toMakeCount, toShipCount } = W;
+const { onEraseRequest, onOrder } = W;
 
 export const TOKEN_TTL_MS = 7 * L.DAY;
 export const ARTWORK_MAX_BYTES = 8 * 1024 * 1024;
@@ -481,25 +481,6 @@ export async function requestErase(ctx, orderId, now = Date.now()) {
   } catch { return 0; }
 }
 
-/**
- * The workshop's erasure: RETENTION days (setting `retentionDays`) after an order ended, unless it is kept for a dispute, the customer's name and address go; the
- * client is told by a signed `erase.receipt`. Bounded, safe to replay. → { erased }
- */
-export async function runRetention(ctx, now = Date.now()) {
-  const delay = L.retentionDaysOf(ctx) * L.DAY;
-  let erased = 0;
-  for (const x of await listNetOrders(ctx)) {
-    if (erased >= L.LIMITS.erasePerPass) break;
-    if (x.role !== "workshop" || x.erasedAt || holdActive(x, now)) continue;
-    const ended = ["refused", "delivered", "cancelled"].includes(x.state) && Number(x.endedAt ?? x.deliveredAt ?? now) + delay <= now;
-    const tooOld = Number(x.createdAt) + NET_MAX_KEEP_MS <= now;   // an order that never ends: its details go anyway
-    if (!ended && !tooOld && !x.eraseRequested) continue;
-    if (await eraseDelivery(ctx, x, now)) erased++;
-  }
-  if (erased) { await log(ctx, "shop.net.erased", { orders: erased }); flushSoon(ctx); }
-  return { erased };
-}
-
 // ── Counts for the dashboard ──────────────────────────────────────────────────────────────────────────────────
 /**
  * What THIS shop must do about its network orders, ONE kind per order (never counted twice): "accept" (an order that arrived, the workshop), "ship" (an accepted
@@ -526,4 +507,4 @@ export async function toRefund(ctx) {
   return out;
 }
 export async function toRefundCount(ctx) { try { return (await toRefund(ctx)).length; } catch { return 0; } }
-W.wire({ ARTWORK_MAX_BYTES, ART_PATH, ART_TYPES, DISPUTE_HOLD_MS, ENDED, IDEAS_MAX, MAX_LINES, MAX_QTY, NOID, REFUSAL_REASONS, TOKEN, TOKEN_TTL_MS, change, contentHashOf, designOf, getNetOrder, holdActive, isObj, keyOf, listNetOrders, log, nextSeq, no, stamp, todoOf });
+W.wire({ ARTWORK_MAX_BYTES, ART_PATH, ART_TYPES, DISPUTE_HOLD_MS, ENDED, IDEAS_MAX, MAX_LINES, MAX_QTY, NET_MAX_KEEP_MS, NOID, REFUSAL_REASONS, TOKEN, TOKEN_TTL_MS, change, contentHashOf, designOf, flushSoon, getNetOrder, holdActive, isObj, keyOf, listNetOrders, log, nextSeq, no, stamp, todoOf });

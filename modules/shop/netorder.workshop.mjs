@@ -9,8 +9,8 @@ const NP = await import(`./netprice.mjs${v}`);
 const Custom = await import(`./custom.mjs${v}`);
 const settleOf = () => import(`./settlement.mjs${v}`);   // the settlement of each network order (settlement.mjs, contract "shop.settlement")
 const host = (await import(`./host.mjs${v}`)).host;   // what the workshop side asks of the rest of the shop: the contract shop.network (host.mjs, T-088 T2)
-let ARTWORK_MAX_BYTES, ART_PATH, ART_TYPES, DISPUTE_HOLD_MS, ENDED, IDEAS_MAX, MAX_LINES, MAX_QTY, NOID, REFUSAL_REASONS, TOKEN, TOKEN_TTL_MS, change, contentHashOf, designOf, getNetOrder, holdActive, isObj, keyOf, listNetOrders, log, nextSeq, no, stamp, todoOf;   // from netorder.mjs (wire)
-export function wire(shared) { ({ ARTWORK_MAX_BYTES, ART_PATH, ART_TYPES, DISPUTE_HOLD_MS, ENDED, IDEAS_MAX, MAX_LINES, MAX_QTY, NOID, REFUSAL_REASONS, TOKEN, TOKEN_TTL_MS, change, contentHashOf, designOf, getNetOrder, holdActive, isObj, keyOf, listNetOrders, log, nextSeq, no, stamp, todoOf } = shared); }
+let ARTWORK_MAX_BYTES, ART_PATH, ART_TYPES, DISPUTE_HOLD_MS, ENDED, IDEAS_MAX, MAX_LINES, MAX_QTY, NET_MAX_KEEP_MS, NOID, REFUSAL_REASONS, TOKEN, TOKEN_TTL_MS, change, contentHashOf, designOf, flushSoon, getNetOrder, holdActive, isObj, keyOf, listNetOrders, log, nextSeq, no, stamp, todoOf;   // from netorder.mjs (wire)
+export function wire(shared) { ({ ARTWORK_MAX_BYTES, ART_PATH, ART_TYPES, DISPUTE_HOLD_MS, ENDED, IDEAS_MAX, MAX_LINES, MAX_QTY, NET_MAX_KEEP_MS, NOID, REFUSAL_REASONS, TOKEN, TOKEN_TTL_MS, change, contentHashOf, designOf, flushSoon, getNetOrder, holdActive, isObj, keyOf, listNetOrders, log, nextSeq, no, stamp, todoOf } = shared); }
 
 // ── The workshop ──────────────────────────────────────────────────────────────────────────────────────────────
 /** The only fields of an order message: anything else refuses it (and counts against the pairing). */
@@ -247,6 +247,25 @@ async function onEraseRequest(ctx, p, env, now) {
   }
   const y = await getNetOrder(ctx, "workshop", p.id, x.id);
   return { ok: true, body: { netOrderId: x.id, erased: Boolean(y?.erasedAt) } };
+}
+
+/**
+ * The workshop's erasure: RETENTION days (setting `retentionDays`) after an order ended, unless it is kept for a dispute, the customer's name and address go; the
+ * client is told by a signed `erase.receipt`. Bounded, safe to replay. → { erased }
+ */
+export async function runRetention(ctx, now = Date.now()) {
+  const delay = L.retentionDaysOf(ctx) * L.DAY;
+  let erased = 0;
+  for (const x of await listNetOrders(ctx)) {
+    if (erased >= L.LIMITS.erasePerPass) break;
+    if (x.role !== "workshop" || x.erasedAt || holdActive(x, now)) continue;
+    const ended = ["refused", "delivered", "cancelled"].includes(x.state) && Number(x.endedAt ?? x.deliveredAt ?? now) + delay <= now;
+    const tooOld = Number(x.createdAt) + NET_MAX_KEEP_MS <= now;   // an order that never ends: its details go anyway
+    if (!ended && !tooOld && !x.eraseRequested) continue;
+    if (await eraseDelivery(ctx, x, now)) erased++;
+  }
+  if (erased) { await log(ctx, "shop.net.erased", { orders: erased }); flushSoon(ctx); }
+  return { erased };
 }
 const countOf = async (ctx, kind) => { try { return (await listNetOrders(ctx)).filter((x) => todoOf(x) === kind).length; } catch { return 0; } };
 /** Orders a workshop can accept in one click (right network.orders). */
