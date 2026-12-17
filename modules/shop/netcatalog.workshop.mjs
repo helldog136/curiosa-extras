@@ -6,8 +6,8 @@ const Pair = await import(`./pairing.mjs${v}`);
 const Sup = await import(`./supplier.mjs${v}`);
 const NP = await import(`./netprice.mjs${v}`);
 const host = (await import(`./host.mjs${v}`)).host;   // what the workshop side asks of the rest of the shop: the contract shop.network (host.mjs, T-088 T2)
-let CATALOG_PAGE, PAGE_BYTES, QUOTES_PER_DAY, QUOTE_KEEP_MS, QUOTE_TTL_MS, isObj, no, sameDigest, siteOf;   // from netcatalog.mjs (wire)
-export function wire(shared) { ({ CATALOG_PAGE, PAGE_BYTES, QUOTES_PER_DAY, QUOTE_KEEP_MS, QUOTE_TTL_MS, isObj, no, sameDigest, siteOf } = shared); }
+let CATALOG_PAGE, PAGE_BYTES, QUOTE_KEEP_MS, QUOTE_TTL_MS, isObj, no, sameDigest, siteOf;   // from netcatalog.mjs (wire)
+export function wire(shared) { ({ CATALOG_PAGE, PAGE_BYTES, QUOTE_KEEP_MS, QUOTE_TTL_MS, isObj, no, sameDigest, siteOf } = shared); }
 
 // ── Workshop side ─────────────────────────────────────────────────────────────────────────────────────────────
 /** A product open to the network: offered, with its template and zone (supplier.mjs). Its "For other shops" off is its pause. */
@@ -54,7 +54,6 @@ function shipOffer(cfg) {
   if (cfg.mode === "zones") return { from: cfg.homeCountry, cents: { home: cfg.prices.home ?? null, europe: cfg.prices.europe ?? null, world: cfg.prices.world ?? null } };
   return { from: "", cents: { home: null, europe: null, world: null } };
 }
-const dayOf = (now) => Math.floor(now / L.DAY);
 
 /** `quote.ask` { productId, variantId } → { ok: true, body: { quote } } | a fixed refusal. The digest of the quote is kept before it is answered. */
 export async function onQuote(ctx, p, env, now = Date.now()) {
@@ -67,15 +66,8 @@ export async function onQuote(ctx, p, env, now = Date.now()) {
   const variant = product?.variants.find((x) => x.id === b.variantId);
   if (!product || !variant) return no("refused");   // gone since the catalogue was read: not a broken rule
   if (!Net.gate({ shopPaused: false, pairing: { suspended: false }, product: { paused: !offeredOf(product) } }).open) return no("closed");
-  // a per-day count on the pairing: each quote is a row kept for weeks
-  let allowed = false;
-  await Pair.changePairing(ctx, p.id, (x) => {
-    const c = x.quotes?.day === dayOf(now) ? Number(x.quotes.count) : 0;
-    if (c >= QUOTES_PER_DAY) return null;
-    allowed = true;
-    return { ...x, quotes: { day: dayOf(now), count: c + 1 } };
-  });
-  if (!allowed) return no("limit");
+  // a per-day count on the pairing: each quote is a row kept for weeks (the shop keeps the count on its pairing row: host quoteCount, T-088 T4-1)
+  if ((await host.quoteCount(ctx, { pairingId: p.id, now })).allowed !== true) return no("limit");
   const ship = shipOffer((await host.shipping(ctx)).shipping);
   const { currency } = await host.settings(ctx);
   const body = {

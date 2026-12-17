@@ -3,10 +3,9 @@ const v = new URL(import.meta.url).search;   // the module's version travels to 
 const L = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const ND = await import(`./netdesign.mjs${v}`);
-const Pair = await import(`./pairing.mjs${v}`);
-const PA = await import(`./pairadmin.mjs${v}`);
 const Desk = await import(`./desk.mjs${v}`);
 const Custom = await import(`./custom.mjs${v}`);
+const host = (await import(`./host.mjs${v}`)).host;   // what the workshop side asks of the rest of the shop: the contract shop.network (host.mjs; pairingList, ticketRef: T-088 T4-1)
 let WORKSHOP_TONE, can, customSummary, frameHtml, keepWhole, peerHtml, pillHtml, placementText;   // from designadmin.mjs (wire)
 export function wire(shared) { ({ WORKSHOP_TONE, can, customSummary, frameHtml, keepWhole, peerHtml, pillHtml, placementText } = shared); }
 
@@ -18,7 +17,7 @@ export function workshopPreviewHtml(ctx, d) {
   return frameHtml({ x: z[0], y: z[1], w: z[2], h: z[3] }, place, { label: placementText(ctx, place) });
 }
 // ── The workshop ──────────────────────────────────────────────────────────────────────────────────────────────
-const namesOf = async (ctx) => new Map((await Pair.listPairings(ctx)).map((p) => [p.id, L.clean(p.peerName || PA.hostOf(p.peerUrl), L.LIMITS.name)]));
+const namesOf = async (ctx) => new Map((await host.pairingList(ctx)).items.map((p) => [p.id, L.clean(p.peerName || p.host, L.LIMITS.name)]));
 const ORDER = { pending: 0, change_requested: 1, refused: 2, validated: 3, withdrawn: 4 };
 /** The section « Designs » of the main page (right network.orders): nothing until a shop has sent a design. */
 export async function workshopSection(ctx) {
@@ -44,7 +43,7 @@ export async function workshopPage(ctx, rowId, answer = "") {
   const product = await D.getProduct(ctx, d.workshopProductId);
   // the option, when the product has several (its own label, or the core's word for the first one)
   const option = product?.variants?.length > 1 ? L.clean(L.labelOf(ctx, product.variants.find((x) => x.id === d.optionId)), L.LIMITS.title) : "";
-  const t = await Desk.getTicket(ctx, d.pairingId, `g${d.id}`);
+  const t = (await host.ticketRef(ctx, { kind: "design", pairingId: d.pairingId, id: d.id })).ticket;
   const pending = d.state === "pending";
   const blocks = [];
   const hidden = { name: "id", kind: "hidden", value: d._row };
@@ -74,7 +73,7 @@ export async function workshopPage(ctx, rowId, answer = "") {
     blocks.push({ type: "adminForm", touch: true, action: "designAnswer", submitLabel: ctx.t("designValidate"), fields: [hidden, { name: "result", kind: "hidden", value: "validated" }] });
     blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("designAskChange"), href: `?design=${d._row}&answer=change`, presentation: "dialog" }, { label: ctx.t("designRefuse"), href: `?design=${d._row}&answer=refuse`, presentation: "dialog" }] });
   }
-  if (t) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("designSeeMessages"), href: `?ticket=${t._row}` }] });
+  if (t) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("designSeeMessages"), href: `?ticket=${t.ref}` }] });
   return blocks;
 }
 

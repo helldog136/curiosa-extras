@@ -38,9 +38,10 @@ const D = await import(`./data.mjs${v}`);
 const Custom = await import(`./custom.mjs${v}`);
 const M = await import(`./mail.mjs${v}`);
 const NO = await import(`./netorder.mjs${v}`);
+const Workshop = await import(`./workshop.mjs${v}`);   // the workshop's own designs, through the contract shop.workshop (T-088 T4-1)
 const deskOf = () => import(`./desk.mjs${v}`);   // the ticket of each design (read when needed: desk.mjs reaches the shop through desknet.mjs only)
 const W = await import(`./netdesign.workshop.mjs${v}`);   // the workshop side of this file (T-088 T1)
-export const { _test, answer, designForOrder, toValidate, toValidateCount } = W;
+export const { _test, answer, answerDropped, designForOrder, designRef, toValidate, toValidateCount } = W;
 const { onSubmit, onWithdraw } = W;
 
 export const STATES = ["draft", "pending", "change_requested", "refused", "validated"];
@@ -373,10 +374,8 @@ export async function dropped(ctx, e) {
     await change(ctx, d, (z) => (z.outSeq === seq && z.state === "pending" ? { ...z, state: "draft", notSent: true, tokenHash: "" } : null));
     await NO.revokeToken(ctx, d.tokenHash);
   }
-  if (e.design === "workshop" && e.op === "design.answer") {
-    const d = await getWorkshopDesign(ctx, e.pairing, e.body?.designId);
-    if (d && d.outSeq === seq && d.state === e.body.result) await change(ctx, d, (z) => (z.outSeq === seq ? { ...z, state: "pending", refusal: null, validatedKey: "" } : null));
-  }
+  // the workshop's own design: through the contract shop.workshop (T-088 T4-1), never read here
+  if (e.design === "workshop" && e.op === "design.answer") await Workshop.answerDropped(ctx, e);
 }
 
 /** Designs of this shop (the one that sells) waiting for the workshop of `pairingId` (T15: OPEN_MAX at most). */
@@ -392,9 +391,10 @@ export async function titleOf(ctx, d) {
 }
 /** A design by the id the two shops share, as the messaging may know it: { pairingId, title, href, right } or null (desknet.mjs). */
 export async function view(ctx, id) {
-  const d = (await getShopDesign(ctx, id)) ?? (await listDesigns(ctx)).find((x) => x.role === "workshop" && x.id === id) ?? null;
-  // the page where the design is answered or changed: the workshop's design page, or the product's page of the shop that sells
-  return d ? { pairingId: d.pairingId, title: await titleOf(ctx, d), href: d.role === "workshop" ? `?design=${d._row}` : `?preview=${d.productId}`, right: d.role === "workshop" ? "network.orders" : "manage" } : null;
+  const d = await getShopDesign(ctx, id);
+  if (!d) return Workshop.designRef(ctx, id);   // a design this shop received as a workshop: through the contract shop.workshop (T-088 T4-1), never read here
+  // the page where the design is changed: the product's page of the shop that sells (the workshop's design page comes with designRef)
+  return { pairingId: d.pairingId, title: await titleOf(ctx, d), href: `?preview=${d.productId}`, right: "manage" };
 }
 
 // ── Actions (the screens are in designadmin.mjs; the rights are checked by the core before `run` and again here) ─

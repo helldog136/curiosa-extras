@@ -34,11 +34,10 @@ function plugWorkshop(ctx, methods) {
   };
   return () => { on = false; };
 }
-/** The internal provider behind the core's door: what shop-custom-items will be. It reads the full pairing row by its id (it gets no key and no address). */
+/** The internal provider behind the core's door: what shop-custom-items will be. Since T4-1 it takes the same arguments as through the core (no key, no address). */
 const asService = (ctx) => ({
-  handle: async ({ op, pairing, body, now }) => Internal.provider.handle(ctx, op, await Pair.getPairing(ctx, pairing.id), { op, body }, now),
+  handle: async (args) => Internal.provider.handle(ctx, args),
   terms: () => Internal.provider.terms(ctx),
-  counts: ({ names }) => Internal.provider.counts(ctx, { names }),
   availability: () => Internal.provider.availability(),
 });
 const errorLines = (ctx, from) => ctx.calls.log.slice(from).filter((l) => l.level === "error" || /error|fail/i.test(l.action ?? ""));
@@ -53,7 +52,8 @@ test("contract shop.workshop v1: its ops, its fixed refusals, its counts, and th
   assert.deepEqual([...Wk.COUNTS], ["toMake", "toValidate"]);
   assert.deepEqual(Wk.NOT_A_WORKSHOP, { ok: false, code: "closed" });
   assert.ok(Object.isFrozen(Wk.NOT_A_WORKSHOP) && Object.isFrozen(Wk.OPS));
-  assert.deepEqual(Object.keys(Internal.provider), ["handle", "terms", "counts", "availability"]);
+  assert.deepEqual(Object.keys(Internal.provider), ["handle", "terms", "availability", "orderRef", "orderRefs", "designRef", "retention", "customErase", "answerDropped"]);
+  assert.deepEqual(Object.keys(Internal.tasks), [...Wk.COUNTS], "the dashboard counts: inside the shop, not in the contract (T4-1)");
   assert.equal(Wk.hooks.internal, true, "until lot T4 the provider is inside the shop");
 });
 
@@ -200,7 +200,8 @@ test("through the core: the provider is given the pairing's listed fields (no ke
     Wk.NOT_A_WORKSHOP, Wk.NOT_A_WORKSHOP, Wk.NOT_A_WORKSHOP, Wk.NOT_A_WORKSHOP,
     Wk.NOT_A_WORKSHOP,
   ]);
-  assert.deepEqual([out.toMake, out.toValidate, out.avail], [2, 0, { state: "unknown" }]);
+  assert.deepEqual([out.toMake, out.toValidate, out.avail], [0, 0, { state: "unknown" }], "the counts are not in the contract: never asked through the core (T4-1)");
+  assert.ok(!w.S.ctx.calls.services.some(([, m]) => m === "counts"), "no call of « counts »");
   assert.deepEqual(lines, []);
 });
 

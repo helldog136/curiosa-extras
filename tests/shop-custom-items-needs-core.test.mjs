@@ -77,7 +77,7 @@ const shopEntry = () => {
 };
 
 test("the repository's shop manifest: offers shop.network v1 (read methods readOnly), requires shop.workshop as optional only", () => {
-  assert.deepEqual(SHOP.offers.find((o) => o.service === "shop.network"), { service: "shop.network", version: 1, readOnly: ["offerList", "offerRead", "pairingRead", "shipping", "shopState", "settings", "availability", "exportWorkshopData"] });
+  assert.deepEqual(SHOP.offers.find((o) => o.service === "shop.network"), { service: "shop.network", version: 1, readOnly: ["offerList", "offerRead", "pairingRead", "shipping", "shopState", "settings", "availability", "exportWorkshopData", "pairingList", "ticketRef", "offerCandidates"], callerRights: ["offerWrite"] });
   for (const m of SHOP.offers.find((o) => o.service === "shop.network").readOnly) assert.ok(N.METHODS.includes(m), m);
   assert.deepEqual(SHOP.requires.find((r) => r.service === "shop.workshop"), { service: "shop.workshop", min: 1, optional: true });
   assert.deepEqual(SV.hardNeeds(SHOP.requires), [], "the shop has no hard need: nothing is ever installed for it");
@@ -139,7 +139,7 @@ test("real core, the shop's real manifest: shop.workshop absent, installed, unin
     await testModule("shop-custom-items", CUSTOM, CUSTOM_INDEX);
     await instanceOf("shop-custom-items", "atelier");
     r = await ask();
-    assert.deepEqual([r.out.handle, r.out.toMake], [{ ok: true, body: { probe: true, op: "order" } }, 2]);
+    assert.deepEqual([r.out.handle, r.out.toMake], [{ ok: true, body: { probe: true, op: "order" } }, 0], "the counts are not in the contract (T4-1)");
     assert.equal((await uninstallModule("shop-custom-items", { keepData: true })).ok, true);
     r = await ask();
     assert.deepEqual(r.out, CLOSED, "uninstalled, data kept");

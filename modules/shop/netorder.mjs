@@ -59,7 +59,7 @@ const deskOf = () => import(`./desk.mjs${v}`);
 const Custom = await import(`./custom.mjs${v}`);
 const settleOf = () => import(`./settlement.mjs${v}`);   // the settlement of each network order (settlement.mjs, contract "shop.settlement")   // the ticket of each network order (read when needed: desk.mjs reaches the network through desknet.mjs only)
 const W = await import(`./netorder.workshop.mjs${v}`);   // the workshop side of this file (T-088 T1)
-export const { ARTWORK_EXPIRY_MARGIN_MS, ORDER_FIELDS, _test, accept, artworkAgain, artworkExpired, deliver, designStill, eraseCustom, fetchArtwork, productionAllowed, refuse, runRetention, setHold, ship, sniff, toAcceptCount, toMakeCount, toShipCount } = W;
+export const { ARTWORK_EXPIRY_MARGIN_MS, ORDER_FIELDS, _test, accept, artworkAgain, artworkExpired, deliver, designStill, eraseCustom, fetchArtwork, orderRef, orderRefs, productionAllowed, refuse, runRetention, setHold, ship, toAcceptCount, toMakeCount, toShipCount } = W;
 const { onEraseRequest, onOrder } = W;
 
 export const TOKEN_TTL_MS = 7 * L.DAY;
@@ -80,11 +80,12 @@ export const MAX_QTY = 99, MAX_LINES = 10;
 export const STATES = ["requested", "accepted", "refused", "shipped", "delivered", "cancelled", "failed"];
 /** States after which nothing more happens to an order (the visual's token is withdrawn; on the workshop the erasure delay starts). */
 export const ENDED = ["refused", "delivered", "cancelled", "failed"];
-const ART_PATH = /^\/uploads\/[0-9a-f-]{36}\.(png|jpg|webp)$/;
+/** The only path of a visual read from another shop: one file of its `/uploads/`, never another site or folder (host.mjs fetchArtwork checks it too). */
+export const ART_PATH = /^\/uploads\/[0-9a-f-]{36}\.(png|jpg|webp)$/;
 const ART_TYPES = { png: "image/png", jpg: "image/jpeg", webp: "image/webp" };
 const NOID = /^[A-Za-z0-9][A-Za-z0-9_-]{15,63}$/;
 const PID = /^[a-z2-7]{16}$/;
-const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+export const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const ARTWORK_PER_SOURCE_PER_HOUR = 60;
 
 const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
@@ -97,6 +98,37 @@ export const artTokenHash = hashOf;
 export const artworkHashOf = (path) => L.hashToken("netartwork", String(path ?? ""));
 const contentHashOf = (text) => createHash("sha256").update(String(text ?? "")).digest("hex");
 const stamp = (x, key, now) => ({ ...(x.stamps ?? {}), [key]: now });
+
+/** The first characters of an image as the core decodes the bytes (text, invalid bytes as U+FFFD). → "png" | "jpg" | "webp" | null */
+export function sniff(text) {
+  const t = String(text ?? "");
+  if (t.startsWith("�PNG\r\n\u001a\n")) return "png";
+  if (/^�{3}/.test(t)) return "jpg";
+  if (/^RIFF[\s\S]{1,4}WEBP/.test(t)) return "webp";
+  return null;
+}
+/**
+ * The outgoing part of reading another shop's visual (T-088 T4-1: it stays in the shop with the pinned address; the workshop side reaches it through
+ * netorder.workshop.mjs fetchArtwork, a service caller through host.mjs fetchArtwork, both after their own checks of the path and the token's time).
+ * `p` is the full pairing row: only its PINNED address is read, then the client's token is asked for, then the file: type by its content, matching its name and
+ * the type the client's site sends, size bounded. → { ok: true, artwork: { url, type, size, checkedAt }, contentHash } | { ok: false, code: "refused" | "unavailable" }
+ */
+export async function readArtwork(ctx, p, art, now = Date.now()) {
+  const addr = await Addr.checkPeer(p.peerUrl);
+  if (!addr.ok) return no("refused");
+  const origin = new URL(addr.base).origin;
+  const ok = await ctx.api.net.request({ url: `${addr.base}/net/artwork?t=${encodeURIComponent(art.token)}`, method: "GET", timeoutMs: 8000, maxBytes: 4096, retry: 0 });
+  if (!ok?.ok) return no("unavailable");
+  if (ok.status !== 200 || ok.json?.ok !== true || ok.json.path !== art.path) return no("refused");
+  const url = new URL(art.path, origin).href;
+  const r = await ctx.api.net.request({ url, method: "GET", timeoutMs: 15000, maxBytes: ARTWORK_MAX_BYTES, retry: 0 });
+  if (!r?.ok) return no(r?.error === "too_large" ? "refused" : "unavailable");
+  const ext = art.path.split(".").pop();
+  const type = String(r.headers?.["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+  const text = typeof r.text === "string" ? r.text : "";
+  if (r.status !== 200 || type !== ART_TYPES[ext] || sniff(text) !== ext || text.length < 16) return no("refused");
+  return { ok: true, artwork: { url, type: ext, size: text.length, checkedAt: now }, contentHash: contentHashOf(text) };
+}
 
 // ── Storage ───────────────────────────────────────────────────────────────────────────────────────────────────
 const keyOf = (role, pairing, id) => (role === "client" ? `c|${id}` : `w|${pairing}|${id}`);
@@ -507,4 +539,4 @@ export async function toRefund(ctx) {
   return out;
 }
 export async function toRefundCount(ctx) { try { return (await toRefund(ctx)).length; } catch { return 0; } }
-W.wire({ ARTWORK_MAX_BYTES, ART_PATH, ART_TYPES, DISPUTE_HOLD_MS, ENDED, IDEAS_MAX, MAX_LINES, MAX_QTY, NET_MAX_KEEP_MS, NOID, REFUSAL_REASONS, TOKEN, TOKEN_TTL_MS, change, contentHashOf, designOf, flushSoon, getNetOrder, holdActive, isObj, keyOf, listNetOrders, log, nextSeq, no, stamp, todoOf });
+W.wire({ ART_PATH, DISPUTE_HOLD_MS, ENDED, IDEAS_MAX, MAX_LINES, MAX_QTY, NET_MAX_KEEP_MS, NOID, REFUSAL_REASONS, TOKEN, TOKEN_TTL_MS, change, designOf, flushSoon, getNetOrder, holdActive, isObj, keyOf, listNetOrders, log, nextSeq, no, readArtwork, stamp, todoOf });

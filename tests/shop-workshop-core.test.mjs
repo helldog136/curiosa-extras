@@ -105,7 +105,7 @@ test("real core: shop requires shop.workshop as optional; absent, then installed
     await instanceOf("shop-custom-items", "atelier");
     r = await ask();
     assert.deepEqual(r.out.handle, { ok: true, body: { probe: true, op: "order", pairing: p.id } });
-    assert.equal(r.out.toMake, 3);
+    assert.equal(r.out.toMake, 0, "the counts are not in the contract: never asked through the core (T4-1)");
     assert.deepEqual(r.lines, []);
     // the optional need does not hold its provider: it can be uninstalled while the shop is there
     // 3. uninstalled, keeping its data (its instance is put aside, its code is gone): « unavailable » again, the fixed answer

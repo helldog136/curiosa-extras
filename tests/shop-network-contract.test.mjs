@@ -30,7 +30,7 @@ const OTHERS = [
   { kind: "module", id: "", instance: "x", instanceId: "id-x" },
   { kind: "person", id: "shop-custom-items" },
 ];
-const CLOSED_LIST = ["offerList", "offerRead", "offerWrite", "pairingRead", "send", "flush", "signQuote", "shipping", "shopState", "ticket", "ticketErase", "notifyOwner", "settings", "availability", "stockState", "exportWorkshopData"];
+const CLOSED_LIST = ["offerList", "offerRead", "offerWrite", "pairingRead", "send", "flush", "signQuote", "shipping", "shopState", "ticket", "ticketErase", "notifyOwner", "settings", "availability", "stockState", "exportWorkshopData", "pairingList", "ticketRef", "offerCandidates", "quoteCount", "fetchArtwork"];
 
 /** Arguments that would make each method do something, for the refusal checks (a refused call must not do it). */
 const argsFor = (w, quote) => ({

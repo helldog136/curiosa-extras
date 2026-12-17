@@ -22,6 +22,7 @@ const M = await import(`./mail.mjs${v}`);
 const netOrders = () => import(`./netorder.mjs${v}`);   // read when needed: netorder.mjs makes the order tickets through desk.mjs
 const Frieze = await import(`./netfrieze.mjs${v}`);
 const designs = () => import(`./netdesign.mjs${v}`);   // read when needed: netdesign.mjs makes the design tickets through desk.mjs
+const workshop = () => import(`./workshop.mjs${v}`);   // the orders this shop received as a workshop: through the contract shop.workshop (T-088 T4-1), never read here
 export const friezeBlock = Frieze.friezeBlock;
 /** The « Pay » block of an order's next step (netorder.mjs payLinkBlock: its host in clear, a new tab, the main button), or null. */
 export const payBlock = async (ctx, href) => (await netOrders()).payLinkBlock(ctx, href);
@@ -72,21 +73,25 @@ export async function notify(ctx, key, vars = {}, now = Date.now()) {
 const TODO_LABEL = { accept: "netAccept", ship: "netShip", pay: "netPay", redo: "netPaymentRedo" };
 /** Where the next step leads: the payment page (pay: drawn by `payBlock`, its host in clear, a new tab, P-1), the module that makes payment links (redo), or the order. */
 const todoLink = (x, kind) => (kind === "pay" ? { href: x.settlement.action.href, dialog: false, pay: true } : kind === "redo" ? { href: `/admin/instances/${x.settlement?.provider ?? ""}`, dialog: false } : { href: `?no=${x._row}`, dialog: true });
-/** A network order as the messaging may know it (on either side). */
+/** A network order as the messaging may know it (on either side: an order this shop received as a workshop comes from the contract shop.workshop, orderRef). */
 export async function order(ctx, netOrderId) {
   const NO = await netOrders();
-  const x = (await NO.getNetOrder(ctx, "client", "", netOrderId)) ?? (await NO.listNetOrders(ctx)).find((y) => y.role === "workshop" && y.id === netOrderId) ?? null;
-  if (!x) return null;
+  const x = await NO.getNetOrder(ctx, "client", "", netOrderId);
+  if (!x) return (await workshop()).orderRef(ctx, netOrderId);
   const kind = NO.todoOf(x);
   const todo = kind ? { label: TODO_LABEL[kind], ...todoLink(x, kind) } : null;
   return { open: !NO.ENDED.includes(x.state), held: NO.holdActive(x), title: String(x.title ?? ""), pairingId: x.pairing, frieze: Frieze.stepsOf(x), todo };
 }
-/** The messages of an order ticket were erased (desk.mjs eraseOrderText): the customer's text of that order goes with them (netorder.mjs eraseCustom). Never throws. */
-export async function orderTextErased(ctx, netOrderId, pairingId = null, now = Date.now()) { try { return await (await netOrders()).eraseCustom(ctx, String(netOrderId), pairingId, now); } catch { return false; } }
+/** The messages of an order ticket were erased (desk.mjs eraseOrderText): the customer's text of that order goes with them (the workshop's eraseCustom, through the contract shop.workshop). Never throws. */
+export async function orderTextErased(ctx, netOrderId, pairingId = null, now = Date.now()) { try { return await (await workshop()).customErase(ctx, String(netOrderId), pairingId, now); } catch { return false; } }
 /** A design negotiated with a paired shop, as the messaging may know it (either side): { pairingId, title, href, right } or null. Nothing else (no visual, no key). */
 export async function design(ctx, designId) { return (await designs()).view(ctx, designId); }
 /** The network orders the person may name in a new « problem » ticket: { id, pairingId, label }, most recent first. */
 export async function orders(ctx) {
   const NO = await netOrders();
-  return (await NO.listNetOrders(ctx)).map((x) => ({ id: x.id, pairingId: x.pairing, label: `${x.role === "client" ? `${x.orderNumber} · ` : ""}${x.qty} × ${x.title ?? ""}` }));
+  const own = (await NO.listNetOrders(ctx)).filter((x) => x.role === "client").map((x) => ({ id: x.id, pairingId: x.pairing, label: `${x.orderNumber} · ${x.qty} × ${x.title ?? ""}`, createdAt: Number(x.createdAt) || 0 }));
+  const received = await (await workshop()).orderRefs(ctx);   // the orders received as a workshop (contract shop.workshop, T-088 T4-1)
+  // both sides, most recent first; one side alone keeps its own order
+  const all = own.length && received.length ? [...own, ...received].sort((a, b) => b.createdAt - a.createdAt) : own.length ? own : received;
+  return all.map((x) => ({ id: x.id, pairingId: x.pairingId, label: x.label }));
 }

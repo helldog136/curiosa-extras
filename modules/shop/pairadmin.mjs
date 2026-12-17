@@ -20,6 +20,7 @@ const Pair = await import(`./pairing.mjs${v}`);
 const Net = await import(`./net.mjs${v}`);
 const Sup = await import(`./supplier.mjs${v}`);
 const Settle = await import(`./settlement.mjs${v}`);
+const Workshop = await import(`./workshop.mjs${v}`);   // the workshop's terms, through the contract shop.workshop only (T-088 T4-1)
 const W = await import(`./pairadmin.workshop.mjs${v}`);   // the workshop side of this file (T-088 T1)
 export const { settleStates } = W;
 const { freshInvite, needsMode, settleCards } = W;
@@ -73,7 +74,7 @@ export async function pairingBlocks(ctx, query, now = Date.now()) {
   const q = query && typeof query === "object" ? query : {};
   const tab = (b) => ({ ...b, tab: TAB });
   const oneServer = Net.requireSingleServer(ctx).ok;
-  const [pairings, invites, terms] = await Promise.all([Pair.listPairings(ctx), Pair.listInvites(ctx), Pair.workshopTerms(ctx)]);
+  const [pairings, invites, terms] = await Promise.all([Pair.listPairings(ctx), Pair.listInvites(ctx), Workshop.terms(ctx)]);
   const workshop = Boolean(terms);
   const settle = await settleStates(ctx, pairings);
   const blocks = [];

@@ -427,7 +427,13 @@
         "shopState",
         "settings",
         "availability",
-        "exportWorkshopData"
+        "exportWorkshopData",
+        "pairingList",
+        "ticketRef",
+        "offerCandidates"
+      ],
+      "callerRights": [
+        "offerWrite"
       ]
     }
   ],

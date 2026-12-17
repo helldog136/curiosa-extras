@@ -10,7 +10,9 @@
 //      (the fields of a product that the workshop reads; supplier.mjs supplierOf reads `supplier` with its bounds).
 //  - offerWrite({ productId, values })          → { ok, offer } | { ok: false, reason: "invalid" | "unknown" | "template" | "failed", errors? }: the workshop offer of one
 //      product, written with supplier.mjs normaliseSupplierProduct (values: offered, template, zone, material, care, manufacturer). A new template must already
-//      be a file of this shop (a service call carries no person, so nothing is claimed here).
+//      be a file of this shop, or, when the call carries the person who clicked (core `asCaller`: the method is listed in `callerRights` of the manifest, and
+//      that person holds this shop's right OFFER_RIGHT), it is kept (claimed) for this shop with that person, as the window « For other shops » does (T-088 T4-1).
+//      A plain service call carries no person: nothing is claimed.
 //  - pairingRead({ pairingId })                 → { ok, pairing: { id, role, state, peerId, peerName, settlementMode, termsVersionAccepted } | null }. No key, no address.
 //  - send({ kind, ref, message, now })          → { ok } | { ok: false, reason: "invalid" }: one message put in the shop's outbox (netorder.mjs), signed and sent later
 //      by the shop with its key, through every check of the network. `message` = { op, body, route?, design? } with `op` one of the five SEND_OPS (order.answer,
@@ -35,6 +37,21 @@
 //      Not used yet (T-090, lot T8): declared, nothing is read, sent or stored.
 //  - exportWorkshopData({ kind, cursor, limit }) → { ok, kind, items, next, count, digest } | { ok: false, reason: "kind" | "cursor" | "limit" | "failed" }: ONE page of
 //      the workshop's data kept in this store, by closed lists of fields (workshopdata.mjs, T-088 T3); reads only, for lot T4b. Personal data under `personal`.
+//  - pairingList()                              → { ok, items: [{ id, peerName, host }] }: this shop's WORKSHOP pairings (role "supplier"), oldest first, each with the
+//      other shop's name and the host of its address (what a person recognises, as pairadmin.mjs hostOf), never its path, key or full address (T-088 T4-1).
+//  - ticketRef({ kind, pairingId, id })         → { ok, ticket: { ref, href } | null } | { ok: false, reason: "invalid" }: the messaging ticket of a network order
+//      (kind "order") or of a design (kind "design") of one of this shop's workshop pairings: its reference (the row of the ticket) and the link to the shop's
+//      page that opens it (R25). Nothing of the ticket itself (T-088 T4-1).
+//  - offerCandidates()                          → { ok, items: [{ id, title }] }: the products whose workshop offer is NOT on (no offer, or offered off), oldest
+//      first: what a person may choose to offer to other shops. Their id and title only (T-088 T4-1).
+//  - quoteCount({ pairingId, now })             → { ok, allowed } | { ok: false, reason: "invalid" | "pairing" }: WRITES one more quote of the day on the pairing row
+//      of one of this shop's workshop pairings (the per-day limit QUOTES_PER_DAY of netcatalog.mjs, the day of `now`): `allowed` true and the count raised by one
+//      while under the limit, else false and nothing written. Its only write: the pair { day, count } of that row (T-088 T4-1).
+//  - fetchArtwork({ pairingId, path, token, expiresAt, now }) → { ok, artwork: { url, type, size, checkedAt }, contentHash } | { ok: false, reason: "invalid" |
+//      "pairing" | "refused" | "unavailable" }: the visual of a design read at the other shop of one of this shop's workshop pairings, the same way and with the
+//      same limits as the workshop side does it (netorder.mjs readArtwork: the PINNED address of the pairing, its read token, type by content, 8 MB, 8 s and
+//      15 s, no retry). `path` is one `/uploads/` file (ART_PATH), `token` the read token the other shop gave, `expiresAt` its end (refused when past or too
+//      far). The pinned address never leaves: `artwork.url` is the visual's own address on the other shop's site, which the workshop keeps and shows (T-088 T4-1).
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 // Every neighbour is read when first needed, never at load: the workshop files import this file while netorder.mjs and its neighbours are still loading, and
 // the order in which the shop's files load stays what it was. Once read, a neighbour is kept, so `flush` starts the outbox at once (a message is always put in
@@ -53,6 +70,8 @@ const Orders = lazy(() => import(`./netorder.mjs${v}`));
 const Desk = lazy(() => import(`./desk.mjs${v}`));
 const Promo = lazy(() => import(`./promo.mjs${v}`));
 const WData = lazy(() => import(`./workshopdata.mjs${v}`));
+const PA = lazy(() => import(`./pairadmin.mjs${v}`));
+const Catalog = lazy(() => import(`./netcatalog.mjs${v}`));
 
 /** The ops the workshop part may put in the outbox. */
 export const SEND_OPS = Object.freeze(["order.answer", "order.state", "order.settle", "erase.receipt", "design.answer"]);
@@ -77,7 +96,9 @@ export const SIGNABLE = Object.freeze(["quote"]);
 /** The neutral state of the availability methods (T-090): fixed until lot T8. */
 export const UNKNOWN = "unknown";
 /** The method names of the contract, in the order of the list above. */
-export const METHODS = Object.freeze(["offerList", "offerRead", "offerWrite", "pairingRead", "send", "flush", "signQuote", "shipping", "shopState", "ticket", "ticketErase", "notifyOwner", "settings", "availability", "stockState", "exportWorkshopData"]);
+export const METHODS = Object.freeze(["offerList", "offerRead", "offerWrite", "pairingRead", "send", "flush", "signQuote", "shipping", "shopState", "ticket", "ticketErase", "notifyOwner", "settings", "availability", "stockState", "exportWorkshopData", "pairingList", "ticketRef", "offerCandidates", "quoteCount", "fetchArtwork"]);
+/** The shop's right a person must hold for `offerWrite` to keep a new template file with them (asCaller): the right of the window « For other shops ». */
+export const OFFER_RIGHT = "supplier.manage";
 
 const INVALID = Object.freeze({ ok: false, reason: "invalid" });
 const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
@@ -120,7 +141,12 @@ export const host = Object.freeze({
       const r = S.normaliseSupplierProduct(values, p.supplier);
       if (r.errors) return { ok: false, reason: "invalid", errors: { ...r.errors } };
       const before = S.supplierOf(p)?.templateUrl ?? "", after = r.value.templateUrl;
-      if (after && after !== before && !(await ctx.api.files?.owns?.(after))) return { ok: false, reason: "template" };
+      if (after && after !== before) {
+        // the person who clicked, carried by the core (asCaller + callerRights), with this shop's right: the new file is kept for this shop, as by the window
+        const person = typeof ctx.can === "function" && ctx.can(OFFER_RIGHT) === true;
+        const kept = person && (await ctx.api.files?.claim?.(after))?.ok === true;
+        if (!kept && !(await ctx.api.files?.owns?.(after))) return { ok: false, reason: "template" };
+      }
       const { id, at, ...data } = p;
       if (!(await ctx.api.store.update(id, { ...data, supplier: r.value }))) return { ok: false, reason: "failed" };
       if (before && before !== after) await ctx.api.files?.remove?.(before);
@@ -196,4 +222,47 @@ export const host = Object.freeze({
   async availability() { return { ok: true, state: UNKNOWN }; },
   async stockState() { return { ok: true, state: UNKNOWN, stored: false }; },
   async exportWorkshopData(ctx, args) { return (await WData()).exportWorkshopData(ctx, args); },
+  async pairingList(ctx) {
+    const [P, A] = await Promise.all([Pair(), PA()]);
+    return { ok: true, items: (await P.listPairings(ctx)).filter((p) => p.role === "supplier").map((p) => ({ id: p.id, peerName: String(p.peerName ?? ""), host: A.hostOf(p.peerUrl) })) };
+  },
+  async ticketRef(ctx, args) {
+    const { kind, pairingId, id } = argsOf(args);
+    if (!["order", "design"].includes(kind) || !textOk(pairingId, 100) || !textOk(id, 100)) return INVALID;
+    if ((await (await Pair()).getPairing(ctx, pairingId))?.role !== "supplier") return { ok: true, ticket: null };   // a ticket of this shop's workshop pairings only
+    const t = await (await Desk()).getTicket(ctx, pairingId, `${kind === "order" ? "o" : "g"}${id}`);
+    return { ok: true, ticket: t ? { ref: String(t._row), href: `/admin/instances/${ctx.instance.id}?ticket=${t._row}` } : null };
+  },
+  async offerCandidates(ctx) {
+    const items = (await (await Data()).listProducts(ctx)).filter((p) => !(isObj(p.supplier) && p.supplier.offered === true)).map((p) => ({ id: p.id, title: p.title }));
+    return { ok: true, items };
+  },
+  async quoteCount(ctx, args) {
+    const { pairingId, now } = argsOf(args);
+    if (!textOk(pairingId, 100)) return INVALID;
+    const [P, C, L] = await Promise.all([Pair(), Catalog(), Lib()]);
+    const day = Math.floor(timeOf(now) / L.DAY);
+    let workshop = false, allowed = false;
+    await P.changePairing(ctx, pairingId, (x) => {
+      if (x.role !== "supplier") return null;
+      workshop = true;
+      const c = x.quotes?.day === day ? Number(x.quotes.count) : 0;
+      if (c >= C.QUOTES_PER_DAY) return null;
+      allowed = true;
+      return { ...x, quotes: { day, count: c + 1 } };
+    });
+    return workshop ? { ok: true, allowed } : { ok: false, reason: "pairing" };
+  },
+  async fetchArtwork(ctx, args) {
+    const { pairingId, path, token, expiresAt, now } = argsOf(args);
+    const [NO, N] = await Promise.all([Orders(), Net()]);
+    if (!textOk(pairingId, 100) || typeof path !== "string" || !NO.TOKEN.test(String(token)) || !Number.isSafeInteger(expiresAt)) return INVALID;
+    const t = timeOf(now);
+    if (!NO.ART_PATH.test(path) || expiresAt <= t || expiresAt > t + NO.TOKEN_TTL_MS + N.WINDOW_MS) return { ok: false, reason: "refused" };   // the same refusals as the workshop side
+    const p = await (await Pair()).getPairing(ctx, pairingId);
+    if (p?.role !== "supplier") return { ok: false, reason: "pairing" };
+    const r = await NO.readArtwork(ctx, p, { path, token, expiresAt }, t);
+    if (!r.ok) return { ok: false, reason: r.code === "unavailable" ? "unavailable" : "refused" };
+    return { ok: true, artwork: { url: r.artwork.url, type: r.artwork.type, size: r.artwork.size, checkedAt: r.artwork.checkedAt }, contentHash: r.contentHash };
+  },
 });
