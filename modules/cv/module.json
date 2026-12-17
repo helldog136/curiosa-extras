@@ -5,7 +5,7 @@
     "en": "Curriculum vitae",
     "fr": "Curriculum vitae"
   },
-  "version": "0.5.1",
+  "version": "0.5.2",
   "minCore": "0.53.0",
   "description": {
     "en": "A résumé page with your name, job, chosen contact details, experience, education, skills, and print or save as PDF.",
@@ -318,7 +318,7 @@
     },
     {
       "name": "cv_row_publish",
-      "destructive": true,
+      "level": "publish",
       "right": "open",
       "description": "Show one hidden row on the public résumé (its id comes from cv_read), once the person has read it. Only the visibility changes, no text. The header figures (years of experience, positions) are recomputed from the jobs shown: tell the person. It acts at once, even when the access is set to \"Ask me first\", and it also shows a row you hid yourself. A row already shown is left as it is.",
       "input": {
