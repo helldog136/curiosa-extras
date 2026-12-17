@@ -346,3 +346,20 @@ test("no data of another pairing mixed in: each item is its own row's, and the p
   const mine = items.find((i) => i.pairing === row.data.pairing), theirs = items.find((i) => i.pairing === other);
   assert.ok(!JSON.stringify(mine).includes("Autrepart") && !JSON.stringify(theirs).includes("Sentinelle"));
 });
+
+// ── 7. In the contract shop.network ───────────────────────────────────────────────────────────────────────────
+test("contract shop.network: exportWorkshopData is a read method of the closed list, refused to every caller but shop-custom-items, for every kind", async () => {
+  const N = await import("../modules/shop/network.mjs");
+  const manifest = (await import("./helpers/netWorld.mjs")).MANIFEST;
+  assert.ok(N.METHODS.includes("exportWorkshopData"));
+  assert.ok(manifest.offers.find((o) => o.service === "shop.network").readOnly.includes("exportWorkshopData"));
+  const ctx = bare("gt1");
+  seedOrders(ctx, 5);
+  const allowed = { kind: "module", id: "shop-custom-items", instance: "atelier", instanceId: "id-atelier" };
+  const others = [undefined, null, "shop-custom-items", { kind: "core" }, { kind: "module", id: "shop", instance: "shop" }, { kind: "module", id: "shop-custom-items-copy" }, { kind: "module", id: "Shop-Custom-Items" }, { kind: "person", id: "shop-custom-items" }];
+  for (const kind of X.EXPORT_KINDS) {
+    for (const caller of others) assert.deepEqual(await N.service.exportWorkshopData(ctx, { kind }, caller), N.DENIED, `${kind} ${JSON.stringify(caller)}`);
+    assert.deepEqual(await N.service.exportWorkshopData(ctx, { kind }, allowed), await X.exportWorkshopData(ctx, { kind }), kind);
+  }
+  assert.equal((await N.service.exportWorkshopData(ctx, { kind: "orders" }, allowed)).count, 5);
+});

@@ -426,7 +426,8 @@
         "shipping",
         "shopState",
         "settings",
-        "availability"
+        "availability",
+        "exportWorkshopData"
       ]
     }
   ],

@@ -33,6 +33,8 @@
 //  - availability({ productId, variantId })     → { ok, state: "unknown" }: not used yet (T-090, lot T8). A FIXED neutral answer; nothing is read or stored.
 //  - stockState({ direction, productId, variantId, state }) → { ok, state: "unknown", stored: false }: the event `stock.state`, received ("in") or to send ("out").
 //      Not used yet (T-090, lot T8): declared, nothing is read, sent or stored.
+//  - exportWorkshopData({ kind, cursor, limit }) → { ok, kind, items, next, count, digest } | { ok: false, reason: "kind" | "cursor" | "limit" | "failed" }: ONE page of
+//      the workshop's data kept in this store, by closed lists of fields (workshopdata.mjs, T-088 T3); reads only, for lot T4b. Personal data under `personal`.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 // Every neighbour is read when first needed, never at load: the workshop files import this file while netorder.mjs and its neighbours are still loading, and
 // the order in which the shop's files load stays what it was. Once read, a neighbour is kept, so `flush` starts the outbox at once (a message is always put in
@@ -50,6 +52,7 @@ const Price = lazy(() => import(`./netprice.mjs${v}`));
 const Orders = lazy(() => import(`./netorder.mjs${v}`));
 const Desk = lazy(() => import(`./desk.mjs${v}`));
 const Promo = lazy(() => import(`./promo.mjs${v}`));
+const WData = lazy(() => import(`./workshopdata.mjs${v}`));
 
 /** The ops the workshop part may put in the outbox. */
 export const SEND_OPS = Object.freeze(["order.answer", "order.state", "order.settle", "erase.receipt", "design.answer"]);
@@ -74,7 +77,7 @@ export const SIGNABLE = Object.freeze(["quote"]);
 /** The neutral state of the availability methods (T-090): fixed until lot T8. */
 export const UNKNOWN = "unknown";
 /** The method names of the contract, in the order of the list above. */
-export const METHODS = Object.freeze(["offerList", "offerRead", "offerWrite", "pairingRead", "send", "flush", "signQuote", "shipping", "shopState", "ticket", "ticketErase", "notifyOwner", "settings", "availability", "stockState"]);
+export const METHODS = Object.freeze(["offerList", "offerRead", "offerWrite", "pairingRead", "send", "flush", "signQuote", "shipping", "shopState", "ticket", "ticketErase", "notifyOwner", "settings", "availability", "stockState", "exportWorkshopData"]);
 
 const INVALID = Object.freeze({ ok: false, reason: "invalid" });
 const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
@@ -192,4 +195,5 @@ export const host = Object.freeze({
   },
   async availability() { return { ok: true, state: UNKNOWN }; },
   async stockState() { return { ok: true, state: UNKNOWN, stored: false }; },
+  async exportWorkshopData(ctx, args) { return (await WData()).exportWorkshopData(ctx, args); },
 });
