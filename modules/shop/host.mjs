@@ -51,7 +51,10 @@
 //      "pairing" | "refused" | "unavailable" }: the visual of a design read at the other shop of one of this shop's workshop pairings, the same way and with the
 //      same limits as the workshop side does it (netorder.mjs readArtwork: the PINNED address of the pairing, its read token, type by content, 8 MB, 8 s and
 //      15 s, no retry). `path` is one `/uploads/` file (ART_PATH), `token` the read token the other shop gave, `expiresAt` its end (refused when past or too
-//      far). The pinned address never leaves: `artwork.url` is the visual's own address on the other shop's site, which the workshop keeps and shows (T-088 T4-1).
+//      far). A pairing that is not paired now (suspended by either shop, or ended) reads nothing and answers « unavailable » (T-088 T4-2): no request leaves,
+//      and nothing is said about the file. What leaves the shop: `artwork.url`, the visual's own address on the other shop's site (that site's origin, which
+//      the pinned address starts with, followed by `path`), which the workshop keeps and shows. What never leaves: the path of the pinned address (the other
+//      shop's `/m/<key>` routes), the read token's answer and the pairing row (T-088 T4-1, T4-2).
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 // Every neighbour is read when first needed, never at load: the workshop files import this file while netorder.mjs and its neighbours are still loading, and
 // the order in which the shop's files load stays what it was. Once read, a neighbour is kept, so `flush` starts the outbox at once (a message is always put in
@@ -97,7 +100,11 @@ export const SIGNABLE = Object.freeze(["quote"]);
 export const UNKNOWN = "unknown";
 /** The method names of the contract, in the order of the list above. */
 export const METHODS = Object.freeze(["offerList", "offerRead", "offerWrite", "pairingRead", "send", "flush", "signQuote", "shipping", "shopState", "ticket", "ticketErase", "notifyOwner", "settings", "availability", "stockState", "exportWorkshopData", "pairingList", "ticketRef", "offerCandidates", "quoteCount", "fetchArtwork"]);
-/** The shop's right a person must hold for `offerWrite` to keep a new template file with them (asCaller): the right of the window « For other shops ». */
+/**
+ * The shop's right a person must hold for `offerWrite` to keep a new template file with them (asCaller): the right of the window « For other shops ».
+ * It is a right of the SHOP's manifest and stays one when lot T4 gives shop-custom-items its own `supplier.manage`: the same id and the same defaults
+ * (admin on, editor off, sensitive), pinned by tests/shop-workshop-imports.test.mjs (T-088 T4-2).
+ */
 export const OFFER_RIGHT = "supplier.manage";
 
 const INVALID = Object.freeze({ ok: false, reason: "invalid" });
@@ -261,6 +268,7 @@ export const host = Object.freeze({
     if (!NO.ART_PATH.test(path) || expiresAt <= t || expiresAt > t + NO.TOKEN_TTL_MS + N.WINDOW_MS) return { ok: false, reason: "refused" };   // the same refusals as the workshop side
     const p = await (await Pair()).getPairing(ctx, pairingId);
     if (p?.role !== "supplier") return { ok: false, reason: "pairing" };
+    if (p.state !== "paired") return { ok: false, reason: "unavailable" };   // suspended or ended: nothing is read from the other shop (T-088 T4-2)
     const r = await NO.readArtwork(ctx, p, { path, token, expiresAt }, t);
     if (!r.ok) return { ok: false, reason: r.code === "unavailable" ? "unavailable" : "refused" };
     return { ok: true, artwork: { url: r.artwork.url, type: r.artwork.type, size: r.artwork.size, checkedAt: r.artwork.checkedAt }, contentHash: r.contentHash };

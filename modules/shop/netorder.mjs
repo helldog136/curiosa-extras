@@ -539,4 +539,3 @@ export async function toRefund(ctx) {
   return out;
 }
 export async function toRefundCount(ctx) { try { return (await toRefund(ctx)).length; } catch { return 0; } }
-W.wire({ ART_PATH, DISPUTE_HOLD_MS, ENDED, IDEAS_MAX, MAX_LINES, MAX_QTY, NET_MAX_KEEP_MS, NOID, REFUSAL_REASONS, TOKEN, TOKEN_TTL_MS, change, designOf, flushSoon, getNetOrder, holdActive, isObj, keyOf, listNetOrders, log, nextSeq, no, readArtwork, stamp, todoOf });

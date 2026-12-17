@@ -1,13 +1,57 @@
-// Shop (beta): the WORKSHOP side of designadmin.mjs (the shop that makes for other shops), moved here unchanged (T-088 lot T1). designadmin.mjs imports this file, re-exports it, and gives it its shared names (wire).
+// Shop (beta): the WORKSHOP side of designadmin.mjs (the shop that makes for other shops), moved here unchanged (T-088 lot T1). designadmin.mjs imports this file and re-exports it.
+// Since T-088 T4-2 this file reaches the rest of the shop through the hinge host.mjs only (the contract shop.network: pairingList, ticketRef, offerRead); the
+// names it shares with designadmin.mjs and desk.mjs are copied below (checked by tests/shop-workshop-imports.test.mjs). A host that does not answer leaves out
+// what it would have given (the other shop's name, the option, the link to the messages): the page is drawn, never an exception.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const L = await import(`./lib.mjs${v}`);
-const D = await import(`./data.mjs${v}`);
-const ND = await import(`./netdesign.mjs${v}`);
-const Desk = await import(`./desk.mjs${v}`);
-const Custom = await import(`./custom.mjs${v}`);
+const L = await import(`./workshop.lib.mjs${v}`);   // the workshop's plain tools (copies of lib.mjs, custom.mjs: T-088 T4-2)
+const Custom = L;
+const ND = await import(`./netdesign.workshop.mjs${v}`);   // the workshop's designs
 const host = (await import(`./host.mjs${v}`)).host;   // what the workshop side asks of the rest of the shop: the contract shop.network (host.mjs; pairingList, ticketRef: T-088 T4-1)
-let WORKSHOP_TONE, can, customSummary, frameHtml, keepWhole, peerHtml, pillHtml, placementText;   // from designadmin.mjs (wire)
-export function wire(shared) { ({ WORKSHOP_TONE, can, customSummary, frameHtml, keepWhole, peerHtml, pillHtml, placementText } = shared); }
+// @verbatim designadmin.mjs
+const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
+
+export const peerHtml = (s, max) => L.esc(L.clean(s, max, true)).replace(/\n/g, "<br>");
+
+const GLYPH = { ok: "✓", warn: "▲", danger: "✕", info: "i", accent: "●", neutral: "–" };
+const TONE = { ok: "bg-ok-soft text-ok-text", warn: "bg-warn-soft text-warn-text", danger: "bg-danger-soft text-danger-text", info: "bg-sky-500/15 text-sky-800", accent: "bg-accent-tint text-accent-text", neutral: "bg-neutral-soft text-neutral-text" };
+export function pillHtml(tone, text) {
+  return `<p><span data-pill="${L.esc(tone)}" class="inline-flex min-h-6 max-w-full items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium leading-5 ${TONE[tone]}"><span aria-hidden="true" class="mr-1 text-[0.7rem] leading-none">${GLYPH[tone]}</span>${L.esc(text)}</span></p>`;
+}
+
+export const WORKSHOP_TONE = { pending: "warn", change_requested: "info", refused: "danger", validated: "ok", withdrawn: "neutral" };
+
+function frameHtml(zone, place, { img = null, label = "" } = {}) {
+  const pc = (bp) => `${(bp / 100).toFixed(2)}%`;
+  const inner = img
+    ? `<img src="${L.esc(img.src)}" alt="${L.esc(img.alt)}" style="max-width:100%;max-height:100%;object-fit:contain;display:block">`
+    : `<span role="img" aria-label="${L.esc(label)}" style="display:block;width:100%;height:100%;background:repeating-linear-gradient(45deg,var(--v-accent) 0 2px,transparent 2px 8px);outline:2px solid var(--v-accent)"></span>`;
+  return `<div data-preview="" style="max-width:20rem;aspect-ratio:1/1;position:relative;border:1px solid var(--v-line);border-radius:12px;background:var(--v-surface)">`
+    + `<div data-zone="" style="position:absolute;left:${pc(zone.x)};top:${pc(zone.y)};width:${pc(zone.w)};height:${pc(zone.h)};outline:2px dashed var(--v-muted)">`
+    + `<div data-placement="" style="position:absolute;left:${pc(place.x)};top:${pc(place.y)};width:${pc(place.w)};height:${pc(place.h)};display:flex;align-items:center;justify-content:center;overflow:hidden">`
+    + `${inner}</div></div></div>`;
+}
+
+export function placementText(ctx, pl, { exact = false } = {}) {
+  const x = ND.placementOf(pl);
+  if (!x || (x.x === 0 && x.y === 0 && x.w === 10_000 && x.h === 10_000)) return ctx.t("designPlaceWhole");
+  const pc = (bp) => new Intl.NumberFormat(ctx.locale, { maximumFractionDigits: 2 }).format(bp / 100);
+  const part = keepWhole(ctx.t("designPlacePart", { w: pc(x.w), h: pc(x.h), x: pc(x.x), y: pc(x.y) }));
+  const preset = ND.presetOf(x);
+  if (!preset) return part;
+  const named = ctx.t("designPlacePreset", { size: ctx.t(`designSize_${preset.size}`), position: ctx.t(`designPos_${preset.position}`) });
+  return exact ? `${named} · ${part}` : named;
+}
+
+export const keepWhole = (text) => String(text).replace(/ (?=[\d%])|(?<=[\d%,]) (?=\d)/g, "\u00a0");
+
+export const customSummary = (ctx, opt) => ctx.t("customSummary", { label: opt.label, max: opt.max });
+// @end
+
+
+// @verbatim desk.mjs
+export const RIGHT = "network.orders";
+// @end
+
 
 /** The same frame on the workshop: its print zone as the design names it ("x,y,w,h"), the placement as a named box. */
 export function workshopPreviewHtml(ctx, d) {
@@ -17,11 +61,11 @@ export function workshopPreviewHtml(ctx, d) {
   return frameHtml({ x: z[0], y: z[1], w: z[2], h: z[3] }, place, { label: placementText(ctx, place) });
 }
 // ── The workshop ──────────────────────────────────────────────────────────────────────────────────────────────
-const namesOf = async (ctx) => new Map((await host.pairingList(ctx)).items.map((p) => [p.id, L.clean(p.peerName || p.host, L.LIMITS.name)]));
+const namesOf = async (ctx) => new Map(((await host.pairingList(ctx))?.items ?? []).map((p) => [p.id, L.clean(p.peerName || p.host, L.LIMITS.name)]));
 const ORDER = { pending: 0, change_requested: 1, refused: 2, validated: 3, withdrawn: 4 };
 /** The section « Designs » of the main page (right network.orders): nothing until a shop has sent a design. */
 export async function workshopSection(ctx) {
-  if (!can(ctx, Desk.RIGHT)) return [];
+  if (!can(ctx, RIGHT)) return [];
   const list = (await ND.listDesigns(ctx)).filter((d) => d.role === "workshop").sort((a, b) => (ORDER[a.state] ?? 9) - (ORDER[b.state] ?? 9) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
   if (!list.length) return [];
   const names = await namesOf(ctx);
@@ -35,15 +79,15 @@ export async function workshopSection(ctx) {
 /** `?design=<row>`: a design sent to this workshop, a page of its own; `answer` = "change" | "refuse" opens its window. */
 export async function workshopPage(ctx, rowId, answer = "") {
   const back = { type: "links", touch: true, items: [{ label: ctx.t("back"), href: "?" }] };
-  if (!can(ctx, Desk.RIGHT)) return [{ type: "banner", tone: "warning", text: ctx.t("noRightOrders") }, back];
+  if (!can(ctx, RIGHT)) return [{ type: "banner", tone: "warning", text: ctx.t("noRightOrders") }, back];
   const d = await ND.byRow(ctx, rowId);
   if (d?.role !== "workshop") return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }, back];
   const name = (await namesOf(ctx)).get(d.pairingId) ?? "";
   const title = L.clean(d.title, L.LIMITS.title);
-  const product = await D.getProduct(ctx, d.workshopProductId);
+  const product = (await host.offerRead(ctx, { productId: d.workshopProductId }))?.product;   // its options (the offer of the product: host offerRead)
   // the option, when the product has several (its own label, or the core's word for the first one)
   const option = product?.variants?.length > 1 ? L.clean(L.labelOf(ctx, product.variants.find((x) => x.id === d.optionId)), L.LIMITS.title) : "";
-  const t = (await host.ticketRef(ctx, { kind: "design", pairingId: d.pairingId, id: d.id })).ticket;
+  const t = (await host.ticketRef(ctx, { kind: "design", pairingId: d.pairingId, id: d.id }))?.ticket;
   const pending = d.state === "pending";
   const blocks = [];
   const hidden = { name: "id", kind: "hidden", value: d._row };

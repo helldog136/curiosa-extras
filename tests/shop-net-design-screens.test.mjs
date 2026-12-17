@@ -423,10 +423,11 @@ test("R-D1: the same bytes: accepted, the order's token then withdrawn; the shop
 });
 
 // ── 7. Mutations ──────────────────────────────────────────────────────────────────────────────────────────────
-async function mutant(file, from, to) {
+async function mutant(file, from, to, { only = null } = {}) {
   const here = new URL(SHOP_DIR).pathname;
   const sources = moduleSources(here, file);
-  const at = holderOf(sources, file, from);
+  // `only`: the one file of the pair to change, when the line is in both (a verbatim copy in the workshop file, T-088 T4-2: each file keeps its own)
+  const at = only ?? holderOf(sources, file, from);
   let src = sources[at];
   assert.ok(src.includes(from), "the mutation applies");
   sources[at] = src.replace(from, to);
@@ -631,7 +632,7 @@ test("T-080 (D1 rule through this control): a new placement on a validated desig
 });
 test("mutation: a placement check that ignores the bounds accepts a rectangle out of the zone", async () => {
   assert.equal(ND.placementFromForm({ exact: "90; 90; 50; 50", exactWas: "" }).ok, false, "the real file refuses");
-  const Mut = await mutant("netdesign.mjs", "|| x.w < MIN_SIDE_BP || x.h < MIN_SIDE_BP || x.x + x.w > 10_000 || x.y + x.h > 10_000", "");
+  const Mut = await mutant("netdesign.mjs", "|| x.w < MIN_SIDE_BP || x.h < MIN_SIDE_BP || x.x + x.w > 10_000 || x.y + x.h > 10_000", "", { only: "netdesign.mjs" });
   assert.equal(Mut.placementFromForm({ exact: "90; 90; 50; 50", exactWas: "" }).ok, true, "the mutant accepts it: this test catches it");
 });
 test("mutation: without the reset on a change, a validated design keeps its state after a new placement", async () => {

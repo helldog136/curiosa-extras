@@ -192,4 +192,3 @@ export async function refreshPairing(ctx, pairingId, now = Date.now()) {
 export async function priceChangedCount(ctx) {
   try { return (await D.listProducts(ctx)).filter((p) => D.netOf(p)?.held === "price").length; } catch { return 0; }
 }
-W.wire({ CATALOG_PAGE, PAGE_BYTES, QUOTE_KEEP_MS, QUOTE_TTL_MS, isObj, no, sameDigest, siteOf });

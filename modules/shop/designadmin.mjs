@@ -270,4 +270,3 @@ actions.designCustom = async (ctx, values) => {
   return { ok: ctx.t(c.reset ? "customSavedReset" : "customSaved") };
 };
 export const RIGHTS = { designChange: "manage", designPlace: "manage", designCustom: "manage" };
-W.wire({ WORKSHOP_TONE, can, customSummary, frameHtml, keepWhole, peerHtml, pillHtml, placementText });

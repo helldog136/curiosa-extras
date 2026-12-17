@@ -2,12 +2,13 @@
 // and, per product, one window "For other shops" reached from the line's menu (the template image and the print zone in view, the product sheet folded).
 // Everything here asks for the right "supplier.manage", on the page AND again in every action: the core checks it before an action runs, and the action checks it once more.
 // Nothing here reaches the network; the rules (what a terms document or a zone is) are in supplier.mjs.
+// Since T-088 T4-2 this file reaches the rest of the shop through the hinge host.mjs only (the contract shop.network: offerRead, offerWrite, shopState); the rules
+// and the workshop's own documents (config/supplier, config/supplierTerms) are read with the copies of supplier.mjs in workshop.lib.mjs. A host that does not
+// answer gives a clean refusal: the window of a product is not drawn (« Not found »), a save changes nothing and says it failed.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const { idOk, clipText } = await import(`./lib.mjs${v}`);
-const D = await import(`./data.mjs${v}`);
-const St = await import(`./state.mjs${v}`);
-const Sup = await import(`./supplier.mjs${v}`);
-const host = (await import(`./host.mjs${v}`)).host;   // the offer of a product is written through the contract shop.network (host.mjs offerWrite, T-088 T4-1)
+const Sup = await import(`./workshop.lib.mjs${v}`);   // the workshop's plain tools (copies of lib.mjs and supplier.mjs: T-088 T4-2)
+const { idOk, clipText } = Sup;
+const host = (await import(`./host.mjs${v}`)).host;   // the offer of a product is read and written through the contract shop.network (host.mjs offerRead, offerWrite, T-088 T4-1)
 
 export const TAB = "workshop", RIGHT = "supplier.manage";
 export const HERE = `?tab=${TAB}`;
@@ -40,7 +41,7 @@ export async function workshopBlocks(ctx, query) {
  * Every answer starts from the terms already saved, then from a sensible default; the VAT status starts from what the seller said about the shop, and from nothing else.
  */
 async function workshopDialog(ctx, enabled, terms) {
-  const t = terms ?? { ...Sup.DEFAULT_TERMS, vatStatus: Sup.vatFromIdentity(await St.readIdentity(ctx)) };
+  const t = terms ?? { ...Sup.DEFAULT_TERMS, vatStatus: await vatOfShop(ctx) };
   return {
     type: "adminForm", touch: true, presentation: "dialog", action: "saveWorkshop", cancelHref: HERE, tab: TAB, title: ctx.t("workshopTitle"), submitLabel: ctx.t("saveWorkshop"),
     fields: [
@@ -57,10 +58,16 @@ async function workshopDialog(ctx, enabled, terms) {
   };
 }
 
+/** What the seller said about the shop's VAT, as the terms say it (host shopState: supplier.mjs vatFromIdentity), or "" (nothing said, or the host does not answer). */
+async function vatOfShop(ctx) {
+  const s = await host.shopState(ctx);
+  return s?.ok === true && Sup.VAT_STATUSES.includes(s.vatStatus) ? s.vatStatus : "";
+}
+
 /** The window of one product: offered or not, the template image and the print zone in view; the product sheet folded. Only while the workshop is on. */
 export async function productDialog(ctx, id) {
   if (!can(ctx) || !(await Sup.isEnabled(ctx))) return [];
-  const p = await D.getProduct(ctx, id);
+  const p = idOk(id) ? (await host.offerRead(ctx, { productId: id }))?.product : null;   // the fields of the product the workshop reads (host offerRead)
   if (!p) return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }];
   const s = Sup.supplierOf(p) ?? { offered: false, templateUrl: "", zone: null, gpsr: { material: "", care: "", manufacturer: "" } };
   return [{
