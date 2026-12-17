@@ -5,7 +5,7 @@
     "fr": "Témoignages",
     "en": "Testimonials"
   },
-  "version": "1.7.0",
+  "version": "1.7.1",
   "menuGroup": "community",
   "minCore": "0.38.0",
   "description": {
@@ -594,6 +594,7 @@
       "name": "testimonials_delete",
       "destructive": true,
       "default": false,
+      "category": "people",
       "description": "Permanently delete one review and everything kept with it (text, rating, e-mail address, permission record). This cannot be undone. Use it when its author asks for it.",
       "right": "reviews.delete",
       "input": {

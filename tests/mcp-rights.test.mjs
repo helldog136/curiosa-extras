@@ -64,6 +64,8 @@ const PEOPLE_READS = {
 const PEOPLE_WRITES = {
   partnerships: ["partner_link_contact", "partner_unlink_contact"],
   supporters: ["supporters_file_contacts", "supporters_forget"],
+  // The documented write exception of the core's closed list: deleting a review stays in the people theme with the reviews it deletes (its level stays "manage", computed from destructive).
+  testimonials: ["testimonials_delete"],
 };
 
 function manifests() {
