@@ -66,7 +66,7 @@ test("manifeste : MCP déclarés = MCP implémentés, aucun sujet/section/slot f
   assert.equal(def.backup, undefined, "plus de sauvegarde lisible de l'ancien carnet");
 });
 
-test("manifeste : suppressions MCP destructives et désactivées par défaut, les écritures non accordées d'office, seules les lectures activées", () => {
+test("manifest: MCP deletions destructive and off by default, writes not granted by default, partner_get (people's e-mails) off, only partners_list on", () => {
   for (const name of ["partner_delete"]) {
     const a = manifestJson.mcp.find((x) => x.name === name);
     assert.equal(a.destructive, true, name);
@@ -74,7 +74,9 @@ test("manifeste : suppressions MCP destructives et désactivées par défaut, le
     assert.ok(!a.readOnly);
   }
   for (const name of ["partner_create", "partner_update", "partner_log", "partner_link_contact", "partner_unlink_contact"]) assert.equal(manifestJson.mcp.find((x) => x.name === name).default, false, `${name} écrit : l'accès IA l'accorde explicitement`);
-  for (const a of manifestJson.mcp.filter((x) => !["partner_delete", "partner_create", "partner_update", "partner_log", "partner_link_contact", "partner_unlink_contact"].includes(x.name))) {
+  // partner_get returns the people linked to the file with their e-mail: a read of private data about people, never granted by default (tests/mcp-rights.test.mjs).
+  assert.equal(manifestJson.mcp.find((x) => x.name === "partner_get").default, false, "partner_get");
+  for (const a of manifestJson.mcp.filter((x) => !["partner_delete", "partner_create", "partner_update", "partner_log", "partner_link_contact", "partner_unlink_contact", "partner_get"].includes(x.name))) {
     assert.equal(a.default, true, a.name);
     assert.ok(!a.destructive, a.name);
   }

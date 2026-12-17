@@ -5,7 +5,7 @@
     "en": "Stream schedule",
     "fr": "Planning des streams"
   },
-  "version": "2.11.0",
+  "version": "2.12.0",
   "menuGroup": "tools",
   "minCore": "0.11.0",
   "description": {
@@ -807,12 +807,14 @@
       }
     }
   ],
+  "mcpCategory": "live",
   "mcp": [
     {
       "name": "planning_upcoming",
       "readOnly": true,
       "default": true,
       "description": "List the upcoming streams of the schedule (title, start, end, games, and the people shown with them: partners with name and channel link, partnersNotShown = names written but not shown).",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {

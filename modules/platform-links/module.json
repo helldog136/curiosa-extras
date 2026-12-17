@@ -6,7 +6,7 @@
     "en": "Other platforms",
     "fr": "Autres plateformes"
   },
-  "version": "1.2.2",
+  "version": "1.3.0",
   "menuGroup": "content",
   "description": {
     "en": "Add your OnlyFans, Mym, Fansly, Patreon, Ko-fi or any other page as an icon next to your social networks, with an optional notice page (18+) before the link opens.",
@@ -154,11 +154,13 @@
       }
     }
   ],
+  "mcpCategory": "partners",
   "mcp": [
     {
       "name": "platform_links_list",
       "readOnly": true,
       "description": "List the links to other platforms (id, platform, address, label, visible, notice choice, whether the 18+ notice is shown now), in display order.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {}
@@ -167,6 +169,7 @@
     {
       "name": "platform_link_create",
       "description": "Add a link to another platform (at most 20). The address may be pasted loosely (\"onlyfans.com/name\" is completed to https). Writes to the site; the link is shown in the header icons unless visible is false.",
+      "right": "links.edit",
       "input": {
         "type": "object",
         "required": [
@@ -219,6 +222,7 @@
     {
       "name": "platform_link_update",
       "description": "Change a link to another platform. Only the given fields change. Writes to the site. Use visible=false to hide a link without removing it.",
+      "right": "links.edit",
       "input": {
         "type": "object",
         "required": [

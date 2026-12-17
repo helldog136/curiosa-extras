@@ -5,7 +5,7 @@
     "fr": "Témoignages",
     "en": "Testimonials"
   },
-  "version": "1.6.0",
+  "version": "1.7.0",
   "menuGroup": "community",
   "minCore": "0.38.0",
   "description": {
@@ -507,11 +507,16 @@
       }
     }
   ],
+  "mcpCategory": "audience",
   "mcp": [
     {
       "name": "testimonials_list",
       "readOnly": true,
       "description": "List the reviews left by visitors, newest first, 20 per page. Optional filters: status (pending, approved, rejected or all) and rating (1 to 5). Never returns e-mail addresses. Pass the returned next value as cursor to read the following page.",
+      "default": false,
+      "level": "manage",
+      "category": "people",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -549,6 +554,7 @@
       "name": "testimonials_summary",
       "readOnly": true,
       "description": "Counts of reviews waiting, published and refused, with the average rating and how many reviews got each rating. Only published reviews count in the average.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {}
@@ -557,6 +563,7 @@
     {
       "name": "testimonials_decide",
       "description": "Decide about one review: approve (publish it, only possible if its author gave permission), reject, pending (take it off the site and put it back to be checked), `feature` or `unfeature` (add or remove the favourite mark; favourites are shown first). Never approve a review just because it is positive, and never reject one just because it is critical.",
+      "right": "reviews.moderate",
       "input": {
         "type": "object",
         "required": [
@@ -588,6 +595,7 @@
       "destructive": true,
       "default": false,
       "description": "Permanently delete one review and everything kept with it (text, rating, e-mail address, permission record). This cannot be undone. Use it when its author asks for it.",
+      "right": "reviews.delete",
       "input": {
         "type": "object",
         "required": [

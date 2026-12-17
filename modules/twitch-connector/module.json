@@ -6,7 +6,7 @@
     "en": "Twitch connector",
     "fr": "Connecteur Twitch"
   },
-  "version": "1.8.1",
+  "version": "1.9.0",
   "adminMenu": "Réseaux.Twitch",
   "adminMenuOrder": 10,
   "platform": "twitch",
@@ -115,12 +115,14 @@
       ]
     }
   ],
+  "mcpCategory": "connections",
   "mcp": [
     {
       "name": "connector_twitch_status",
       "readOnly": true,
       "default": false,
       "description": "Tell whether the Twitch accounts connected to the site really work: for each (channel or chat bot account) the state (ok, renew = Twitch no longer accepts the authorization, scopes = a permission is missing, app = the Twitch application ID or secret is refused), since when, the missing permissions and the last check. Use it first when a Twitch figure (followers, paying subscribers, lives, chat) is frozen or missing. Only the owner can renew an authorization.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {}

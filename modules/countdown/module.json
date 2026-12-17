@@ -5,7 +5,7 @@
     "fr": "Compte à rebours",
     "en": "Countdown"
   },
-  "version": "1.4.3",
+  "version": "1.5.0",
   "menuGroup": "content",
   "minCore": "0.11.0",
   "description": {
@@ -726,11 +726,13 @@
       }
     }
   ],
+  "mcpCategory": "live",
   "mcp": [
     {
       "name": "events_list",
       "readOnly": true,
       "description": "List the countdown events shown on the site (upcoming first, then those whose time has just passed and that are still shown). With include_hidden=true also the ones already hidden. Each has its exact start in UTC, its time zone, its state and until when it stays visible. Use it to avoid creating a duplicate.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -744,6 +746,7 @@
     {
       "name": "event_create",
       "description": "Create a countdown event (a release, a launch, a birthday, a convention - NOT a regular stream, which belongs to the schedule module). Give the day and time as written in the event's own time zone; the module works out the exact moment, including summer/winter time of that day. Returns the created event with its start in UTC.",
+      "right": "events.edit",
       "input": {
         "type": "object",
         "properties": {
@@ -833,6 +836,7 @@
     {
       "name": "event_update",
       "description": "Change an existing countdown event. Only the fields you give are changed. Returns the updated event.",
+      "right": "events.edit",
       "input": {
         "type": "object",
         "properties": {
@@ -926,6 +930,7 @@
     {
       "name": "event_set_featured",
       "description": "Put an event first on the home page and in the OBS source. Only one event is featured at a time; the previous one is released.",
+      "right": "events.edit",
       "input": {
         "type": "object",
         "properties": {
@@ -945,6 +950,7 @@
       "destructive": true,
       "default": false,
       "description": "Permanently delete one countdown event, with its page, calendar link and OBS address. It cannot be undone: ask the person first, and check the identifier with events_list.",
+      "right": "events.delete",
       "input": {
         "type": "object",
         "properties": {

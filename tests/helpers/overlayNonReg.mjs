@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fakeCtx } from "./fakeCtx.mjs";
 import { vevent, calendar, feedTopics } from "./icalFeed.mjs";
+import { withoutMcpRights } from "./overlayNonRegWave2.mjs";
 
 export const NOW = Date.parse("2026-10-14T10:00:00Z");
 const hours = (n) => new Date(NOW + n * 3_600_000);
@@ -13,8 +14,9 @@ const readJson = (root, mod, f) => JSON.parse(fs.readFileSync(path.join(root, "m
 const load = (root, mod, file = "index.mjs") => import(`${path.join(root, "modules", mod, file)}?nr=${Math.random().toString(36).slice(2)}`);
 
 /** Le manifeste sans ce que les éléments d'overlay ajoutent (version, minCore, clé overlayElements, droit « routes » des statistiques). */
+// T-095: the rights and the theme of the assistant tools (`mcpCategory`, `mcp[].right`) are an addition, compared without them (helper in overlayNonRegWave2.mjs).
 const manifestRest = (m, extraPermission) => {
-  const { version, minCore, overlayElements, previews, menuGroup, places, ...rest } = m;
+  const { version, minCore, overlayElements, previews, menuGroup, places, ...rest } = withoutMcpRights(m);
   if (rest.id === "planning") {   // 2.6.0 : les partenaires (« Avec… ») sont un ajout ; tout le reste du manifeste est celui de la 1.25.0
     rest.consumes = rest.consumes.map((c) => (c.topic === "planning.slot" ? { ...c, schema: c.schema.filter((f) => f.key !== "partners") } : c));
     rest.settings = rest.settings.filter((x) => !["hide", "addPlayedGames", "showPartnerPhotos"].includes(x.key) && !x.key.startsWith("discord"));   // 2.7.0 : deux réglages de plus (jeux joués, photos des partenaires)

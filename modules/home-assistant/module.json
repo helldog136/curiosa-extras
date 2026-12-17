@@ -6,7 +6,7 @@
     "fr": "Connecteur Home Assistant",
     "en": "Home Assistant connector"
   },
-  "version": "1.5.1",
+  "version": "1.6.0",
   "description": {
     "fr": "Relie vos points de chaîne à votre maison : lumières, message lu à voix haute, actions que vous nommez. Avec un gros bouton « Tout couper ».",
     "en": "Links your channel points to your home: lights, a message read aloud, actions you name. With a big “Cut everything” button."
@@ -319,11 +319,13 @@
       ]
     }
   ],
+  "mcpCategory": "connections",
   "mcp": [
     {
       "name": "ha_status",
       "readOnly": true,
       "description": "Get the state of the link with Home Assistant: whether everything is cut, paired, last time Home Assistant was seen, whether the streamer is live and how many orders are waiting, and the actions still waiting to be linked in Home Assistant (no script yet). No secret.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {}
@@ -333,6 +335,7 @@
       "name": "ha_journal",
       "readOnly": true,
       "description": "List the latest actions viewers triggered (newest first) with their outcome and, for refusals, the reason. Never contains secrets.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -348,6 +351,7 @@
     {
       "name": "ha_stop",
       "description": "Emergency stop: immediately cut everything viewers can trigger through Home Assistant. Waiting orders are refused and points are given back. Only the site owner can resume, from the module page.",
+      "right": "ha.stop",
       "input": {
         "type": "object",
         "properties": {}
@@ -356,6 +360,7 @@
     {
       "name": "home_assistant_test",
       "description": "Send a test order through the real queue, as if a viewer had spent channel points (real text moderation, expiry and acknowledgement), without touching Twitch. Works outside a live. Fails if everything is cut or Home Assistant is not paired. Limited to one test every 3 seconds and 30 per hour.",
+      "right": "ha.test",
       "input": {
         "type": "object",
         "required": [

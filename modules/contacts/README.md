@@ -53,7 +53,7 @@ Cards from before version 2.0 keep their "Other channels" text as it is, read on
 - When a card has a **Twitch** or **YouTube** account and no module links your site to that service, the card offers to install it (for the photo and the follower count).
 
 ## Assistant (MCP)
-`contacts_list` (without e-mail or phone, in pages of 100), `contact_get`, `contact_categories`: reading. `contact_get_private` (with e-mail and phone), `contact_create`, `contact_update`, `contact_note`, `contact_add_account`, `contact_delete`: **never granted by default**, you grant them to an AI access.
+`contacts_list` (without e-mail or phone, in pages of 100), `contact_get`, `contact_categories`: reading. `contact_categories` is the only tool granted by default. `contacts_list`, `contact_get`, `contact_get_private` (with e-mail and phone), `contact_create`, `contact_update`, `contact_note`, `contact_add_account`, `contact_delete`: **never granted by default** (they read or change data about people), you grant them to an AI access. The AI access of a person needs the right to open Contacts (`email.view` for `contact_get_private`).
 
 ## Backup
 Each backup contains `contacts.csv` and `notes.csv`, readable in a spreadsheet. `contacts.csv` ends with a "site account" column (the role of the linked login account, empty for other cards); an import ignores it.

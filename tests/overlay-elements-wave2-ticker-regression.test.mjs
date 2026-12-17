@@ -7,13 +7,19 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
+import { withoutMcpRights } from "./helpers/overlayNonRegWave2.mjs";
 
 const NOW = Date.UTC(2026, 9, 30, 12, 0, 0);
 const sha = (v) => createHash("sha256").update(typeof v === "string" ? v : JSON.stringify(v)).digest("hex").slice(0, 16);
 const read = (m, p) => JSON.parse(fs.readFileSync(new URL(`../modules/${m}/${p}`, import.meta.url), "utf8"));
 const json = (v) => JSON.parse(JSON.stringify(v));
 /** Le manifeste sans ce que les éléments d'overlay ajoutent. */
-const manifestRest = (m) => { const { version, minCore, overlayElements, previews, menuGroup, places, ...rest } = m; return rest; };
+const manifestRest = (m) => {
+  const { version, minCore, overlayElements, previews, menuGroup, places, ...rest } = withoutMcpRights(m);
+  // T-095: the list of reviews (authors' names) is no longer granted by default to an AI access; the reference predates it.
+  if (rest.id === "testimonials") rest.mcp = rest.mcp.map((t) => { if (t.name !== "testimonials_list") return t; const { default: _, ...u } = t; return u; });
+  return rest;
+};
 
 async function withClock(fn) {
   const real = Date.now; Date.now = () => NOW;

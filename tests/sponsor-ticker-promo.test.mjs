@@ -227,7 +227,7 @@ test("server: without the Twitch bot (or before 1.26.0) the topic is empty: noth
 test("manifest: valid, still 1.8.0, consumes sponsor.promo with the bot's flat record; FR/EN parity; plain words", () => {
   const r = parseManifest(manifest);
   assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.equal(manifest.version, "1.8.0");
+  assert.equal(manifest.version, "1.8.1");
   const c = manifest.consumes.find((x) => x.topic === "sponsor.promo");
   assert.deepEqual(c.schema.map((f) => [f.key, f.type, f.required]), [["sponsorId", "string", true], ["ts", "datetime", true]]);
   assert.deepEqual(Object.keys(fr).sort(), Object.keys(en).sort());
