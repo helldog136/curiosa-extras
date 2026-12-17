@@ -5,6 +5,7 @@ const L = await import(`./lib.mjs${v}`);
 const Net = await import(`./net.mjs${v}`);
 const Addr = await import(`./netaddr.mjs${v}`);
 const State = await import(`./state.mjs${v}`);
+const Workshop = await import(`./workshop.mjs${v}`);   // the workshop's terms: read through the contract shop.workshop only (T-088 T4-1)
 let FLOW_TTL_MS, INSTANCE_SECRET, INVITE_TTL_MS, MAX_OPEN_INVITES, PID, cfg, change, getPairing, isObj, listInvites, log, macOf, myBase, myKey, newPairingId, no, nonceStore, safeTerms, sameHex, savePairing, sendSigned, shopName, sourceFailed, startNetwork, termsAnswerOf, touchClock;   // from pairing.mjs (wire)
 export function wire(shared) { ({ FLOW_TTL_MS, INSTANCE_SECRET, INVITE_TTL_MS, MAX_OPEN_INVITES, PID, cfg, change, getPairing, isObj, listInvites, log, macOf, myBase, myKey, newPairingId, no, nonceStore, safeTerms, sameHex, savePairing, sendSigned, shopName, sourceFailed, startNetwork, termsAnswerOf, touchClock } = shared); }
 
@@ -35,7 +36,10 @@ export function sealInvite(siteSecret, inviteId, hex) {
 }
 
 const openInvites = async (ctx, now) => (await listInvites(ctx)).filter((i) => !i.usedAt && Number(i.expiresAt) > now);
-/** The workshop's terms, as written by the workshop part of the shop (config `supplier` and `supplierTerms`), or null while the shop does not offer them. */
+/**
+ * The workshop's terms, as written by the workshop part of the shop (config `supplier` and `supplierTerms`), or null while the shop does not offer them.
+ * Read by the workshop part only (the provider of shop.workshop, workshop.internal.mjs `terms`; its own files): the shop reads them through workshop.mjs `terms`.
+ */
 export async function workshopTerms(ctx) {
   if ((await cfg(ctx, "supplier"))?.data?.enabled !== true) return null;
   const d = (await cfg(ctx, "supplierTerms"))?.data;
@@ -51,7 +55,7 @@ export async function workshopTerms(ctx) {
 export async function createInvite(ctx, now = Date.now()) {
   if (!Net.requireSingleServer(ctx).ok) return { ok: false, reason: "single_server" };
   await startNetwork(ctx, now);
-  if (!(await workshopTerms(ctx)) || !(await shopName(ctx))) return { ok: false, reason: "not_offered" };
+  if (!(await Workshop.terms(ctx)) || !(await shopName(ctx))) return { ok: false, reason: "not_offered" };
   return L.withLock(`${ctx.instance.key}|invites`, async () => {
     if ((await openInvites(ctx, now)).length >= MAX_OPEN_INVITES) return { ok: false, reason: "too_many" };
     const key = await myKey(ctx, { create: true });
@@ -95,7 +99,7 @@ export async function approvePairing(ctx, id, { control } = {}, now = Date.now()
 }
 /** The answer of the terms route: name, terms version, terms by schema, the hash of the key. Null while the shop offers no terms. */
 export async function termsAnswer(ctx) {
-  return termsAnswerOf(ctx, await workshopTerms(ctx));
+  return termsAnswerOf(ctx, await Workshop.terms(ctx));
 }
 
 /** `pair.commit` (unsigned, HMAC of an open invite). `fp` = the source fingerprint, for the limit. */
@@ -103,7 +107,7 @@ export async function onCommit(ctx, msg, fp, now = Date.now()) {
   if (!isObj(msg.body) || typeof msg.mac !== "string" || !/^[0-9a-f]{64}$/.test(msg.mac) || !Number.isSafeInteger(msg.ts) || !/^[A-Za-z0-9_-]{16,64}$/.test(String(msg.nonce))) { await sourceFailed(ctx, fp, now); return no(); }
   if (Math.abs(now - msg.ts) > Net.WINDOW_MS) { await sourceFailed(ctx, fp, now); return no(); }
   if (await State.isPaused(ctx)) return no("closed");
-  const terms = await workshopTerms(ctx);
+  const terms = await Workshop.terms(ctx);
   if (!terms) return no("closed");
   // the invite whose secret makes this HMAC (at most 10 are open: each one is tried, in constant time)
   const site = await instanceSecret(ctx);

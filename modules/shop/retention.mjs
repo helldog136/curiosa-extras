@@ -15,6 +15,7 @@ const D = await import(`./data.mjs${v}`);
 const R = await import(`./refunds.mjs${v}`);
 const Promo = await import(`./promo.mjs${v}`);
 const netOrders = () => import(`./netorder.mjs${v}`);   // read when needed (netorder → pairing → state → payments → refunds): a network order still waiting to leave holds the delivery address: it goes with the order's data; the workshop's own erasure
+const workshop = () => import(`./workshop.mjs${v}`);   // the workshop's own erasure, through the contract shop.workshop (T-088 T4-1)
 
 /** States that end an order. */
 export const ENDED = ["delivered", "cancelled", "expired"];
@@ -97,6 +98,6 @@ export async function runRetention(ctx, now = Date.now()) {
     return true;
   });
   if (erased) await ctx.api.log?.write?.({ action: "shop.erased", data: { orders: erased } });   // never throws; how many, never whose
-  await (await netOrders()).runRetention(ctx, now);   // the workshop: the customer's name and address of the network orders that ended, then a receipt to the shop that sold
+  await (await workshop()).retention(ctx, now);   // through the contract shop.workshop (T-088 T4-1). The workshop: the customer's name and address of the network orders that ended, then a receipt to the shop that sold
   return { erased, scanned };
 }

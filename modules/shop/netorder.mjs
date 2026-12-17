@@ -59,7 +59,7 @@ const deskOf = () => import(`./desk.mjs${v}`);
 const Custom = await import(`./custom.mjs${v}`);
 const settleOf = () => import(`./settlement.mjs${v}`);   // the settlement of each network order (settlement.mjs, contract "shop.settlement")   // the ticket of each network order (read when needed: desk.mjs reaches the network through desknet.mjs only)
 const W = await import(`./netorder.workshop.mjs${v}`);   // the workshop side of this file (T-088 T1)
-export const { ARTWORK_EXPIRY_MARGIN_MS, ORDER_FIELDS, _test, accept, artworkAgain, artworkExpired, deliver, designStill, eraseCustom, fetchArtwork, productionAllowed, refuse, runRetention, setHold, ship, toAcceptCount, toMakeCount, toShipCount } = W;
+export const { ARTWORK_EXPIRY_MARGIN_MS, ORDER_FIELDS, _test, accept, artworkAgain, artworkExpired, deliver, designStill, eraseCustom, fetchArtwork, orderRef, orderRefs, productionAllowed, refuse, runRetention, setHold, ship, toAcceptCount, toMakeCount, toShipCount } = W;
 const { onEraseRequest, onOrder } = W;
 
 export const TOKEN_TTL_MS = 7 * L.DAY;

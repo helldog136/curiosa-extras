@@ -6,6 +6,7 @@ const Pair = await import(`./pairing.mjs${v}`);
 const Cat = await import(`./netcatalog.mjs${v}`);
 const NP = await import(`./netprice.mjs${v}`);
 const Custom = await import(`./custom.mjs${v}`);
+const Frieze = await import(`./netfrieze.mjs${v}`);   // the points of an order, for the messaging (orderRef)
 const settleOf = () => import(`./settlement.mjs${v}`);   // the settlement of each network order (settlement.mjs, contract "shop.settlement")
 const host = (await import(`./host.mjs${v}`)).host;   // what the workshop side asks of the rest of the shop: the contract shop.network (host.mjs, T-088 T2)
 let ART_PATH, DISPUTE_HOLD_MS, ENDED, IDEAS_MAX, MAX_LINES, MAX_QTY, NET_MAX_KEEP_MS, NOID, REFUSAL_REASONS, TOKEN, TOKEN_TTL_MS, change, designOf, flushSoon, getNetOrder, holdActive, isObj, keyOf, listNetOrders, log, nextSeq, no, readArtwork, stamp, todoOf;   // from netorder.mjs (wire)
@@ -253,4 +254,21 @@ export const toShipCount = (ctx) => countOf(ctx, "ship");
 /** (paylink) A payment to redo is a step to make the order: it is counted here too. The shop that sells finds « Pay » in « To do by you » (the core allows 6 tasks). */
 export async function toMakeCount(ctx) { try { return (await listNetOrders(ctx)).filter((x) => ["accept", "ship", "redo"].includes(todoOf(x))).length; } catch { return 0; } }
 export const _test = { orderBody, customOf };
+
+// ── The workshop's orders as the files of the shop may know them (contract shop.workshop, T-088 T4-1) ─────────
+/** The ONE next step of the workshop on an order, its button and where it leads: the order's window, or the module that makes payment links (« Payment to redo »). */
+const TODO_LABEL = { accept: "netAccept", ship: "netShip", redo: "netPaymentRedo" };
+const todoLink = (x, kind) => (kind === "redo" ? { href: `/admin/instances/${x.settlement?.provider ?? ""}`, dialog: false } : { href: `?no=${x._row}`, dialog: true });
+/** A network order this workshop received, as the messaging may know it (desknet.mjs order): { open, held, title, pairingId, frieze, todo } or null. Nothing personal. */
+export async function orderRef(ctx, netOrderId) {
+  const x = (await listNetOrders(ctx)).find((y) => y.role === "workshop" && y.id === netOrderId) ?? null;
+  if (!x) return null;
+  const kind = todoOf(x);
+  const todo = kind && TODO_LABEL[kind] ? { label: TODO_LABEL[kind], ...todoLink(x, kind) } : null;
+  return { open: !ENDED.includes(x.state), held: holdActive(x), title: String(x.title ?? ""), pairingId: x.pairing, frieze: Frieze.stepsOf(x), todo };
+}
+/** The network orders this workshop received, most recent first, as a « problem » ticket may name them: [{ id, pairingId, label, createdAt }]. */
+export async function orderRefs(ctx) {
+  return (await listNetOrders(ctx)).filter((x) => x.role === "workshop").map((x) => ({ id: x.id, pairingId: x.pairing, label: `${x.qty} × ${x.title ?? ""}`, createdAt: Number(x.createdAt) || 0 }));
+}
 export { eraseDelivery, onEraseRequest, onOrder };

@@ -127,6 +127,16 @@ export async function designForOrder(ctx, p, ref, q) {
 /** Designs the workshop must answer (right network.orders). */
 export async function toValidate(ctx) { try { return (await listDesigns(ctx)).filter((x) => x.role === "workshop" && x.state === "pending"); } catch { return []; } }
 export const toValidateCount = async (ctx) => (await toValidate(ctx)).length;
+/** A design this workshop received, as the messaging may know it (netdesign.mjs view; contract shop.workshop, T-088 T4-1): { pairingId, title, href, right } or null. */
+export async function designRef(ctx, id) {
+  const d = (await listDesigns(ctx)).find((x) => x.role === "workshop" && x.id === id) ?? null;
+  return d ? { pairingId: d.pairingId, title: String(d.title ?? ""), href: `?design=${d._row}`, right: "network.orders" } : null;
+}
+/** The shop's outbox gave up this workshop's answer to a design (netdesign.mjs dropped, T-088 T4-1): the design waits for an answer again. */
+export async function answerDropped(ctx, { pairingId, designId, seq, result } = {}) {
+  const d = await getWorkshopDesign(ctx, pairingId, designId);
+  if (d && d.outSeq === seq && d.state === result) await change(ctx, d, (z) => (z.outSeq === seq ? { ...z, state: "pending", refusal: null, validatedKey: "" } : null));
+}
 export const actions = {
   async designAnswer(ctx, values) {
     if (!can(ctx, RIGHTS.designAnswer)) return fail(ctx, "noRightOrders");
