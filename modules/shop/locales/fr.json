@@ -961,6 +961,7 @@
   "designIdeaFileChanged": "Le visuel a changé après la validation. Envoyez à nouveau le design.",
   "netErrDesignFile": "Le visuel a changé après la validation du design : la commande est refusée.",
   "netErrArtworkUnavailable": "Le site de l'autre boutique ne répond pas. Réessayez plus tard.",
+  "netErrShopDown": "La boutique ne répond pas. Réessayez plus tard.",
   "netErrArtworkExpired": "La vérification du visuel a expiré avant l'acceptation. Refusez la commande et demandez à la boutique de commander à nouveau.",
   "designFromWorkshop": "Message de l'atelier",
   "designFNewVisual": "Nouveau visuel",

@@ -183,4 +183,3 @@ export const actions = {
   netOrderDeliver: W.actions.netOrderDeliver,
   netOrderHold: W.actions.netOrderHold,
 };
-W.wire({ HERE, can, fail, flat });

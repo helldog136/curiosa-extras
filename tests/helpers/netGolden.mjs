@@ -14,12 +14,17 @@ export const T0 = Date.parse("2026-03-01T10:00:00Z");
 // makeResponse, newMessageId in onQuote) and on how many draws that purpose made before, never on the order in which unrelated tasks of the process happen to
 // run (an outbox pass in the background, the other shop answering). So the nonce of a message is fixed by the message, as a fixed nonce must be.
 const counters = new Map();
+// A function the workshop files call from their verbatim copy (workshop.lib.mjs, T-088 T4-2: checked line for line against the shop file it copies) is the
+// SAME function: its draws keep the stream of the file it was copied from, so a copy changes no byte of the transcript.
+const COPIED_FROM = { "workshop.lib.mjs": { newMessageId: "net.mjs" } };
+const fileOf = (name, file) => COPIED_FROM[file]?.[name] ?? file;
 const purpose = () => {
   const frames = [];
   for (const line of String(new Error().stack).split("\n").slice(1)) {
     const m = /at (?:async )?(?:(\S+) \()?(?:file:\/\/)?([^\s()]+?):\d+:\d+\)?$/.exec(line.trim());
     if (!m || !m[2].includes("/modules/")) continue;
-    frames.push(`${(m[1] ?? "<anonymous>").split(".").pop()}@${m[2].split("/").pop()}`);   // the bare name: « Module.onQuote » and « onQuote » are the same function
+    const name = (m[1] ?? "<anonymous>").split(".").pop();
+    frames.push(`${name}@${fileOf(name, m[2].split("/").pop())}`);   // the bare name: « Module.onQuote » and « onQuote » are the same function
     if (frames.length === 2) break;
   }
   return frames.join("<") || "elsewhere";

@@ -419,4 +419,3 @@ export const actions = {
   },
   designAnswer: W.actions.designAnswer,
 };
-W.wire({ ART_PATH, DIMS_MAX, HEX, IDEAS_MAX, NOID, NOTE_MAX, OPEN_MAX, REASONS, REASON_TEXT, RESULTS, RIGHTS, ROUTE, SUBMITS_PER_HOUR, TOKEN, ZONE, byRow, can, change, errorsOf, fail, getWorkshopDesign, isObj, keyOf, listDesigns, log, nextSeq, no, onlyKeys, peerText, personalText, placementOf, workshopKey });

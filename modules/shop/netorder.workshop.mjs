@@ -1,16 +1,121 @@
-// Shop (beta): the WORKSHOP side of netorder.mjs (the shop that makes for other shops), moved here unchanged (T-088 lot T1). netorder.mjs imports this file, re-exports it, and gives it its shared names (wire).
+// Shop (beta): the WORKSHOP side of netorder.mjs (the shop that makes for other shops), moved here unchanged (T-088 lot T1). netorder.mjs imports this file and re-exports it.
+// Since T-088 T4-2 this file reaches the rest of the shop through the hinge host.mjs only (the contract shop.network), and the way of settling through
+// settlement.mjs (which lot T4 moves with it); its plain tools are workshop.lib.mjs, and the names it shares with netorder.mjs and netfrieze.mjs are copied
+// below (checked against those files by tests/shop-workshop-imports.test.mjs). A host that does not answer (`ok` not true: « unavailable », « failed »,
+// « denied »…) gives a clean refusal, never an exception: a signed message gets the fixed answer « unavailable », a person's action { ok: false, reason:
+// "unavailable" } with nothing changed (a state already changed goes back when its message cannot be put in the outbox).
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const L = await import(`./lib.mjs${v}`);
-const Net = await import(`./net.mjs${v}`);
-const Pair = await import(`./pairing.mjs${v}`);
-const Cat = await import(`./netcatalog.mjs${v}`);
-const NP = await import(`./netprice.mjs${v}`);
-const Custom = await import(`./custom.mjs${v}`);
-const Frieze = await import(`./netfrieze.mjs${v}`);   // the points of an order, for the messaging (orderRef)
-const settleOf = () => import(`./settlement.mjs${v}`);   // the settlement of each network order (settlement.mjs, contract "shop.settlement")
+const L = await import(`./workshop.lib.mjs${v}`);   // the workshop's plain tools (copies of lib.mjs, net.mjs, netprice.mjs, custom.mjs: T-088 T4-2)
+const NP = L, Custom = L;
+const Cat = await import(`./netcatalog.workshop.mjs${v}`);   // the workshop's quotes (consumeQuote, offeredOf)
+const settleOf = () => import(`./settlement.mjs${v}`);   // the settlement of each network order (settlement.mjs, contract "shop.settlement"; moves with this file in lot T4)
+const designOf = () => import(`./netdesign.workshop.mjs${v}`);   // the workshop's designs (read when needed: that file reads this one at load)
 const host = (await import(`./host.mjs${v}`)).host;   // what the workshop side asks of the rest of the shop: the contract shop.network (host.mjs, T-088 T2)
-let ART_PATH, DISPUTE_HOLD_MS, ENDED, IDEAS_MAX, MAX_LINES, MAX_QTY, NET_MAX_KEEP_MS, NOID, REFUSAL_REASONS, TOKEN, TOKEN_TTL_MS, change, designOf, flushSoon, getNetOrder, holdActive, isObj, keyOf, listNetOrders, log, nextSeq, no, readArtwork, stamp, todoOf;   // from netorder.mjs (wire)
-export function wire(shared) { ({ ART_PATH, DISPUTE_HOLD_MS, ENDED, IDEAS_MAX, MAX_LINES, MAX_QTY, NET_MAX_KEEP_MS, NOID, REFUSAL_REASONS, TOKEN, TOKEN_TTL_MS, change, designOf, flushSoon, getNetOrder, holdActive, isObj, keyOf, listNetOrders, log, nextSeq, no, readArtwork, stamp, todoOf } = shared); }
+/** The host answered (its `ok` is true). Anything else (« unavailable », « failed », « denied », no answer) is a host that does not answer. */
+const up = (r) => r?.ok === true;
+// @verbatim netorder.mjs
+export const NET_MAX_KEEP_MS = 90 * L.DAY;
+
+export const DISPUTE_HOLD_MS = 90 * L.DAY;
+
+export const holdActive = (x, now = Date.now()) => x?.hold === true && now < (Number(x.holdUntil) || Number(x.holdAt ?? x.createdAt ?? 0) + DISPUTE_HOLD_MS);
+
+export const REFUSAL_REASONS = ["rights", "feasibility", "capacity", "other"];
+export const IDEAS_MAX = 500;
+export const MAX_QTY = 99, MAX_LINES = 10;
+export const STATES = ["requested", "accepted", "refused", "shipped", "delivered", "cancelled", "failed"];
+
+export const ENDED = ["refused", "delivered", "cancelled", "failed"];
+
+const NOID = /^[A-Za-z0-9][A-Za-z0-9_-]{15,63}$/;
+
+export const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+
+const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+const no = (code = "refused", abuse = false) => ({ ok: false, code, ...(abuse ? { abuse: true } : {}) });
+const log = (ctx, action, data) => ctx.api.log?.write?.(data ? { action, data } : { action });
+
+const stamp = (x, key, now) => ({ ...(x.stamps ?? {}), [key]: now });
+
+const keyOf = (role, pairing, id) => (role === "client" ? `c|${id}` : `w|${pairing}|${id}`);
+export async function getNetOrder(ctx, role, pairing, id) {
+  if (typeof id !== "string" || !NOID.test(id)) return null;
+  const r = await ctx.api.store.getByKey("netOrders", keyOf(role, pairing, id));
+  return r?.data ? { ...r.data, _row: r.id } : null;
+}
+
+export async function byRow(ctx, rowId) {
+  if (!L.idOk(rowId)) return null;
+  const r = await ctx.api.store.get(rowId);
+  const x = r?.data;
+  if (!x || !["client", "workshop"].includes(x.role) || !NOID.test(String(x.id)) || !STATES.includes(x.state)) return null;
+  const again = await getNetOrder(ctx, x.role, x.pairing, x.id);   // the row of THIS collection, never another row with look-alike fields
+  return again?._row === r.id ? again : null;
+}
+export async function listNetOrders(ctx) {
+  const out = [];
+  let cursor = null;
+  do { const p = await ctx.api.store.page("netOrders", { order: "desc", limit: 200, cursor }); for (const r of p.items) out.push({ ...r.data, _row: r.id }); cursor = p.next; } while (cursor && out.length < 2000);
+  return out;
+}
+const strip = ({ _row, ...x }) => x;
+
+async function change(ctx, x, fn) {
+  return L.withLock(`${ctx.instance.key}|netorder|${x._row}`, async () => {
+    const r = await ctx.api.store.get(x._row);
+    if (!r?.data) return null;
+    const cur = { ...r.data, _row: r.id };
+    const next = await fn(cur);
+    if (!next) return cur;
+    await ctx.api.store.update(r.id, strip(next));
+    return next;
+  });
+}
+const nextSeq = (x, now) => Math.max((Number(x.outSeq) || 0) + 1, now);
+
+export function todoOf(x) {
+  const paylink = x.settlement?.mode === "paylink";
+  if (x.role === "client") return x.state === "accepted" && paylink && x.settlement.state === "pending" && x.settlement.action?.href ? "pay" : null;
+  if (x.state === "requested") return "accept";
+  if (x.state !== "accepted") return null;
+  if (!paylink) return "ship";
+  // paylink: made only once paid; a link that ended unpaid (expired, refused by the payment module, cut by a kill switch) is « Payment to redo »
+  return x.settlement.state === "paid" ? "ship" : ["failed", "cancelled"].includes(x.settlement.state) ? "redo" : null;
+}
+
+export const artworkHashOf = (path) => L.hashToken("netartwork", String(path ?? ""));
+
+export function zoneKeyOf(z) {
+  if (!isObj(z)) return "";
+  const xs = [z.x, z.y, z.w, z.h];
+  return xs.every((n) => Number.isSafeInteger(n) && n >= 0 && n <= 10_000) ? xs.join(",") : "";
+}
+// @end
+
+// @verbatim netfrieze.mjs
+export const STEPS = ["requested", "payment", "production", "shipped", "delivered"];
+const NO_FRIEZE = ["refused", "cancelled", "failed"];
+const STAMP = { requested: "requested", payment: "accepted", production: "accepted", shipped: "shipped", delivered: "delivered" };
+const paylinkOf = (x) => x?.settlement?.mode === "paylink";
+
+function currentOf(x) {
+  if (x.state === "accepted" && paylinkOf(x) && x.settlement.state !== "paid") return "payment";
+  return { requested: "requested", accepted: "production", shipped: "shipped", delivered: "delivered" }[x.state] ?? null;
+}
+
+export function stepsOf(x) {
+  if (!x || NO_FRIEZE.includes(x.state)) return null;
+  const cur = currentOf(x);
+  if (!cur) return null;
+  const paylink = paylinkOf(x);
+  const keys = STEPS.filter((k) => k !== "payment" || paylink);
+  const i = keys.indexOf(cur);
+  const stamps = { requested: x.createdAt, ...(x.stamps ?? {}) };
+  const stampOf = (key) => (paylink && key === "production" ? stamps.paid : stamps[STAMP[key]]);   // paylink: production starts when the payment is read back
+  return keys.map((key, k) => ({ key, mark: k < i || (k === i && key === "delivered") ? "done" : k === i ? "current" : "next", at: k <= i ? Number(stampOf(key)) || null : null }));
+}
+// @end
+
 
 // ── The workshop ──────────────────────────────────────────────────────────────────────────────────────────────
 /** The only fields of an order message: anything else refuses it (and counts against the pairing). */
@@ -42,11 +147,14 @@ function customOf(c) {
 /**
  * Read the client's visual ONCE (the visual of a design, netdesign.mjs): only a path under the client's PINNED address (never another site), its token answered by the client, then the file: type by its
  * content, matching its name and the type the client's site sends, size bounded. → { ok: true, artwork } | { ok: false, code: "refused" | "unavailable" }
+ * The whole read is the shop's (host.mjs fetchArtwork: the path and the token's time checked there, the pinned address and the outgoing call stay in the shop,
+ * T-088 T4-1/T4-2); `p` is the pairing (its id only is read). A pairing that is not paired now (suspended, ended) reads nothing and answers « unavailable »: the
+ * file is not said to have changed. A host that does not answer: « unavailable » as well.
  */
 export async function fetchArtwork(ctx, p, art, now = Date.now()) {
-  if (!ART_PATH.test(art.path)) return no("refused");   // a path of this shape only: no other site, no other folder
-  if (art.expiresAt <= now || art.expiresAt > now + TOKEN_TTL_MS + Net.WINDOW_MS) return no("refused");
-  return readArtwork(ctx, p, art, now);   // the outgoing call and the pinned address stay in the shop (netorder.mjs readArtwork, T-088 T4-1)
+  const r = await host.fetchArtwork(ctx, { pairingId: p?.id, path: art?.path, token: art?.token, expiresAt: art?.expiresAt, now });
+  if (up(r)) return { ok: true, artwork: r.artwork, contentHash: r.contentHash };
+  return no(["invalid", "pairing", "refused"].includes(r?.reason) ? "refused" : "unavailable");
 }
 
 /** `order` on the workshop: see the head of this file. Called by pairing.mjs onSigned after every check of the message. */
@@ -56,18 +164,23 @@ async function onOrder(ctx, p, env, now) {
   if (!b) return no("refused", true);
   const known = await getNetOrder(ctx, "workshop", p.id, b.netOrderId);
   if (known) return { ok: true, body: { netOrderId: known.id, state: known.state } };   // the same order again: the same answer
-  const terms = await Pair.workshopTerms(ctx);
+  const terms = await L.workshopTerms(ctx);   // the workshop's own terms (its documents config/supplier and supplierTerms)
   if (!terms) return no("closed");
   if (!(await (await settleOf()).canTake(ctx, p))) return no("closed");   // the way of settling the other shop chose is not ready here: no order is taken (the tab says why)
   const q = NP.quoteBody(b.quote);
-  const { currency } = await host.settings(ctx);
+  const st = await host.settings(ctx);
+  if (!up(st)) return no("unavailable");
+  const { currency } = st;
   if (!q || q.currency !== currency || b.lines.some((l) => l.productId !== q.productId || l.variantId !== q.variantId)) return no("refused");
   const peek = await Cat.consumeQuote(ctx, p.id, b.quote, now, { mark: false });
-  if (!peek.ok) return no(peek.reason === "single_server" ? "unavailable" : "refused");
-  const product = (await host.offerRead(ctx, { productId: q.productId })).product;
+  if (!peek.ok) return no(["single_server", "unavailable"].includes(peek.reason) ? "unavailable" : "refused");
+  const read = await host.offerRead(ctx, { productId: q.productId });
+  if (!up(read)) return no("unavailable");
+  const product = read.product;
   if (!product?.variants.some((x) => x.id === q.variantId) || !Cat.offeredOf(product)) return no("closed");
   // the design validated before the sale, with the SAME key: else the fixed answer « design » (the shop that sells then has the order to refund)
-  const design = await (await designOf()).designForOrder(ctx, p, b.design, q);
+  const design = await (await designOf()).designFor(ctx, p, b.design, q);
+  if (design === "unavailable") return no("unavailable");   // the host does not answer: nothing is concluded about the design
   if (!design) { await log(ctx, "shop.net.order", { order: b.netOrderId, state: "refused_design" }); return no("design"); }
   // a customer's text only for a design the workshop validated WITH the customer text option, the same field name, within its longest length: else a broken rule
   if (b.custom && !(isObj(design.custom) && design.custom.label === b.custom.label && Custom.lengthOf(b.custom.text) <= Number(design.custom.max))) {
@@ -78,7 +191,7 @@ async function onOrder(ctx, p, env, now) {
     const again = await getNetOrder(ctx, "workshop", p.id, b.netOrderId);
     if (again) return { ok: true, body: { netOrderId: again.id, state: again.state } };
     const used = await Cat.consumeQuote(ctx, p.id, b.quote, now);   // a quote is ONE order (threat M8)
-    if (!used.ok) return no("refused");
+    if (!used.ok) return no(used.reason === "unavailable" ? "unavailable" : "refused");
     const qty = b.lines.reduce((n, l) => n + l.qty, 0);
     // the visual, its placement and its print zone are those of the validated design (its checked address: « See the visual »)
     const x = { id: b.netOrderId, role: "workshop", pairing: p.id, productId: q.productId, variantId: q.variantId, title: L.clean(product.title, L.LIMITS.title), qty,
@@ -98,17 +211,23 @@ async function onOrder(ctx, p, env, now) {
 const refOf = (x) => ({ id: x.id, role: x.role, pairing: x.pairing, orderId: x.orderId });
 /** A change made by the workshop: the new state is kept, then the signed message waits in the outbox. */
 async function move(ctx, x, from, to, extra, body, now, guard = () => true) {
-  let done = false;
+  let done = false, before = null;
   const y = await change(ctx, x, (z) => {
     if (!from.includes(z.state) || !guard(z)) return null;
     done = true;
+    before = z;
     const seq = nextSeq(z, now);
     return { ...z, ...(typeof extra === "function" ? extra(z, seq) : extra), state: to, outSeq: seq, stamps: stamp(z, to, now), ...(ENDED.includes(to) ? { endedAt: now } : {}) };
   });
   if (!done) return { ok: false, reason: "state" };
   const kind = to === "accepted" || to === "refused" ? "answer" : `state-${to}`;
   const op = to === "accepted" || to === "refused" ? "order.answer" : "order.state";
-  await host.send(ctx, { kind, ref: refOf(y), message: { op, body: { netOrderId: y.id, seq: y.outSeq, ...(typeof body === "function" ? body(y) : body) } }, now });
+  const sent = await host.send(ctx, { kind, ref: refOf(y), message: { op, body: { netOrderId: y.id, seq: y.outSeq, ...(typeof body === "function" ? body(y) : body) } }, now });
+  if (!up(sent)) {
+    // the shop did not take the message: the order goes back to what it was (nothing changed, nothing to tell), and the person can try again
+    await change(ctx, y, (z) => (z.state === to && z.outSeq === y.outSeq ? before : null));
+    return { ok: false, reason: "unavailable" };
+  }
   await log(ctx, "shop.net.order", { order: y.id, state: to });
   host.flush(ctx);
   return { ok: true, order: y };
@@ -117,17 +236,28 @@ async function move(ctx, x, from, to, extra, body, now, guard = () => true) {
  * May the workshop make (ship, deliver) this order? With the way of settling « paylink » only once its settlement is PAID (read back from the payment module by
  * the mode); « invoice » keeps its own rule (no wait). The mode is the settlement's, or the pairing's while the settlement is not open yet.
  */
-export async function productionAllowed(ctx, x) {
-  const mode = x?.settlement?.mode ?? (await host.pairingRead(ctx, { pairingId: x?.pairing })).pairing?.settlementMode;
-  return mode !== "paylink" || x?.settlement?.state === "paid";
+export async function productionAllowed(ctx, x) { return (await production(ctx, x)) === "yes"; }
+/** The same for the screens: "yes" | "unpaid" | "unavailable". */
+export const productionOf = (ctx, x) => production(ctx, x);
+/** The same, with the reason: "yes" | "unpaid" | "unavailable" (the pairing could not be read: the host does not answer, so nothing is made). */
+async function production(ctx, x) {
+  let mode = x?.settlement?.mode;
+  if (mode === undefined) {
+    const r = await host.pairingRead(ctx, { pairingId: x?.pairing });
+    if (!up(r)) return "unavailable";
+    mode = r.pairing?.settlementMode;
+  }
+  return mode !== "paylink" || x?.settlement?.state === "paid" ? "yes" : "unpaid";
 }
 /**
  * Accept in one click: no preview per order. Only while the design the order names is still VALIDATED here with the SAME key (a design sent again since then
  * names another key): else { ok: false, reason: "design" } and the order can only be refused.
  */
 export async function accept(ctx, x, now = Date.now()) {
-  if (!(await settleReady(ctx, x))) return { ok: false, reason: "settle" };
-  if (!(await designStill(ctx, x))) return { ok: false, reason: "design" };
+  const ready = await settleReady(ctx, x);
+  if (ready !== true) return { ok: false, reason: ready === "unavailable" ? "unavailable" : "settle" };
+  const still = await designState(ctx, x);
+  if (still !== true) return { ok: false, reason: still === "unavailable" ? "unavailable" : "design" };
   // R-D1: the file behind the validated address is read again, with this order's token, and must be the very file the design was validated with
   const again = await artworkAgain(ctx, x, now);
   if (again === "unavailable") return { ok: false, reason: "artwork" };
@@ -143,8 +273,12 @@ export async function accept(ctx, x, now = Date.now()) {
   return r;
 }
 /** Is the design a workshop's order names still validated here, with the same key, for the same product, option and print zone? */
-export async function designStill(ctx, x) {
-  return Boolean(x?.role === "workshop" && (await (await designOf()).designForOrder(ctx, { id: x.pairing }, { id: String(x.designId ?? ""), key: String(x.designKey ?? "") }, { productId: x.productId, variantId: x.variantId })));
+export async function designStill(ctx, x) { return (await designState(ctx, x)) === true; }
+/** The same: true | false | "unavailable" (the host does not answer: nothing is concluded). */
+async function designState(ctx, x) {
+  if (x?.role !== "workshop") return false;
+  const d = await (await designOf()).designFor(ctx, { id: x.pairing }, { id: String(x.designId ?? ""), key: String(x.designKey ?? "") }, { productId: x.productId, variantId: x.variantId });
+  return d === "unavailable" ? d : Boolean(d);
 }
 /**
  * The design's visual read again at acceptance (R-D1: the path is in the key, its bytes are not): the order's own token, the pinned address, the same checks as the
@@ -152,11 +286,11 @@ export async function designStill(ctx, x) {
  * | "expired" (the order's token is past its end, or within ARTWORK_EXPIRY_MARGIN_MS of it: the file is not read, nothing is said about its content)
  */
 export async function artworkAgain(ctx, x, now = Date.now()) {
-  const p = await Pair.getPairing(ctx, x.pairing);
   const d = await (await designOf()).getWorkshopDesign(ctx, x.pairing, String(x.designId ?? ""));
-  if (!p || !d?.artwork?.contentHash || typeof x.artToken !== "string") return "changed";
+  if (!d?.artwork?.contentHash || typeof x.artToken !== "string") return "changed";
   if (artworkExpired(x, now)) return "expired";
-  const r = await fetchArtwork(ctx, p, { path: d.artwork.path, token: x.artToken, expiresAt: Number(x.artExpiresAt) || 0 }, now);
+  // the pairing is read by the shop (host fetchArtwork): one that is not one of this shop's workshop pairings any more reads as « changed », as before
+  const r = await fetchArtwork(ctx, { id: x.pairing }, { path: d.artwork.path, token: x.artToken, expiresAt: Number(x.artExpiresAt) || 0 }, now);
   if (!r.ok) return r.code === "unavailable" ? "unavailable" : "changed";
   return L.sameHash(r.contentHash, d.artwork.contentHash) ? "same" : "changed";
 }
@@ -164,10 +298,11 @@ export async function artworkAgain(ctx, x, now = Date.now()) {
 export const ARTWORK_EXPIRY_MARGIN_MS = 5 * L.MIN;
 /** Is the read token of a workshop's order past its end (R-D1b)? Then the order can no longer be accepted, and it is not refused for a « changed » visual either. */
 export const artworkExpired = (x, now = Date.now()) => x?.role === "workshop" && x.state === "requested" && (Number(x.artExpiresAt) || 0) - ARTWORK_EXPIRY_MARGIN_MS <= now;
-/** The way of settling of the order's pairing is ready on this workshop (else nothing is accepted: the order waits). */
+/** The way of settling of the order's pairing is ready on this workshop (else nothing is accepted: the order waits). → true | false | "unavailable" (the host does not answer) */
 async function settleReady(ctx, x) {
-  const p = await Pair.getPairing(ctx, x.pairing);
-  return (await settleOf()).canTake(ctx, p);
+  const r = await host.pairingRead(ctx, { pairingId: x.pairing });   // the pairing as the workshop may know it: its role and its way of settling
+  if (!up(r)) return "unavailable";
+  return (await settleOf()).canTake(ctx, r.pairing);
 }
 /** The settlement hears what happened to the order (settlement.mjs forwards it while the gate is open, else the next pass). */
 async function settleEvent(ctx, r, event, now) {
@@ -184,11 +319,12 @@ export function refuse(ctx, x, { reason, ideas } = {}, now = Date.now()) {
   return move(ctx, x, ["requested"], "refused", { reason, ideas: text }, { decision: "refused", reason, ideas: text }, now).then((r) => settleEvent(ctx, r, "refused", now));
 }
 export async function ship(ctx, x, { tracking = "" } = {}, now = Date.now()) {
-  if (!(await productionAllowed(ctx, x))) return { ok: false, reason: "unpaid" };
+  const can = await production(ctx, x);
+  if (can !== "yes") return { ok: false, reason: can };
   const t = L.clean(tracking, L.LIMITS.tracking);
   return move(ctx, x, ["accepted"], "shipped", { tracking: t }, { state: "shipped", tracking: t }, now).then((r) => settleEvent(ctx, r, "shipped", now));
 }
-export const deliver = async (ctx, x, now = Date.now()) => (!(await productionAllowed(ctx, x)) ? { ok: false, reason: "unpaid" } : move(ctx, x, ["accepted", "shipped"], "delivered", { deliveredAt: now }, { state: "delivered" }, now).then((r) => settleEvent(ctx, r, "delivered", now)));
+export const deliver = async (ctx, x, now = Date.now()) => { const can = await production(ctx, x); return can !== "yes" ? { ok: false, reason: can } : move(ctx, x, ["accepted", "shipped"], "delivered", { deliveredAt: now }, { state: "delivered" }, now).then((r) => settleEvent(ctx, r, "delivered", now)); };
 
 /** Keep (or stop keeping) a workshop's order for a dispute: a hold ends by itself DISPUTE_HOLD_MS later. */
 export const setHold = (ctx, x, on, now = Date.now()) => change(ctx, x, (z) => (on === true ? { ...z, hold: true, holdAt: now, holdUntil: now + DISPUTE_HOLD_MS } : { ...z, hold: false, holdUntil: null }));
@@ -197,6 +333,7 @@ export const setHold = (ctx, x, on, now = Date.now()) => change(ctx, x, (z) => (
 async function eraseDelivery(ctx, x, now) {
   const y = await change(ctx, x, (z) => (z.erasedAt || holdActive(z, now) ? null : { ...withoutCustom(z), delivery: { name: "", address: "", country: z.delivery?.country ?? "" }, erasedAt: now }));
   if (y?.erasedAt !== now) return null;
+  // the details are gone whatever the host answers (an erasure is never undone); a receipt the shop does not take is not sent
   await host.send(ctx, { kind: "receipt", ref: refOf(y), message: { op: "erase.receipt", body: { netOrderId: y.id, erasedAt: now } }, now });
   await host.ticketErase(ctx, { netOrderId: y.id, now });   // the messages of the order go with its name and address, here and (signed) at the shop that sold
   return y;
@@ -233,7 +370,9 @@ async function onEraseRequest(ctx, p, env, now) {
  * client is told by a signed `erase.receipt`. Bounded, safe to replay. → { erased }
  */
 export async function runRetention(ctx, now = Date.now()) {
-  const delay = L.retentionDaysOf(ctx) * L.DAY;
+  const st = await host.settings(ctx);   // the setting retentionDays is the shop's (host settings): without it nothing is erased in this pass (the next one tries again)
+  if (!up(st) || !Number.isSafeInteger(st.retentionDays)) return { erased: 0 };
+  const delay = st.retentionDays * L.DAY;
   let erased = 0;
   for (const x of await listNetOrders(ctx)) {
     if (erased >= L.LIMITS.erasePerPass) break;
@@ -243,7 +382,7 @@ export async function runRetention(ctx, now = Date.now()) {
     if (!ended && !tooOld && !x.eraseRequested) continue;
     if (await eraseDelivery(ctx, x, now)) erased++;
   }
-  if (erased) { await log(ctx, "shop.net.erased", { orders: erased }); flushSoon(ctx); }
+  if (erased) { await log(ctx, "shop.net.erased", { orders: erased }); host.flush(ctx); }
   return { erased };
 }
 const countOf = async (ctx, kind) => { try { return (await listNetOrders(ctx)).filter((x) => todoOf(x) === kind).length; } catch { return 0; } };
@@ -265,7 +404,7 @@ export async function orderRef(ctx, netOrderId) {
   if (!x) return null;
   const kind = todoOf(x);
   const todo = kind && TODO_LABEL[kind] ? { label: TODO_LABEL[kind], ...todoLink(x, kind) } : null;
-  return { open: !ENDED.includes(x.state), held: holdActive(x), title: String(x.title ?? ""), pairingId: x.pairing, frieze: Frieze.stepsOf(x), todo };
+  return { open: !ENDED.includes(x.state), held: holdActive(x), title: String(x.title ?? ""), pairingId: x.pairing, frieze: stepsOf(x), todo };
 }
 /** The network orders this workshop received, most recent first, as a « problem » ticket may name them: [{ id, pairingId, label, createdAt }]. */
 export async function orderRefs(ctx) {
