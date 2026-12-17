@@ -431,6 +431,9 @@
         "pairingList",
         "ticketRef",
         "offerCandidates"
+      ],
+      "callerRights": [
+        "offerWrite"
       ]
     }
   ],

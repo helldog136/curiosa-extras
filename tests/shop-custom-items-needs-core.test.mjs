@@ -77,7 +77,7 @@ const shopEntry = () => {
 };
 
 test("the repository's shop manifest: offers shop.network v1 (read methods readOnly), requires shop.workshop as optional only", () => {
-  assert.deepEqual(SHOP.offers.find((o) => o.service === "shop.network"), { service: "shop.network", version: 1, readOnly: ["offerList", "offerRead", "pairingRead", "shipping", "shopState", "settings", "availability", "exportWorkshopData", "pairingList", "ticketRef", "offerCandidates"] });
+  assert.deepEqual(SHOP.offers.find((o) => o.service === "shop.network"), { service: "shop.network", version: 1, readOnly: ["offerList", "offerRead", "pairingRead", "shipping", "shopState", "settings", "availability", "exportWorkshopData", "pairingList", "ticketRef", "offerCandidates"], callerRights: ["offerWrite"] });
   for (const m of SHOP.offers.find((o) => o.service === "shop.network").readOnly) assert.ok(N.METHODS.includes(m), m);
   assert.deepEqual(SHOP.requires.find((r) => r.service === "shop.workshop"), { service: "shop.workshop", min: 1, optional: true });
   assert.deepEqual(SV.hardNeeds(SHOP.requires), [], "the shop has no hard need: nothing is ever installed for it");

@@ -3,14 +3,13 @@ const v = new URL(import.meta.url).search;   // the module's version travels to 
 const L = await import(`./lib.mjs${v}`);
 const Net = await import(`./net.mjs${v}`);
 const Pair = await import(`./pairing.mjs${v}`);
-const Addr = await import(`./netaddr.mjs${v}`);
 const Cat = await import(`./netcatalog.mjs${v}`);
 const NP = await import(`./netprice.mjs${v}`);
 const Custom = await import(`./custom.mjs${v}`);
 const settleOf = () => import(`./settlement.mjs${v}`);   // the settlement of each network order (settlement.mjs, contract "shop.settlement")
 const host = (await import(`./host.mjs${v}`)).host;   // what the workshop side asks of the rest of the shop: the contract shop.network (host.mjs, T-088 T2)
-let ARTWORK_MAX_BYTES, ART_PATH, ART_TYPES, DISPUTE_HOLD_MS, ENDED, IDEAS_MAX, MAX_LINES, MAX_QTY, NET_MAX_KEEP_MS, NOID, REFUSAL_REASONS, TOKEN, TOKEN_TTL_MS, change, contentHashOf, designOf, flushSoon, getNetOrder, holdActive, isObj, keyOf, listNetOrders, log, nextSeq, no, stamp, todoOf;   // from netorder.mjs (wire)
-export function wire(shared) { ({ ARTWORK_MAX_BYTES, ART_PATH, ART_TYPES, DISPUTE_HOLD_MS, ENDED, IDEAS_MAX, MAX_LINES, MAX_QTY, NET_MAX_KEEP_MS, NOID, REFUSAL_REASONS, TOKEN, TOKEN_TTL_MS, change, contentHashOf, designOf, flushSoon, getNetOrder, holdActive, isObj, keyOf, listNetOrders, log, nextSeq, no, stamp, todoOf } = shared); }
+let ART_PATH, DISPUTE_HOLD_MS, ENDED, IDEAS_MAX, MAX_LINES, MAX_QTY, NET_MAX_KEEP_MS, NOID, REFUSAL_REASONS, TOKEN, TOKEN_TTL_MS, change, designOf, flushSoon, getNetOrder, holdActive, isObj, keyOf, listNetOrders, log, nextSeq, no, readArtwork, stamp, todoOf;   // from netorder.mjs (wire)
+export function wire(shared) { ({ ART_PATH, DISPUTE_HOLD_MS, ENDED, IDEAS_MAX, MAX_LINES, MAX_QTY, NET_MAX_KEEP_MS, NOID, REFUSAL_REASONS, TOKEN, TOKEN_TTL_MS, change, designOf, flushSoon, getNetOrder, holdActive, isObj, keyOf, listNetOrders, log, nextSeq, no, readArtwork, stamp, todoOf } = shared); }
 
 // ── The workshop ──────────────────────────────────────────────────────────────────────────────────────────────
 /** The only fields of an order message: anything else refuses it (and counts against the pairing). */
@@ -39,14 +38,6 @@ function customOf(c) {
   return t.ok && t.text && label && label === c.label ? { label, text: t.text } : false;
 }
 
-/** The first characters of an image as the core decodes the bytes (text, invalid bytes as U+FFFD). → "png" | "jpg" | "webp" | null */
-export function sniff(text) {
-  const t = String(text ?? "");
-  if (t.startsWith("�PNG\r\n\u001a\n")) return "png";
-  if (/^�{3}/.test(t)) return "jpg";
-  if (/^RIFF[\s\S]{1,4}WEBP/.test(t)) return "webp";
-  return null;
-}
 /**
  * Read the client's visual ONCE (the visual of a design, netdesign.mjs): only a path under the client's PINNED address (never another site), its token answered by the client, then the file: type by its
  * content, matching its name and the type the client's site sends, size bounded. → { ok: true, artwork } | { ok: false, code: "refused" | "unavailable" }
@@ -54,20 +45,7 @@ export function sniff(text) {
 export async function fetchArtwork(ctx, p, art, now = Date.now()) {
   if (!ART_PATH.test(art.path)) return no("refused");   // a path of this shape only: no other site, no other folder
   if (art.expiresAt <= now || art.expiresAt > now + TOKEN_TTL_MS + Net.WINDOW_MS) return no("refused");
-  const addr = await Addr.checkPeer(p.peerUrl);
-  if (!addr.ok) return no("refused");
-  const origin = new URL(addr.base).origin;
-  const ok = await ctx.api.net.request({ url: `${addr.base}/net/artwork?t=${encodeURIComponent(art.token)}`, method: "GET", timeoutMs: 8000, maxBytes: 4096, retry: 0 });
-  if (!ok?.ok) return no("unavailable");
-  if (ok.status !== 200 || ok.json?.ok !== true || ok.json.path !== art.path) return no("refused");
-  const url = new URL(art.path, origin).href;
-  const r = await ctx.api.net.request({ url, method: "GET", timeoutMs: 15000, maxBytes: ARTWORK_MAX_BYTES, retry: 0 });
-  if (!r?.ok) return no(r?.error === "too_large" ? "refused" : "unavailable");
-  const ext = art.path.split(".").pop();
-  const type = String(r.headers?.["content-type"] ?? "").split(";")[0].trim().toLowerCase();
-  const text = typeof r.text === "string" ? r.text : "";
-  if (r.status !== 200 || type !== ART_TYPES[ext] || sniff(text) !== ext || text.length < 16) return no("refused");
-  return { ok: true, artwork: { url, type: ext, size: text.length, checkedAt: now }, contentHash: contentHashOf(text) };
+  return readArtwork(ctx, p, art, now);   // the outgoing call and the pinned address stay in the shop (netorder.mjs readArtwork, T-088 T4-1)
 }
 
 /** `order` on the workshop: see the head of this file. Called by pairing.mjs onSigned after every check of the message. */

@@ -7,6 +7,7 @@ const { idOk, clipText } = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);
 const St = await import(`./state.mjs${v}`);
 const Sup = await import(`./supplier.mjs${v}`);
+const host = (await import(`./host.mjs${v}`)).host;   // the offer of a product is written through the contract shop.network (host.mjs offerWrite, T-088 T4-1)
 
 export const TAB = "workshop", RIGHT = "supplier.manage";
 export const HERE = `?tab=${TAB}`;
@@ -91,22 +92,17 @@ export const actions = {
     if (!(await Sup.setEnabled(ctx, true))) return fail(ctx, "saveFailed");
     return { ok: ctx.t("saved") };
   },
-  /** One product: what is offered and the sheet. The template file is kept (claimed) when new and released when it is replaced or removed, like the photos. */
+  /** One product: what is offered and the sheet. The template file is kept (claimed) when new and released when it is replaced or removed, like the photos (host.mjs offerWrite). */
   async saveSupplierProduct(ctx, values) {
     if (!can(ctx) || !idOk(values.id)) return fail(ctx, "noRightWorkshop");
     if (!(await Sup.isEnabled(ctx))) return fail(ctx, "workshopOffError");
-    const p = await D.getProduct(ctx, values.id);
-    if (!p) return fail(ctx, "notFound");
-    const r = Sup.normaliseSupplierProduct(values, p.supplier);
+    // host offerWrite: the product read, the values checked, the new template kept for this shop with the person who clicked (ctx.can, the right above), the
+    // offer written, the template replaced or removed released: the same steps as before, in the same order
+    const r = await host.offerWrite(ctx, { productId: values.id, values });
+    if (r.ok) return { ok: ctx.t("saved") };
+    if (r.reason === "unknown") return fail(ctx, "notFound");
     if (r.errors) return { errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, ctx.t(`errSupplier_${code}`)])) };
-    const before = Sup.supplierOf(p)?.templateUrl ?? "", after = r.value.templateUrl;
-    if (after && after !== before) {
-      const c = await ctx.api.files.claim(after);
-      if (!c.ok && !(await ctx.api.files.owns(after))) return { errors: { template: ctx.t("errPhotoKept") } };
-    }
-    const { id, at, ...data } = p;
-    if (!(await ctx.api.store.update(id, { ...data, supplier: r.value }))) return fail(ctx, "saveFailed");
-    if (before && before !== after) await ctx.api.files.remove(before);
-    return { ok: ctx.t("saved") };
+    if (r.reason === "template") return { errors: { template: ctx.t("errPhotoKept") } };
+    return fail(ctx, "saveFailed");
   },
 };
