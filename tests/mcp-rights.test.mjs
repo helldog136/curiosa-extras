@@ -7,13 +7,22 @@ import fs from "node:fs";
 import path from "node:path";
 import { grantedByDefault, snapshot } from "../scripts/mcp-rights-snapshot.mjs";
 
-/** The core's closed list of people tools (core, src/core/services/mcp/categories.ts, T-095 PR 1), read from the tested core when it has one. */
+/**
+ * The core's closed list of people tools (core, src/core/services/mcp/categories.ts, T-095 PR 1). Read ONLY from the file named by CURIOSA_CATEGORIES_FILE, so that
+ * the result never depends on which branch a local core checkout happens to have: without that variable, or when the file has no PEOPLE_TOOLS list, the comparison is skipped
+ * (the CI core has no such list yet). Example: git -C ../Curiosa show origin/dev:src/core/services/mcp/categories.ts > /tmp/categories.ts && CURIOSA_CATEGORIES_FILE=/tmp/categories.ts
+ */
 function corePeopleTools() {
-  const file = path.join(process.env.CURIOSA_DIR ?? path.join(root, "..", "Curiosa"), "src/core/services/mcp/categories.ts");
-  if (!fs.existsSync(file)) return null;
+  const file = process.env.CURIOSA_CATEGORIES_FILE;
+  if (!file || !fs.existsSync(file)) return null;
   const block = /PEOPLE_TOOLS: ReadonlySet<string> = new Set\(\[([\s\S]*?)\]\);/.exec(fs.readFileSync(file, "utf8"));
   return block ? new Set([...block[1].replace(/\/\/.*$/gm, "").matchAll(/"([a-z0-9_]+)"/g)].map((x) => x[1])) : null;
 }
+/**
+ * Exactly two module tools are ranged in people by their module only, never by the core's list: their names say a platform (Twitch, YouTube) and the core list holds
+ * names that are about people whatever the module. Their module puts them in people (category "people", default off), which is what the core reads.
+ */
+const PEOPLE_BY_MODULE_ONLY = new Set(["twitch_events_list", "youtube_live_journal"]);
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 
@@ -119,11 +128,12 @@ test("the snapshot replays the core default and reports every tool of the catalo
   for (const r of rows) assert.ok(r.rightAfter, `${r.module}.${r.tool} has a right in the snapshot`);
 });
 
-test("the people tools of the modules and the core's closed list are the same (T-095 C2)", { skip: corePeopleTools() ? false : "the tested core has no PEOPLE_TOOLS list yet" }, () => {
+test("the people tools of the modules and the core's closed list are the same (T-095 C2)", { skip: corePeopleTools() ? false : "no core PEOPLE_TOOLS list: set CURIOSA_CATEGORIES_FILE to the core's categories.ts" }, () => {
   const core = corePeopleTools();
   const allModuleTools = new Set(withTools.flatMap((m) => m.mcp.map((t) => t.name)));
   const modulePeople = new Set(withTools.flatMap((m) => m.mcp.filter((t) => (t.category ?? m.mcpCategory) === "people").map((t) => t.name)));
-  const missingInCore = [...modulePeople].filter((n) => !core.has(n)).sort();
-  const missingInModules = [...core].filter((n) => allModuleTools.has(n) && !modulePeople.has(n)).sort();   // a core-only tool (log_list) is not a module tool
+  for (const n of PEOPLE_BY_MODULE_ONLY) assert.ok(modulePeople.has(n), `${n} is in people through its module`);
+  const missingInCore = [...modulePeople].filter((n) => !core.has(n) && !PEOPLE_BY_MODULE_ONLY.has(n)).sort();
+  const missingInModules = [...core].filter((n) => allModuleTools.has(n) && !modulePeople.has(n)).sort();
   assert.deepEqual({ missingInCore, missingInModules }, { missingInCore: [], missingInModules: [] });
 });
