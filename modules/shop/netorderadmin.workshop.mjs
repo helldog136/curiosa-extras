@@ -1,11 +1,22 @@
-// Shop (beta): the WORKSHOP side of netorderadmin.mjs (the shop that makes for other shops), moved here unchanged (T-088 lot T1). netorderadmin.mjs imports this file, re-exports it, and gives it its shared names (wire).
+// Shop (beta): the WORKSHOP side of netorderadmin.mjs (the shop that makes for other shops), moved here unchanged (T-088 lot T1). netorderadmin.mjs imports this file and re-exports it.
+// Since T-088 T4-2 this file reaches the rest of the shop through the hinge host.mjs only (the contract shop.network), and the way of settling through
+// settlement.mjs (which lot T4 moves with it); the names it shares with netorderadmin.mjs are copied below (checked by tests/shop-workshop-imports.test.mjs).
+// A host that does not answer gives a clean refusal: the window says the shop does not answer (netErrShopDown), an action changes nothing and says the same.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const L = await import(`./lib.mjs${v}`);
-const NO = await import(`./netorder.mjs${v}`);
-const Pair = await import(`./pairing.mjs${v}`);
-const Custom = await import(`./custom.mjs${v}`);
-let HERE, can, fail, flat;   // from netorderadmin.mjs (wire)
-export function wire(shared) { ({ HERE, can, fail, flat } = shared); }
+const L = await import(`./workshop.lib.mjs${v}`);   // the workshop's plain tools (copies of lib.mjs, custom.mjs: T-088 T4-2)
+const Custom = L;
+const NO = await import(`./netorder.workshop.mjs${v}`);   // the workshop's orders
+const host = (await import(`./host.mjs${v}`)).host;   // what the workshop side asks of the rest of the shop: the contract shop.network (host.mjs, T-088 T2)
+// @verbatim netorderadmin.mjs
+export const RIGHT = "network.orders";
+export const HERE = "?";
+const can = (ctx, right = RIGHT) => typeof ctx.can === "function" && ctx.can(right) === true;
+
+const fail = (ctx, key) => ({ error: ctx.t(key) });
+
+const flat = (s, max) => L.clipText(String(s ?? "").replace(/\s+/g, " ").trim(), max);
+// @end
+
 
 /** A line of information in the body of a window (the core truncates titles): a labelled text box holding plain text, set as text and never read as HTML; the actions ignore it. */
 const readout = (name, label, value) => ({ name, label, kind: "textarea", value });
@@ -27,7 +38,8 @@ async function openDialog(ctx, rowId, names) {
   // the check of the visual expired (the order waited past its read token): it can no longer be accepted; the one way forward is « Refuse », with a reason of the person's own
   if (x.state === "requested" && NO.artworkExpired(x)) return [{ type: "banner", tone: "warning", text: ctx.t("netErrArtworkExpired"), href: `?refuse=${x._row}` }];
   if (x.state === "requested") return [{ ...base, action: "netOrderAccept", title: titled, submitLabel: ctx.t("netAccept"), fields: info }];
-  if (x.state === "accepted" && !(await NO.productionAllowed(ctx, x))) return [{ type: "banner", tone: "warning", text: ctx.t("netNotPaid") }];
+  const made = x.state === "accepted" ? await NO.productionOf(ctx, x) : "yes";
+  if (made !== "yes") return [{ type: "banner", tone: "warning", text: ctx.t(made === "unavailable" ? "netErrShopDown" : "netNotPaid") }];
   if (x.state === "accepted") return [ship("netOrderShip", ctx.t("netShip"), [{ name: "tracking", label: ctx.t("trackingNumber"), value: "", example: "TRK-0001" }])];
   if (x.state === "shipped") return [ship("netOrderDeliver", ctx.t("netDeliver"))];
   if (x.erasedAt) return [{ type: "banner", tone: "warning", text: ctx.t("netErased") }];
@@ -70,10 +82,14 @@ async function workshopRow(ctx, values) {
 /** Why an order waits for its way of settling, in the person's words: a payment module in real-payment mode (test mode only in this beta) says so and how to fix it. */
 async function blockedKey(ctx, x) {
   const Settle = await import(`./settlement.mjs${v}`);
-  const mode = (await Pair.getPairing(ctx, x.pairing))?.settlementMode;
+  const r = await host.pairingRead(ctx, { pairingId: x.pairing });   // the pairing as the workshop may know it: its way of settling
+  if (r?.ok !== true) return "netErrShopDown";
+  const mode = r.pairing?.settlementMode;
   const s = mode ? await Settle.modeState(ctx, mode) : null;
   return s?.provider?.blocked === "live" ? "netSettleBlockedLive" : "netSettleBlocked";
 }
+/** The text of a refused « Shipped » or « Delivered ». */
+const FAILED = { unpaid: "netNotPaid", unavailable: "netErrShopDown" };
 export const actions = {
   async netOrderAccept(ctx, values) {
     if (!can(ctx)) return fail(ctx, "noRightOrders");
@@ -82,7 +98,7 @@ export const actions = {
     const r = await NO.accept(ctx, x);
     if (r.ok) return { ok: ctx.t("netOrderAccepted") };
     if (r.reason === "settle") return fail(ctx, await blockedKey(ctx, x));
-    return fail(ctx, { design: "netErrDesignChanged", designFile: "netErrDesignFile", artwork: "netErrArtworkUnavailable", artworkExpired: "netErrArtworkExpired" }[r.reason] ?? "netNotWaiting");
+    return fail(ctx, { unavailable: "netErrShopDown", design: "netErrDesignChanged", designFile: "netErrDesignFile", artwork: "netErrArtworkUnavailable", artworkExpired: "netErrArtworkExpired" }[r.reason] ?? "netNotWaiting");
   },
   async netOrderRefuse(ctx, values) {
     if (!can(ctx)) return fail(ctx, "noRightOrders");
@@ -90,21 +106,21 @@ export const actions = {
     if (!x) return fail(ctx, "notFound");
     const r = await NO.refuse(ctx, x, { reason: String(values.reason ?? ""), ideas: values.ideas });
     if (r.errors) return { errors: Object.fromEntries(Object.entries(r.errors).map(([k]) => [k, ctx.t(k === "reason" ? "netErrReason" : "netErrIdeas")])) };
-    return r.ok ? { ok: ctx.t("netOrderRefused"), redirect: HERE } : fail(ctx, "netNotWaiting");
+    return r.ok ? { ok: ctx.t("netOrderRefused"), redirect: HERE } : fail(ctx, r.reason === "unavailable" ? "netErrShopDown" : "netNotWaiting");
   },
   async netOrderShip(ctx, values) {
     if (!can(ctx)) return fail(ctx, "noRightOrders");
     const x = await workshopRow(ctx, values);
     if (!x) return fail(ctx, "notFound");
     const r = await NO.ship(ctx, x, { tracking: values.tracking });
-    return r.ok ? { ok: ctx.t("netOrderShipped") } : fail(ctx, r.reason === "unpaid" ? "netNotPaid" : "netNotWaiting");
+    return r.ok ? { ok: ctx.t("netOrderShipped") } : fail(ctx, FAILED[r.reason] ?? "netNotWaiting");
   },
   async netOrderDeliver(ctx, values) {
     if (!can(ctx)) return fail(ctx, "noRightOrders");
     const x = await workshopRow(ctx, values);
     if (!x) return fail(ctx, "notFound");
     const r = await NO.deliver(ctx, x);
-    return r.ok ? { ok: ctx.t("netOrderDelivered") } : fail(ctx, r.reason === "unpaid" ? "netNotPaid" : "netNotWaiting");
+    return r.ok ? { ok: ctx.t("netOrderDelivered") } : fail(ctx, FAILED[r.reason] ?? "netNotWaiting");
   },
   async netOrderHold(ctx, values) {
     if (!can(ctx)) return fail(ctx, "noRightOrders");

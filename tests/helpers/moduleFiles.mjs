@@ -39,7 +39,8 @@ export function holderOf(sources, file, text) {
   return holders[0] ?? file;
 }
 
-const IMPORT = /import\(`\.\/(\w+)(\.workshop)?\.mjs\$\{v\}`\)/g;
+// A name may hold dots (`workshop.lib.mjs`, T-088 T4-2): the shortest name first, then its `.workshop` part when there is one.
+const IMPORT = /import\(`\.\/([\w.]+?)(\.workshop)?\.mjs\$\{v\}`\)/g;
 
 /**
  * Point every `import(`./x.mjs${v}`)` and `import(`./x.workshop.mjs${v}`)` of `src` at the file in `here` by absolute address,

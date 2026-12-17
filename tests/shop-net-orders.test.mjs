@@ -503,8 +503,9 @@ test("mutation: the visual (of a design) read without checking its path is fetch
   // a shop that sells and lies about its visual (it answers the token with that path)
   w.net.forge.set(`lune.example.test/m/${w.C.key}/net/artwork`, { ok: true, path: a.path });
   assert.deepEqual(await NO.fetchArtwork(w.S.ctx, sp, a), { ok: false, code: "refused" }, "the real file reads only under the pinned address");
-  const Mut = await mutant("netorder.mjs", 'if (!ART_PATH.test(art.path)) return no("refused");', "");
-  const r = await Mut.fetchArtwork(w.S.ctx, sp, a);
+  // the path is checked where the visual is read: the shop's host (host.mjs fetchArtwork, T-088 T4-2), which the workshop side calls
+  const Mut = await mutant("host.mjs", "if (!NO.ART_PATH.test(path) || expiresAt <= t", "if (expiresAt <= t");
+  const r = await Mut.host.fetchArtwork(w.S.ctx, { pairingId: sp.id, path: a.path, token: a.token, expiresAt: a.expiresAt });
   assert.equal(r.ok, true, "the mutant reads a file of another site");
   assert.ok(w.net.sent.some((m) => m.url.startsWith("https://autre.example.test/")));
 });

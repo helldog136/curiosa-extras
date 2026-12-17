@@ -392,16 +392,20 @@ test("T2: no tool for an assistant reads or sums up a ticket", () => {
 });
 
 // ── 7. T4: limits, grouped e-mails ────────────────────────────────────────────────────────────────────────────
-test("T4: limits per pairing when sending (a sentence) and when receiving (the fixed answer « limit », counted as abuse); repeated abuse suspends the pairing and makes a task", async () => {
+/**
+ * T4: the other shop's own outbox (the replies, sent in the background by `flushSoon`) and a flood that skips its own limit. The outbox is settled BEFORE the flood:
+ * otherwise a background pass races the flood, one of its replies meets the full limit and is answered « limit » too, an abuse the flood does not see. Which pass
+ * sends which reply depends on the millisecond of each `Date.now()` (desk.mjs flushNow: `nextAt > now`), so the race made the count of « limit » flaky.
+ */
+async function floodAfterReplies() {
   const w = await world();
   const id = await opened(w);
   const t = await one(w.C, id);
   let last;
   for (let i = 0; i < Desk.MSGS_PER_MINUTE; i++) last = await run(w.C, "deskReply", { id: t._row, text: `m${i}` });
-  assert.deepEqual(last, { error: EN.deskErrLimit }, "the opening message counted: the 10th reply of the minute is over");
-  assert.deepEqual(errorMessageProblems(EN.deskErrLimit).filter((p) => !/exemple/.test(p)), []);
+  await Desk.settle();
+  assert.equal((await one(w.S, id)).inSeq, Desk.MSGS_PER_MINUTE, "the opening message and the 9 replies arrived: the receiving limit of the minute is full");
   // the receiving side: a shop that ignores its own limit gets « limit », and its pairing is suspended after repeated abuse
-  const peer = await peerOf(w.S, w.s);
   let seq = (await one(w.S, id)).inSeq;
   const answers = [];
   for (let i = 1; i <= 30; i++) {
@@ -409,11 +413,41 @@ test("T4: limits per pairing when sending (a sentence) and when receiving (the f
     answers.push(r.code ?? "ok");
     if (r.ok) seq++;
   }
-  assert.ok(answers.filter((a) => a === "limit").length >= 10, answers.join());
+  return { w, last, answers };
+}
+/** Run `fn` with `Date.now` replaced by `clock`. */
+async function clocked(clock, fn) {
+  const real = Date.now;
+  Date.now = clock;
+  try { return await fn(); } finally { Date.now = real; }
+}
+const FLOOD_ANSWERS = [...Array(Pair.ABUSE_MAX).fill("limit"), ...Array(30 - Pair.ABUSE_MAX).fill("closed")];
+
+test("T4: limits per pairing when sending (a sentence) and when receiving (the fixed answer « limit », counted as abuse); repeated abuse suspends the pairing and makes a task", async () => {
+  const T0 = Math.floor(Date.now() / 60_000) * 60_000 + 30_000;
+  const { w, last, answers } = await at(T0, floodAfterReplies);
+  assert.deepEqual(last, { error: EN.deskErrLimit }, "the opening message counted: the 10th reply of the minute is over");
+  assert.deepEqual(errorMessageProblems(EN.deskErrLimit).filter((p) => !/exemple/.test(p)), []);
+  assert.deepEqual(answers, FLOOD_ANSWERS, "ABUSE_MAX answers « limit », then the suspended pairing answers « closed »");
   assert.equal((await Pair.getPairing(w.S.ctx, w.s)).state, "suspended");
   assert.equal((await Pair.getPairing(w.S.ctx, w.s)).suspendedBy, "auto");
   assert.equal(await PairAdmin.taskCount(w.S.ctx), 1, "« Pairings to check »");
-  assert.ok(peer);
+});
+
+test("T4 (regression): the count of « limit » does not depend on the clock: frozen at the start, in the middle or at the end of a minute, or moving across a minute", async () => {
+  const minute = Math.floor(Date.now() / 60_000) * 60_000;
+  const clocks = {
+    "frozen at :00.000": () => minute,
+    "frozen at :30.000": () => minute + 30_000,
+    "frozen at :59.999": () => minute + 59_999,
+    "1 ms per read, from 5 ms before a minute": ((t) => () => t++)(minute + 60_000 - 5),
+    "50 ms per read, from 2 s before a minute": ((t) => () => (t += 50))(minute + 60_000 - 2_000),
+  };
+  for (const [name, clock] of Object.entries(clocks)) {
+    const { w, answers } = await clocked(clock, floodAfterReplies);
+    assert.deepEqual(answers, FLOOD_ANSWERS, name);
+    assert.equal((await Pair.getPairing(w.S.ctx, w.s)).suspendedBy, "auto", name);
+  }
 });
 
 test("T4/T9: 200 messages in one ticket make a bounded queue and ONE e-mail, with the ticket number and a link, never the subject nor a word of a message", async () => {
