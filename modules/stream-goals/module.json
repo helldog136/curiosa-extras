@@ -5,7 +5,7 @@
     "en": "Live goals",
     "fr": "Objectifs du live"
   },
-  "version": "1.1.1",
+  "version": "1.2.0",
   "minCore": "0.30.0",
   "description": {
     "en": "A goal bar and a subathon whose time grows with each sub, bits or follow. Both follow the skin of your overlay pages.",
@@ -604,11 +604,13 @@
       ]
     }
   ],
+  "mcpCategory": "live",
   "mcp": [
     {
       "name": "goal_get",
       "readOnly": true,
       "description": "Read the goal bar: what counts (followers, paid subs or a number kept by hand), the value shown, the target (automatic or set), the reference value and when it was read, how many events were counted since, and which sources are present.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {}
@@ -618,6 +620,7 @@
       "name": "goal_set",
       "default": false,
       "description": "Set the value of the goal bar by hand (the reference value of what is counted now, dated now). Use it for a goal counted by hand, or when no Twitch figure is available. The target, what counts and the title are settings: change them with maintenance_module_configure (goalTarget, goalMetric, goalLabel).",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -637,6 +640,7 @@
       "name": "goal_test",
       "default": false,
       "description": "Play a rehearsal on the overlay pages: the goal bar gains one step, or the subathon gains time, and goes back after 8 seconds. Nothing is counted.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -655,6 +659,7 @@
       "name": "subathon_get",
       "readOnly": true,
       "description": "Read the subathon: start, whether it runs, is paused or ended, the time left, the time added so far, what went beyond the cap, and the rules (seconds per sub with the factor of each tier (1, 2 and 5 unless changed), per 100 bits, per new follower, starting length, cap).",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {}
@@ -664,6 +669,7 @@
       "name": "subathon_add_time",
       "default": false,
       "description": "Add time to the running subathon by hand (a donation received elsewhere, a correction), or remove some with a negative number; never below 'ends now'. Shown on screen like an event. The start and the rules are settings (subathonStart, subathonLength, secondsPerSub, tierFactor1, tierFactor2, tierFactor3, secondsPerHundredBits, secondsPerFollow, subathonCap).",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -683,6 +689,7 @@
       "name": "subathon_pause",
       "default": false,
       "description": "Pause the subathon (the time left stands still, events still add time) or resume it.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {

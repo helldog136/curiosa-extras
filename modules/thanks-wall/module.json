@@ -6,7 +6,7 @@
     "en": "Thank-you wall",
     "fr": "Mur des remerciements"
   },
-  "version": "1.5.1",
+  "version": "1.6.0",
   "menuGroup": "community",
   "description": {
     "en": "A thank-you page for your community: cards with photos, one person in the spotlight each month. Names stay in Contacts.",
@@ -681,11 +681,13 @@
       ]
     }
   ],
+  "mcpCategory": "audience",
   "mcp": [
     {
       "name": "wall_status",
       "readOnly": true,
       "description": "State of the thank-you wall: 'state' ('ok', or 'unready' with a 'reason' when no Contacts category is chosen yet, 'absent' without Contacts, 'slow' when Contacts does not answer), the groups (number, title, Contacts category, how many people are shown, how many are hidden by the 'Do not show' category, 'truncated' when a group has more than 1000 cards and only the first 1000 are read), which category hides people, how many short messages are kept and the people in the spotlight by month (card ids only). The people themselves (names, photos) live in Contacts and are never copied here. Read only.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {}
@@ -695,6 +697,10 @@
       "name": "wall_people",
       "readOnly": true,
       "description": "The people shown in one group of the wall, 50 per page, in the order of the public page: contactId (the id of the card in Contacts), shown name and short message if any. Use it to find who is on the wall and to get the contactId for message_set or honor_set. People hidden by the 'Do not show' category are not listed. Read only.",
+      "default": false,
+      "level": "manage",
+      "category": "people",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -716,6 +722,7 @@
     {
       "name": "message_set",
       "description": "Write (or replace) the short thank-you message shown on a person's card, 160 characters at most, in one language. Only the message is stored here, tied to the card id; the card itself is never created or changed (use the Contacts tools to find the contactId). Shown publicly on the wall as soon as the person is on it.",
+      "right": "messages.edit",
       "input": {
         "type": "object",
         "required": [
@@ -746,6 +753,7 @@
       "destructive": true,
       "default": false,
       "description": "Remove the short message of a person (all languages, or just 'locale' if given). Cannot be undone. The card in Contacts is not touched.",
+      "right": "messages.edit",
       "input": {
         "type": "object",
         "required": [
@@ -768,6 +776,7 @@
     {
       "name": "honor_set",
       "description": "Put a person in the spotlight for a month (this month or one of the next eleven; one person per month, replacing any earlier choice for that month), with an optional word on why (300 characters at most). Shown publicly on the wall during that month. Only the card id and the word are stored here (use the Contacts tools to find the contactId).",
+      "right": "messages.edit",
       "input": {
         "type": "object",
         "required": [
@@ -802,6 +811,7 @@
       "destructive": true,
       "default": false,
       "description": "Remove the spotlight chosen for a month. Cannot be undone.",
+      "right": "messages.edit",
       "input": {
         "type": "object",
         "required": [

@@ -101,7 +101,7 @@ test("schemas: kind and tech are in cv_row_add and cv_row_update; descriptions m
   assert.deepEqual([pub.right, pub.readOnly, pub.default, pub.destructive], ["open", undefined, undefined, true], "never granted by default; marked destructive because the core requires it of a tool that publishes (module:check, mcp.safety), which also keeps it out of every starting profile");
   assert.match(pub.description, /recomputed/);
   assert.match(manifest.i18n.fr["mcp.cv_row_publish"], /recalculés/);
-  assert.equal(manifest.version, "0.5.0");
+  assert.equal(manifest.version, "0.5.1");
 });
 
 test("what the manifest says about approval: no key the core would not know (core side: the request flow is not reachable from a module)", () => {

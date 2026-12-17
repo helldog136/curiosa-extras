@@ -6,7 +6,7 @@
     "en": "Supporters",
     "fr": "Soutiens"
   },
-  "version": "1.4.0",
+  "version": "1.5.0",
   "menuGroup": "community",
   "description": {
     "en": "Thank your supporters from a patronage platform. The public page only shows the nicknames they accepted.",
@@ -378,11 +378,13 @@
       }
     }
   ],
+  "mcpCategory": "partners",
   "mcp": [
     {
       "name": "supporters_status",
       "readOnly": true,
       "description": "State of the supporters module: platform ('provider'), whether it is set up ('state': 'ok', 'setup' when a key or step is missing, 'down' when the platform did not answer last time, with 'reason'), counts (active, ended, filed in Contacts, waiting for an agreement, nicknames waiting for approval, nicknames shown), last refresh time and the tiers (platform name, public label chosen by the owner, rank; never an amount). Read only.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {}
@@ -392,6 +394,10 @@
       "name": "supporters_list",
       "readOnly": true,
       "description": "List supporters, 50 per page. For each: pid (the id used by the other tools), platform, tier names, active or ended, 'consent' ('none', 'pending' = waiting for the owner's approval, 'approved'), 'hidden', 'filed' and contactId when filed in Contacts. The platform name is given only while the person is NOT yet filed in Contacts (afterwards it lives in Contacts only). Never an amount or an e-mail address. Read only.",
+      "default": false,
+      "level": "manage",
+      "category": "people",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -418,6 +424,7 @@
     {
       "name": "supporters_refresh",
       "description": "Ask the platform for the member list now (Patreon only; other platforms push or import). Updates the supporters; shows nothing publicly by itself. Returns the result and counts.",
+      "right": "people.manage",
       "input": {
         "type": "object",
         "properties": {}
@@ -426,6 +433,7 @@
     {
       "name": "supporters_tier_label",
       "description": "Set the public label of a tier (the only words about tiers that visitors see), in one language; empty text removes it. Never use an amount in a label. Use supporters_status to see the tier keys.",
+      "right": "labels.edit",
       "input": {
         "type": "object",
         "required": [
@@ -454,6 +462,7 @@
     {
       "name": "supporters_approve",
       "description": "Approve (or refuse) the nickname a person agreed to show. Only a nickname the person chose themselves on their personal link can be approved; nothing can be shown without it. Refusing hides the nickname.",
+      "right": "people.manage",
       "input": {
         "type": "object",
         "required": [
@@ -475,6 +484,7 @@
     {
       "name": "supporters_hide",
       "description": "Hide a supporter from the public page, or show them again (they can only be shown if they gave their agreement and it is approved).",
+      "right": "people.manage",
       "input": {
         "type": "object",
         "required": [
@@ -496,6 +506,7 @@
     {
       "name": "supporters_consent_link",
       "description": "Create (or show again) the personal link a supporter opens to agree, or refuse, to appear on the public page. The owner sends it to the person directly. Returns the path of the link. Creating a new one makes the previous link stop working.",
+      "right": "people.manage",
       "input": {
         "type": "object",
         "required": [
@@ -517,6 +528,8 @@
     {
       "name": "supporters_file_contacts",
       "description": "File the supporters who are not yet in Contacts into the chosen category (up to 100 at a time), creating or completing cards. Writes to the address book: grant it only if you want that. The platform name is then dropped from this module.",
+      "category": "people",
+      "right": "contacts.file",
       "input": {
         "type": "object",
         "properties": {}
@@ -527,6 +540,8 @@
       "destructive": true,
       "default": false,
       "description": "Forget a supporter: removes everything this module keeps about the person (agreement included). The card in Contacts, if any, is not touched. Cannot be undone; the person comes back at the next refresh or gift if still active.",
+      "category": "people",
+      "right": "people.manage",
       "input": {
         "type": "object",
         "required": [

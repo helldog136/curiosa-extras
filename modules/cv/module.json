@@ -5,7 +5,7 @@
     "en": "Curriculum vitae",
     "fr": "Curriculum vitae"
   },
-  "version": "0.5.0",
+  "version": "0.5.1",
   "minCore": "0.53.0",
   "description": {
     "en": "A résumé page with your name, job, chosen contact details, experience, education, skills, and print or save as PDF.",
@@ -125,6 +125,7 @@
       ]
     }
   ],
+  "mcpCategory": "content",
   "mcp": [
     {
       "name": "cv_read",

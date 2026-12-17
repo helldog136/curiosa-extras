@@ -54,4 +54,5 @@ jobs:
       - run: node scripts/build-index.mjs --check
       - run: node scripts/showcase-check.mjs
       - run: node scripts/test.mjs
-        env: { CURIOSA_DIR: core, HOT_UPDATE_REQUIRE_HISTORY: "1" }
+        # CURIOSA_CORE_CHANNEL: which core this job tests (tests/mcp-rights.test.mjs: on "dev" the core's people list is mandatory)
+        env: { CURIOSA_DIR: core, CURIOSA_CORE_CHANNEL: "${{ matrix.core }}", HOT_UPDATE_REQUIRE_HISTORY: "1" }

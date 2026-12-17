@@ -5,7 +5,7 @@
     "fr": "Participation",
     "en": "Audience"
   },
-  "version": "1.12.3",
+  "version": "1.13.0",
   "menuGroup": "community",
   "minCore": "0.11.0",
   "description": {
@@ -295,11 +295,13 @@
       }
     }
   ],
+  "mcpCategory": "audience",
   "mcp": [
     {
       "name": "audience_rooms",
       "readOnly": true,
       "description": "List the rooms (spaces where people take part) with the number of participants and the last activity.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {}
@@ -309,6 +311,10 @@
       "name": "audience_journal",
       "readOnly": true,
       "description": "Read the latest lines of the audit journal: who decided what and when (remote control presses, mutes, rooms cleared, round winners).",
+      "default": false,
+      "level": "manage",
+      "category": "people",
+      "right": "moderate",
       "input": {
         "type": "object",
         "properties": {
@@ -324,6 +330,7 @@
     {
       "name": "audience_mute",
       "description": "Mute or unmute one person in a room, found by nickname. A muted person stays in the room but cannot vote or change nickname.",
+      "right": "moderate",
       "input": {
         "type": "object",
         "required": [
@@ -353,6 +360,7 @@
       "destructive": true,
       "default": false,
       "description": "Clear a room: everyone in it is forgotten and must join again. Cannot be undone.",
+      "right": "moderate",
       "input": {
         "type": "object",
         "required": [
@@ -371,6 +379,10 @@
       "name": "draw_status",
       "readOnly": true,
       "description": "Read the state of the prize draw: open, closed or drawn, its title, chat keyword, how many people signed up, when it closes, the people drawn and the last draws. Never lists everyone who signed up.",
+      "default": false,
+      "level": "manage",
+      "category": "people",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {}
@@ -379,6 +391,7 @@
     {
       "name": "draw_open",
       "description": "Open a new prize draw (it must not already be open). People can sign up with the chat keyword and/or on the site page. The previous draw goes to the history.",
+      "right": "draw.manage",
       "input": {
         "type": "object",
         "required": [
@@ -426,6 +439,7 @@
     {
       "name": "draw_close",
       "description": "Close the prize draw now: nobody can sign up any more. The list stays available to draw from until 24 hours after closing.",
+      "right": "draw.manage",
       "input": {
         "type": "object",
         "properties": {}
@@ -434,6 +448,7 @@
     {
       "name": "draw_pick",
       "description": "Draw one or more people at random from those signed up (equal chance, people already drawn are left out). The result shows on the stream screen for 20 seconds and cannot be undone: ask the person first.",
+      "right": "draw.manage",
       "input": {
         "type": "object",
         "properties": {

@@ -450,6 +450,6 @@ test("texts: the week's sentences exist in French and English with the same {var
   assert.deepEqual([fr.ui_week_range_7, fr.ui_week_range_this, fr.ui_week_range_next, fr.ui_week_range_of], ["Les 7 prochains jours", "Cette semaine", "La semaine prochaine", "La semaine du…"]);
   assert.deepEqual([en.ui_week_range_7, en.ui_week_range_this, en.ui_week_range_next, en.ui_week_range_of], ["Next 7 days", "This week", "Next week", "Week of…"]);
   assert.ok(!("ui_week_start" in en) && !("ui_week_start_hint" in en) && !("ui_week_start" in fr), "the old first-day field is gone");
-  assert.equal(manifest.version, "2.16.0"); assert.equal(manifest.minCore, "0.6.7", "the minimum core does not move");
+  assert.equal(manifest.version, "2.17.0"); assert.equal(manifest.minCore, "0.6.7", "the minimum core does not move");
   assert.ok(manifest.description.en.split(/\s+/).length <= 20 && manifest.description.fr.split(/\s+/).length <= 20);
 });

@@ -14,7 +14,7 @@ const act = (w, name, v) => A.actions[name](w.ctx, v);
 const withWord = async (o = {}) => { const w = world({ locale: "en", services: svc(), ...o }); const r = await act(w, "createWord", { words: "quoi, koi", text: "Feur", role: "everyone" }); assert.ok(r.ok, JSON.stringify(r)); return w; };
 
 test("manifest: 1.17.0, optional alerts.show, the valve of 6 answers per minute (a fixed value since 1.28.0), FR/EN parity", async () => {
-  assert.equal(manifest.version, "1.28.0");
+  assert.equal(manifest.version, "1.29.0");
   assert.deepEqual(manifest.requires.find((r) => r.service === "alerts.show"), { service: "alerts.show", min: 1, optional: true });
   assert.equal(manifest.settings.find((x) => x.key === "wordsPerMinute"), undefined); assert.ok(manifest.legacySettings.some((x) => x.key === "wordsPerMinute"));
   assert.equal((await import("../modules/twitch-bot/settings.mjs")).FIXED.wordsPerMinute, 6);

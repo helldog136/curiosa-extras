@@ -6,7 +6,7 @@
     "fr": "Annuaire",
     "en": "Directory"
   },
-  "version": "1.3.0",
+  "version": "1.4.0",
   "menuGroup": "content",
   "description": {
     "fr": "Une vitrine publique de vos membres, artistes ou partenaires, et de votre équipe : on cherche par nom, on filtre par catégorie, on ouvre une fiche, on imprime ou on télécharge la liste. Les personnes viennent de Contacts, rien n'est à retaper.",
@@ -510,11 +510,13 @@
       }
     }
   ],
+  "mcpCategory": "partners",
   "mcp": [
     {
       "name": "directory_status",
       "readOnly": true,
       "description": "State of the public directory: 'state' ('ok', or 'unready' when no public category is chosen yet, 'absent' without Contacts, 'slow' when Contacts does not answer), how many people are shown, the team size, how many people Contacts hides ('Do not show'), how many are hidden here, how many lack the optional consent category, how many are on the map, and the public categories with their people count. Public data only. Read only.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {}
@@ -524,6 +526,7 @@
       "name": "directory_categories",
       "readOnly": true,
       "description": "The public categories of the directory (slug to use as a filter, public label, number of people). Read only.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {}
@@ -533,6 +536,7 @@
       "name": "directory_search",
       "readOnly": true,
       "description": "Search the PUBLIC directory like a visitor: by name (accents ignored), by one or more categories (any of them), with a sort ('az', 'new' or 'mix') and a cursor for the next page. Returns only public fields (shown name, role in the team, city, categories, page address). Read only.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -575,6 +579,7 @@
       "name": "directory_person",
       "readOnly": true,
       "description": "One public profile by its slug (from directory_search): shown name, role, city, categories, short presentation and public links, exactly what a visitor sees. Read only.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -593,6 +598,7 @@
       "name": "directory_team",
       "readOnly": true,
       "description": "The team section in the owner's order, with each person's public title. Public data only. Read only.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {}

@@ -5,7 +5,7 @@
     "en": "Game suggestions",
     "fr": "Suggestions de jeux"
   },
-  "version": "1.11.4",
+  "version": "1.12.0",
   "menuGroup": "community",
   "minCore": "0.11.0",
   "description": {
@@ -237,11 +237,16 @@
       ]
     }
   ],
+  "mcpCategory": "audience",
   "mcp": [
     {
       "name": "game_suggestions_list",
       "readOnly": true,
       "description": "List game suggestions, newest first. Optional filter by status.",
+      "default": false,
+      "level": "manage",
+      "category": "people",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -269,6 +274,7 @@
     {
       "name": "game_suggestions_add",
       "description": "Add one or several games to the list (50 at most at a time), as the site's administration would. Default status: already_played. A title already in the list is refused and nothing is added. The cover is looked up automatically.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -314,6 +320,7 @@
     {
       "name": "game_suggestions_set_status",
       "description": "Change the status of a game suggestion.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
