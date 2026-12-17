@@ -399,7 +399,7 @@ test("1.23.0: the accent colour, the seconds on screen and the pause between two
     assert.deepEqual([s.rare, s.advanced], [true, undefined], k);
     assert.ok(manifest.places.find((p) => p.id === place).settings.includes(k), k);
   }
-  assert.equal(manifest.version, "1.24.0");
+  assert.equal(manifest.version, "1.24.1");
 });
 
 test("R33: in the three states of the listening, no filled form, no sentence about what is absent, an empty journal is one sentence and its one action", async () => {

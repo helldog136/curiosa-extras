@@ -6,7 +6,7 @@
     "en": "Game covers",
     "fr": "Jaquettes de jeux"
   },
-  "version": "1.7.0",
+  "version": "1.7.1",
   "description": {
     "en": "Finds the cover of your video games, even when one source is down.",
     "fr": "Trouve la jaquette de vos jeux vidéo, même quand une source est en panne."
@@ -248,6 +248,7 @@
   "mcp": [
     {
       "name": "rawg_covers_to_check",
+      "label": { "en": "List the covers to check", "fr": "Voir les jaquettes à vérifier" },
       "readOnly": true,
       "description": "Lists the game titles whose cover is doubtful (the game found is not an almost identical title, or two games looked as good), the 100 most recent first. Each has: title (as asked by a module), foundGame, source (rawg, twitch or steam), rawgId (RAWG only), coverUrl (the source's address, for information), candidates (how many games were proposed) and checkedAt. Pass \"title\" to also get up to 6 candidate games per source to choose from (source, gameId, rawgId for RAWG, name, year, platforms, coverUrl); it asks each available source once. The owner fixes titles in the Game covers module; with the right to, you can use rawg_cover_set. No key is ever shown.",
       "right": "open",
@@ -269,6 +270,7 @@
     },
     {
       "name": "rawg_covers_list",
+      "label": { "en": "List the kept covers", "fr": "Voir les jaquettes gardées" },
       "readOnly": true,
       "description": "Lists the covers the module keeps, newest first: the ones the owner corrected (origin \"corrected\"), the games left without a cover (\"none\") and the covers the site found by itself (\"auto\", at most 1000 kept, doubtful or not). Each has: title, origin, game (name, may be empty), source (rawg, twitch or steam; null when none), coverUrl (the source's address, for information, or null) and at. Optional filters: \"search\" (words of the title) and \"origin\"; 50 per call by default (100 at most), with \"total\" for the whole list. Nothing is changed and no key is ever shown. To change or forget one, ask the owner, or use rawg_cover_set with their consent.",
       "right": "open",
@@ -300,6 +302,7 @@
     },
     {
       "name": "rawg_cover_set",
+      "label": { "en": "Set a game cover", "fr": "Choisir la jaquette d'un jeu" },
       "default": false,
       "description": "Saves the right cover for one game title, for the whole site (modules get it at once). Pass \"title\" and exactly ONE of: rawgId (the right RAWG game), gameId with source (\"twitch\" or \"steam\"; the right game chosen among the candidates of rawg_covers_to_check), none=true (no cover for this title), imageUrl (an https://media.rawg.io/media/... picture), forget=true (remove the saved correction). The picture comes from the source's own answer and is copied onto the site; no other address is ever used. At most 1000 corrections are kept. Changes the pictures visitors see: ask the owner before using it.",
       "right": "fix",

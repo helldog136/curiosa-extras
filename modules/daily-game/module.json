@@ -5,7 +5,7 @@
     "fr": "Jeu du jour",
     "en": "Daily game"
   },
-  "version": "1.4.0",
+  "version": "1.4.1",
   "menuGroup": "community",
   "minCore": "0.6.0",
   "description": {
@@ -643,6 +643,7 @@
   "mcp": [
     {
       "name": "daily_questions_list",
+      "label": { "en": "List the questions", "fr": "Voir les questions" },
       "readOnly": true,
       "description": "List the questions of the daily game bank (published and drafts), with category, level, planned date and languages, plus today's question id and how many days of questions are left. Use it before adding a question so that you never duplicate one. Right answers are only returned with full=true. Paginated: pass 'next' as 'cursor' to continue.",
       "right": "open",
@@ -678,6 +679,7 @@
     },
     {
       "name": "daily_question_add",
+      "label": { "en": "Add a draft question", "fr": "Ajouter une question en brouillon" },
       "description": "Add a DRAFT quiz question to the daily game bank. It is never published: it stays invisible and out of the daily rotation until the site team reads it and publishes it from the administration. Give the question (300 characters at most), 2 to 4 different answers (120 characters at most each), the number of the right answer (1 to 4) and, if you can, a short factual explanation shown after the answer. Do not invent facts you do not know.",
       "right": "edit",
       "input": {

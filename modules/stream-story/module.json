@@ -6,7 +6,7 @@
     "en": "Announcement story",
     "fr": "Story d'annonce"
   },
-  "version": "2.17.0",
+  "version": "2.17.1",
   "menuGroup": "tools",
   "platform": "instagram",
   "description": {
@@ -278,6 +278,7 @@
   "mcp": [
     {
       "name": "story_models",
+      "label": { "en": "List the video models", "fr": "Voir les modèles de vidéo" },
       "readOnly": true,
       "description": "The video models the owner saved for the announcement story (a model = a style, a format, a length, the elements to show, a sentence and guest streamers (people from the owner's Contacts, or typed in for one video), saved under a name). Use it before story_prepare to reuse a model by its name. Read only.",
       "right": "open",
@@ -288,6 +289,7 @@
     },
     {
       "name": "story_next_streams",
+      "label": { "en": "List the next streams", "fr": "Voir les prochains streams" },
       "readOnly": true,
       "description": "The next streams found in the owner's calendar (up to 8): a 'key' (to give to story_prepare), the title, the start (UTC, ISO 8601), whether it is a whole-day event, the games and the time zone when known. 'state' is 'ok', 'empty' (no calendar installed, or nothing planned) or 'slow' (the calendar did not answer in time). Calendar only: for every kind of upcoming event (scheduled YouTube videos, Twitch schedule…) use story_events. Read only.",
       "right": "open",
@@ -298,6 +300,7 @@
     },
     {
       "name": "story_events",
+      "label": { "en": "List the upcoming events", "fr": "Voir les événements à venir" },
       "readOnly": true,
       "description": "The upcoming events the owner can make a story for, from ALL active sources (the calendar, scheduled YouTube videos and premieres, the Twitch schedule…), merged, without duplicates, sorted by date and time. Each event has a stable 'id' (to give to story_prepare as 'event'), title, start (UTC, ISO 8601), whole-day flag, time zone when known, type (stream, live, premiere, video, event), source and link. Pages of up to 50 ('next' is the cursor for the following page, at most 200 events in all); 'q' searches the titles and games; 'source' keeps one source. 'sources' says which sources answered ('ok'), need setting up ('setup') or did not answer ('down'). 'state' is 'ok', 'empty' (nothing planned) or 'slow' (no source answered). Read only.",
       "right": "open",
@@ -330,6 +333,7 @@
     },
     {
       "name": "story_week",
+      "label": { "en": "Read the week's story", "fr": "Lire la story de la semaine" },
       "readOnly": true,
       "description": "What the week's story would list: the events of 7 days (chosen by 'range', the next 7 days by default) from ALL active sources, sorted by day and time, as the video shows them: 'events' (at most 'rowsPerVideo' = 8), 'more' (how many do not fit), and, for a busy week, 'parts' (whole days, one video each, to give to story_prepare as 'weekPart'). 'state' is 'ok', 'empty' (nothing planned: no video can be made) or 'slow' (no source answered). Read only.",
       "right": "open",
@@ -356,6 +360,7 @@
     },
     {
       "name": "style_variants_list",
+      "label": { "en": "List my styles", "fr": "Voir mes styles" },
       "readOnly": true,
       "description": "The owner's saved style variants (\"My styles\"): a name, a base style among the fourteen, optional colours (accent, accent2, background, text as #rrggbb) and a font (site, sans, serif, mono). Use it before style_variant_create to avoid a name that exists, or to pick one for story_prepare. Read only.",
       "right": "open",
@@ -366,6 +371,7 @@
     },
     {
       "name": "story_prepare",
+      "label": { "en": "Prepare a story video", "fr": "Préparer une vidéo de story" },
       "default": false,
       "description": "Prepares an announcement story video for the owner and returns a LINK to the admin page with everything already filled in. Nothing is generated or published: the owner opens the link while signed in, checks the animated preview, clicks 'Generate the video' and saves the file (the video can only be made in a browser). Start from a saved model (story_models) and/or give settings. The event is chosen with 'event' (an id from story_events, any source), or the stream with 'stream' ('next' by default, or a key from story_next_streams), or hand-written (streamTitle + streamDate [+ streamTime]); give only one of the three. Writes only a preparation that expires after 7 days. All values are checked; an invalid one is refused with an explanation. 'variant' picks one of the owner's saved style variants. kind 'week' = the week's schedule (7 days: 'range', 'date'; see story_week) instead of one event: give none of event/stream/hand-written; a week with no event is refused.",
       "right": "open",
@@ -520,6 +526,7 @@
     },
     {
       "name": "style_variant_create",
+      "label": { "en": "Create a style", "fr": "Créer un style" },
       "default": false,
       "description": "Create a style variant: the same animation as one of the fourteen styles, with its own colours and font, saved under a name so it shows as a card in the style step of the announcement story. 'style' is the base style. Colours must be #rrggbb or #rgb; a colour that would be hard to read is adjusted automatically and listed in 'adjusted'. At most 30 variants; names must be different. The owner can change or delete it in the administration (My styles tab). It cannot delete anything and cannot make a video.",
       "right": "open",
@@ -590,6 +597,7 @@
     },
     {
       "name": "style_variant_update",
+      "label": { "en": "Change a style", "fr": "Modifier un style" },
       "default": false,
       "description": "Change a saved style variant, found by its name or identifier (see style_variants_list). Only the fields you give change; an empty text for a colour removes that colour. Same rules as for creation (colours, adjustment, unique names). Videos and models that use the variant keep working. It cannot delete anything.",
       "right": "open",

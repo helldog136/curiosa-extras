@@ -6,7 +6,7 @@
     "en": "Twitch bot",
     "fr": "Bot Twitch"
   },
-  "version": "1.29.0",
+  "version": "1.29.1",
   "adminMenu": "Réseaux.Twitch",
   "adminMenuOrder": 60,
   "platform": "twitch",
@@ -661,6 +661,7 @@
   "mcp": [
     {
       "name": "bot_commands_list",
+      "label": { "en": "List the chat commands", "fr": "Voir les commandes du chat" },
       "readOnly": true,
       "default": false,
       "description": "List the chat commands of the Twitch bot: custom, ready-made, partner and network ones, plus the command prefix and whether the emergency switch has muted the bot. For each command: kind, name, aliases, reply text (with {variables}), enabled, who may use it (everyone, subscribers, mods, owner), state (on, off, hidden when something is missing, missing when the source is gone) and the delays in seconds (null = the default). Use it to answer 'what commands does my bot have?' before changing anything. Commands with an automatic repeat also give repeatEveryMinutes, repeatMinChatLines and repeatEnabled (a repeat runs whether the stream is live or not); a command only for the timer has timerOnly true and a title. Also gives collaborationMode. Also the word triggers (kind word) and what each shows on stream (onStream, by name), plus onStreamLibrary: the names that can be chosen (null without the alerts overlay).",
@@ -685,6 +686,7 @@
     },
     {
       "name": "bot_command_create",
+      "label": { "en": "Create a chat command", "fr": "Créer une commande du chat" },
       "default": false,
       "description": "Create a custom chat command. 'name' has no prefix (for 'merch' viewers type !merch). 'text' is the reply; it may contain these variables only: {followers} {jeu} {titre} {uptime} {prochain_stream} {utilisateur}, {viewers} {chaine} {heure} {date}, {cible} (first word after the command, without @), {requete} (everything after the command), {1} {2} {1:} (words after the command), {compteur} (how many times the command was used), {aleatoire a | b | c} or {aleatoire 1-100}, {calcul 2+3*4} (arithmetic only) and {urlfetch https://…} (only for websites the owner allowed in advanced settings). It cannot start with / or . or the prefix. Names must not collide with another command. The command is enabled unless 'enabled' is false. With kind 'word': give 'words' and a 'text' and/or 'onStreamPicture' or 'onStreamSound' (name unused); waits default to 30 s and 60 s.",
       "right": "open",
@@ -852,6 +854,7 @@
     },
     {
       "name": "bot_command_update",
+      "label": { "en": "Change a chat command", "fr": "Modifier une commande du chat" },
       "default": false,
       "description": "Change an existing chat command, found by its current name or alias (without the prefix): custom, ready-made, partner or network commands that are already set up. Only the fields you give change. Same rules as for creation (variables, collisions, no leading / or .). It can also enable or disable a command. It cannot delete anything and cannot send messages. It can also set the automatic repeat of the command (what used to be a timer): repeatEveryMinutes, repeatMinChatLines, repeatEnabled, clearRepeat and timerOnly (repeatWhen is ignored: a repeat runs whether the stream is live or not). It also sets what a command or word shows on stream (onStreamPicture, onStreamSound, onStreamSeconds, clearOnStream) and changes word triggers (kind 'word', words, match, answerOneTimeOutOf, alsoInCollaborationMode).",
       "right": "open",
@@ -1034,6 +1037,7 @@
     },
     {
       "name": "rewards_list",
+      "label": { "en": "List the rewards", "fr": "Voir les récompenses" },
       "readOnly": true,
       "default": false,
       "description": "List the channel point rewards created by this site on Twitch: name, cost in points, delay in seconds, help text, whether the viewer writes a message, the action it triggers (its identifier, like lumieres:rouge or chat:repondre to answer in the chat, and its readable name), and its state (active, paused, refused, gone). Also gives the maximum number of rewards and the actions that may be used, with their names. Use it before creating or changing anything.",
@@ -1045,6 +1049,7 @@
     },
     {
       "name": "reward_create",
+      "label": { "en": "Create a Twitch reward", "fr": "Créer une récompense Twitch" },
       "default": false,
       "description": "Create a REAL channel point reward on Twitch (needs a Twitch Affiliate or Partner channel). 'name' is the title viewers see (45 characters at most, unique). 'costPoints' is a whole number from 1. 'action' must be one of the actions given by rewards_list; or give 'customActionName' (for example 'Start the vacuum') to use or create a named action of your own; home actions need the Home Assistant connector. 'chatReply' is required for chat:repondre and may contain {utilisateur} and {recompense}. Refused with an explanation otherwise.",
       "right": "rewards.manage",
@@ -1102,6 +1107,7 @@
     },
     {
       "name": "reward_simulate",
+      "label": { "en": "Simulate a reward", "fr": "Simuler une récompense" },
       "default": false,
       "description": "Simulate one reward WITHOUT Twitch and without points: runs the same path as a real exchange with a fake viewer named Test. A home action is really sent to the home (lights change, voice speaks) and the result is awaited for a few seconds; a chat answer is only previewed, never sent. Refused when the home emergency switch is on. For the voice reward 'text' is required (300 characters at most). Limits: one test every 3 seconds, 30 per hour.",
       "right": "rewards.manage",
@@ -1126,6 +1132,7 @@
     },
     {
       "name": "reward_update",
+      "label": { "en": "Change a Twitch reward", "fr": "Modifier une récompense Twitch" },
       "default": false,
       "description": "Change a REAL channel point reward created by this site on Twitch, found by its current 'name' (see rewards_list). Give only what changes: 'newName', 'costPoints', 'action', 'delaySeconds', 'helpText', 'viewerWritesMessage', 'chatReply'. Same limits and explanations as reward_create. It cannot delete a reward or pause it.",
       "right": "rewards.manage",
@@ -1186,6 +1193,7 @@
     },
     {
       "name": "timers_list",
+      "label": { "en": "List the timers", "fr": "Voir les timers" },
       "readOnly": true,
       "default": false,
       "description": "List the automatic repeats of the Twitch bot (the chat timers): each one is a command the bot runs by itself. For each: name (title or command word), command, message, every how many minutes, how many chat lines at least since the last time, and whether it is enabled. A timer runs whether the stream is live or not. A timer is only checked when a chat message arrives (there is no background clock), so it needs an active chat. Same data as bot_commands_list, restricted to repeating commands.",
@@ -1197,6 +1205,7 @@
     },
     {
       "name": "timer_create",
+      "label": { "en": "Create a timer", "fr": "Créer un timer" },
       "default": false,
       "description": "Create a chat timer: a message the bot writes in the chat by itself (it creates a command that only the timer can run; to repeat an existing command, use bot_command_update with repeatEveryMinutes). 'text' may use the same variables as a custom command (the person typing is replaced by 'everyone'); it cannot start with / or . or the prefix and is cut at 450 characters. At most 20 timers. Refused with an explanation otherwise.",
       "right": "timers.manage",
@@ -1261,6 +1270,7 @@
     },
     {
       "name": "timer_update",
+      "label": { "en": "Change a timer", "fr": "Modifier un timer" },
       "default": false,
       "description": "Change a chat timer, found by its current name. Only the fields you give change. Same rules as for creation. It can also enable or disable the timer. It cannot delete anything and cannot send a message.",
       "right": "timers.manage",
@@ -1329,6 +1339,7 @@
     },
     {
       "name": "collaboration_mode_set",
+      "label": { "en": "Turn collaboration mode on or off", "fr": "Activer ou couper le mode collaboration" },
       "default": false,
       "description": "Switch the collaboration mode of the Twitch bot on or off, for when the owner streams with other people in a shared chat and the bot should talk less on its own. While it is on, the chat timers are paused or sent one time out of 2, 3 or 5 (counted per timer) and, if asked, command delays are longer and other automatic messages are muted. Commands typed by viewers still answer. The timers choice only applies while the mode is on: set while it is off, it is saved and used at the next switch-on. 'enabled' is required; the other fields change the saved choices (the same ones as on the bot page and the remote control). It sends no message. The change is written in the site history as made by the assistant. The state is in bot_commands_list (collaborationMode).",
       "right": "open",

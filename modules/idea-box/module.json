@@ -5,7 +5,7 @@
     "fr": "Boîte à idées",
     "en": "Idea box"
   },
-  "version": "1.2.0",
+  "version": "1.2.1",
   "menuGroup": "community",
   "minCore": "0.6.0",
   "description": {
@@ -307,6 +307,7 @@
   "mcp": [
     {
       "name": "idea_box_list",
+      "label": { "en": "List the ideas", "fr": "Voir les idées" },
       "readOnly": true,
       "description": "List the ideas, newest first. Optional filter: a moderation state (pending, published, hidden, refused), a status of published ideas (proposed, studied, planned, done, dismissed) or all.",
       "default": false,
@@ -343,6 +344,7 @@
     },
     {
       "name": "idea_box_set_status",
+      "label": { "en": "Change an idea state", "fr": "Changer l'état d'une idée" },
       "description": "Change the status of an idea (proposed, studied, planned, done, dismissed) and optionally give the short public reply shown under it (280 characters at most).",
       "right": "ideas.moderate",
       "input": {
@@ -378,6 +380,7 @@
     },
     {
       "name": "idea_box_moderate",
+      "label": { "en": "Publish, hide or refuse an idea", "fr": "Publier, masquer ou refuser une idée" },
       "description": "Publish an idea waiting for review, take a published idea off the page (hide), or refuse it. Nothing is deleted: a refused idea is erased by the module after the delay set in its settings.",
       "right": "ideas.moderate",
       "input": {

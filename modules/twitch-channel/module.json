@@ -6,7 +6,7 @@
     "en": "My Twitch channel",
     "fr": "Ma Chaîne Twitch"
   },
-  "version": "2.7.0",
+  "version": "2.7.1",
   "adminMenu": "Réseaux.Twitch",
   "adminMenuOrder": 20,
   "platform": "twitch",
@@ -452,6 +452,7 @@
   "mcp": [
     {
       "name": "twitch_streams",
+      "label": { "en": "List the past lives", "fr": "Voir les lives passés" },
       "readOnly": true,
       "default": false,
       "description": "Lives of this Twitch channel measured by the site itself (Twitch gives no history: measures start the day tracking was switched on). One entry per live, most recent first: start, end, duration in minutes, peak viewers, average viewers (weighted by time), viewerHours (hours watched by the audience), followers gained during the live (null if the channel is not connected), games played with the same figures per game, and 'approximate' when a measurement gap or a restart of the site makes the figures less precise. Use it for 'how did my last streams go?'. An empty answer says since when the site measures.",
@@ -481,6 +482,7 @@
     },
     {
       "name": "twitch_games",
+      "label": { "en": "Rank the games", "fr": "Classer les jeux" },
       "readOnly": true,
       "default": false,
       "description": "Games ranked by what they bring on this Twitch channel, over a period: number of lives, hours live, average and peak viewers, viewerHours, followers gained and followers gained per live hour. Sorted by followers per hour by default. Use it for 'which game makes me gain the most followers?'. followersPerHour needs the channel to be connected and at least 1 hour of live time on the game. Measures exist only since tracking was switched on.",
@@ -522,6 +524,7 @@
     },
     {
       "name": "twitch_videos",
+      "label": { "en": "List the videos", "fr": "Voir les vidéos" },
       "readOnly": true,
       "default": false,
       "description": "Videos of this Twitch channel with their view counts: replays (archive), highlights, uploads, or clips (type 'clip'; 'all' means the three kinds of videos, not clips). Title, date, duration in minutes, views, url. Sorted by views by default; 300 videos and 100 clips at most; refreshed every 30 minutes (viewsAsOf says when). Use it for 'which of my videos are the most viewed?'.",

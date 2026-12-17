@@ -5,7 +5,7 @@
     "en": "Alerts overlay (OBS)",
     "fr": "Overlay alertes (OBS)"
   },
-  "version": "1.24.0",
+  "version": "1.24.1",
   "adminMenu": "Réseaux.Twitch",
   "adminMenuOrder": 50,
   "minCore": "0.36.0",
@@ -1414,6 +1414,10 @@
   "mcp": [
     {
       "name": "alert_templates_get",
+      "label": {
+        "en": "Read the alert texts",
+        "fr": "Lire les textes des alertes"
+      },
       "readOnly": true,
       "default": false,
       "description": "Read how the Twitch alerts of the overlay are written. For each type (follow, sub, resub, gift, cheer, raid, online, offline, hype, redeem) whether it is on, its text template (null = the default sentence), its duration in seconds (null = the module default) and its minimum (bits, gifted subs, viewers or points; null = none), its sound and animation, whether a picture is set (and, when a reaction holds several pictures or videos, how many and the pick rule: random or rotate), the words a template may use (name, count, amount, tier, months, viewers, level, title, text, total, each written between braces in a text), and the state of the queue (paused, held alerts).",
@@ -1425,6 +1429,10 @@
     },
     {
       "name": "voice_moderation_get",
+      "label": {
+        "en": "Read the voice and moderation",
+        "fr": "Lire la voix et la modération"
+      },
       "readOnly": true,
       "default": false,
       "description": "Read the voice (text to speech) and moderation settings of the Twitch alerts: whether the voice is on or muted, its voice, language, rate, pitch, volume, maximum length and whether the name is read; what each type shows and reads; the moderation choices (hold the whole alert or only hide the text, links, capital letters, repeats, number of blocked words); and the texts waiting for a decision, with their id, type, name, reason and text. The voice is the browser's: pageReport says whether the overlay page reported support and how many voices it sees.",
@@ -1436,6 +1444,10 @@
     },
     {
       "name": "voice_moderation_update",
+      "label": {
+        "en": "Change the voice and moderation",
+        "fr": "Modifier la voix et la modération"
+      },
       "default": false,
       "description": "Change the voice and the basic moderation of the Twitch alerts. Voice: on, voice (name of a voice), language (for example en or fr), rate 0.5 to 2, pitch 0 to 2, volume 0 to 100, maxCharacters 20 to 300, readName. Moderation: holdWholeAlert (true = an alert with a refused text waits for a decision, false = it shows without the text), blockLinks, blockCaps, blockRepeats, blockedWords (list of words, any case or accent). The word list is empty by default. This is basic moderation, not a replacement for Twitch AutoMod. Nothing is sent to the screen.",
       "right": "open",
@@ -1501,6 +1513,10 @@
     },
     {
       "name": "held_text_decide",
+      "label": {
+        "en": "Decide on a held viewer text",
+        "fr": "Décider d'un texte retenu"
+      },
       "default": false,
       "description": "Decide on a viewer text that the moderation hid or held: accept (the alert is shown again with its text, and read if the voice is on) or dismiss (the text stays hidden; a held alert then shows without it). Use an id from voice_moderation_get. Nothing is deleted.",
       "right": "open",
@@ -1527,6 +1543,10 @@
     },
     {
       "name": "alert_template_update",
+      "label": {
+        "en": "Change one alert type",
+        "fr": "Modifier un type d'alerte"
+      },
       "default": false,
       "description": "Change one type of Twitch alert. You can switch it on or off (enabled), set its text (text: plain words with the words between braces listed by alert_templates_get; an empty text restores the default sentence), its duration (durationSeconds 2 to 60, 0 = default) its minimum (minimum: bits, gifted subs, viewers or points, 0 = none; only for cheer, gift, raid, redeem), its sound (sound: none, chime, bell, pop, fanfare; heard only if sounds are switched on) or how it enters (animation: default, slide, slideLeft, slideRight, slideTop, slideBottom, fade, jiggle, pop, none). Unknown words in a text are refused with an explanation. Nothing is deleted and nothing is sent to the screen.",
       "right": "open",
@@ -1598,6 +1618,10 @@
     },
     {
       "name": "reaction_media_upload_begin",
+      "label": {
+        "en": "Start adding a media file",
+        "fr": "Commencer l'ajout d'un média"
+      },
       "uploads": true,
       "description": "Starts adding a video, GIF, picture or sound you made to the media library of the alerts overlay. Give its library name, its exact size in bytes and its sha256. Accepted: webm (VP8/VP9/AV1) or mp4 (H.264, +faststart) up to 25 MB, 30 s and 1920x1080; png, jpeg, webp or gif up to 5 MB; mp3, ogg, wav, m4a or aac up to 10 MB. Returns an upload, a one-time https address to PUT the bytes (curl -T file \"address\", 8 MB per request), or the number of base64 pieces for reaction_media_upload_chunk. Then call reaction_media_upload_finish. The upload expires after 30 minutes.",
       "right": "open",
@@ -1631,6 +1655,10 @@
     },
     {
       "name": "reaction_media_upload_chunk",
+      "label": {
+        "en": "Send a piece of a media file",
+        "fr": "Envoyer un morceau d'un média"
+      },
       "uploads": true,
       "description": "Sends one base64 piece of an upload started with reaction_media_upload_begin, when you cannot use the https address. Pieces are 700000 bytes before base64 (split -b 700000), numbered from 0, sent in order; only the last one may be shorter. A piece can be sent again.",
       "right": "open",
@@ -1663,6 +1691,10 @@
     },
     {
       "name": "reaction_media_upload_finish",
+      "label": {
+        "en": "Finish adding a media file",
+        "fr": "Terminer l'ajout d'un média"
+      },
       "uploads": true,
       "description": "Finishes an upload: the site checks the size, the sha256 and the real content (format, codec, duration, size), then adds the file to the media library, marked as added by the assistant. Returns its name, id, duration, size and, for a video, whether it is transparent (WebM with alpha). Calling it again returns the same file. Use the name in reaction_set, or in a Twitch bot command (onStreamPictures).",
       "right": "open",
@@ -1688,6 +1720,10 @@
     },
     {
       "name": "reaction_media_list",
+      "label": {
+        "en": "List the media library",
+        "fr": "Voir la médiathèque"
+      },
       "readOnly": true,
       "description": "Lists the media library of the alerts overlay: name, id, kind (picture, video, sound), size, duration, dimensions and transparency when known, its poster picture, who added it (person or assistant) and which Twitch event reactions use it. Also the built-in sounds.",
       "right": "open",
@@ -1698,6 +1734,10 @@
     },
     {
       "name": "reaction_media_delete",
+      "label": {
+        "en": "Delete a media file",
+        "fr": "Supprimer un média"
+      },
       "destructive": true,
       "default": false,
       "description": "Deletes a file of the media library (by name or id) and the file itself. Refused while a Twitch event reaction uses it: remove it there first with reaction_set. A Twitch bot command that shows it stops showing it.",
@@ -1718,6 +1758,10 @@
     },
     {
       "name": "reaction_get",
+      "label": {
+        "en": "Read an event reaction",
+        "fr": "Lire la réaction à un événement"
+      },
       "readOnly": true,
       "description": "Reads the reaction of one Twitch event type on the alerts overlay: whether it is on, its pictures, GIFs and videos (by library name), the order when there are several (random or round_robin), its text, duration, sound and whether a video plays its own sound. For redeem, give reward to read the reaction of one channel point reward; without it, the reaction of all the other rewards and the list of rewards that have their own.",
       "right": "open",
@@ -1753,6 +1797,10 @@
     },
     {
       "name": "reaction_set",
+      "label": {
+        "en": "Change an event reaction",
+        "fr": "Modifier la réaction à un événement"
+      },
       "description": "Changes the reaction of one Twitch event type: media (list of library names or ids, pictures, GIFs or videos, 12 at most; an empty list goes back to text only), order (random or round_robin), text (words between braces from reaction_get), durationSeconds (0 = default, else 2 to 60), sound (off, chime, bell, pop, fanfare, or the name of a sound of the library), videoSound (true: the video plays its own sound), enabled. With type redeem and reward, it sets the reaction of that one channel point reward (enabled: whether that reward shows an alert). Only what you give changes. Nothing is shown on screen; use reaction_test.",
       "right": "open",
       "input": {
@@ -1828,6 +1876,10 @@
     },
     {
       "name": "reaction_test",
+      "label": {
+        "en": "Send a test alert",
+        "fr": "Envoyer une alerte de test"
+      },
       "description": "Sends one TEST alert of this Twitch event type to the alerts overlay pages open now (OBS or a browser), with a sample name, exactly as a real event would look. With type redeem and reward, the test shows that reward's reaction. It waits its turn in the queue. Nothing reaches Twitch.",
       "right": "open",
       "input": {
@@ -1863,6 +1915,10 @@
     },
     {
       "name": "composition_places",
+      "label": {
+        "en": "List the places for text",
+        "fr": "Voir les emplacements de texte"
+      },
       "readOnly": true,
       "description": "List where text can be placed on alert media: one place per Twitch event type (event:follow, event:sub…) and one per channel point reward that has its own reaction (event:redeem:<reward id>), with its files (address, kind picture/gif/video, width, height, durationSeconds, transparent, poster, hasComposition) and the automatic values its texts may use ({name}, {amount}…). Start here.",
       "right": "open",
@@ -1882,6 +1938,10 @@
     },
     {
       "name": "composition_get",
+      "label": {
+        "en": "Read the text on a file",
+        "fr": "Lire le texte posé sur un fichier"
+      },
       "readOnly": true,
       "description": "Read the composition (text placed on a file) of one file of one place, or a starting point when there is none, with its texts filled with examples. A composition: v 1, format, backdrop (src, fit, focus, play, sound), duration, 1 to 4 boxes (x, y, w, h in percent of the frame, size in px of a 1080-high frame, look, outline, in/out animations).",
       "right": "open",
@@ -1912,6 +1972,10 @@
     },
     {
       "name": "composition_set",
+      "label": {
+        "en": "Save the text on a file",
+        "fr": "Enregistrer le texte d'un fichier"
+      },
       "default": false,
       "description": "Save the text placed on one file of one place. composition is a JSON text. Every problem is listed at once, in plain words, and nothing is saved then. dryRun: true checks and completes it (still picture and length of a video) without saving. Look at composition_preview before saving. Off until the owner grants it.",
       "right": "open",
@@ -1952,6 +2016,10 @@
     },
     {
       "name": "composition_preview",
+      "label": {
+        "en": "Preview the text on a file",
+        "fr": "Prévisualiser le texte d'un fichier"
+      },
       "readOnly": true,
       "description": "Return an approximate PICTURE of a composition, drawn by the site (server font, still frame of a video), with per box the size reached, the lines, an overflow flag and the contrast. Either the saved one (place, src) or one you send (composition, not saved). 20 a minute. LOOK at it, adjust, try again.",
       "right": "open",
@@ -2016,6 +2084,10 @@
     },
     {
       "name": "composition_render_kit",
+      "label": {
+        "en": "Get the exact preview page",
+        "fr": "Obtenir la page d'aperçu fidèle"
+      },
       "readOnly": true,
       "description": "Return a self-contained HTML page that draws the composition exactly as OBS does (same engine), to open in YOUR OWN headless browser: it reads the files from this site, plays the video, and #t=2.5 in the address freezes a moment. Use it when the approximate picture is not enough.",
       "right": "open",
@@ -2074,6 +2146,10 @@
     },
     {
       "name": "composition_copy",
+      "label": {
+        "en": "Copy text to another file",
+        "fr": "Copier le texte sur un autre fichier"
+      },
       "default": false,
       "description": "Copy the text boxes of one placement onto another file (same place or another): the target keeps its own backdrop; between videos the playback goes along. Off until the owner grants it.",
       "right": "open",
@@ -2121,6 +2197,10 @@
     },
     {
       "name": "composition_remove",
+      "label": {
+        "en": "Remove the text from a file",
+        "fr": "Retirer le texte d'un fichier"
+      },
       "destructive": true,
       "default": false,
       "description": "Remove the text placed on one file of one place: the file then shows alone, as before. The file stays on the reaction. Never granted by default.",
@@ -2152,6 +2232,10 @@
     },
     {
       "name": "twitch_events_list",
+      "label": {
+        "en": "List the latest Twitch events",
+        "fr": "Voir les derniers événements Twitch"
+      },
       "readOnly": true,
       "default": false,
       "description": "List the latest events of the Twitch channel from the journal, newest first: follow, sub, resub, gift, cheer (bits), raid, online, offline, hype_begin, hype_progress, hype_end, redeem. Each has id, type, at (ISO date), name, and when relevant tier, months, count, amount (bits), viewers, text (the viewer's public message), level. Use it to answer 'who followed or subscribed lately?'. Test lines are left out unless includeTests is true.",
@@ -2200,6 +2284,10 @@
     },
     {
       "name": "twitch_events_status",
+      "label": {
+        "en": "Check the link with Twitch",
+        "fr": "Vérifier le lien avec Twitch"
+      },
       "readOnly": true,
       "default": false,
       "description": "Tell whether the site is really listening to Twitch: the overall state (listening, pending, need_more = a Twitch permission to give again, need_reconnect, site_private, ...), the Twitch permissions still missing, the state and last event of each type, the number of journal lines, the retention, whether the alerts overlay is installed, the health (a problem, since when, whether the owner was warned by e-mail) and the last catch-up after a gap. Use it first when the owner says 'my alerts did not show'.",
@@ -2211,6 +2299,10 @@
     },
     {
       "name": "twitch_event_replay",
+      "label": {
+        "en": "Replay or test an alert",
+        "fr": "Rejouer ou tester une alerte"
+      },
       "default": false,
       "description": "Show an alert again or test one. Give 'id' (a line of the journal, see twitch_events_list) to replay it with the same data, flagged as a replay; or 'testType' (follow, sub, resub, gift, cheer, raid, online, offline, hype, redeem) to send a realistic sample with an invented name. Works even if the type is switched off. At most 10 replays and 20 tests a minute; replaying the same line twice within 3 seconds sends it once. It writes only a flagged line of the journal; nothing is deleted.",
       "right": "open",
@@ -2243,6 +2335,10 @@
     },
     {
       "name": "twitch_events_rewards",
+      "label": {
+        "en": "List the channel point rewards",
+        "fr": "Voir les récompenses de la chaîne"
+      },
       "readOnly": true,
       "default": false,
       "description": "List the channel point rewards of the Twitch channel with their reaction on the alerts overlay: id, title, cost, whether the reward is enabled or paused on Twitch, whether it was deleted on Twitch but still has a reaction (deletedOnTwitch), whether it shows an alert (alert), whether it has its own reaction (ownReaction: files, order, sound) or shows the reaction of all the other rewards. Also the reaction of all the other rewards, and whether a new reward can be created from the admin (with the Twitch bot). Use an id or the exact title as reward in reaction_set of the alerts overlay.",
