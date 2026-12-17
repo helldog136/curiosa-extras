@@ -88,7 +88,7 @@ const ROLLOUT = {
   "stream-story": ["2.17.0", { main: "calendar.story", styles: "calendar.story.styles" }],
   "supporters": ["1.5.0", { main: "community.supporters" }],
   "telegram": ["1.2.1", { main: "networks.accounts" }],
-  "testimonials": ["1.7.0", { main: "community.reviews", share: "community.reviews.share" }],
+  "testimonials": ["1.7.1", { main: "community.reviews", share: "community.reviews.share" }],
   "thanks-wall": ["1.6.0", { wall: "community.supporters.wall" }],
   "threads": ["1.2.1", { main: "networks.accounts" }],
   "ticker-overlay": ["1.3.0", { main: "obs.overlays.ticker" }],
