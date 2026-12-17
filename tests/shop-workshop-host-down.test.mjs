@@ -342,3 +342,19 @@ test("T4-2 one method down — the workshop's screens (designadmin.workshop.mjs,
   assert.equal(await vat({ shopState: "down" }), "");
   assert.equal(await vat({ shopState: [(r) => ({ ...r, vatStatus: "charged" })] }), "charged", "up: the shop's VAT answer");
 });
+
+test("T4-2 suspended pairing (Colette N-T4-3): the visual is not read, nothing leaves, the order is not refused for a « changed » visual", async () => {
+  const { w, x } = await withOrder();
+  await Pair.suspendPairing(w.S.ctx, w.s, true);
+  const p = await Pair.getPairing(w.S.ctx, w.s);
+  assert.equal(p.state, "suspended");
+  const d = (await ND.listDesigns(w.S.ctx)).find((y) => y.role === "workshop" && y.id === x.designId);
+  const sent = w.net.sent.length;
+  assert.deepEqual(await H.host.fetchArtwork(w.S.ctx, { pairingId: w.s, path: d.artwork.path, token: x.artToken, expiresAt: x.artExpiresAt, now: Date.now() }), { ok: false, reason: "unavailable" });
+  assert.equal(await X.no.artworkAgain(w.S.ctx, x), "unavailable");
+  assert.equal(w.net.sent.filter((m) => m.url.includes("/net/artwork") || m.url.includes("/uploads/")).length, w.net.sent.slice(0, sent).filter((m) => m.url.includes("/net/artwork") || m.url.includes("/uploads/")).length, "no request for the visual");
+  const r = await X.no.accept(w.S.ctx, x);
+  assert.equal(r.ok, false);
+  assert.notEqual(r.reason, "designFile", "never refused as a changed visual");
+  assert.equal((await X.no.getNetOrder(w.S.ctx, "workshop", x.pairing, x.id)).state, "requested", "it still waits");
+});

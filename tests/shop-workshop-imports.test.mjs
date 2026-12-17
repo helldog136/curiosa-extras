@@ -4,6 +4,7 @@
 //  2. The copies: every block `// @verbatim <file>` … `// @end` of these files is, piece by piece, a verbatim copy of the shop file it names.
 //  3. The quote digest: the copy and net.mjs give the same canonical text and digest on fixed vectors (safe and unsafe integers, text, nesting), and the
 //     copy of quoteBody reads a quote as netprice.mjs does (the workshop signs through the shop, which computes the digest again: host signQuote).
+//  4. The right of the window « For other shops » (host.mjs OFFER_RIGHT) stays a right of the shop's own manifest, with its defaults (Colette N-T4-1).
 // Every name is invented.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -144,4 +145,14 @@ test("T4-2: the copy and net.mjs give the same canonical text and digest; the co
     assert.deepEqual(W.quoteBody(v), NP.quoteBody(v), JSON.stringify(v));
     if (W.quoteBody(v)) assert.equal(W.digestOf(W.quoteBody(v)), Net.digestOf(NP.quoteBody(v)));
   }
+});
+
+// ── 4. The right of the window « For other shops » (Colette N-T4-1) ──────────────────────────────────────────
+test("T4-2: OFFER_RIGHT is a right of the shop's own manifest, with its defaults (admin on, editor off, sensitive): lot T4 keeps it there", async () => {
+  const H = await import("../modules/shop/host.mjs");
+  const manifest = JSON.parse(src("module.json"));
+  const r = manifest.rights.find((x) => x.id === H.OFFER_RIGHT);
+  assert.ok(r, "declared by the shop");
+  assert.deepEqual(r.default, { admin: true, editor: false });
+  assert.equal(r.sensitive, true);
 });
