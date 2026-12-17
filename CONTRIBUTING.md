@@ -32,6 +32,7 @@ Every tool a module offers to AI assistants (`mcp` in `module.json`) declares th
 
 - Reads use `open`; a change uses the right that guards the same change in the admin, or `open` when the module has none.
 - A read that returns private data about people (names, notes, e-mails of contacts, customers, supporters, reviewers…) declares `"default": false`, `"level": "manage"` and `"category": "people"`, and is added to the closed list of `tests/mcp-rights.test.mjs`.
+- The people tools of the modules must match `PEOPLE_TOOLS` of the core (`src/core/services/mcp/categories.ts` under `CURIOSA_DIR`, or the file in `CURIOSA_CATEGORIES_FILE`), apart from `twitch_events_list` and `youtube_live_journal`. The CI job on the dev core (`CURIOSA_CORE_CHANNEL=dev`) fails on a missing file or any difference; on a published core without the file the test is skipped with a title that names that core.
 - Declaring `right` makes a tool visible to the AI accesses of a person. `node scripts/mcp-rights-snapshot.mjs` (or `--base <tag>`, `--json`) lists what becomes visible and the defaults turned off: put its summary in the pull request.
 
 ## Not yet published modules

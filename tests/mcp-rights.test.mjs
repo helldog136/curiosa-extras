@@ -8,16 +8,24 @@ import path from "node:path";
 import { grantedByDefault, snapshot } from "../scripts/mcp-rights-snapshot.mjs";
 
 /**
- * The core's closed list of people tools (core, src/core/services/mcp/categories.ts, T-095 PR 1). Read ONLY from the file named by CURIOSA_CATEGORIES_FILE, so that
- * the result never depends on which branch a local core checkout happens to have: without that variable, or when the file has no PEOPLE_TOOLS list, the comparison is skipped
- * (the CI core has no such list yet). Example: git -C ../Curiosa show origin/dev:src/core/services/mcp/categories.ts > /tmp/categories.ts && CURIOSA_CATEGORIES_FILE=/tmp/categories.ts
+ * The core's closed list of people tools (src/core/services/mcp/categories.ts, T-095). Where it is read:
+ *   - CURIOSA_CATEGORIES_FILE, when set (an override, e.g. a file taken from a core branch with `git show`);
+ *   - otherwise src/core/services/mcp/categories.ts under CURIOSA_DIR (the core the suite runs against, as in CI).
+ * MANDATORY comparison. CURIOSA_CORE_CHANNEL (set by .github/workflows/ci.yml from the matrix: "published" or "dev") tells the two CI jobs apart:
+ *   - "dev": the file and its list must exist; a missing file or any difference FAILS;
+ *   - otherwise (the published core, or a local run): a core without the file is an older core; the test is skipped EXPLICITLY, with a title and a reason that name
+ *     that core's version. As soon as the published core has the file, the comparison runs and fails on any difference there too.
  */
+const coreDir = process.env.CURIOSA_DIR ?? path.join(root, "..", "Curiosa");
+const coreVersion = (() => { try { return JSON.parse(fs.readFileSync(path.join(coreDir, "package.json"), "utf8")).version ?? "unknown"; } catch { return "unknown"; } })();
+const categoriesFile = process.env.CURIOSA_CATEGORIES_FILE || path.join(coreDir, "src/core/services/mcp/categories.ts");
+const coreChannel = process.env.CURIOSA_CORE_CHANNEL ?? "local";
 function corePeopleTools() {
-  const file = process.env.CURIOSA_CATEGORIES_FILE;
-  if (!file || !fs.existsSync(file)) return null;
-  const block = /PEOPLE_TOOLS: ReadonlySet<string> = new Set\(\[([\s\S]*?)\]\);/.exec(fs.readFileSync(file, "utf8"));
+  if (!fs.existsSync(categoriesFile)) return null;
+  const block = /PEOPLE_TOOLS: ReadonlySet<string> = new Set\(\[([\s\S]*?)\]\);/.exec(fs.readFileSync(categoriesFile, "utf8"));
   return block ? new Set([...block[1].replace(/\/\/.*$/gm, "").matchAll(/"([a-z0-9_]+)"/g)].map((x) => x[1])) : null;
 }
+const CORE_PEOPLE = corePeopleTools();
 /**
  * Exactly two module tools are ranged in people by their module only, never by the core's list: their names say a platform (Twitch, YouTube) and the core list holds
  * names that are about people whatever the module. Their module puts them in people (category "people", default off), which is what the core reads.
@@ -128,8 +136,11 @@ test("the snapshot replays the core default and reports every tool of the catalo
   for (const r of rows) assert.ok(r.rightAfter, `${r.module}.${r.tool} has a right in the snapshot`);
 });
 
-test("the people tools of the modules and the core's closed list are the same (T-095 C2)", { skip: corePeopleTools() ? false : "no core PEOPLE_TOOLS list: set CURIOSA_CATEGORIES_FILE to the core's categories.ts" }, () => {
-  const core = corePeopleTools();
+// An older core (no categories.ts) outside the dev job: an explicit skip whose reason names that core, never silent.
+const olderCore = CORE_PEOPLE === null && coreChannel !== "dev";
+test("the people tools of the modules and the core's closed list are the same (T-095 C2)", { skip: olderCore ? `SKIPPED: core ${coreVersion} (${coreChannel}) has no PEOPLE_TOOLS list in ${categoriesFile}; it predates src/core/services/mcp/categories.ts (T-095)` : false }, () => {
+  assert.ok(CORE_PEOPLE, `core ${coreVersion} (${coreChannel}): no PEOPLE_TOOLS list in ${categoriesFile}`);
+  const core = CORE_PEOPLE;
   const allModuleTools = new Set(withTools.flatMap((m) => m.mcp.map((t) => t.name)));
   const modulePeople = new Set(withTools.flatMap((m) => m.mcp.filter((t) => (t.category ?? m.mcpCategory) === "people").map((t) => t.name)));
   for (const n of PEOPLE_BY_MODULE_ONLY) assert.ok(modulePeople.has(n), `${n} is in people through its module`);
