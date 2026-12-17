@@ -124,7 +124,7 @@ test("real core: shop requires shop.workshop as optional; absent, then installed
   } finally { Wk.hooks.internal = true; }
 });
 
-test("real core: with the repository's shop manifest as it is today (no need declared yet), the core answers « undeclared » and the shop the same fixed answer", async () => {
+test("real core: with the repository's shop manifest as it is today (the optional need declared since 0.5.1), the core answers « unavailable » and the shop the same fixed answer", async () => {
   await fromRepo("shop");
   const shop = await instanceOf("shop", "boutique");
   const ctx = { api: { services: { call: (s, m, a) => Dep.callService(shop, s, m, a) } } };
@@ -132,7 +132,7 @@ test("real core: with the repository's shop manifest as it is today (no need dec
   Wk.hooks.internal = false;
   try {
     const { out, lines } = await quiet(async () => ({ direct: await Dep.callService(shop, "shop.workshop", "handle", {}), handle: await Wk.handle(ctx, p, { op: "quote.ask", body: {} }), toValidate: await Wk.count(ctx, "toValidate") }));
-    assert.deepEqual(out, { direct: { ok: false, reason: "undeclared" }, handle: Wk.NOT_A_WORKSHOP, toValidate: 0 });
+    assert.deepEqual(out, { direct: { ok: false, reason: "unavailable" }, handle: Wk.NOT_A_WORKSHOP, toValidate: 0 });
     assert.deepEqual(lines, []);
   } finally { Wk.hooks.internal = true; }
 });
