@@ -243,6 +243,9 @@
       "name": "game_suggestions_list",
       "readOnly": true,
       "description": "List game suggestions, newest first. Optional filter by status.",
+      "default": false,
+      "level": "manage",
+      "category": "people",
       "right": "open",
       "input": {
         "type": "object",

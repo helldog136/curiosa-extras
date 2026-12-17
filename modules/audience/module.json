@@ -379,6 +379,9 @@
       "name": "draw_status",
       "readOnly": true,
       "description": "Read the state of the prize draw: open, closed or drawn, its title, chat keyword, how many people signed up, when it closes, the people drawn and the last draws. Never lists everyone who signed up.",
+      "default": false,
+      "level": "manage",
+      "category": "people",
       "right": "open",
       "input": {
         "type": "object",

@@ -335,6 +335,9 @@
       "name": "ha_journal",
       "readOnly": true,
       "description": "List the latest actions viewers triggered (newest first) with their outcome and, for refusals, the reason. Never contains secrets.",
+      "default": false,
+      "level": "manage",
+      "category": "people",
       "right": "open",
       "input": {
         "type": "object",

@@ -7,6 +7,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { grantedByDefault, snapshot } from "../scripts/mcp-rights-snapshot.mjs";
 
+/** The core's closed list of people tools (core, src/core/services/mcp/categories.ts, T-095 PR 1), read from the tested core when it has one. */
+function corePeopleTools() {
+  const file = path.join(process.env.CURIOSA_DIR ?? path.join(root, "..", "Curiosa"), "src/core/services/mcp/categories.ts");
+  if (!fs.existsSync(file)) return null;
+  const block = /PEOPLE_TOOLS: ReadonlySet<string> = new Set\(\[([\s\S]*?)\]\);/.exec(fs.readFileSync(file, "utf8"));
+  return block ? new Set([...block[1].replace(/\/\/.*$/gm, "").matchAll(/"([a-z0-9_]+)"/g)].map((x) => x[1])) : null;
+}
+
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 
 /** The themes of the assistant rights (T-095 §3.1). */
@@ -16,7 +24,8 @@ const LEVELS = ["read", "prepare", "publish", "manage"];
 
 /**
  * Reads that return private data about people: names, notes or e-mail addresses of contacts, partners' people, customers, supporters, reviewers, guestbook authors,
- * pending ideas with their nickname, the moderation journal, the Twitch event journal. A closed list: a new read of this kind is added here.
+ * pending ideas with their nickname, the moderation journal, the Twitch event journal, the viewers of the Home Assistant and YouTube journals, who suggested a game,
+ * the people drawn in a prize draw, the people of the thanks wall, the questions typed by visitors. Confidentiality first: when in doubt, a read about people is in this list. A closed list: a new read of this kind is added here.
  */
 const PEOPLE_READS = {
   contacts: ["contacts_list", "contact_get", "contact_get_private"],
@@ -25,7 +34,12 @@ const PEOPLE_READS = {
   supporters: ["supporters_list"],
   testimonials: ["testimonials_list"],
   "idea-box": ["idea_box_list"],
-  audience: ["audience_journal"],
+  audience: ["audience_journal", "draw_status"],
+  "home-assistant": ["ha_journal"],
+  "youtube-live-actions": ["youtube_live_journal"],
+  "game-suggestions": ["game_suggestions_list"],
+  "thanks-wall": ["wall_people"],
+  faq: ["faq_asked_list"],
   guestbook: ["guestbook_list"],
   "alerts-overlay": ["twitch_events_list"],
 };
@@ -103,4 +117,13 @@ test("the snapshot replays the core default and reports every tool of the catalo
   const rows = snapshot("HEAD");
   assert.equal(rows.length, withTools.reduce((n, m) => n + m.mcp.length, 0));
   for (const r of rows) assert.ok(r.rightAfter, `${r.module}.${r.tool} has a right in the snapshot`);
+});
+
+test("the people tools of the modules and the core's closed list are the same (T-095 C2)", { skip: corePeopleTools() ? false : "the tested core has no PEOPLE_TOOLS list yet" }, () => {
+  const core = corePeopleTools();
+  const allModuleTools = new Set(withTools.flatMap((m) => m.mcp.map((t) => t.name)));
+  const modulePeople = new Set(withTools.flatMap((m) => m.mcp.filter((t) => (t.category ?? m.mcpCategory) === "people").map((t) => t.name)));
+  const missingInCore = [...modulePeople].filter((n) => !core.has(n)).sort();
+  const missingInModules = [...core].filter((n) => allModuleTools.has(n) && !modulePeople.has(n)).sort();   // a core-only tool (log_list) is not a module tool
+  assert.deepEqual({ missingInCore, missingInModules }, { missingInCore: [], missingInModules: [] });
 });

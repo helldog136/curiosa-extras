@@ -1259,7 +1259,8 @@ test("MCP : lecture (état, journal), écritures non accordées d'office, pas de
   assert.deepEqual(names.sort(), ["ha_journal", "ha_status", "ha_stop", "home_assistant_test"]);
   for (const m of manifest.mcp) {
     assert.ok(m.name.length <= 31 && m.description.length > 40, m.name);
-    if (m.readOnly) assert.ok(m.default !== false);
+    // T-095: the journal names the viewers who triggered an action: a read about people, off by default; the status stays on.
+    if (m.readOnly) assert.equal(m.default !== false, m.name !== "ha_journal", m.name);
     else assert.ok(!m.default && !m.destructive, `${m.name} : écriture non accordée d'office`);
   }
   assert.deepEqual(manifest.mcp.filter((m) => m.readOnly).map((m) => m.name).sort(), ["ha_journal", "ha_status"]);

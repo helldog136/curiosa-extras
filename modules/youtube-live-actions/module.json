@@ -330,6 +330,9 @@
       "name": "youtube_live_journal",
       "readOnly": true,
       "description": "The latest events handled (Super Chats, Super Stickers, memberships, !stop/!start) with the rule applied and the result. At most 50. Message texts are never kept.",
+      "default": false,
+      "level": "manage",
+      "category": "people",
       "right": "open",
       "input": {
         "type": "object",

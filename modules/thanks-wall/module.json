@@ -697,6 +697,9 @@
       "name": "wall_people",
       "readOnly": true,
       "description": "The people shown in one group of the wall, 50 per page, in the order of the public page: contactId (the id of the card in Contacts), shown name and short message if any. Use it to find who is on the wall and to get the contactId for message_set or honor_set. People hidden by the 'Do not show' category are not listed. Read only.",
+      "default": false,
+      "level": "manage",
+      "category": "people",
       "right": "open",
       "input": {
         "type": "object",

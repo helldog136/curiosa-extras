@@ -20,7 +20,10 @@ export const withoutMcpRights = (m) => {
   const { mcpCategory, ...rest } = m;
   return Array.isArray(rest.mcp) ? { ...rest, mcp: rest.mcp.map(({ right, level, category, ...t }) => t) } : rest;
 };
-const manifestRest = (m, extraPermission) => { const { version, minCore, overlayElements, previews, menuGroup, places, ...rest } = withoutMcpRights(m); return { ...rest, permissions: (rest.permissions ?? []).filter((p) => p !== extraPermission) }; };
+/** (T-095) The reads about people that the references still had on by default (game suggestions: who suggested; thanks wall: its people). */
+const PEOPLE_READS_TURNED_OFF = new Set(["game_suggestions_list", "wall_people"]);
+const withoutPeopleDefaults = (m) => (Array.isArray(m.mcp) ? { ...m, mcp: m.mcp.map((t) => { if (!PEOPLE_READS_TURNED_OFF.has(t.name)) return t; const { default: _, ...u } = t; return u; }) } : m);
+const manifestRest = (m, extraPermission) => { const { version, minCore, overlayElements, previews, menuGroup, places, ...rest } = withoutPeopleDefaults(withoutMcpRights(m)); return { ...rest, permissions: (rest.permissions ?? []).filter((p) => p !== extraPermission) }; };
 
 /** Suggestions de jeux : la page publique (tous les filtres), l'administration, les outils MCP, le vote et la suggestion, sur un jeu de données fixe. */
 export async function gamesSnapshot(root) {
