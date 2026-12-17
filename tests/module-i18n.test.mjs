@@ -22,11 +22,75 @@ const index = JSON.parse(fs.readFileSync(path.join(root, "catalogue/index.json")
 const core = path.resolve(process.env.CURIOSA_DIR ?? process.cwd());
 const EF = (en, fr) => ({ en, fr });
 
+/**
+ * The copy follows the core's DEV branch. Until the core is released, the PUBLISHED core can lack a rule that dev already has. One such delta is pinned here,
+ * exactly, with the last published core version that lacks it:
+ *   - "dev" channel and local runs: the copy equals the core's file byte for byte (no delta, ever);
+ *   - "published" channel, published core <= `lastWithout`: the copy equals the published core's file PLUS exactly these lines (inserted once, verbatim);
+ *     any other difference fails;
+ *   - "published" channel, published core > `lastWithout`: the delta is not applied any more, the comparison is byte for byte again (it self-expires).
+ * Remove an entry once a published core carries it (it is then dead: the test no longer reads it).
+ */
+const UNPUBLISHED_CORE_DELTAS = [
+  {
+    why: "core #461 (C-459-1): the short label of an MCP action, `mcp:<name>.label`, merged on the core's dev after 0.62.0",
+    lastWithout: "0.62.0",
+    lines: [
+      "  // (C-459-1) The short label of an action, read by people on the screens of assistant rights: `{ \"en\": \"…\", \"fr\": \"…\" }` like every other label.\n",
+      "  for (const t of man?.mcp ?? []) add(`mcp:${t?.name}.label`, t, \"label\");\n",
+    ],
+  },
+];
+const coreChannel = process.env.CURIOSA_CORE_CHANNEL ?? "local";
+const coreVersion = (() => { try { return JSON.parse(fs.readFileSync(path.join(core, "package.json"), "utf8")).version ?? "unknown"; } catch { return "unknown"; } })();
+const semverParts = (v) => String(v).split("-")[0].split(".").map((n) => Number.parseInt(n, 10));
+/** a <= b for "x.y.z" versions; an unreadable version is never "older" (the comparison then stays byte for byte). */
+const versionAtMost = (a, b) => {
+  const [x, y] = [semverParts(a), semverParts(b)];
+  if (x.length !== 3 || y.length !== 3 || [...x, ...y].some(Number.isNaN)) return false;
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i];
+  return true;
+};
+/** The deltas that apply to the core under test (only in the "published" channel, only for a core old enough). */
+function activeCoreDeltas(channel, version, deltas = UNPUBLISHED_CORE_DELTAS) {
+  return channel === "published" ? deltas.filter((d) => versionAtMost(version, d.lastWithout)) : [];
+}
+/** The copy without the pinned delta lines; each delta must be present exactly once, as a block, or an error names it. */
+function removeDeltas(copy, deltas) {
+  let out = copy;
+  for (const d of deltas) {
+    const block = d.lines.join("");
+    const at = out.indexOf(block);
+    if (at < 0 || out.indexOf(block, at + 1) >= 0) throw new Error(`pinned delta not found exactly once in the copy (${d.why})`);
+    out = out.slice(0, at) + out.slice(at + block.length);
+  }
+  return out;
+}
+const stripHeader = (s) => s.replace(/^\/\/ VERBATIM COPY[^\n]*\n\/\/ Change it[^\n]*\n/, "");
+
 test("the helper is a verbatim copy of the core's: one set of rules", (t) => {
   const original = path.join(core, "src/core/i18n/audit.mjs");
   if (!fs.existsSync(original)) { t.skip("an older core without src/core/i18n/audit.mjs: nothing to compare with"); return; }
-  const strip = (s) => s.replace(/^\/\/ VERBATIM COPY[^\n]*\n\/\/ Change it[^\n]*\n/, "");
-  assert.equal(strip(fs.readFileSync(path.join(root, "scripts/i18n-audit.mjs"), "utf8")), fs.readFileSync(original, "utf8"), "copy src/core/i18n/audit.mjs of the core here, unchanged");
+  const copy = stripHeader(fs.readFileSync(path.join(root, "scripts/i18n-audit.mjs"), "utf8"));
+  const deltas = activeCoreDeltas(coreChannel, coreVersion);
+  for (const d of deltas) t.diagnostic(`published core ${coreVersion}: compared after removing the pinned delta, ${d.why}; byte for byte again once a core > ${d.lastWithout} is published`);
+  assert.equal(removeDeltas(copy, deltas), fs.readFileSync(original, "utf8"), "copy src/core/i18n/audit.mjs of the core here, unchanged");
+});
+
+test("the pinned delta for the published core: applied only there, only for an old enough core, and it never hides another difference", () => {
+  assert.deepEqual(activeCoreDeltas("dev", "0.62.0"), [], "dev: always byte for byte");
+  assert.deepEqual(activeCoreDeltas("local", "0.62.0"), [], "local: always byte for byte");
+  assert.deepEqual(activeCoreDeltas("published", "0.63.0"), [], "a newer published core: byte for byte (self-expiring)");
+  assert.deepEqual(activeCoreDeltas("published", "unknown"), [], "an unreadable version: byte for byte");
+  for (const d of UNPUBLISHED_CORE_DELTAS) {
+    assert.deepEqual(activeCoreDeltas("published", d.lastWithout, [d]), [d]);
+    assert.ok(d.lines.length > 0 && d.lines.every((l) => l.endsWith("\n")), "whole lines only");
+  }
+  const delta = { why: "x", lastWithout: "0.1.0", lines: ["B\n"] };
+  assert.equal(removeDeltas("A\nB\nC\n", [delta]), "A\nC\n");
+  assert.notEqual(removeDeltas("A\nB\nC2\n", [delta]), "A\nC\n", "another change still shows");
+  assert.throws(() => removeDeltas("A\nC\n", [delta]), /exactly once/, "a missing delta fails");
+  assert.throws(() => removeDeltas("B\nB\n", [delta]), /exactly once/, "a doubled delta fails");
 });
 
 /* ───────────── the ratchet ───────────── */

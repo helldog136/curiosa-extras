@@ -5,7 +5,7 @@
     "en": "Polls",
     "fr": "Sondages"
   },
-  "version": "1.10.0",
+  "version": "1.10.1",
   "menuGroup": "community",
   "minCore": "0.11.0",
   "description": {
@@ -527,6 +527,7 @@
   "mcp": [
     {
       "name": "polls_list",
+      "label": { "en": "List the polls", "fr": "Voir les sondages" },
       "readOnly": true,
       "description": "List the polls kept on the site, newest first, with their state (open or closed), number of voters and public link.",
       "right": "open",
@@ -552,6 +553,7 @@
     },
     {
       "name": "poll_results",
+      "label": { "en": "Read a poll's results", "fr": "Lire les résultats d'un sondage" },
       "readOnly": true,
       "description": "Read the current results of one poll: votes and percentage for each choice. Percentages are shares of voters (they can add up to more than 100 when several choices are allowed).",
       "right": "open",
@@ -571,6 +573,7 @@
     },
     {
       "name": "poll_create",
+      "label": { "en": "Create and open a poll", "fr": "Créer et ouvrir un sondage" },
       "description": "Create and open a new poll (2 to 8 different choices). Visitors can vote right away at the returned link.",
       "right": "manage",
       "input": {
@@ -616,6 +619,7 @@
     },
     {
       "name": "poll_close",
+      "label": { "en": "Close a poll", "fr": "Fermer un sondage" },
       "description": "Close an open poll now. Nobody can vote any more and the final result is shown.",
       "right": "manage",
       "input": {
@@ -634,6 +638,7 @@
     },
     {
       "name": "poll_delete",
+      "label": { "en": "Delete a poll", "fr": "Supprimer un sondage" },
       "destructive": true,
       "default": false,
       "description": "Permanently delete one poll with its choices, votes and results. It cannot be undone: ask the person first, and check the poll id with polls_list. A poll that is still open is refused unless allowOpen is true; to keep the result, use poll_close instead. The running vote of the rounds cannot be deleted (use round_control).",
@@ -658,6 +663,7 @@
     },
     {
       "name": "rounds_status",
+      "label": { "en": "Read the rounds state", "fr": "Lire l'état des manches" },
       "readOnly": true,
       "description": "Read the state of the rounds (\"every N minutes the chat decides\"): running or not, the current round with its live results and end time, the last decision and the link to share.",
       "right": "open",
@@ -668,6 +674,7 @@
     },
     {
       "name": "rounds_history",
+      "label": { "en": "List the chat decisions", "fr": "Voir les décisions du chat" },
       "readOnly": true,
       "description": "List the latest decisions taken by the chat, newest first: round number, winner, tie (if any), number of voters and the result of each choice.",
       "right": "open",
@@ -685,6 +692,7 @@
     },
     {
       "name": "round_control",
+      "label": { "en": "Start, advance or stop rounds", "fr": "Lancer, avancer ou arrêter les manches" },
       "description": "Start the rounds, move to the next one (decide now) or stop them. Stopping cancels the round in progress with no decision.",
       "right": "manage",
       "input": {
@@ -707,6 +715,7 @@
     },
     {
       "name": "poll_quick",
+      "label": { "en": "Start a quick poll", "fr": "Lancer un sondage rapide" },
       "description": "Start a quick poll (2 to 4 choices, short duration) that goes on screen right away, like \"A or B?\" from the remote control.",
       "right": "manage",
       "input": {

@@ -5,7 +5,7 @@
     "fr": "Statistiques de la communauté",
     "en": "Community statistics"
   },
-  "version": "1.5.0",
+  "version": "1.5.1",
   "menuGroup": "community",
   "minCore": "0.11.0",
   "description": {
@@ -209,6 +209,7 @@
   "mcp": [
     {
       "name": "community_stats_list",
+      "label": { "en": "List the statistics", "fr": "Voir les statistiques" },
       "readOnly": true,
       "default": false,
       "description": "List the community statistics of the owner's social channels: one entry per account and kind of figure, with the current value, its origin (automatic reading or typed by hand), its freshness, and the change over the last 7 and 30 days (absolute and percent; null without enough history; percent is null when the starting value was 0). followers = free audience (subscribers, followers, members), paying = paying audience (paid subscribers, members, patrons), content = number of posts or videos, views = cumulative views. Twitch 30 days: avg_viewers, peak_viewers, hours_streamed/watched (minutes), followers_gained. Use it for questions like 'how many followers did I gain this month?'. status 'no_data': the network is not giving the figure right now (see problem; value is the last known one, dated by lastValueAt); 'not_shared_anymore': the network stopped sharing it. Do not add figures of different networks together unless asked, and say so then: audiences overlap. Empty result: read 'note'.",
@@ -241,6 +242,7 @@
     },
     {
       "name": "community_stats_history",
+      "label": { "en": "Read a statistic's history", "fr": "Lire l'historique d'une statistique" },
       "readOnly": true,
       "default": false,
       "description": "History of ONE statistic (take its id from community_stats_list): dated values over the last days, oldest first. Use it to draw a curve or compare two dates. Long histories are thinned evenly (thinned: true) to at most 'limit' points, first and last kept.",
@@ -272,6 +274,7 @@
     },
     {
       "name": "stats_set_manual",
+      "label": { "en": "Record a figure by hand", "fr": "Saisir un chiffre à la main" },
       "default": false,
       "description": "Record a figure typed by hand for a network the site cannot read by itself (Instagram, TikTok, X, Facebook…). Creates the account the first time. Refused for an account that is read automatically. The entry is marked 'typed by hand' with its date and the name of this token in the history; a second entry in the same period replaces the first. Ask the owner for the figure: never guess it.",
       "right": "open",

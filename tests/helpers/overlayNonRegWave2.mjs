@@ -15,10 +15,10 @@ const load = (root, mod, file = "index.mjs") => import(`${path.join(root, "modul
 const sha = (s) => createHash("sha256").update(String(s)).digest("hex");
 
 /** Le manifeste sans ce que les éléments d'overlay ajoutent (version, minCore, clé overlayElements). */
-/** (T-095) A manifest without the rights and the theme of its assistant tools (`mcpCategory`, `mcp[].right`, `level`, `category`): an addition the references predate. */
+/** (T-095) A manifest without the rights and the theme of its assistant tools (`mcpCategory`, `mcp[].right`, `level`, `category`) nor their short labels (`mcp[].label`): additions the references predate. */
 export const withoutMcpRights = (m) => {
   const { mcpCategory, ...rest } = m;
-  return Array.isArray(rest.mcp) ? { ...rest, mcp: rest.mcp.map(({ right, level, category, ...t }) => t) } : rest;
+  return Array.isArray(rest.mcp) ? { ...rest, mcp: rest.mcp.map(({ right, level, category, label, ...t }) => t) } : rest;
 };
 /** (T-095) The reads about people that the references still had on by default (game suggestions: who suggested; thanks wall: its people). */
 const PEOPLE_READS_TURNED_OFF = new Set(["game_suggestions_list", "wall_people"]);

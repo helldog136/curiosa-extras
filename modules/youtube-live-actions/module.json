@@ -6,7 +6,7 @@
     "fr": "Actions du live YouTube",
     "en": "YouTube live actions"
   },
-  "version": "1.6.0",
+  "version": "1.6.1",
   "adminMenu": "Réseaux.YouTube",
   "platform": "youtube",
   "description": {
@@ -318,6 +318,7 @@
   "mcp": [
     {
       "name": "youtube_live_status",
+      "label": { "en": "Read the live chat state", "fr": "Lire l'état du chat en direct" },
       "readOnly": true,
       "description": "Current state of the YouTube live chat reading: whether a page of the module is open and reading, the live found, the last error, the share of YouTube's daily limit used, and the state of the house bridge. Reads only: never contacts YouTube and never starts a reading.",
       "right": "open",
@@ -328,6 +329,7 @@
     },
     {
       "name": "youtube_live_journal",
+      "label": { "en": "List the handled events", "fr": "Voir les événements traités" },
       "readOnly": true,
       "description": "The latest events handled (Super Chats, Super Stickers, memberships, !stop/!start) with the rule applied and the result. At most 50. Message texts are never kept.",
       "default": false,
@@ -348,6 +350,7 @@
     },
     {
       "name": "youtube_live_rules",
+      "label": { "en": "List the rules", "fr": "Voir les règles" },
       "readOnly": true,
       "description": "The rules that turn a donation or membership into a home action: type, currency and minimum, cooldown, action name.",
       "right": "open",
@@ -358,6 +361,7 @@
     },
     {
       "name": "youtube_action_simulate",
+      "label": { "en": "Simulate a donation", "fr": "Simuler un don" },
       "description": "Simulate a donation through the same rules and the same Home Assistant bridge as a real one. YouTube is not contacted. If the house is open (paired, not cut, seeing you live) the action really plays at the owner's home, so ask first. Limited to 1 every 3 seconds and 30 per hour.",
       "right": "yt.test",
       "input": {
