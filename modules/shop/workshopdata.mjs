@@ -117,3 +117,61 @@ function itemOf(kind, spec, row, fields) {
   if (Object.keys(PERSONAL[kind]).length) item.personal = pick(PERSONAL[kind], fields);
   return item;
 }
+
+// ── What each kind reads ──────────────────────────────────────────────────────────────────────────────────────
+const CONFIG_NAMES = Object.freeze(["supplier", "supplierTerms"]);
+/** For each kind: its collection, and for one stored row the fields to read (null: the row is not of this kind). */
+const SOURCES = Object.freeze({
+  orders: { collection: "netOrders", read: (r) => (isObj(r.data) && r.data.role === "workshop" && typeof r.data.id === "string" && r.key === `w|${r.data.pairing}|${r.data.id}` ? r.data : null) },
+  designs: { collection: "designs", read: (r) => (isObj(r.data) && r.data.role === "workshop" && typeof r.data.id === "string" && r.key === `w|${r.data.pairingId}|${r.data.id}` ? r.data : null) },
+  quotes: { collection: "netQuotes", read: (r) => (isObj(r.data) && typeof r.key === "string" && r.key ? { ...r.data, quoteId: r.key } : null) },
+  settleRefs: { collection: "netSettleRefs", read: (r) => (isObj(r.data) && typeof r.key === "string" && r.key ? { ...r.data, ref: r.key } : null) },
+  offers: { collection: "products", read: (r) => (isObj(r.data) && isObj(r.data.supplier) ? { ...r.data.supplier, productId: r.id, zoneBp: zoneBp(r.data.supplier.zone) } : null) },
+  config: {
+    collection: "config",
+    // the document the shop reads is the oldest of its key (supplier.mjs reads it with getByKey): only that one
+    read: async (r, ctx) => (CONFIG_NAMES.includes(r.key) && isObj(r.data) && (await ctx.api.store.getByKey("config", r.key))?.id === r.id ? { ...r.data, name: r.key } : null),
+    spec: (fields) => FIELDS.config[fields.name],
+  },
+});
+
+// ── The cursor ────────────────────────────────────────────────────────────────────────────────────────────────
+const checkOf = (ctx, kind, s) => createHash("sha256").update(`shop:wsexport:v1|${ctx.instance?.key ?? ""}|${kind}|${s}`).digest("hex").slice(0, 32);
+const encodeCursor = (ctx, kind, s) => Buffer.from(JSON.stringify({ v: 1, k: kind, s, h: checkOf(ctx, kind, s) }), "utf8").toString("base64url");
+/** The store's cursor inside a cursor this shop gave for this kind, or null. */
+function decodeCursor(ctx, kind, cursor) {
+  if (typeof cursor !== "string" || cursor.length < 1 || cursor.length > 1200 || !/^[A-Za-z0-9_-]+$/.test(cursor)) return null;
+  let c;
+  try { c = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")); } catch { return null; }
+  if (!isObj(c) || Object.keys(c).length !== 4 || c.v !== 1 || c.k !== kind || typeof c.s !== "string" || !c.s || c.s.length > 800 || typeof c.h !== "string") return null;
+  const want = checkOf(ctx, kind, c.s);
+  return c.h.length === want.length && c.h === want ? c.s : null;
+}
+
+/** See the head of this file. */
+export async function exportWorkshopData(ctx, args) {
+  const { kind, cursor, limit } = isObj(args) ? args : {};
+  if (typeof kind !== "string" || !EXPORT_KINDS.includes(kind)) return REFUSED.kind;
+  const max = limit === undefined || limit === null ? LIMIT_DEFAULT : limit;
+  if (!Number.isSafeInteger(max) || max < 1 || max > LIMIT_MAX) return REFUSED.limit;
+  let s = null;
+  if (cursor !== undefined && cursor !== null) { s = decodeCursor(ctx, kind, cursor); if (!s) return REFUSED.cursor; }
+  const src = SOURCES[kind];
+  try {
+    const items = [];
+    let scanned = 0;
+    // each page of the store asked is read to its end, so the store's own `next` is where the next call starts (never in the middle of a page)
+    do {
+      const p = await ctx.api.store.page(src.collection, { order: "asc", limit: Math.min(max - items.length, SCAN_MAX - scanned), ...(s ? { cursor: s } : {}) });
+      for (const r of p.items) {
+        const fields = await src.read(r, ctx);
+        if (fields) items.push(itemOf(kind, src.spec ? src.spec(fields) : FIELDS[kind], r, fields));
+      }
+      scanned += p.items.length;
+      s = p.next || null;
+    } while (s && items.length < max && scanned < SCAN_MAX);
+    return { ok: true, kind, items, next: s ? encodeCursor(ctx, kind, s) : null, count: items.length, digest: Net.digestOf(items) };
+  } catch {
+    return REFUSED.failed;   // nothing of a row in the answer: a fixed refusal
+  }
+}
