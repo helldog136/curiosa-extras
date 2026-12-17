@@ -35,6 +35,13 @@
 //      Not used yet (T-090, lot T8): declared, nothing is read, sent or stored.
 //  - exportWorkshopData({ kind, cursor, limit }) → { ok, kind, items, next, count, digest } | { ok: false, reason: "kind" | "cursor" | "limit" | "failed" }: ONE page of
 //      the workshop's data kept in this store, by closed lists of fields (workshopdata.mjs, T-088 T3); reads only, for lot T4b. Personal data under `personal`.
+//  - pairingList()                              → { ok, items: [{ id, peerName, host }] }: this shop's WORKSHOP pairings (role "supplier"), oldest first, each with the
+//      other shop's name and the host of its address (what a person recognises, as pairadmin.mjs hostOf), never its path, key or full address (T-088 T4-1).
+//  - ticketRef({ kind, pairingId, id })         → { ok, ticket: { ref, href } | null } | { ok: false, reason: "invalid" }: the messaging ticket of a network order
+//      (kind "order") or of a design (kind "design") of one of this shop's workshop pairings: its reference (the row of the ticket) and the link to the shop's
+//      page that opens it (R25). Nothing of the ticket itself (T-088 T4-1).
+//  - offerCandidates()                          → { ok, items: [{ id, title }] }: the products whose workshop offer is NOT on (no offer, or offered off), oldest
+//      first: what a person may choose to offer to other shops. Their id and title only (T-088 T4-1).
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 // Every neighbour is read when first needed, never at load: the workshop files import this file while netorder.mjs and its neighbours are still loading, and
 // the order in which the shop's files load stays what it was. Once read, a neighbour is kept, so `flush` starts the outbox at once (a message is always put in
@@ -53,6 +60,7 @@ const Orders = lazy(() => import(`./netorder.mjs${v}`));
 const Desk = lazy(() => import(`./desk.mjs${v}`));
 const Promo = lazy(() => import(`./promo.mjs${v}`));
 const WData = lazy(() => import(`./workshopdata.mjs${v}`));
+const PA = lazy(() => import(`./pairadmin.mjs${v}`));
 
 /** The ops the workshop part may put in the outbox. */
 export const SEND_OPS = Object.freeze(["order.answer", "order.state", "order.settle", "erase.receipt", "design.answer"]);
@@ -77,7 +85,7 @@ export const SIGNABLE = Object.freeze(["quote"]);
 /** The neutral state of the availability methods (T-090): fixed until lot T8. */
 export const UNKNOWN = "unknown";
 /** The method names of the contract, in the order of the list above. */
-export const METHODS = Object.freeze(["offerList", "offerRead", "offerWrite", "pairingRead", "send", "flush", "signQuote", "shipping", "shopState", "ticket", "ticketErase", "notifyOwner", "settings", "availability", "stockState", "exportWorkshopData"]);
+export const METHODS = Object.freeze(["offerList", "offerRead", "offerWrite", "pairingRead", "send", "flush", "signQuote", "shipping", "shopState", "ticket", "ticketErase", "notifyOwner", "settings", "availability", "stockState", "exportWorkshopData", "pairingList", "ticketRef", "offerCandidates"]);
 
 const INVALID = Object.freeze({ ok: false, reason: "invalid" });
 const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
@@ -196,4 +204,19 @@ export const host = Object.freeze({
   async availability() { return { ok: true, state: UNKNOWN }; },
   async stockState() { return { ok: true, state: UNKNOWN, stored: false }; },
   async exportWorkshopData(ctx, args) { return (await WData()).exportWorkshopData(ctx, args); },
+  async pairingList(ctx) {
+    const [P, A] = await Promise.all([Pair(), PA()]);
+    return { ok: true, items: (await P.listPairings(ctx)).filter((p) => p.role === "supplier").map((p) => ({ id: p.id, peerName: String(p.peerName ?? ""), host: A.hostOf(p.peerUrl) })) };
+  },
+  async ticketRef(ctx, args) {
+    const { kind, pairingId, id } = argsOf(args);
+    if (!["order", "design"].includes(kind) || !textOk(pairingId, 100) || !textOk(id, 100)) return INVALID;
+    if ((await (await Pair()).getPairing(ctx, pairingId))?.role !== "supplier") return { ok: true, ticket: null };   // a ticket of this shop's workshop pairings only
+    const t = await (await Desk()).getTicket(ctx, pairingId, `${kind === "order" ? "o" : "g"}${id}`);
+    return { ok: true, ticket: t ? { ref: String(t._row), href: `/admin/instances/${ctx.instance.id}?ticket=${t._row}` } : null };
+  },
+  async offerCandidates(ctx) {
+    const items = (await (await Data()).listProducts(ctx)).filter((p) => !(isObj(p.supplier) && p.supplier.offered === true)).map((p) => ({ id: p.id, title: p.title }));
+    return { ok: true, items };
+  },
 });
