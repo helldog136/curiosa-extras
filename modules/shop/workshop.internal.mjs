@@ -3,7 +3,6 @@
 //  - handle(ctx, op, pairing row, envelope, now): `catalog.list` and `quote.ask` (netcatalog.mjs), `order` and `erase.request` (netorder.mjs), `design.submit`
 //    and `design.withdraw` (netdesign.mjs).
 //  - terms(ctx): the terms the workshop publishes (pairing.mjs workshopTerms) or null.
-//  - counts(ctx, { names }): the dashboard counts asked (orders to make, designs to answer).
 //  - availability(): « unknown » (T-090, not used before lot T8).
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const Cat = () => import(`./netcatalog.mjs${v}`);
@@ -20,11 +19,13 @@ export const provider = Object.freeze({
     return { ok: false, code: "refused", abuse: true };
   },
   async terms(ctx) { return (await Pair()).workshopTerms(ctx); },
-  async counts(ctx, { names = [] } = {}) {
-    const out = {};
-    if (names.includes("toMake")) out.toMake = await (await NO()).toMakeCount(ctx);
-    if (names.includes("toValidate")) out.toValidate = await (await ND()).toValidateCount(ctx);
-    return out;
-  },
   async availability() { return { state: "unknown" }; },
+});
+/**
+ * The workshop's two dashboard counts, NOT part of the contract (T-088 T4-1): the shop's tasks `net-accept` and `net-designs` read them through workshop.mjs
+ * `count` until lot T4; then the module shop-custom-items declares the same two tasks itself (R35: a task opens the page of the module that holds it).
+ */
+export const tasks = Object.freeze({
+  toMake: async (ctx) => (await NO()).toMakeCount(ctx),
+  toValidate: async (ctx) => (await ND()).toValidateCount(ctx),
 });

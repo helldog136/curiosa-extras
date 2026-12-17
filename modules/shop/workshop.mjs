@@ -9,11 +9,13 @@
 //    termsVersionAccepted } (host.mjs pairingView: no key, no address). `code` is one of CODES (the fixed refusals of netroutes.mjs); `abuse: true` counts
 //    against the pairing. The shop signs the answer with its key (the provider never holds it).
 //  - terms() → { version, terms } | null: the workshop terms the shop publishes on `net/terms` (with its name and the hash of its key).
-//  - counts({ names }) → { toMake, toValidate }: the workshop's two dashboard tasks (orders to accept or to ship, designs to answer), whole numbers.
 //  - availability({ productId, variantId }) → { state: "unknown" }: not used yet (T-090, lot T8).
 //
 // WITHOUT A PROVIDER (shop-custom-items not installed, or uninstalled), or when it does not answer: every workshop message gets the FIXED answer « closed »
-// (NOT_A_WORKSHOP: « this shop is not a workshop », the shape of the signed refusals that exist), `net/terms` answers « not offered », and the counts are 0.
+// (NOT_A_WORKSHOP: « this shop is not a workshop », the shape of the signed refusals that exist), `net/terms` answers « not offered ».
+// The workshop's two dashboard tasks (orders to accept or to ship, designs to answer) are NOT in the contract (T-088 T4-1: `counts` removed): the module that
+// holds the workshop's orders and designs counts them itself and declares the tasks on its own page (R35). Until lot T4 they are the shop's tasks, counted by
+// the provider inside the shop (`count` below, workshop.internal.mjs `tasks`), and 0 when the shop looks for its workshop through the core.
 // Never an error, never a journal line, never a line on the console: the shop alone works as a shop that sells. A message of a pairing where this shop is not
 // the workshop is a broken rule, with or without a provider (the first check of every handler, kept here).
 //
@@ -31,7 +33,7 @@ export const VERSION = 1;
 export const OPS = Object.freeze(["catalog.list", "quote.ask", "order", "design.submit", "design.withdraw", "erase.request"]);
 /** The fixed refusals a provider may answer (netroutes.mjs ANSWERS); anything else is « refused ». */
 export const CODES = Object.freeze(["refused", "closed", "unavailable", "limit", "design"]);
-/** The dashboard counts of the workshop. */
+/** The workshop's dashboard counts (orders to make, designs to answer): counted inside the shop only, never asked through the core (not in the contract). */
 export const COUNTS = Object.freeze(["toMake", "toValidate"]);
 /** « This shop is not a workshop »: the fixed answer without a provider (the signed refusal « closed », never counted against the pairing). */
 export const NOT_A_WORKSHOP = Object.freeze({ ok: false, code: "closed" });
@@ -74,11 +76,10 @@ async function termsOf(ctx) {
 /** The answer of `net/terms` (pairing.mjs termsAnswerOf), or null: « not offered ». */
 export async function termsAnswer(ctx) { return (await Pair()).termsAnswerOf(ctx, await termsOf(ctx)); }
 
-/** One dashboard count of the workshop (COUNTS), a whole number; 0 without a provider. */
+/** One dashboard count of the workshop (COUNTS), a whole number: the provider inside the shop counts it; through the core, nothing is asked and it is 0. */
 export async function count(ctx, name) {
-  if (!COUNTS.includes(name)) return 0;
-  const c = hooks.internal ? await (await internal()).provider.counts(ctx, { names: [name] }) : await remote(ctx, "counts", { names: [name] });
-  const n = isObj(c) ? c[name] : 0;
+  if (!COUNTS.includes(name) || !hooks.internal) return 0;
+  const n = await (await internal()).tasks[name](ctx);
   return Number.isSafeInteger(n) && n >= 0 ? n : 0;
 }
 
