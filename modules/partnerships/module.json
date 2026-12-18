@@ -1,12 +1,12 @@
 {
   "apiVersion": 2,
-  "minCore": "0.6.7",
+  "minCore": "0.63.0",
   "id": "partnerships",
   "name": {
     "en": "Partnerships (internal)",
     "fr": "Partenariats (interne)"
   },
-  "version": "2.6.1",
+  "version": "2.7.2",
   "menuGroup": "community",
   "description": {
     "en": "Your private partnership pipeline: brands you approach, status, follow-ups and journal. The people are linked from your address book. Has no public page.",
@@ -112,11 +112,14 @@
   ],
   "dataVersion": 2,
   "dataFloor": 2,
+  "mcpCategory": "partners",
   "mcp": [
     {
       "name": "partners_list",
+      "label": { "en": "List the partnership files", "fr": "Voir les dossiers de partenariat" },
       "readOnly": true,
       "description": "List the partnership files (brands being approached) with status, chances and whether a follow-up is due. Use it to find a brand; people are not listed here: they live in the Contacts module (contacts_list).",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -144,8 +147,13 @@
     },
     {
       "name": "partner_get",
+      "label": { "en": "Read a partnership file", "fr": "Lire un dossier de partenariat" },
       "readOnly": true,
       "description": "Read one partnership file: its fields, its journal and the people linked to it (id, name, role, email). The people themselves are kept in the Contacts module: use contact_get there for their phone, notes and full card.",
+      "default": false,
+      "level": "manage",
+      "category": "people",
+      "right": "open",
       "input": {
         "type": "object",
         "required": [
@@ -157,12 +165,13 @@
             "maxLength": 60
           }
         }
-      },
-      "default": true
+      }
     },
     {
       "name": "partner_create",
+      "label": { "en": "Create a partnership file", "fr": "Créer un dossier de partenariat" },
       "description": "Create a partnership file for a brand (status a_contacter or discussion only). To add a person to it, create or find them in the Contacts module first (contacts_list, contact_create), then call partner_link_contact.",
+      "right": "open",
       "input": {
         "type": "object",
         "required": [
@@ -228,7 +237,9 @@
     },
     {
       "name": "partner_update",
+      "label": { "en": "Change a partnership file", "fr": "Modifier un dossier de partenariat" },
       "description": "Update the prospecting fields of a partnership file (status, chances, brief…). The 'contact' field is only for a generic way to reach the brand; people are attached with partner_link_contact, not typed here.",
+      "right": "open",
       "input": {
         "type": "object",
         "required": [
@@ -305,7 +316,9 @@
     },
     {
       "name": "partner_log",
+      "label": { "en": "Add a journal entry", "fr": "Ajouter une entrée au journal" },
       "description": "Add a dated journal entry to a partnership file (exchange, decision, next step). Notes about a person, whatever the brand, go to the Contacts module (contact_note).",
+      "right": "open",
       "input": {
         "type": "object",
         "required": [
@@ -335,8 +348,11 @@
     },
     {
       "name": "partner_link_contact",
+      "label": { "en": "Attach a person", "fr": "Rattacher une personne" },
       "default": false,
       "description": "Attach a person who already exists in the Contacts module to a partnership file (does nothing if already attached). Find or create the person in Contacts first (contacts_list, contact_create); never retype their details here. Reversible with partner_unlink_contact.",
+      "category": "people",
+      "right": "open",
       "input": {
         "type": "object",
         "required": [
@@ -359,8 +375,11 @@
     },
     {
       "name": "partner_unlink_contact",
+      "label": { "en": "Detach a person", "fr": "Détacher une personne" },
       "default": false,
       "description": "Detach a person from a partnership file. The person is NOT deleted: they stay in the Contacts module. To delete a person, use contact_delete there.",
+      "category": "people",
+      "right": "open",
       "input": {
         "type": "object",
         "required": [
@@ -383,9 +402,11 @@
     },
     {
       "name": "partner_delete",
+      "label": { "en": "Delete a partnership file", "fr": "Supprimer un dossier de partenariat" },
       "destructive": true,
       "default": false,
       "description": "Permanently delete a partnership file together with its journal entries; returns how many entries and contact links went with it. The people linked to it are NOT deleted: they stay in the Contacts module. Irreversible. Off by default: the administration must grant it to a token.",
+      "right": "open",
       "input": {
         "type": "object",
         "required": [

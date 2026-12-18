@@ -1,12 +1,12 @@
 {
   "apiVersion": 2,
-  "minCore": "0.6.0",
+  "minCore": "0.63.0",
   "id": "calendar-manual",
   "name": {
     "en": "Hand-written streams",
     "fr": "Streams saisis à la main"
   },
-  "version": "1.4.0",
+  "version": "1.5.0",
   "menuGroup": "tools",
   "description": {
     "en": "Write your streams here (day, time, games, every week) and your site shows them: the schedule, the chat bot… No Google account or calendar to set up.",
@@ -43,7 +43,8 @@
   "permissions": [
     "topics",
     "storage",
-    "admin"
+    "admin",
+    "mcp"
   ],
   "tabs": [
     {
@@ -76,6 +77,199 @@
         "fr": "Par exemple Europe/Paris ou America/Montreal.",
         "en": "For example Europe/Paris or America/Montreal."
       }
+    }
+  ],
+  "mcpCategory": "live",
+  "mcp": [
+    {
+      "name": "streams_list",
+      "label": {
+        "en": "List the hand-written streams",
+        "fr": "Voir les streams saisis"
+      },
+      "readOnly": true,
+      "default": true,
+      "right": "open",
+      "description": "List the streams written in this module, as they are stored (soonest day first): id, title, day, start and end time, games, Twitch names of partners, all day, repeat, repeat until, dates to skip, cancelled, and the time zone of the times. Read this before stream_save changes a stream: a change replaces the whole stream.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "description": "How many at most (default 100)."
+          }
+        }
+      }
+    }
+  ],
+  "i18n": {
+    "fr": {
+      "mcp.streams_list": "Liste les streams écrits dans ce module, tels qu'ils sont gardés (le jour le plus proche d'abord) : numéro, titre, jour, heures de début et de fin, jeux, pseudos Twitch des partenaires, toute la journée, répétition, répéter jusqu'au, dates à sauter, annulé, et le fuseau horaire des heures. À lire avant que stream_save modifie un stream : une modification remplace tout le stream."
+    }
+  },
+  "assistantActions": [
+    {
+      "action": "save",
+      "name": "stream_save",
+      "label": {
+        "en": "Schedule or change a stream",
+        "fr": "Programmer ou modifier un stream"
+      },
+      "description": "Adds a stream, or changes one when id is given, as the form of the module page does. Times are in the time zone of the module (streams_list gives it). A change replaces the whole stream: read it with streams_list first and send every value back, changed or not. The public schedule shows the result at once, so the owner approves each call.",
+      "destructive": false,
+      "request": true,
+      "publishes": true,
+      "category": "live",
+      "fields": [
+        {
+          "name": "id",
+          "kind": "hidden",
+          "label": {
+            "en": "Stream",
+            "fr": "Stream"
+          },
+          "help": "Empty for a new stream; the number of a stream from streams_list to change it. A change replaces every value of the stream: send them all.",
+          "maxLength": 100
+        },
+        {
+          "name": "title",
+          "label": {
+            "en": "Title",
+            "fr": "Titre"
+          },
+          "required": true,
+          "maxLength": 120
+        },
+        {
+          "name": "startDate",
+          "kind": "date",
+          "label": {
+            "en": "Day",
+            "fr": "Jour"
+          },
+          "required": true
+        },
+        {
+          "name": "startTime",
+          "label": {
+            "en": "Start time",
+            "fr": "Heure de début"
+          },
+          "help": "For example 21:00. Not needed for an all-day stream.",
+          "maxLength": 10
+        },
+        {
+          "name": "endTime",
+          "label": {
+            "en": "End time",
+            "fr": "Heure de fin"
+          },
+          "help": "For example 23:30. Earlier than the start: the next day. Empty: 2 hours.",
+          "maxLength": 10
+        },
+        {
+          "name": "games",
+          "label": {
+            "en": "Games",
+            "fr": "Jeux"
+          },
+          "help": "Exact names, separated by a comma, 3 at most.",
+          "maxLength": 300
+        },
+        {
+          "name": "partners",
+          "label": {
+            "en": "With these Twitch names",
+            "fr": "Avec ces pseudos Twitch"
+          },
+          "help": "Twitch names separated by a comma, 5 at most.",
+          "maxLength": 1000
+        },
+        {
+          "name": "allDay",
+          "kind": "switch",
+          "label": {
+            "en": "All day",
+            "fr": "Toute la journée"
+          }
+        },
+        {
+          "name": "repeat",
+          "kind": "select",
+          "label": {
+            "en": "Repeat",
+            "fr": "Répétition"
+          },
+          "options": [
+            {
+              "value": "none",
+              "label": {
+                "en": "Just once",
+                "fr": "Une seule fois"
+              }
+            },
+            {
+              "value": "weekly",
+              "label": {
+                "en": "Every week",
+                "fr": "Chaque semaine"
+              }
+            }
+          ]
+        },
+        {
+          "name": "repeatUntil",
+          "kind": "date",
+          "label": {
+            "en": "Repeat until",
+            "fr": "Répéter jusqu'au"
+          }
+        },
+        {
+          "name": "skip",
+          "label": {
+            "en": "Dates to skip",
+            "fr": "Dates à sauter"
+          },
+          "help": "Only with repeat weekly. Dates separated by a comma, for example 2026-12-24.",
+          "maxLength": 800
+        },
+        {
+          "name": "cancelled",
+          "kind": "switch",
+          "label": {
+            "en": "Cancelled",
+            "fr": "Annulé"
+          }
+        }
+      ]
+    },
+    {
+      "action": "remove",
+      "name": "stream_delete",
+      "label": {
+        "en": "Delete a stream",
+        "fr": "Supprimer un stream"
+      },
+      "description": "Deletes one stream, with every week of a repeated stream, as Delete does on the module page. The number comes from streams_list. The owner approves each call.",
+      "destructive": true,
+      "request": true,
+      "category": "live",
+      "fields": [
+        {
+          "name": "id",
+          "kind": "hidden",
+          "label": {
+            "en": "Stream",
+            "fr": "Stream"
+          },
+          "help": "The number of the stream, from streams_list.",
+          "required": true,
+          "maxLength": 100
+        }
+      ]
     }
   ]
 }

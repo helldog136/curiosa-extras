@@ -33,11 +33,23 @@ test("manifeste : service « audience.draw » version 1 offert (status en lectur
   const right = manifest.rights.find((x) => x.id === "draw.manage");
   assert.ok(right && right.sensitive === true && right.default.admin === true && right.default.editor === false);
   assert.ok(manifest.tabs.some((t) => t.id === "draw" && t.panel === true));
-  assert.equal(manifest.version, "1.12.3"); assert.equal(manifest.minCore, "0.11.0");
+  assert.equal(manifest.version, "1.13.2"); assert.equal(manifest.minCore, "0.63.0");
   const byName = Object.fromEntries(manifest.mcp.map((a) => [a.name, a]));
   assert.ok(byName.draw_status.readOnly === true);
   for (const n of ["draw_open", "draw_close", "draw_pick"]) { assert.ok(!byName[n].readOnly && !byName[n].default, `${n} : une écriture n'est jamais accordée d'office`); assert.equal(typeof def.mcp[n], "function"); }
   assert.equal(typeof def.mcp.draw_status, "function");
+});
+
+test("status() : le contrôle « aucun secret » ne dépend pas de l'horloge (une heure dont l'écriture en base 36 épelle « pid » ne le fait pas échouer)", async () => {
+  const realNow = Date.now;
+  Date.now = () => parseInt("mxrg6pid", 36);   // 2026-12-17T11:00:00.805Z: the id of a draw opened now is "d" + "mxrg6pid" + 6 hex digits
+  try {
+    const c = audienceCtx(); const s = svc(c);
+    await open(c, { minutes: 15 }, T0 + 2000);
+    const st = await s.status();
+    assert.match(st.id, /pid/i, "the id of this draw does spell the word");
+    assert.ok(!/secret|token|pid|count|"key"/i.test(flat({ ...st, id: "" })), "aucun secret ni compteur, id mis à part");
+  } finally { Date.now = realNow; }
 });
 
 test("status() : sans tirage ou tirage fermé → { open: false, keyword: '', level: 'all' } ; ouvert → { open, keyword, level } (+ expiresAt si durée) ; aucun secret ; ne lève jamais", async () => {
@@ -53,7 +65,8 @@ test("status() : sans tirage ou tirage fermé → { open: false, keyword: '', le
   const st = await D.status(c, T0 + 3000);
   assert.deepEqual(Object.keys(st).sort(), ["expiresAt", "id", "keyword", "level", "open"]);
   assert.equal(st.expiresAt, new Date(T0 + 2000 + 15 * 60_000).toISOString());
-  assert.ok(!/secret|token|pid|count|"key"/i.test(flat(st)), "aucun secret ni compteur");
+  // The opaque `id` holds the clock in base 36 (draw.mjs newId): it can spell any word for one millisecond, so it is checked apart (its shape is asserted above), not by the word filter.
+  assert.ok(!/secret|token|pid|count|"key"/i.test(flat({ ...st, id: "" })), "aucun secret ni compteur");
   // jamais d'exception : même avec un stockage en panne
   const broken = audienceCtx(); broken.api.store.getByKey = async () => { throw new Error("boom"); }; broken.api.store.list = async () => { throw new Error("boom"); };
   assert.deepEqual(await svc(broken).status(), { open: false, keyword: "", level: "all" });

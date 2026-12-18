@@ -17,7 +17,7 @@
       },
       "repo": "https://github.com/helldog136/curiosa-extras",
       "subdir": "modules/payment-mollie",
-      "ref": "v1.130.0",
+      "ref": "v1.131.0",
       "version": "0.1.0",
       "apiVersion": 2,
       "author": "Helldog136",
@@ -54,7 +54,7 @@
       },
       "repo": "https://github.com/helldog136/curiosa-extras",
       "subdir": "modules/payment-sumup",
-      "ref": "v1.130.0",
+      "ref": "v1.131.0",
       "version": "0.1.0",
       "apiVersion": 2,
       "author": "Helldog136",
@@ -71,40 +71,6 @@
       "needs": [
         {
           "service": "payment.consumer",
-          "optional": true
-        }
-      ]
-    },
-    {
-      "id": "shop",
-      "name": "Shop (beta)",
-      "description": "Beta shop with products, a cart, discount codes and online payments.",
-      "i18n": {
-        "en": {
-          "name": "Shop (beta)",
-          "description": "Beta shop with products, a cart, discount codes and online payments."
-        },
-        "fr": {
-          "name": "Boutique (bêta)",
-          "description": "Boutique bêta avec produits, panier, codes promo et paiements en ligne."
-        }
-      },
-      "repo": "https://github.com/helldog136/curiosa-extras",
-      "subdir": "modules/shop",
-      "ref": "v1.130.0",
-      "version": "0.3.2",
-      "apiVersion": 2,
-      "author": "Helldog136",
-      "icon": "🛍️",
-      "requires": {
-        "core": "0.59.0"
-      },
-      "offers": [
-        "payment.consumer"
-      ],
-      "needs": [
-        {
-          "service": "payment.provider",
           "optional": true
         }
       ]

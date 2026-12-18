@@ -45,7 +45,7 @@ const stat = (metric, value, asOf) => ({ id: `twitch-channel:c:${metric}`, platf
 test("manifest: valid for the core, optional sources only, two animated elements with the engine's two options, write tools off, FR/EN parity", () => {
   const r = parseManifest(manifest);
   assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.equal(manifest.minCore, "0.30.0");
+  assert.equal(manifest.minCore, "0.63.0");
   assert.ok(manifest.requires.every((x) => x.optional === true), "nothing is required: it installs and works without Twitch");
   assert.deepEqual(manifest.overlayElements.map((e) => e.id), ["goal", "subathon"]);
   for (const e of manifest.overlayElements) assert.deepEqual(e.options.map((o) => o.id), ["animQuality", "animCalm"]);
@@ -363,8 +363,8 @@ test("tier factors: the settings sit in the subathon fold with a unit, a visible
   const visible = (tab) => manifest.settings.filter((s) => s.tab === tab && !s.rare && !s.advanced).map((s) => s.key);
   assert.deepEqual(visible("subathon"), ["subathonStart", "subathonLength"]);
   assert.ok(manifest.settings.filter((s) => s.tab === "subathon" && !s.rare).length <= 7, "R5");
-  assert.equal(manifest.minCore, "0.30.0");
-  assert.equal(manifest.version, "1.1.1");
+  assert.equal(manifest.minCore, "0.63.0");
+  assert.equal(manifest.version, "1.2.2");
   assert.deepEqual(manifest.places.map((p) => p.place), ["live.goals.goal", "live.goals.subathon"], "same place, two sections");
   assert.equal(manifest.tabs.filter((t) => !t.hidden).length, 2);
 });

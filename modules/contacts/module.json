@@ -1,12 +1,12 @@
 {
   "apiVersion": 2,
   "id": "contacts",
-  "minCore": "0.38.0",
+  "minCore": "0.63.0",
   "name": {
     "en": "Contacts",
     "fr": "Contacts"
   },
-  "version": "2.8.0",
+  "version": "2.9.2",
   "menuGroup": "community",
   "description": {
     "en": "Your private address book: people and organisations, their accounts on the networks (Twitch, YouTube, Bluesky…), categories, notes and photo. Each person lives here once; the rest of the site only links to them.",
@@ -185,11 +185,17 @@
       }
     }
   ],
+  "mcpCategory": "people",
   "mcp": [
     {
       "name": "contacts_list",
+      "label": { "en": "Search the address book", "fr": "Chercher dans le carnet" },
       "readOnly": true,
       "description": "List or search THE address book (people and organisations; every person of the site lives here once). Never returns e-mails or phone numbers. Use it before creating a contact (never duplicate someone). Paginated: at most 100 per call, pass 'next' as 'cursor' to continue. Filters: q (name, @handle, organisation; accents and case ignored), status ('to_review' = website form messages to check), kind, categoryId (see contact_categories), network. Partnership files only link to these people (partner_get, Partnerships module).",
+      "default": false,
+      "level": "manage",
+      "category": "people",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -247,8 +253,13 @@
     },
     {
       "name": "contact_get",
+      "label": { "en": "Read a card", "fr": "Lire une fiche" },
       "readOnly": true,
       "description": "Read one card of the address book: name, organisation, function, categories, accounts on the networks, notes (50 latest). No e-mail or phone (contact_get_private gives them, if your access allows it).",
+      "default": false,
+      "level": "manage",
+      "category": "people",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -264,9 +275,13 @@
     },
     {
       "name": "contact_get_private",
+      "label": { "en": "Read a card, e-mail and phone", "fr": "Lire une fiche, courriel et téléphone" },
       "readOnly": true,
       "default": false,
       "description": "Same as contact_get, WITH the e-mail address and phone number. Not granted by default: personal data.",
+      "level": "manage",
+      "category": "people",
+      "right": "email.view",
       "input": {
         "type": "object",
         "properties": {
@@ -282,8 +297,10 @@
     },
     {
       "name": "contact_categories",
+      "label": { "en": "List the categories", "fr": "Voir les catégories" },
       "readOnly": true,
       "description": "List the categories of the address book (id, label). Paginated: at most 100 per call, pass 'next' as 'cursor'.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -307,8 +324,10 @@
     },
     {
       "name": "contact_create",
+      "label": { "en": "Create a card", "fr": "Créer une fiche" },
       "default": false,
       "description": "Create a NEW card (person, or organisation with kind 'org'). Always search with contacts_list first: if the same e-mail (or the same name and organisation) already exists, that card is returned (created: false) and nothing changes. 'organisation' is the organisation's name: its card is found or created. To attach a person to a brand, then call partner_link_contact (Partnerships module).",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -356,8 +375,10 @@
     },
     {
       "name": "contact_update",
+      "label": { "en": "Change a card", "fr": "Modifier une fiche" },
       "default": false,
       "description": "Change fields of a card (only the given fields change; empty text clears a field); set status to 'active' once a form message is checked. For the brand a person works with, use partner_link_contact (Partnerships module).",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -408,8 +429,10 @@
     },
     {
       "name": "contact_note",
+      "label": { "en": "Add a note to a card", "fr": "Ajouter une note à une fiche" },
       "default": false,
       "description": "Add a dated note to a card (exchange, preference, what you learned). Notes about a brand's negotiation go to the partnership journal instead (partner_log, Partnerships module).",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -430,8 +453,10 @@
     },
     {
       "name": "contact_add_account",
+      "label": { "en": "Add a network account", "fr": "Ajouter un compte de réseau" },
       "default": false,
       "description": "Add an account on a network to a card: a profile link or a handle (twitch.tv/name, @name…). One account belongs to one card only.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -468,9 +493,11 @@
     },
     {
       "name": "contact_delete",
+      "label": { "en": "Delete a card", "fr": "Supprimer une fiche" },
       "destructive": true,
       "default": false,
       "description": "Permanently delete a card and its notes (spam, true duplicates). The other modules that link to it are told to forget it first. Irreversible. Disabled unless the administration grants it to the token.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {

@@ -40,12 +40,12 @@ const PL = mk("planning", { basePath: "planning" });
 const ST = mk("stream-story", { siteUrl: "https://site.example.test", topics: { "planning.slot": () => [] } });
 const withOld = (ctx, svc = oldService()) => { ctx.api.rawg = svc; return ctx; };
 
-test("manifestes : besoin FACULTATIF du service game.cover, permission rawg conservée (repli), minCore inchangé, versions augmentées, FR/EN alignés", () => {
-  for (const [m, v, core] of [["game-suggestions", "1.11.4", "0.11.0"], ["planning", "2.11.0", "0.11.0"], ["stream-story", "2.16.0", "0.6.7"]]) {
+test("manifests: the game.cover service is OPTIONAL, rawg permission kept (fallback), minCore 0.63.0 for the rights of the assistant tools, versions bumped, FR/EN aligned", () => {
+  for (const [m, v, core] of [["game-suggestions", "1.12.2", "0.63.0"], ["planning", "2.12.2", "0.63.0"], ["stream-story", "2.17.2", "0.63.0"]]) {
     const man = readJson(m, "module.json");
     assert.ok(parseManifest(man).ok, m);
     assert.equal(man.version, v, m);
-    assert.equal(man.minCore, core, `${m} : fonctionne aussi sur un cœur qui garde encore le service (le Planning et les Suggestions de jeux demandent 0.5.0 depuis leurs éléments d'overlay)`);
+    assert.equal(man.minCore, core, `${m}: the rights of the assistant tools need core 0.63.0`);
     const need = man.requires.find((r) => r.service === "game.cover");
     assert.deepEqual([need.optional, need.min ?? 1], [true, 1], `${m} : jamais installé d'office, jamais bloquant`);
     assert.ok(man.permissions.includes("rawg"), `${m} : repli sur l'ancienne interface tant que la cale existe`);

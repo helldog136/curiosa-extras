@@ -5,9 +5,9 @@
     "fr": "Boîte à idées",
     "en": "Idea box"
   },
-  "version": "1.1.3",
+  "version": "1.2.2",
   "menuGroup": "community",
-  "minCore": "0.6.0",
+  "minCore": "0.63.0",
   "description": {
     "fr": "Laissez votre public vous proposer des idées. Un champ, un bouton, puis une liste des idées retenues avec leur statut et un bouton « Je soutiens ». Chaque idée est relue avant d'apparaître : vous la publiez, la refusez ou la fusionnez avec un doublon.",
     "en": "Let your audience send you ideas. One field, one button, then a list of the ideas you keep with their status and a support button. Each idea is reviewed before it shows: you publish it, refuse it or merge it with a duplicate."
@@ -303,11 +303,17 @@
       "level": "warn"
     }
   ],
+  "mcpCategory": "audience",
   "mcp": [
     {
       "name": "idea_box_list",
+      "label": { "en": "List the ideas", "fr": "Voir les idées" },
       "readOnly": true,
       "description": "List the ideas, newest first. Optional filter: a moderation state (pending, published, hidden, refused), a status of published ideas (proposed, studied, planned, done, dismissed) or all.",
+      "default": false,
+      "level": "manage",
+      "category": "people",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -338,7 +344,9 @@
     },
     {
       "name": "idea_box_set_status",
+      "label": { "en": "Change an idea state", "fr": "Changer l'état d'une idée" },
       "description": "Change the status of an idea (proposed, studied, planned, done, dismissed) and optionally give the short public reply shown under it (280 characters at most).",
+      "right": "ideas.moderate",
       "input": {
         "type": "object",
         "required": [
@@ -372,7 +380,9 @@
     },
     {
       "name": "idea_box_moderate",
+      "label": { "en": "Publish, hide or refuse an idea", "fr": "Publier, masquer ou refuser une idée" },
       "description": "Publish an idea waiting for review, take a published idea off the page (hide), or refuse it. Nothing is deleted: a refused idea is erased by the module after the delay set in its settings.",
+      "right": "ideas.moderate",
       "input": {
         "type": "object",
         "required": [

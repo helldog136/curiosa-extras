@@ -11,7 +11,7 @@ test("manifeste : l'onglet « Utiliser » s'appelle « Mes contacts » / « My c
   assert.deepEqual(manifest.tabs, [{ id: "use", label: { fr: "Mes contacts", en: "My contacts" } }]);
   assert.ok(manifest.tabs.filter((t) => !["use", "settings", "sources", "general"].includes(t.id)).length <= 3, "tabs.reasonable : 3 onglets ajoutés au plus");
   assert.ok(manifest.tabs.every((t) => t.label.fr.length <= 20 && t.label.en.length <= 20), "noms courts");
-  assert.equal(manifest.minCore, "0.38.0");
+  assert.equal(manifest.minCore, "0.63.0");
   assert.deepEqual(Object.keys(def.adminDownloads).sort(), ["contacts", "importReport", "person", "template"]);
   assert.deepEqual(manifest.rights.map((r) => r.id), ["email.view", "export", "categories.create"]);
   assert.deepEqual(manifest.requires.map((r) => [r.service, r.optional === true]), [["privacy.subject", true], ["twitch.api", true], ["youtube.api", true]], "connecteurs en dépendance FACULTATIVE");

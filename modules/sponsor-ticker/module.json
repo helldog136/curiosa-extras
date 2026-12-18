@@ -5,7 +5,7 @@
     "en": "Sponsor ticker overlay (OBS)",
     "fr": "Overlay sponsors (OBS)"
   },
-  "version": "1.8.0",
+  "version": "1.8.2",
   "minCore": "0.57.0",
   "description": {
     "en": "A lower-third for OBS that periodically shows one of your sponsors with its promo code and a QR code.",
@@ -680,9 +680,14 @@
       }
     }
   ],
+  "mcpCategory": "live",
   "mcp": [
     {
       "name": "sponsor_shares_read",
+      "label": {
+        "en": "Read the sponsor shares",
+        "fr": "Lire la part des sponsors"
+      },
       "readOnly": true,
       "right": "open",
       "description": "Read how often each sponsor appears: for each sponsor its id, name, share in percent (the total is always 100) and whether the share is locked, and whether the split is equal or custom. Read it before changing it.",
@@ -693,6 +698,10 @@
     },
     {
       "name": "sponsor_shares_set",
+      "label": {
+        "en": "Change a sponsor share",
+        "fr": "Modifier la part d'un sponsor"
+      },
       "right": "shares.edit",
       "description": "Change how often one sponsor appears, or split everything evenly. Give the sponsor id, its new share in percent (0 means never shown) and/or whether to lock it. The others keep their share as far as they can; the total is brought back to 100 on the unlocked ones. A locked share never moves. Saved at once. Sponsors are never removed or edited.",
       "input": {

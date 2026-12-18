@@ -1,12 +1,12 @@
 {
   "apiVersion": 2,
-  "minCore": "0.53.0",
+  "minCore": "0.63.0",
   "id": "streamerbot",
   "name": {
     "fr": "Connecteur Streamer.bot",
     "en": "Streamer.bot connector"
   },
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": {
     "fr": "Relie Streamer.bot à votre site. Vos récompenses lancent vos actions Streamer.bot, et Streamer.bot envoie la scène, le jeu et vos événements.",
     "en": "Links Streamer.bot to your site. Your rewards run your Streamer.bot actions, and Streamer.bot sends the scene, the game and your events."
@@ -296,6 +296,73 @@
         "fr": "Sur la page du Connecteur Streamer.bot : obtenir un nouveau code, recopier le code dans Streamer.bot, puis créer une nouvelle adresse d'infos",
         "en": "On the page of the Streamer.bot connector: get a new code, copy the code into Streamer.bot again, then create a new information address"
       }
+    }
+  ],
+  "assistantActions": [
+    {
+      "action": "stop",
+      "name": "emergency_stop",
+      "label": {
+        "en": "Stop everything in Streamer.bot",
+        "fr": "Tout couper dans Streamer.bot"
+      },
+      "description": "Emergency stop, as the Stop everything button does: the site sends no more actions to Streamer.bot and what was waiting is refused. Resuming is a separate action.",
+      "destructive": false,
+      "request": false,
+      "right": "sb.stop",
+      "category": "live"
+    },
+    {
+      "action": "start",
+      "name": "streamerbot_resume",
+      "label": {
+        "en": "Resume the actions in Streamer.bot",
+        "fr": "Reprendre les actions dans Streamer.bot"
+      },
+      "description": "Resumes after Stop everything: the site sends the allowed actions to Streamer.bot again. The owner approves each call.",
+      "destructive": false,
+      "request": true,
+      "right": "sb.manage",
+      "category": "live"
+    },
+    {
+      "action": "allowRemove",
+      "name": "allowed_action_remove",
+      "label": {
+        "en": "Remove an allowed action",
+        "fr": "Retirer une action permise"
+      },
+      "description": "Removes one action from the list of Streamer.bot actions the site may run, as its Remove button does. An action that comes from the Twitch bot is refused here: it is removed from its reward in the Twitch bot. The owner approves each call.",
+      "destructive": true,
+      "request": true,
+      "right": "sb.manage",
+      "category": "connections",
+      "fields": [
+        {
+          "name": "id",
+          "kind": "hidden",
+          "label": {
+            "en": "Action",
+            "fr": "Action"
+          },
+          "help": "The exact name of the allowed action, as the module page lists it.",
+          "required": true,
+          "maxLength": 60
+        }
+      ]
+    },
+    {
+      "action": "clearLog",
+      "name": "log_clear",
+      "label": {
+        "en": "Clear the log",
+        "fr": "Vider le journal"
+      },
+      "description": "Deletes every line of the log of this module, as Clear the log does. The owner approves each call.",
+      "destructive": true,
+      "request": true,
+      "right": "sb.manage",
+      "category": "upkeep"
     }
   ]
 }

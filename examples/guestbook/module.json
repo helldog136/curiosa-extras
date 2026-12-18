@@ -1,9 +1,9 @@
 {
   "apiVersion": 2,
-  "minCore": "0.2.6",
+  "minCore": "0.63.0",
   "id": "guestbook",
   "name": { "en": "Guestbook", "fr": "Livre d'or" },
-  "version": "1.0.7",
+  "version": "1.1.2",
   "description": {
     "en": "A moderated guestbook: visitors sign, you approve. Example module that uses every capability of the framework.",
     "fr": "Un livre d'or modéré : le public signe, vous validez. Module d'exemple qui utilise toutes les capacités du framework."
@@ -108,9 +108,11 @@
     { "topic": "guestbook.message", "label": { "en": "Approved messages (for other modules)", "fr": "Messages validés (pour d'autres modules)" } }
   ],
 
+  "mcpCategory": "audience",
   "mcp": [
     {
-      "name": "guestbook_list", "readOnly": true,
+      "name": "guestbook_list", "readOnly": true, "default": false, "level": "manage", "category": "people", "right": "open",
+      "label": { "en": "List the messages", "fr": "Voir les messages" },
       "description": "List the guestbook messages, newest first. Optional filter by status (pending, approved or all).",
       "input": {
         "type": "object",
@@ -121,7 +123,8 @@
       }
     },
     {
-      "name": "guestbook_approve", "default": false,
+      "name": "guestbook_approve", "default": false, "right": "open",
+      "label": { "en": "Publish a message", "fr": "Publier un message" },
       "description": "Approve a pending message so that it appears on the site.",
       "input": {
         "type": "object", "required": ["id"],
@@ -129,7 +132,8 @@
       }
     },
     {
-      "name": "guestbook_delete", "destructive": true, "default": false,
+      "name": "guestbook_delete", "destructive": true, "default": false, "right": "open",
+      "label": { "en": "Delete a message", "fr": "Supprimer un message" },
       "description": "Permanently delete a message. This cannot be undone.",
       "input": {
         "type": "object", "required": ["id"],

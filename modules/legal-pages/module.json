@@ -5,7 +5,7 @@
     "en": "Legal pages",
     "fr": "Mentions légales"
   },
-  "version": "1.1.4",
+  "version": "1.2.2",
   "menuGroup": "content",
   "main": "index.mjs",
   "description": {
@@ -26,7 +26,7 @@
     "admin",
     "mcp"
   ],
-  "minCore": "0.2.5",
+  "minCore": "0.63.0",
   "tabs": [
     {
       "id": "use",
@@ -114,11 +114,14 @@
       }
     }
   ],
+  "mcpCategory": "content",
   "mcp": [
     {
       "name": "legal_status",
+      "label": { "en": "Read the legal pages state", "fr": "Lire l'état des pages légales" },
       "readOnly": true,
       "description": "Where the site's legal pages stand: published or not, what is still missing or needs the owner's confirmation, reminders (new modules, old texts), and which installed modules collect visitor information. Start here. These texts are help templates, not legal advice.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {}
@@ -126,8 +129,10 @@
     },
     {
       "name": "legal_preview",
+      "label": { "en": "Read a legal page draft", "fr": "Lire le brouillon d'une page légale" },
       "readOnly": true,
       "description": "Read the draft text of one legal page (notice, privacy or cookies) in French or English, built from the owner's current answers. A line starting with ⚠ marks an answer that is still missing. Nothing is published.",
+      "right": "open",
       "input": {
         "type": "object",
         "required": [
@@ -156,8 +161,10 @@
     },
     {
       "name": "legal_set_answers",
+      "label": { "en": "Record answers", "fr": "Enregistrer des réponses" },
       "default": false,
       "description": "Record answers in the draft, for example when the owner dictates them (address, host, what the site collects...). Only the fields you give are changed; each is checked for shape. It never publishes and never marks a step as confirmed: the owner still opens each step to confirm, then publishes. Never invent a value: leave a field out if you do not know it.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {

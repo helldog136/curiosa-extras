@@ -17,7 +17,7 @@ async function seeded(settings) {
 }
 
 test("1.3.0: five settings are rare, allowQuestions stays visible, no key and no default moved", () => {
-  assert.equal(manifest.version, "1.3.0");
+  assert.equal(manifest.version, "1.4.2");
   for (const k of FOLDED) assert.deepEqual([byKey[k].rare, byKey[k].advanced, byKey[k].default], [true, undefined, OLD_DEFAULTS[k]], k);
   assert.deepEqual([byKey.allowQuestions.rare, byKey.allowQuestions.advanced, byKey.allowQuestions.default], [undefined, undefined, true]);
   assert.equal(byKey.intro.rare, undefined);

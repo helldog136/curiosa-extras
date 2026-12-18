@@ -101,11 +101,11 @@ test("schemas: kind and tech are in cv_row_add and cv_row_update; descriptions m
   assert.deepEqual([pub.right, pub.readOnly, pub.default, pub.destructive], ["open", undefined, undefined, true], "never granted by default; marked destructive because the core requires it of a tool that publishes (module:check, mcp.safety), which also keeps it out of every starting profile");
   assert.match(pub.description, /recomputed/);
   assert.match(manifest.i18n.fr["mcp.cv_row_publish"], /recalculés/);
-  assert.equal(manifest.version, "0.5.0");
+  assert.equal(manifest.version, "0.5.2");
 });
 
 test("what the manifest says about approval: no key the core would not know (core side: the request flow is not reachable from a module)", () => {
-  const allowed = new Set(["name", "description", "readOnly", "default", "destructive", "uploads", "right", "input"]);
+  const allowed = new Set(["name", "description", "readOnly", "default", "destructive", "uploads", "right", "input", "label"]); // label: the short name people read (core after 0.62.0; an older core ignores it)
   for (const t of manifest.mcp) for (const k of Object.keys(t)) assert.ok(allowed.has(k), `${t.name}: key "${k}" is not in the manifest schema of the core`);
   assert.deepEqual(Object.keys(def.mcp).sort(), manifest.mcp.map((t) => t.name).sort());
 });

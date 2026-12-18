@@ -23,7 +23,9 @@
   "moduleVersion": "0.1.0",
   "requires": [],
   "worksWith": [
-    "payment-mollie"
+    "payment-mollie",
+    "shop-settle-invoice",
+    "shop-settle-paylink"
   ],
   "status": "beta",
   "screenshots": [],

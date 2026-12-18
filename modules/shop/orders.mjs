@@ -8,9 +8,15 @@ const S = await import(`./stock.mjs${v}`);
 const Promo = await import(`./promo.mjs${v}`);
 const M = await import(`./mail.mjs${v}`);
 const Ship = await import(`./shipping.mjs${v}`);
-const { cartIsLive } = await import(`./cart.mjs${v}`);
+const { cartIsLive, pricingLine } = await import(`./cart.mjs${v}`);
+const NP = await import(`./netprice.mjs${v}`);   // never at a loss: products made by a workshop
 const Legal = await import(`./legal.mjs${v}`);
+const Custom = await import(`./custom.mjs${v}`);   // the customer text of a product made by a workshop
+// A paid order with products made by a workshop: the network orders (netorder.mjs). Read when needed: netorder → pairing → state → payments → this file.
+const netOrders = () => import(`./netorder.mjs${v}`);
 
+/** A line made by a workshop keeps a COPY of its frozen quote and the quote's currency, its visual and the declaration made when it was created (the network order sends them later; never computed again). */
+const netCopy = (product) => { const n = D.netOf(product); return n ? { net: { pairing: n.pairing, productId: n.productId, variantId: n.variantId, currency: String(n.quote.currency ?? ""), quote: n.quote, visual: n.visual ?? "", ...(n.zone ? { zone: n.zone } : {}), ...(n.design?.key ? { design: n.design } : {}), rights: n.rights === true } } : {}; };
 const event = (state, now, by = "system") => ({ s: state, at: new Date(now).toISOString(), by });
 const newNumber = (now) => `N-${new Date(now).toISOString().slice(2, 10).replace(/-/g, "")}-${String(Math.floor(Math.random() * 9000) + 1000)}`;
 
@@ -45,15 +51,42 @@ export async function checkout(ctx, cartToken, form, now = Date.now(), { holdMs 
     if (!product || !variant) return { ok: false, reason: "changed" };
     found.push({ l, product, variant });
   }
+  // A product made by a workshop: its frozen quote must still hold, it must not be paused for a price change, the workshop must deliver to this country, and its price
+  // must be at or above its floor. Checked BEFORE the discount code is taken, so a refusal here holds nothing.
+  const country = Ship.isCountry(String(form.country ?? "")) ? String(form.country) : null;
+  for (const { product, variant } of found) {
+    const net = D.netOf(product);
+    if (!net) continue;
+    if (net.held) return { ok: false, reason: "changed" };
+    const f = await NP.productFloor(ctx, product, { country, now });
+    if (!f.ok && f.reason === "undelivered" && country) return { ok: false, errors: { country: "undelivered" } };
+    if (!f.ok || variant.price < f.floor) return { ok: false, reason: "changed" };
+  }
+  // The customer text of each line, checked again against the product as it is NOW: the option still on, the text still within its longest length.
+  const texts = [];
+  for (const { l, product } of found) {
+    const opt = D.netOf(product)?.custom ?? null;
+    if (typeof l.custom !== "string" || !l.custom) { texts.push(null); continue; }
+    const c = opt ? Custom.cleanText(l.custom, opt.max) : { ok: false };
+    if (!c.ok || !c.text) return { ok: false, reason: "changed" };
+    texts.push({ label: opt.label, text: c.text });
+  }
   // Every amount comes from the stored products and the shipping setup, and is computed in one place (money.mjs): the browser only ever sent ids and quantities.
-  const pricingLines = found.map(({ l, product, variant }) => ({ productId: product.id, unitCents: variant.price, qty: l.qty, taxRate: product.taxRate ?? 0 }));
+  const pricingLines = [];
+  for (const { l, product, variant } of found) pricingLines.push(await pricingLine(ctx, product, variant, l.qty, now));
   // One discount code at most, checked again now against these very lines (dates, switch, limit of uses, one use per person); the customer reads the same sentence whatever the cause.
   const promo = cart.promo ? await Promo.finalize(ctx, cart, email, pricingLines, now) : { ok: true, none: true };
   if (!promo.ok) return { ok: false, errors: { promo: "promo" } };
   const priced = priceOrder(pricingLines, promo.none ? null : promo.pricing, { priceCents: ship.price, includedTaxCents: ship.tax });
   // A total of 0 cannot be paid through a payment module: the code is refused like any other refusal and its use goes back.
   if (!promo.none && priced.totalCents < 1) { await Promo.release(ctx, promo.useId); return { ok: false, errors: { promo: "promo" } }; }
-  const lines = found.map(({ l, product, variant }, i) => ({ rid: l.rid, productId: product.id, variantId: variant.id, kind: product.kind, title: product.title, label: labelOf(ctx, variant), qty: l.qty, unit: variant.price, sum: priced.lines[i].sumCents, taxRate: product.taxRate ?? 0, includedTax: priced.lines[i].includedTaxCents, ...(D.sourceOf(product) ? { source: D.sourceOf(product) } : {}) }));   // `source`: where a product of another shop comes from; absent for the shop's own, shown nowhere yet
+  // The amount to pay is fixed here: every line made by a workshop is checked once more against its FROZEN quote, with the customer's country and its discount.
+  for (const [i, { l, product }] of found.entries()) {
+    if (!D.netOf(product)) continue;
+    const f = await NP.productFloor(ctx, product, { qty: l.qty, country, now });
+    if (!f.ok || priced.lines[i].sumCents - priced.lines[i].discountCents < f.floor) { if (!promo.none) await Promo.release(ctx, promo.useId); return { ok: false, reason: "changed" }; }
+  }
+  const lines = found.map(({ l, product, variant }, i) => ({ rid: l.rid, productId: product.id, variantId: variant.id, kind: product.kind, title: product.title, label: labelOf(ctx, variant), qty: l.qty, unit: variant.price, sum: priced.lines[i].sumCents, taxRate: product.taxRate ?? 0, includedTax: priced.lines[i].includedTaxCents, ...(D.sourceOf(product) ? { source: D.sourceOf(product) } : {}), ...netCopy(product), ...(texts[i] ? { custom: texts[i] } : {}) }));   // `source`: where a product of another shop comes from (« by <name> » on the order page and in the first e-mail); absent for the shop's own
   const shipping = { mode: ship.mode, zone: ship.zone ?? null, country: ship.country ?? "", pickup: ship.pickup, price: ship.price, includedTax: ship.tax };   // the price is copied: a later change of the shipping setup never touches this order
   const total = priced.totalCents, tax = priced.includedTaxCents;
   const holdUntil = now + (holdMs ?? manualHoldMs(ctx));
@@ -65,6 +98,7 @@ export async function checkout(ctx, cartToken, form, now = Date.now(), { holdMs 
   for (const l of lines) await S.extend(ctx, l.rid, holdUntil, now, { orderId });
   if (!promo.none) await Promo.attach(ctx, promo.useId, orderId, holdUntil, priced.discountCents);
   cart.status = "ordered";
+  cart.lines = cart.lines.map(({ custom, ...l }) => l);   // the customer's text now lives on the order only (erased with it); the ordered cart keeps none
   await D.saveCart(ctx, cart);
   return { ok: true, token, orderId, order: await D.getOrder(ctx, orderId) };
 }
@@ -97,7 +131,11 @@ export async function markPaid(ctx, orderId, { eventId = "", amount, currency, b
   order.history = [...order.history, event(order.state, now, by)].slice(-30);
   await D.saveOrder(ctx, order);
   if (order.promoUseId) await Promo.confirm(ctx, order.promoUseId, now);   // the money is taken: the use of the code is final (idempotent: a replayed notification returned above)
-  if (order.state === "paid") { await M.customerMail(ctx, order, "paid", {}, now); await M.noteOwner(ctx, order, "paid", now); }
+  if (order.state === "paid") {
+    await M.customerMail(ctx, order, "paid", {}, now); await M.noteOwner(ctx, order, "paid", now);
+    const NO = await netOrders();
+    if (await NO.onPaid(ctx, order.id, now)) NO.flushSoon(ctx);   // the products made by a workshop: their network orders leave now (a durable outbox)
+  }
   else await M.noteOwner(ctx, order, "to_resolve", now);
   return { ok: true, state: order.state };
 }

@@ -5,9 +5,9 @@
     "fr": "Mascotte",
     "en": "Mascot"
   },
-  "version": "1.5.3",
+  "version": "1.6.2",
   "menuGroup": "content",
-  "minCore": "0.11.0",
+  "minCore": "0.63.0",
   "description": {
     "fr": "Un petit personnage discret dans un coin du site. Il dit bonjour, donne une astuce ou annonce une nouveauté, puis se range. Votre dessin ou le sien, vos phrases.",
     "en": "A small, discreet character in a corner of the site. It says hello, gives a tip or announces something new, then steps aside. Its own drawing or yours, your sentences."
@@ -547,11 +547,17 @@
       }
     }
   ],
+  "mcpCategory": "live",
   "mcp": [
     {
       "name": "mascot_phrases_list",
+      "label": {
+        "en": "List the sentences",
+        "fr": "Voir les phrases"
+      },
       "readOnly": true,
       "description": "List the sentences the site mascot can say (greetings, tips, announcements), with their language, pages and state (published or draft), plus the limits and the variables available. Use it before proposing a sentence so that you never repeat an existing one.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -575,7 +581,12 @@
     },
     {
       "name": "mascot_phrase_add",
+      "label": {
+        "en": "Propose a draft sentence",
+        "fr": "Proposer une phrase en brouillon"
+      },
       "description": "Propose a new sentence for the site mascot. It is ALWAYS saved as a draft and stays invisible to visitors until the site team publishes it from the administration. Keep it short (140 characters at most), friendly, factual, in the language of the site visitors; do not invent facts. You may use the variables returned by mascot_phrases_list, for example {site_name}.",
+      "right": "edit",
       "input": {
         "type": "object",
         "required": [
@@ -613,8 +624,13 @@
     },
     {
       "name": "mascot_animation_get",
+      "label": {
+        "en": "Read the animation",
+        "fr": "Lire l'animation"
+      },
       "readOnly": true,
       "description": "Read how the mascot moves and speaks: the idle and talking animations (mode, number of pictures, speed, size), the reading speed that sets how long it talks, and its voice (none, blips, voice of the computer, own sound) with its settings. Pictures and sound files cannot be read or set here: they are uploads of the site.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {}
@@ -622,7 +638,12 @@
     },
     {
       "name": "mascot_animation_update",
+      "label": {
+        "en": "Change the speech and sound",
+        "fr": "Modifier la parole et le son"
+      },
       "description": "Change how the mascot talks and sounds. Reading speed (how long it talks for a sentence), the speed of the idle and talking animations, the voice mode and its settings. It cannot upload pictures or sounds: switching an animation to a mode needs its pictures to exist already. Only the fields you give are changed.",
+      "right": "edit",
       "input": {
         "type": "object",
         "properties": {

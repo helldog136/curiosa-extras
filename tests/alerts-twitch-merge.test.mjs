@@ -399,7 +399,7 @@ test("1.23.0: the accent colour, the seconds on screen and the pause between two
     assert.deepEqual([s.rare, s.advanced], [true, undefined], k);
     assert.ok(manifest.places.find((p) => p.id === place).settings.includes(k), k);
   }
-  assert.equal(manifest.version, "1.23.0");
+  assert.equal(manifest.version, "1.24.2");
 });
 
 test("R33: in the three states of the listening, no filled form, no sentence about what is absent, an empty journal is one sentence and its one action", async () => {
@@ -463,7 +463,7 @@ test("public contracts: the same tools (names and inputs) as the two modules of 
 });
 
 test("the bridge 1.13.0: offers only the hand-over, keeps working as 1.12.0 until it is called, says it moved, FR/EN parity", () => {
-  assert.equal(bridgeMan.version, "1.15.2");
+  assert.equal(bridgeMan.version, "1.15.3");
   assert.deepEqual(bridgeMan.offers.map((o) => [o.service, o.version]), [["twitch.events.handover", 1]]);
   assert.equal(bridgeMan.mcp, undefined, "its tools are the overlay's now");
   assert.ok(!bridgeMan.permissions.includes("mcp"));

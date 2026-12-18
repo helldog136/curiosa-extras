@@ -87,7 +87,9 @@ export default {
       { type: "banner", tone: "info", text: ctx.t("moved_banner"), ...(m.path ? { href: m.path } : {}) },   // ONE message, which is also the link to the new page (R33)
     ];
   },
-  adminActions: admin.actions,
+  // (1.15.3) A retired module runs no admin action: its page shows no button any more, and an assistant (assistantActions) must not restart the listening
+  // that the alerts overlay took over. The answer is the sentence of the page, which says where everything went.
+  adminActions: Object.fromEntries(Object.entries(admin.actions).map(([name, run]) => [name, async (ctx, values) => ((await ho.retiredOf(ctx)) ? { error: ctx.t("moved_banner") } : run(ctx, values))])),
   hooks: {
     async onInstanceCreate(ctx) {
       try { await st.ensureSecret(ctx); } catch { /* created at the first check */ }

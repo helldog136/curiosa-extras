@@ -4,7 +4,7 @@
 // (waiting for payment, paid, being prepared, shipped) is never erased. The delay is the setting `retentionDays` (14 to 400, 30 by default).
 // WAITS. Nothing is erased while an order is on hold: a dispute marked by the team (`order.hold`), a refund the payment module has not confirmed, a payment to give back
 // (a second payment, or a payment that arrived after a cancellation). The hold ends by itself when the refund is confirmed or given back.
-// ERASED. Name, delivery address, e-mail address, the key a discount code limited per person made from that address, the private note, the carrier tracking number, the private tracking link (it stops working), the payment page address,
+// ERASED. Name, delivery address, e-mail address, the text the customer typed for a product made by a workshop (T-081), the key a discount code limited per person made from that address, the private note, the carrier tracking number, the private tracking link (it stops working), the payment page address,
 // the dates of the link resends, and any e-mail of that order still waiting to go out.
 // KEPT, for the accounts, without a personal detail: order id and number, date, lines, totals, tax, shipping price and country, payment reference, the accepted terms (version and time),
 // the refund journal (amount, date, reason code). The journal line of the core says only how many orders were erased, never whose.
@@ -14,6 +14,8 @@ const { LIMITS, DAY, retentionDaysOf, newToken, withLock } = await import(`./lib
 const D = await import(`./data.mjs${v}`);
 const R = await import(`./refunds.mjs${v}`);
 const Promo = await import(`./promo.mjs${v}`);
+const netOrders = () => import(`./netorder.mjs${v}`);   // read when needed (netorder → pairing → state → payments → refunds): a network order still waiting to leave holds the delivery address: it goes with the order's data; the workshop's own erasure
+const workshop = () => import(`./workshop.mjs${v}`);   // the workshop's own erasure, through the contract shop.workshop (T-088 T4-1)
 
 /** States that end an order. */
 export const ENDED = ["delivered", "cancelled", "expired"];
@@ -59,6 +61,7 @@ async function eraseNow(ctx, orderId, { now = Date.now(), manual = false } = {})
   if (payment) delete payment.checkoutUrl;
   const next = {
     ...data, customer: { name: "", email: "", address: "" }, tracking: "", privateNote: "", payment,
+    lines: (data.lines ?? []).map(({ custom, ...l }) => l),   // the customer's text of a line goes with the name (the line, its amounts and its product stay)
     erased: { at: new Date(now).toISOString() },
     history: [...order.history, event("erased", now, manual ? "seller" : "system")].slice(-30),
   };
@@ -66,6 +69,8 @@ async function eraseNow(ctx, orderId, { now = Date.now(), manual = false } = {})
   // A new, never shown tracking token: the old private link stops working. The data and the key change in ONE write.
   if (!(await D.rotateOrderToken(ctx, { id, ...next }, newToken()))) return { ok: false, reason: "unknown" };
   await dropOutbox(ctx, id);
+  await (await netOrders()).dropForOrder(ctx, id);
+  await (await netOrders()).requestErase(ctx, id, now);   // the workshop that made it erases its copy of the name and address too (signed erase.request, then its receipt)
   if (order.promoUseId) await Promo.forgetPerson(ctx, order.promoUseId);   // the key made from the e-mail address goes with it; the code, the date and the amount stay
   return { ok: true, erased: true };
 }
@@ -93,5 +98,6 @@ export async function runRetention(ctx, now = Date.now()) {
     return true;
   });
   if (erased) await ctx.api.log?.write?.({ action: "shop.erased", data: { orders: erased } });   // never throws; how many, never whose
+  await (await workshop()).retention(ctx, now);   // through the contract shop.workshop (T-088 T4-1). The workshop: the customer's name and address of the network orders that ended, then a receipt to the shop that sold
   return { erased, scanned };
 }

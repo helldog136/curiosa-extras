@@ -154,12 +154,12 @@ test("the tracking page, the owner's order sheet and the confirmation e-mail all
   const page = (await def.page(ctx, { segments: ["track", r.token] })).blocks[0].html;
   assert.match(page, /Shipping \(France\)/); assert.doesNotMatch(page, /\(FR\)/, "the country is named, never its code"); assert.match(page, /€9\.00/); assert.match(page, /Total €21\.50/);
   const sheet = JSON.stringify(await def.adminPanel(ctx, { query: { order: r.orderId } }));
-  assert.match(sheet, /Shipping €9\.00 \(France\)/);
+  assert.match(sheet, /"label":"Shipping","value":"€9\.00 \(France\)"/, "the delivery is a line of the window's body");
   const mail = ctx.calls.mail.find((m) => m.to === f.email);
   assert.match(mail.text, /Total: €21\.50/, "the total in the e-mail includes the shipping");
   const pick = mk(); const q = await product(pick);
   const b = await buy(pick, q, form({ address: "" }));
-  assert.match(JSON.stringify(await def.adminPanel(pick, { query: { order: b.r.orderId } })), /Shipping Pickup/);
+  assert.match(JSON.stringify(await def.adminPanel(pick, { query: { order: b.r.orderId } })), /"label":"Shipping","value":"Pickup/);
   assert.match((await def.page(pick, { segments: ["track", b.r.token] })).blocks[0].html, /Pickup/);
 });
 test("the payment asks for the whole amount, shipping included", async () => {

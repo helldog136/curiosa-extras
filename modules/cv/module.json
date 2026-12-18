@@ -5,7 +5,7 @@
     "en": "Curriculum vitae",
     "fr": "Curriculum vitae"
   },
-  "version": "0.5.0",
+  "version": "0.5.2",
   "minCore": "0.53.0",
   "description": {
     "en": "A résumé page with your name, job, chosen contact details, experience, education, skills, and print or save as PDF.",
@@ -125,9 +125,11 @@
       ]
     }
   ],
+  "mcpCategory": "content",
   "mcp": [
     {
       "name": "cv_read",
+      "label": { "en": "Read the résumé", "fr": "Lire le CV" },
       "readOnly": true,
       "right": "open",
       "description": "Read the whole résumé, list by list, with the id and visibility of every row. Each row has its position, its texts in each language and whether the person shows it. Read it before writing, to avoid duplicates. E-mail addresses and phone numbers are masked. The summary is returned (read only). The name, job and contact details of the person are never returned.",
@@ -150,6 +152,7 @@
     },
     {
       "name": "cv_row_add",
+      "label": { "en": "Add a row", "fr": "Ajouter une ligne" },
       "right": "open",
       "description": "Add one row to a list of the résumé, checked by the same rules as the editor. The row stays hidden from the résumé until the person shows it in the administration or it is published with cv_row_publish. E-mail addresses and phone numbers are refused. Do not send a street address. Write in the language of the person; add other languages with cv_row_update.",
       "input": {
@@ -237,6 +240,7 @@
     },
     {
       "name": "cv_row_update",
+      "label": { "en": "Change a row", "fr": "Modifier une ligne" },
       "right": "open",
       "description": "Change one row of the résumé (its id comes from cv_read), checked by the same rules as the editor. Fields you leave out are kept; an empty string clears an optional field. The row becomes hidden again (any new text, title or place included) until the person shows it or it is published with cv_row_publish; the header figures are recomputed when it is shown. Exception: only the kind changes: then it keeps its visibility, so on a shown row the public figures of the header (years of experience, positions) change immediately: tell the person. No e-mail address, phone number or street address.",
       "input": {
@@ -317,6 +321,7 @@
     },
     {
       "name": "cv_row_publish",
+      "label": { "en": "Publish a row", "fr": "Publier une ligne" },
       "destructive": true,
       "right": "open",
       "description": "Show one hidden row on the public résumé (its id comes from cv_read), once the person has read it. Only the visibility changes, no text. The header figures (years of experience, positions) are recomputed from the jobs shown: tell the person. It acts at once, even when the access is set to \"Ask me first\", and it also shows a row you hid yourself. A row already shown is left as it is.",
@@ -336,6 +341,7 @@
     },
     {
       "name": "cv_row_move",
+      "label": { "en": "Move a row", "fr": "Déplacer une ligne" },
       "right": "open",
       "description": "Move one row up or down inside its list, as the Move up and Move down buttons of the editor do. The other rows keep their order. Does not change what is shown. Refused for experience and education while \"Order of experience and education\" is \"By date\" (the default): those rows follow their dates.",
       "input": {
@@ -369,6 +375,7 @@
     },
     {
       "name": "cv_row_remove",
+      "label": { "en": "Delete a row", "fr": "Supprimer une ligne" },
       "destructive": true,
       "right": "open",
       "description": "Delete one row of the résumé for good (its id comes from cv_read). This cannot be undone: the row and its texts in every language are lost. Never granted by default; ask the person first.",

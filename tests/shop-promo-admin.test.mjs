@@ -46,7 +46,7 @@ const search = (table, text) => table.rows.filter((r) => fold(text).split(/\s+/)
 
 // ── The tab ─────────────────────────────────────────────────────────────────────────────────────────────────────
 test("the tab: declared by the manifest, every block of it asks for it, and only the people who manage the shop see it", async () => {
-  assert.deepEqual(manifest.tabs, [{ id: "promos", label: { en: "Promo codes", fr: "Codes promo" }, panel: true }]);
+  assert.deepEqual(manifest.tabs, [{ id: "promos", label: { en: "Promo codes", fr: "Codes promo" }, panel: true }, { id: "workshop", label: { en: "Workshop", fr: "Atelier" }, panel: true }, { id: "pairings", label: { en: "Paired shops", fr: "Boutiques jumelées" }, panel: true }]);
   const ctx = mk();
   const blocks = inTab(await panel(ctx));
   assert.deepEqual(blocks.map((b) => b.type), ["markdown", "links", "table"]);
@@ -368,9 +368,9 @@ test("the cart script: the field is folded, a refusal shows the server's sentenc
 test("the privacy text says the person key of a one-use-per-person code is kept until the order's data is erased, in 500 characters, in both languages, and keeps its other facts", () => {
   const { en: pe, fr: pf } = manifest.privacy;
   assert.ok(pe.length <= 500 && pf.length <= 500, `${pe.length} / ${pf.length}`);
-  assert.match(pe, /for the accounts/); assert.match(pf, /\(comptabilité\)/, "both languages say why the order data stays");
-  assert.match(pe, /one-use-per-person code also keeps your e-mail in coded form, erased with the rest/); assert.match(pf, /Un code « une fois par personne » garde l'e-mail codé, effacé de même/);
-  for (const [text, words] of [[pe, [/holds no personal data/, /a payment waiting for a refund/, /dispute/, /erased after the delay the site team has set/, /Only the site team reads them/, /private link/, /payment reference stay for the accounts/, /Number, items, amounts and payment/]], [pf, [/sans donnée personnelle/, /un paiement qui attend un remboursement/, /litige/, /effacés après le délai fixé/, /Seule l'équipe les lit/, /lien privé/, /référence du paiement restent/, /Numéro, articles, montants et/]]]) for (const w of words) assert.match(text, w);
+  assert.match(pe, /for accounting/); assert.match(pf, /\(comptabilité\)/, "both languages say why the order data stays");
+  assert.match(pe, /one-use-per-person code keeps your e-mail coded, erased with the rest/); assert.match(pf, /Un code « une fois par personne » garde l'e-mail codé, effacé aussi/);
+  for (const [text, words] of [[pe, [/has no personal data/, /during a dispute or refund/, /dispute/, /erased after the delay the site team has set/, /private link/, /payment reference stay for accounting/, /Number, items, amounts and payment/]], [pf, [/sans donnée personnelle/, /litige ou remboursement/, /litige/, /effacés après le délai fixé/, /lien privé/, /référence du paiement restent/, /Numéro, articles, montants et/]]]) for (const w of words) assert.match(text, w);
 });
 test("the texts of the screen: same variables in both languages, no word the person should not read, short sentences, neutral wording", () => {
   const keys = Object.keys(en).filter((k) => /^promo/.test(k));

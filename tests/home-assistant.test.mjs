@@ -65,7 +65,7 @@ const dump = (w) => JSON.stringify(w.ctx.dumpStore());
 test("le manifeste est valide et déclare le contrat exact", () => {
   const r = parseManifest(manifest);
   assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.equal(manifest.id, "home-assistant"); assert.equal(manifest.instances, "single"); assert.equal(manifest.version, "1.5.1"); assert.equal(manifest.minCore, "0.36.0");
+  assert.equal(manifest.id, "home-assistant"); assert.equal(manifest.instances, "single"); assert.equal(manifest.version, "1.6.2"); assert.equal(manifest.minCore, "0.63.0");
   assert.deepEqual(manifest.offers.map((o) => [o.service, o.version]), [["home-assistant.bridge", 1]]);
   assert.deepEqual(manifest.requires.map((r) => [r.service, r.optional]), [["twitch.live", true], ["youtube.live", true]]);
   assert.deepEqual(manifest.provides.map((p) => p.topic).sort(), ["ha.result", "ha.state"]);
@@ -1259,7 +1259,8 @@ test("MCP : lecture (état, journal), écritures non accordées d'office, pas de
   assert.deepEqual(names.sort(), ["ha_journal", "ha_status", "ha_stop", "home_assistant_test"]);
   for (const m of manifest.mcp) {
     assert.ok(m.name.length <= 31 && m.description.length > 40, m.name);
-    if (m.readOnly) assert.ok(m.default !== false);
+    // T-095: the journal names the viewers who triggered an action: a read about people, off by default; the status stays on.
+    if (m.readOnly) assert.equal(m.default !== false, m.name !== "ha_journal", m.name);
     else assert.ok(!m.default && !m.destructive, `${m.name} : écriture non accordée d'office`);
   }
   assert.deepEqual(manifest.mcp.filter((m) => m.readOnly).map((m) => m.name).sort(), ["ha_journal", "ha_status"]);

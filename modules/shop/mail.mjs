@@ -11,6 +11,8 @@
 import { readFile } from "node:fs/promises";
 const v = new URL(import.meta.url).search;
 const { LIMITS, DAY, limited, withLock, formatMoney } = await import(`./lib.mjs${v}`);
+const { sourceOf } = await import(`./data.mjs${v}`);
+const { lineOf } = await import(`./custom.mjs${v}`);
 
 const RETRY_LIMITED_MS = 10 * 60_000;
 const BACKOFF_MS = [5 * 60_000, 30 * 60_000, 2 * 3_600_000, 12 * 3_600_000, 24 * 3_600_000];   // after the 1st..5th real failure; the 6th gives up
@@ -63,6 +65,14 @@ export async function customerMail(ctx, order, kind, extra = {}, now = Date.now(
       vars.url = `${ctx.api.siteUrl}${pathPrefix(ctx, lang)}/track/${extra.token}`;
       const manual = String(ctx.setting("manualPayment") ?? "").trim();
       extraText = order.payment ? await say(ctx, lang, "mailPlacedOnline", vars) : manual ? await say(ctx, lang, "mailPlacedManual", { ...vars, how: manual }) : await say(ctx, lang, "mailPlacedNoHow", vars);
+      // A product made by a workshop says by whom (its name only), one line each.
+      const made = [];
+      for (const l of order.lines ?? []) { const s = sourceOf(l); if (s) made.push(await say(ctx, lang, "mailMadeBy", { title: l.title, name: s.name })); }
+      if (made.length) extraText = `${[...new Set(made)].join("\n")}\n\n${extraText}`;
+      // The text the customer typed for a product (their own words, one line each): the customer's e-mail only, never the owner's.
+      const typed = [];
+      for (const l of order.lines ?? []) { const c = lineOf(l.custom); if (c) typed.push(await say(ctx, lang, "mailCustomLine", { title: l.title, label: c.label, text: c.text })); }
+      if (typed.length) extraText = `${typed.join("\n")}\n\n${extraText}`;
     }
     if (kind === "shipped") extraText = order.tracking ? await say(ctx, lang, "mailShippedTracking", vars) : "";
     const body = await say(ctx, lang, `mail_${kind}_body`, { ...vars, extra: extraText });
@@ -77,6 +87,17 @@ export async function noteOwner(ctx, order, event, now = Date.now()) {
     if (ctx.setting("notifyOwner") === false) return;
     await ctx.api.store.add("mailevents", { number: String(order.number).slice(0, 30), event, at: now }, { key: "e" });
   } catch { /* the digest is a courtesy */ }
+}
+
+/**
+ * One e-mail to the owner that asks for an action (a network order to accept): a fixed subject and a link, never a customer detail. Once per `key`. Off with `notifyOwner`.
+ */
+export async function ownerNotice(ctx, key, subjectKey, bodyKey, vars = {}, now = Date.now()) {
+  try {
+    if (ctx.setting("notifyOwner") === false) return { ok: false, reason: "off" };
+    const lang = ctx.defaultLocale || "en", all = { site: await siteName(ctx), ...vars };
+    return await enqueue(ctx, { kind: "owner", orderId: key, key, to: "owner", subject: await say(ctx, lang, subjectKey, all), text: await say(ctx, lang, bodyKey, all) }, now);
+  } catch { return { ok: false, reason: "error" }; }
 }
 
 // ── The owner's digest ──────────────────────────────────────────────────────────────────────────────────────────

@@ -5,9 +5,9 @@
     "fr": "Participation",
     "en": "Audience"
   },
-  "version": "1.12.3",
+  "version": "1.13.2",
   "menuGroup": "community",
-  "minCore": "0.11.0",
+  "minCore": "0.63.0",
   "description": {
     "fr": "La base des animations de stream : pseudo sans compte, télécommande pour votre téléphone et tirage au sort.",
     "en": "The base of stream interactions: a nickname per person with no account, a phone remote and the prize draw."
@@ -295,11 +295,14 @@
       }
     }
   ],
+  "mcpCategory": "audience",
   "mcp": [
     {
       "name": "audience_rooms",
+      "label": { "en": "List the rooms", "fr": "Voir les salles" },
       "readOnly": true,
       "description": "List the rooms (spaces where people take part) with the number of participants and the last activity.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {}
@@ -307,8 +310,13 @@
     },
     {
       "name": "audience_journal",
+      "label": { "en": "Read the decision journal", "fr": "Lire le journal des décisions" },
       "readOnly": true,
       "description": "Read the latest lines of the audit journal: who decided what and when (remote control presses, mutes, rooms cleared, round winners).",
+      "default": false,
+      "level": "manage",
+      "category": "people",
+      "right": "moderate",
       "input": {
         "type": "object",
         "properties": {
@@ -323,7 +331,9 @@
     },
     {
       "name": "audience_mute",
+      "label": { "en": "Mute or unmute a person", "fr": "Couper ou rendre la parole" },
       "description": "Mute or unmute one person in a room, found by nickname. A muted person stays in the room but cannot vote or change nickname.",
+      "right": "moderate",
       "input": {
         "type": "object",
         "required": [
@@ -350,9 +360,11 @@
     },
     {
       "name": "audience_clear_room",
+      "label": { "en": "Clear a room", "fr": "Vider une salle" },
       "destructive": true,
       "default": false,
       "description": "Clear a room: everyone in it is forgotten and must join again. Cannot be undone.",
+      "right": "moderate",
       "input": {
         "type": "object",
         "required": [
@@ -369,8 +381,13 @@
     },
     {
       "name": "draw_status",
+      "label": { "en": "Read the prize draw", "fr": "Lire l'état du tirage au sort" },
       "readOnly": true,
       "description": "Read the state of the prize draw: open, closed or drawn, its title, chat keyword, how many people signed up, when it closes, the people drawn and the last draws. Never lists everyone who signed up.",
+      "default": false,
+      "level": "manage",
+      "category": "people",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {}
@@ -378,7 +395,9 @@
     },
     {
       "name": "draw_open",
+      "label": { "en": "Open a prize draw", "fr": "Ouvrir un tirage au sort" },
       "description": "Open a new prize draw (it must not already be open). People can sign up with the chat keyword and/or on the site page. The previous draw goes to the history.",
+      "right": "draw.manage",
       "input": {
         "type": "object",
         "required": [
@@ -425,7 +444,9 @@
     },
     {
       "name": "draw_close",
+      "label": { "en": "Close the prize draw", "fr": "Fermer le tirage au sort" },
       "description": "Close the prize draw now: nobody can sign up any more. The list stays available to draw from until 24 hours after closing.",
+      "right": "draw.manage",
       "input": {
         "type": "object",
         "properties": {}
@@ -433,7 +454,9 @@
     },
     {
       "name": "draw_pick",
+      "label": { "en": "Draw people at random", "fr": "Tirer des personnes au sort" },
       "description": "Draw one or more people at random from those signed up (equal chance, people already drawn are left out). The result shows on the stream screen for 20 seconds and cannot be undone: ask the person first.",
+      "right": "draw.manage",
       "input": {
         "type": "object",
         "properties": {

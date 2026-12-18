@@ -157,7 +157,7 @@ test("the pause is said once in the core journal, with no personal data, and say
   assert.deepEqual(ctx.calls.log.map((l) => l.action), ["shop.paused", "shop.reopened"]);
   assert.ok(ctx.calls.log.every((l) => Object.keys(l.data).length === 0 && l.target === ""), "nothing but the event: no data, no target");
   const declared = manifest.logEvents.map((e) => e.key);
-  assert.deepEqual(declared.sort(), ["shop.erased", "shop.paused", "shop.promo.blocked", "shop.promo.dates", "shop.promo.exhausted", "shop.promo.oneserver", "shop.promo.person", "shop.promo.unknown", "shop.promo.unusable", "shop.promo.used", "shop.refunded", "shop.reopened"]);
+  assert.deepEqual(declared.sort(), ["shop.desk.erased", "shop.desk.msg", "shop.desk.state", "shop.erased", "shop.net.accepted", "shop.net.ended", "shop.net.erased", "shop.net.invited", "shop.net.keylost", "shop.net.limited", "shop.net.order", "shop.net.order.dropped", "shop.net.paired", "shop.net.paused", "shop.net.requested", "shop.net.restored", "shop.net.resumed", "shop.net.revoked", "shop.net.suspended", "shop.paused", "shop.promo.blocked", "shop.promo.dates", "shop.promo.exhausted", "shop.promo.oneserver", "shop.promo.person", "shop.promo.unknown", "shop.promo.unusable", "shop.promo.used", "shop.refunded", "shop.reopened"]);
   for (const e of manifest.logEvents) { assert.ok(e.label.en && e.label.fr); if (e.key === "shop.paused" || e.key === "shop.reopened") assert.equal(e.fields, undefined); }
 });
 
@@ -281,11 +281,13 @@ test("rights: each action asks for a right the module declares; managing keeps t
   const setup = manifest.rights.find((r) => r.id === "setup");
   assert.deepEqual(setup.default, { admin: true, editor: false }); assert.equal(setup.sensitive, true);
   const admin = person("admin"), editor = person("editor", ["shop:open"]);
+  const SUPPLIER = ["saveWorkshop", "saveSupplierProduct"];   // the workshop has its own right (tests/shop-supplier.test.mjs)
   const manager = person("none", ["shop:open", "shop:manage"]), reader = person("none", ["shop:open"]), setter = person("none", ["shop:open", "shop:setup"]);
   for (const name of Object.keys(def.adminActions)) assert.equal(may(admin, name), true, `Administration: ${name}`);
   for (const name of Object.keys(def.adminActions)) assert.equal(may(editor, name), false, `Editorial role without the rights: ${name}`);
   for (const name of Object.keys(def.adminActions)) assert.equal(may(reader, name), false, `a custom role with only the right to open: ${name}`);
-  for (const name of Object.keys(def.adminActions)) assert.equal(may(manager, name), !["saveSeller", "savePayment", "saveLegal", "refund", "eraseNow"].includes(name), `a custom role with the single right « manage »: ${name}`);
+  const pairing = (name) => ["network.pair", "network.orders"].includes(def.adminActions[name].right);   // the shop network: its own sensitive rights (tests/shop-pairing.test.mjs, tests/shop-net-orders.test.mjs)
+  for (const name of Object.keys(def.adminActions)) assert.equal(may(manager, name), ![...SUPPLIER, "saveSeller", "savePayment", "saveLegal", "refund", "eraseNow"].includes(name) && !pairing(name), `a custom role with the single right « manage »: ${name}`);
   for (const name of Object.keys(def.adminActions)) assert.equal(may(setter, name), ["saveSeller", "savePayment", "saveLegal", "refund", "eraseNow"].includes(name), `a custom role with the single right « set up »: ${name}`);
 });
 test("rights: the page shows each person only what they can use, and a refusal says who can help", async () => {
@@ -432,7 +434,7 @@ test("source: absent for the shop's own products and lines; an old product and a
   const sheet = JSON.stringify(await blocksOf(ctx, { order: oldOrder }));
   assert.match(sheet, /Old/);
 });
-test("source: kept by every change of a product that has one, copied to the order lines, cleaned when damaged, set by nothing the browser sends, shown nowhere", async () => {
+test("source: kept by every change of a product that has one, copied to the order lines, cleaned when damaged, set by nothing the browser sends; only its name is shown, « by <name> », where a customer reads", async () => {
   const ctx = mk();
   const id = await ctx.api.store.add("products", { kind: "physical", photos: [], title: "Partner mug", description: "", status: "published", taxRate: 0, source: SRC, variants: [{ id: "v1", label: "", price: 900, stockMode: "tracked", onHand: 5 }] });
   assert.deepEqual(D.sourceOf(await D.getProduct(ctx, id)), SRC);
@@ -449,10 +451,23 @@ test("source: kept by every change of a product that has one, copied to the orde
   const r = await O.checkout(ctx, c.token, good, Date.now());
   const line = (await D.getOrder(ctx, r.orderId)).lines[0];
   assert.deepEqual(line.source, SRC);
-  // nothing shows it (this version): not the lists, the page, the order page, the sheet, the e-mails
+  // N5: only the NAME is shown, « by <name> », where a customer reads (the shop page, the cart, the order page, the e-mail); never its address or origin. In the admin,
+  // the products list says it as its « Origin » pill once the list mixes origins (T-082), and nowhere else
   await O.afterPlaced(ctx, r.orderId, r.token); await M.settle();
-  const shown = [JSON.stringify(await blocksOf(ctx)), JSON.stringify(await blocksOf(ctx, { order: r.orderId })), JSON.stringify(await blocksOf(ctx, { edit: id })), await html(ctx), await html(ctx, ["track", r.token]), JSON.stringify(ctx.calls.mail), JSON.stringify(await C.viewCart(ctx, (await C.addToCart(ctx, null, { productId: id, variantId: "v1", qty: 1 }, Date.now())).token))].join("\n");
-  assert.doesNotMatch(shown, /Atelier Etoile Nord|shop\.example\.org\/partner|"origin"/);
+  const main = await blocksOf(ctx);
+  const admin = [JSON.stringify(main), JSON.stringify(await blocksOf(ctx, { order: r.orderId })), JSON.stringify(await blocksOf(ctx, { edit: id }))].join("\n");
+  assert.doesNotMatch(admin, /shop\.example\.org\/partner|"origin"/);
+  const pill = en.madeBy.replace("{name}", SRC.name);
+  const list = main.find((b) => b.type === "table" && b.rowIds?.includes(id));
+  assert.deepEqual(list.rows[list.rowIds.indexOf(id)][1], { text: pill, badge: "info" }, "the « Origin » pill of the products list");
+  // the pages that draw the products list (the main one, and the windows above it) carry the pill; nothing else names the workshop
+  assert.doesNotMatch(admin.split(JSON.stringify({ text: pill, badge: "info" })).join(""), /Atelier Etoile Nord/, "nowhere else in the admin");
+  const cart = await C.viewCart(ctx, (await C.addToCart(ctx, null, { productId: id, variantId: "v1", qty: 1 }, Date.now())).token);
+  const customer = { page: await html(ctx), track: await html(ctx, ["track", r.token]), cart: JSON.stringify(cart.lines), mail: JSON.stringify(ctx.calls.mail) };
+  for (const [where, text] of Object.entries(customer)) {
+    assert.match(text, /Atelier Etoile Nord/, `${where}: by whom`);
+    assert.doesNotMatch(text, /shop\.example\.org\/partner|"origin"/, `${where}: never the address or the origin`);
+  }
   // a damaged source is no source
   for (const bad of [{ name: "x", url: "http://shop.example.org", origin: "network" }, { name: "", url: "https://shop.example.org", origin: "network" }, { name: "x", url: "https://shop.example.org", origin: "" }, "text", 12, null, { name: "x", url: "https://user:pw@shop.example.org", origin: "n" }]) assert.equal(D.sourceOf({ source: bad }), null, JSON.stringify(bad));
   const damaged = await ctx.api.store.add("products", { kind: "physical", photos: [], title: "Odd", description: "", status: "published", taxRate: 0, source: "garbage", variants: [{ id: "v1", label: "", price: 100, stockMode: "tracked", onHand: 2 }] });

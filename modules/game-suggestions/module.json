@@ -5,9 +5,9 @@
     "en": "Game suggestions",
     "fr": "Suggestions de jeux"
   },
-  "version": "1.11.4",
+  "version": "1.12.2",
   "menuGroup": "community",
-  "minCore": "0.11.0",
+  "minCore": "0.63.0",
   "description": {
     "en": "Let your audience suggest what to play. A public list with statuses (proposed, planned, played…), a suggestion form and \"play it again\" votes. You can add games yourself, one by one or a whole list. Covers are found automatically.",
     "fr": "Laissez votre public suggérer à quoi jouer. Une liste publique avec statuts (proposé, planifié, joué…), un formulaire de suggestion et des votes « rejoue-le ». Vous pouvez ajouter des jeux vous-même, un par un ou toute une liste. Les jaquettes sont trouvées automatiquement."
@@ -237,11 +237,17 @@
       ]
     }
   ],
+  "mcpCategory": "audience",
   "mcp": [
     {
       "name": "game_suggestions_list",
+      "label": { "en": "List the suggested games", "fr": "Voir les jeux proposés" },
       "readOnly": true,
       "description": "List game suggestions, newest first. Optional filter by status.",
+      "default": false,
+      "level": "manage",
+      "category": "people",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -268,7 +274,9 @@
     },
     {
       "name": "game_suggestions_add",
+      "label": { "en": "Add games", "fr": "Ajouter des jeux" },
       "description": "Add one or several games to the list (50 at most at a time), as the site's administration would. Default status: already_played. A title already in the list is refused and nothing is added. The cover is looked up automatically.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -313,7 +321,9 @@
     },
     {
       "name": "game_suggestions_set_status",
+      "label": { "en": "Change a suggestion state", "fr": "Changer l'état d'une proposition" },
       "description": "Change the status of a game suggestion.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {

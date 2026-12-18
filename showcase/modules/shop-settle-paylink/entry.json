@@ -1,0 +1,33 @@
+{
+  "id": "shop-settle-paylink",
+  "category": "tools",
+  "tags": [
+    "shop"
+  ],
+  "order": 54,
+  "title": {
+    "en": "Payment link between shops",
+    "fr": "Lien de paiement entre boutiques"
+  },
+  "summary": {
+    "en": "Test mode only. A payment link for each order another shop places with your workshop, made by your own payment module.",
+    "fr": "Mode test seulement. Un lien de paiement par commande d'une autre boutique à votre atelier, créé par votre module de paiement."
+  },
+  "pitch": {
+    "en": "Test mode only. A payment link for each order another shop places with your workshop, made by your own payment module.",
+    "fr": "Mode test seulement. Un lien de paiement par commande d'une autre boutique à votre atelier, créé par votre module de paiement."
+  },
+  "since": "0.1.0",
+  "moduleVersion": "0.1.0",
+  "requires": [],
+  "worksWith": [
+    "shop",
+    "payment-mollie"
+  ],
+  "status": "beta",
+  "screenshots": [],
+  "sources": [
+    "modules/shop-settle-paylink/module.json",
+    "modules/shop-settle-paylink/README.md"
+  ]
+}

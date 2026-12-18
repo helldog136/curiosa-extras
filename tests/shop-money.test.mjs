@@ -149,7 +149,7 @@ test("a new product stores costCents null and marginBp 2000; the values are vali
   const kept = D.normaliseProduct({ title: "New", price: "9.00", stockMode: "unlimited", published: "on" }, { ...read, costCents: 400, marginBp: 1500 }).value;
   assert.deepEqual([kept.costCents, kept.marginBp], [400, 1500], "values already stored are kept when the form does not mention them");
 });
-test("cost and margin are dormant: the seller's form cannot set them, no screen shows them, no price uses them", async () => {
+test("cost and margin are dormant in the product window: its form cannot set them, no screen but « Create a product with a workshop » shows the margin, no price uses them", async () => {
   const ctx = mk();
   const { adminActions } = (await import("../modules/shop/index.mjs")).default;
   const r = await adminActions.saveProduct.run(ctx, { title: "Plush fox", price: "12.50", stockMode: "unlimited", published: "on", costCents: "5", marginBp: "9000" });
@@ -157,5 +157,11 @@ test("cost and margin are dormant: the seller's form cannot set them, no screen 
   const row = (await D.listProducts(ctx))[0];
   assert.deepEqual([row.costCents, row.marginBp], [null, 2000], "a forged field of the form is ignored");
   for (const f of ["public.mjs", "cart.mjs", "orders.mjs", "mail.mjs", "routes.mjs", "payments.mjs", "stock.mjs"]) assert.doesNotMatch(fs.readFileSync(new URL(`../modules/shop/${f}`, import.meta.url), "utf8"), /costCents|marginBp|costOf|marginOf/, `${f} does not use them`);
-  for (const lang of ["en", "fr"]) assert.doesNotMatch(fs.readFileSync(new URL(`../modules/shop/locales/${lang}.json`, import.meta.url), "utf8"), /margin|marge|cost price|cost of goods|prix de revient|coût de revient/i, "no text about them (the cost of delivery is not the cost price of a product)");
+  // N5: the margin is the folded, pre-filled suggestion of « Create a product with a workshop » (netproduct.mjs, keys make*), and nowhere else
+  for (const lang of ["en", "fr"]) {
+    const texts = Object.entries(JSON.parse(fs.readFileSync(new URL(`../modules/shop/locales/${lang}.json`, import.meta.url), "utf8")));
+    const said = texts.filter(([, t]) => /margin|marge/i.test(t)).map(([k]) => k).sort();
+    assert.deepEqual(said, ["makeFMargin"], `${lang}: the margin is named only in the window that creates a product with a workshop`);
+    assert.doesNotMatch(JSON.stringify(texts), /cost price|cost of goods|prix de revient|coût de revient/i, "no text about the cost (the cost of delivery is not the cost price of a product)");
+  }
 });

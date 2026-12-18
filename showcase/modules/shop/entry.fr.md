@@ -16,6 +16,8 @@ Une petite boutique sur votre site. Pas encore publiée : elle est encore en con
 ## Ça marche bien avec
 
 - [Paiements Mollie](entry:payment-mollie)
+- [Relevés entre boutiques](entry:shop-settle-invoice)
+- [Lien de paiement entre boutiques](entry:shop-settle-paylink)
 
 ## Bon à savoir
 

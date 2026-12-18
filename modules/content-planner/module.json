@@ -1,12 +1,12 @@
 {
   "apiVersion": 2,
-  "minCore": "0.6.0",
+  "minCore": "0.63.0",
   "id": "content-planner",
   "name": {
     "en": "Content notebook",
     "fr": "Cahier de contenu"
   },
-  "version": "1.2.0",
+  "version": "1.3.2",
   "menuGroup": "tools",
   "description": {
     "en": "Your private notebook for videos, articles and posts: ideas, work in progress and published, with steps to tick off and a target date. Nothing is ever shown on your site.",
@@ -200,11 +200,14 @@
     }
   ],
   "dataVersion": 1,
+  "mcpCategory": "content",
   "mcp": [
     {
       "name": "ideas_list",
+      "label": { "en": "List the ideas", "fr": "Voir les idées" },
       "readOnly": true,
       "description": "List the ideas of the content notebook (videos, articles, posts), newest planning first. Each item has its id, title, one-line summary, place (idea, doing, published or archived), steps with done flags, target date and networks. Use it to find an idea before moving it or ticking a step. Pagination: pass back the returned next as cursor.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {
@@ -241,8 +244,10 @@
     },
     {
       "name": "idea_get",
+      "label": { "en": "Read an idea", "fr": "Lire une idée" },
       "readOnly": true,
       "description": "Read one idea of the content notebook in full, notes included. documentCount tells how many long documents (a script, an outline) the idea holds: read them with idea_doc_list and idea_doc_get.",
+      "right": "open",
       "input": {
         "type": "object",
         "required": [
@@ -259,7 +264,9 @@
     },
     {
       "name": "idea_add",
+      "label": { "en": "Write down an idea", "fr": "Noter une idée" },
       "description": "Write down a new idea in the content notebook. Only the title is required; the steps come from the owner's default model unless you give some. The idea is private: it is never shown on the website.",
+      "right": "open",
       "input": {
         "type": "object",
         "required": [
@@ -313,7 +320,9 @@
     },
     {
       "name": "idea_update",
+      "label": { "en": "Change an idea", "fr": "Modifier une idée" },
       "description": "Change the title, summary, target date, networks or notes of an idea. Only the fields you give are changed; give targetDate as an empty string to remove the date. Does not move the idea (use idea_move) and does not tick steps (use idea_step).",
+      "right": "open",
       "input": {
         "type": "object",
         "required": [
@@ -357,7 +366,9 @@
     },
     {
       "name": "idea_move",
+      "label": { "en": "Move an idea", "fr": "Déplacer une idée" },
       "description": "Move an idea between the places of the notebook: idea (not started), doing (in progress), published, or archived (put away, never deleted). Moving to published records today as the publication date. Moving out of archived puts the idea back in the place you give.",
+      "right": "open",
       "input": {
         "type": "object",
         "required": [
@@ -385,7 +396,9 @@
     },
     {
       "name": "idea_step",
+      "label": { "en": "Tick a step of an idea", "fr": "Cocher une étape d'une idée" },
       "description": "Tick (or untick) one step of an idea, for example the script or the thumbnail. Give the step name as written in the idea, or its number (1 = first step).",
+      "right": "open",
       "input": {
         "type": "object",
         "required": [
@@ -412,8 +425,10 @@
     },
     {
       "name": "idea_doc_list",
+      "label": { "en": "List the documents of an idea", "fr": "Voir les documents d'une idée" },
       "readOnly": true,
       "description": "List the documents kept inside one idea (for example the script of a video, in versions v1, v2, final), most recently edited first. Each item has its id, title, version label, length in characters and dates, but not its text: read it with idea_doc_get.",
+      "right": "open",
       "input": {
         "type": "object",
         "required": [
@@ -430,8 +445,10 @@
     },
     {
       "name": "idea_doc_get",
+      "label": { "en": "Read a document", "fr": "Lire un document" },
       "readOnly": true,
       "description": "Read one document of an idea in full: its title, version label and complete text (60000 characters at most).",
+      "right": "open",
       "input": {
         "type": "object",
         "required": [
@@ -454,7 +471,9 @@
     },
     {
       "name": "idea_doc_add",
+      "label": { "en": "Add a document", "fr": "Ajouter un document" },
       "description": "Add a document to an idea, for example a script or an outline. Only the title is required; the version label is v1 unless you give one. To keep an earlier version, add a new document with a new version label (v2, final) instead of changing the old one. The document is private: it is never shown on the website.",
+      "right": "open",
       "input": {
         "type": "object",
         "required": [
@@ -486,7 +505,9 @@
     },
     {
       "name": "idea_doc_update",
+      "label": { "en": "Change a document", "fr": "Modifier un document" },
       "description": "Change the title, the version label or the text of an existing document. Whatever you send replaces the old value: the previous text cannot be brought back. To keep the earlier version, use idea_doc_add with a new version label instead.",
+      "right": "open",
       "input": {
         "type": "object",
         "required": [

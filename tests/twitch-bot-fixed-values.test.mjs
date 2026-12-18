@@ -18,7 +18,7 @@ const FIXED_FIELDS = { cdGlobal: 20, cdUser: 60, maxPerWindow: 12, wordsPerMinut
 const pick = (s) => Object.fromEntries(Object.keys(FIXED_FIELDS).map((k) => [k, s[k]]));
 
 test("1.28.0: the five settings are gone from the page, declared as legacySettings; the refund notice is folded (rare), stopMods and replyAs are unchanged", () => {
-  assert.equal(manifest.version, "1.28.0");
+  assert.equal(manifest.version, "1.29.2");
   for (const k of KEYS) assert.equal(manifest.settings.some((s) => s.key === k), false, k);
   assert.deepEqual(manifest.legacySettings.map((x) => x.key), KEYS);
   assert.deepEqual(SET.FIXED, { cooldownGlobal: 20, cooldownUser: 60, maxPer30s: 12, wordsPerMinute: 6, toleranceMinutes: 10 });

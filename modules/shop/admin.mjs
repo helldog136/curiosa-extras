@@ -14,6 +14,17 @@ const Legal = await import(`./legal.mjs${v}`);
 const R = await import(`./refunds.mjs${v}`);
 const Ret = await import(`./retention.mjs${v}`);
 const PA = await import(`./promoadmin.mjs${v}`);
+const SA = await import(`./supplieradmin.mjs${v}`);
+const Sup = await import(`./supplier.mjs${v}`);
+const NA = await import(`./netadmin.mjs${v}`);   // the shop network: pairing actions
+const PRA = await import(`./pairadmin.mjs${v}`);   // the shop network: the tab "Paired shops"
+const NP = await import(`./netprice.mjs${v}`);   // never at a loss: the floor of a product made by a workshop
+const NM = await import(`./netproduct.mjs${v}`);   // create a product with a workshop (its list, its window, its preview)
+const NOA = await import(`./netorderadmin.mjs${v}`);   // the network orders: the section "Orders between shops"
+const Desk = await import(`./desk.mjs${v}`);   // the messages and tickets between paired shops: the section "Messages", a ticket's page
+const ND = await import(`./netdesign.mjs${v}`);   // the design of a product made by a workshop, validated by the workshop before « Put on sale »
+const Custom = await import(`./custom.mjs${v}`);   // the customer's text of a line (T-081): read again with the same cleaning wherever it is shown
+const DA = await import(`./designadmin.mjs${v}`);   // its screens: the section « Design » of the product's page, the workshop's table « Designs » and design page
 
 const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
 const one = (x) => (typeof x === "string" ? x : Array.isArray(x) ? String(x[0] ?? "") : "");
@@ -24,15 +35,26 @@ const PRODUCT_ERRORS = new Set(["title", "price", "stock", "tax", "photos"]);
 const centsToText = (c) => `${Math.floor(c / 100)}.${String(c % 100).padStart(2, "0")}`;
 
 export async function adminPanel(ctx, { query } = {}) {
-  const q = query && typeof query === "object" ? query : {};
+  const q = query && typeof query === "object" ? { ...query } : {};
   if (idOk(one(q.export))) return exportPage(ctx, one(q.export));
   if (idOk(one(q.variants))) return variantsPage(ctx, one(q.variants), one(q.variant));
+  if (one(q.make) === "1") return NM.makePage(ctx, q);
+  if (idOk(one(q.preview))) return NM.previewPage(ctx, one(q.preview), { change: one(q.change) === "1", place: one(q.place) === "1", custom: one(q.custom) === "1" });
+  if (idOk(one(q.design))) return DA.workshopPage(ctx, one(q.design), one(q.answer));
+  if (idOk(one(q.art))) return NOA.artworkPage(ctx, one(q.art));
+  if (idOk(one(q.ticket))) return Desk.ticketPage(ctx, one(q.ticket), { closing: one(q.close) === "1" });
+  // A network order whose next step is a page: the payment of an order (way of settling « paylink »).
+  const netPage = idOk(one(q.no)) ? await NOA.pageOf(ctx, one(q.no)) : null;
+  if (netPage) return netPage;
+  // A network order of this shop (the one that sells) opens the window of its customer order: that is where it is followed.
+  const netOrder = idOk(one(q.no)) ? await NOA.clientOrderOf(ctx, one(q.no)) : null;
+  if (netOrder) q.order = netOrder;
   // A product or its stock is edited in a window above the list (the list keeps its search and place); the address stays the source of truth.
-  const dialog = idOk(one(q.order)) ? await orderDialog(ctx, one(q.order)) : idOk(one(q.refund)) ? await refundDialog(ctx, one(q.refund), one(q.payment)) : one(q.seller) === "1" ? await sellerDialog(ctx) : one(q.payment) === "1" ? await paymentDialog(ctx) : Legal.DOCS.includes(one(q.legal)) ? await legalDialog(ctx, one(q.legal), one(q.fresh) === "1") : one(q.edit) === "new" || idOk(one(q.edit)) ? await productDialog(ctx, one(q.edit)) : idOk(one(q.stock)) ? await stockDialog(ctx, one(q.stock)) : Ship.MODES.includes(one(q.shipping)) ? await shippingDialog(ctx, one(q.shipping)) : [];
-  return [...dialog, ...(await overview(ctx)), ...(await PA.promoBlocks(ctx, q))];   // the "Promo codes" tab: its blocks carry `tab`, and its window opens from its own address (`?tab=promos&promo=…`)
+  const dialog = idOk(one(q.order)) ? await orderDialog(ctx, one(q.order)) : idOk(one(q.refund)) ? await refundDialog(ctx, one(q.refund), one(q.payment)) : one(q.seller) === "1" ? await sellerDialog(ctx) : one(q.payment) === "1" ? await paymentDialog(ctx) : Legal.DOCS.includes(one(q.legal)) ? await legalDialog(ctx, one(q.legal), one(q.fresh) === "1") : one(q.edit) === "new" || idOk(one(q.edit)) ? await productDialog(ctx, one(q.edit)) : idOk(one(q.stock)) ? await stockDialog(ctx, one(q.stock)) : Ship.MODES.includes(one(q.shipping)) ? await shippingDialog(ctx, one(q.shipping)) : idOk(one(q.supplier)) ? await SA.productDialog(ctx, one(q.supplier)) : one(q.newmsg) === "1" ? await Desk.newDialog(ctx, q) : await NOA.dialogBlocks(ctx, q);
+  return [...dialog, ...(await overview(ctx, q)), ...(await PA.promoBlocks(ctx, q)), ...(await SA.workshopBlocks(ctx, q)), ...(await PRA.pairingBlocks(ctx, q))];   // the "Promo codes" tab: its blocks carry `tab`, and its window opens from its own address (`?tab=promos&promo=…`)
 }
 
-async function overview(ctx) {
+async function overview(ctx, q = {}) {
   const manage = can(ctx, "manage"), setupRight = can(ctx, "setup"), currency = currencyOf(ctx);
   const [products, orders, setup] = await Promise.all([D.listProducts(ctx), D.listOrders(ctx), St.setup(ctx, { fresh: true })]);
   const status = await St.openState(ctx, setup);
@@ -41,12 +63,15 @@ async function overview(ctx) {
   for (const p of products) for (const v of p.variants) stockOf.set(`${p.id}:${v.id}`, await S.availability(ctx, p, v));
   // What needs a decision comes first, each with the way to act (an item without a way to act is a pill or a tooltip, never a box).
   const blocks = [{ type: "markdown", text: ctx.t("pageIntro") }, stateBlock(ctx, status, manage, setup)];
+  // « To do by you »: what this shop must do now about orders between shops and their messages, one button a line (nothing when there is nothing to do)
+  blocks.push(...(await NOA.todoBlocks(ctx)));
   if (setupRight && !setup.complete) blocks.push(...(await setupBlocks(ctx, setup)));
   // The site cannot write to a customer: the pill says why (its tooltip); the one who can fix it gets the way to do it, the others get nothing more to read.
   if (setupRight && !(await mailReady(ctx))) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("mailSetLink"), href: "/admin/settings" }] });
   const mailStats = await Mail.stats(ctx);
   if (mailStats.failed) blocks.push({ type: "banner", tone: "warning", text: ctx.t("mailFailedBanner", { n: mailStats.failed }), ...(setupRight ? { href: "/admin/settings" } : {}) });
-  const flagged = orders.filter((o) => o.flag), toResolve = orders.filter((o) => o.state === "paid_to_resolve"), twice = orders.filter((o) => R.secondDue(o));
+  const inTodo = await NOA.refundOrderIds(ctx);   // already one line of « To do by you »: never said twice
+  const flagged = orders.filter((o) => o.flag && !inTodo.has(o.id)), toResolve = orders.filter((o) => o.state === "paid_to_resolve"), twice = orders.filter((o) => R.secondDue(o));
   // A payment that arrived twice is ONE thing to do, with the way to do it (the refund window of the second payment); the person with no right to refund gets a pill in the list, not a box.
   if (twice.length && can(ctx, "setup")) blocks.push({ type: "banner", tone: "warning", text: ctx.t("doublePaidBanner", { n: twice.length }), href: `?refund=${twice[0].id}&payment=second` });
   if (flagged.length) blocks.push({ type: "banner", tone: "warning", text: ctx.t("flaggedBanner", { n: flagged.length }), href: `?order=${flagged[0].id}` });
@@ -54,16 +79,27 @@ async function overview(ctx) {
   if (toResolve.length) blocks.push({ type: "links", touch: true, items: [{ label: toResolve.length === 1 ? ctx.t("toResolveOne") : ctx.t("toResolveMany", { n: toResolve.length }), href: `?order=${toResolve[0].id}`, presentation: "dialog" }] });
 
   blocks.push({ type: "heading", text: ctx.t("productsTitle") });
-  if (manage) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("addProduct"), href: "?edit=new", presentation: "dialog" }] });
+  // « Create a product with a workshop » sits next to « Add a product » while a workshop is ready; otherwise one sentence says how (for the people who can pair).
+  const make = await NM.entry(ctx);
+  if (manage) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("addProduct"), href: "?edit=new", presentation: "dialog" }, ...(make.link ? [make.link] : [])] });
+  blocks.push(...make.blocks);
   if (!products.length) {
     // The first time: ONE empty state (no second card, no second "Add a product"): the main action is the button above, the example is one click and puts a paused sample product in the list.
     blocks.push(manage ? { type: "adminForm", touch: true, action: "addExample", title: ctx.t("productsEmpty"), submitLabel: ctx.t("addExample"), submitStyle: "secondary", fields: [{ name: "id", kind: "hidden", value: "" }] } : { type: "markdown", text: ctx.t("productsEmpty") });
-  } else blocks.push({
-    type: "table", touch: true, columns: [ctx.t("colProduct"), ctx.t("colPrice"), ctx.t("colStock"), ctx.t("colStatus")], searchable: true, filters: [{ column: 3 }], truncate: [0], pageSize: 50,
+  } else {
+    // T-082: where each product comes from, once the list mixes origins (the shop's own and a workshop, or two workshops): a written and coloured pill and its quick
+    // filter (R30); with one origin only, nothing tells the lines apart, so there is no column (R14). ONE row of filter pills only (never two rows that both start
+    // with « All »): the origin's once it is shown, else the status's; the status stays in its column and the live search reads it (« Paused »).
+    const origin = (p) => { const by = D.sourceOf(p); return by ? { text: ctx.t("madeBy", { name: by.name }), badge: "info" } : { text: ctx.t("originMine"), badge: "neutral" }; };
+    const mixed = new Set(products.map((p) => origin(p).text)).size > 1;
+    blocks.push({
+    type: "table", touch: true, columns: [ctx.t("colProduct"), ...(mixed ? [ctx.t("colOrigin")] : []), ctx.t("colPrice"), ctx.t("colStock"), ctx.t("colStatus")], searchable: true,
+    filters: [{ column: mixed ? 1 : 3 }], truncate: [0], pageSize: 50,
     rowIds: products.map((p) => p.id),
-    rows: products.map((p) => productRow(ctx, p, stockOf, currency, manage, low)),
-    rowActions: manage ? [{ label: ctx.t("edit"), href: "?edit={id}", presentation: "dialog" }, { label: ctx.t("variantsAction"), href: "?variants={id}", inMenu: true }] : [],
+    rows: products.map((p) => { const r = productRow(ctx, p, stockOf, currency, manage, low); return mixed ? [r[0], origin(p), ...r.slice(1)] : r; }),
+    rowActions: [...(manage ? [{ label: ctx.t("edit"), href: "?edit={id}", presentation: "dialog" }, { label: ctx.t("variantsAction"), href: "?variants={id}", inMenu: true }] : []), ...SA.rowAction(ctx, await Sup.isEnabled(ctx))],
   });
+  }
 
   // Orders: with no product and no order there is nothing to list (the products above say what to do).
   if (products.length || orders.length) {
@@ -81,6 +117,9 @@ async function overview(ctx) {
       ...(can(ctx, "manage") ? [{ label: ctx.t("resendLink"), action: "resendLink", inMenu: true, confirm: ctx.t("resendLinkConfirm") }, { label: ctx.t("markPaid"), action: "markPaid", inMenu: true, confirm: ctx.t("markPaidConfirm") }] : [])],
   });
   }
+  blocks.push(...(await DA.workshopSection(ctx)));   // the designs shops sent to this workshop (right network.orders), once there is one
+  blocks.push(...(await NOA.sectionBlocks(ctx)));   // the orders between shops (right network.orders), once there is one
+  blocks.push(...(await Desk.sectionBlocks(ctx, q)));   // the messages with the paired shops (right network.orders), once there is a ticket or a paired shop
   blocks.push(...(await shippingSection(ctx, manage, currency)));
   if (setupRight && setup.complete) blocks.push(...(await paymentBlocks(ctx, setup, ctx.t("step_payment"), "payment")));   // once set up, the choice stays one card with the core's « Edit » (during the setup it is step 2)
   if (setupRight) blocks.push(...(await legalSection(ctx)));
@@ -339,7 +378,7 @@ async function stockDialog(ctx, id) {
   const first = p.variants.find((v) => v.stockMode !== "unlimited");
   const pick = p.variants.filter((v) => v.stockMode !== "unlimited");
   return [{
-    type: "adminForm", touch: true, presentation: "dialog", action: "saveStock", cancelHref: "?", title: ctx.t("stockTitle", { name: p.title }), submitLabel: ctx.t("saveStock"),
+    type: "adminForm", touch: true, presentation: "dialog", action: "saveStock", cancelHref: "?", title: ctx.t("stockTitle", { name: clipText(p.title, 26) }), submitLabel: ctx.t("saveStock"),
     fields: [
       { name: "id", kind: "hidden", value: p.id },
       ...(pick.length > 1 ? [{ name: "variant", label: ctx.t("fVariantPick"), kind: "select", value: first.id, options: pick.map((v) => ({ value: v.id, label: `${labelOf(ctx, v) || p.title} (${v.onHand})` })) }] : [{ name: "variant", kind: "hidden", value: first.id }]),
@@ -424,7 +463,7 @@ async function orderDialog(ctx, id) {
   const money = (c) => formatMoney(c, o.currency, ctx.locale), contact = can(ctx, "email.view") && !o.erased;
   const next = NEXT_STATES[o.state] ?? [], shipping = next.includes("shipped") || o.state === "shipped";
   const fields = [{ name: "id", kind: "hidden", value: o.id }];
-  const accepted = o.terms?.id ? ctx.t("termsAccepted", { id: o.terms.id, date: String(o.terms.at ?? "").slice(0, 10) }) : "";   // the proof of acceptance: a tooltip, not a line
+  const accepted = o.terms?.id ? ctx.t("termsAccepted", { id: o.terms.id, date: String(o.terms.at ?? "").slice(0, 10) }) : "";   // the record of acceptance: a tooltip, not a line
   // The choice starts on the state the order is in (a state, never "leave as it is"): choosing another one moves the order.
   if (next.length) fields.push({ name: "state", label: ctx.t("fNextState"), kind: "select", value: o.state, ...(accepted ? { help: accepted } : {}), options: [o.state, ...next].map((s) => ({ value: s, label: ctx.t(`state_${s}`) })) });
   if (shipping) fields.push({ name: "tracking", label: ctx.t("trackingNumber"), value: o.tracking ?? "", example: "TRK-0001" });
@@ -440,9 +479,15 @@ async function orderDialog(ctx, id) {
     fields.push({ name: "note", label: ctx.t("fNote"), kind: "textarea", value: o.privateNote ?? "", example: ctx.t("exNote"), folded: true });
     fields.push({ name: "hold", label: ctx.t("fHold"), kind: "switch", value: o.hold ? "on" : "", help: ctx.t("holdHelp"), folded: true });
   }
+  // The customer's text (T-081) is printed or engraved by the workshop, so the shop that sells reads it here and nowhere else: plain text in the window's body, one line per product, cleaned again.
+  const typed = o.erased ? [] : (o.lines ?? []).map((l) => Custom.lineOf(l.custom)).filter(Boolean).map((c) => Custom.lineText(ctx, c));
+  // What the window must say stays in its BODY (the core truncates a title): the customer's text, one line per product (a text box, set as text, never HTML), and the delivery.
+  if (typed.length) fields.unshift({ name: "customerText", label: ctx.t("orderCustomText"), kind: "textarea", value: typed.join("\n") });
+  if (o.shipping) fields.push({ name: "shippingInfo", label: ctx.t("shipLabel"), value: o.shipping.pickup ? ctx.t("shipPickup") : `${o.shipping.price === 0 ? ctx.t("shipFree") : money(o.shipping.price)}${o.shipping.country ? ` (${Ship.countryName(o.shipping.country, ctx.locale)})` : ""}` });
+  fields.push({ name: "totalInfo", label: ctx.t("colTotal"), value: money(o.total) });
   const erasable = can(ctx, "setup") && !o.erased && Ret.ENDED.includes(o.state) && !Ret.holdReason(o);
   return [{
-    type: "adminForm", touch: true, presentation: "dialog", action: "saveOrder", cancelHref: "?", title: `${ctx.t("orderNumber", { n: o.number })} · ${money(o.total)}${o.shipping ? ` · ${ctx.t("shipLabel")} ${o.shipping.pickup ? ctx.t("shipPickup") : `${o.shipping.price === 0 ? ctx.t("shipFree") : money(o.shipping.price)}${o.shipping.country ? ` (${Ship.countryName(o.shipping.country, ctx.locale)})` : ""}`}` : ""}`, submitLabel: ctx.t("saveOrder"),
+    type: "adminForm", touch: true, presentation: "dialog", action: "saveOrder", cancelHref: "?", title: ctx.t("orderNumber", { n: o.number }), submitLabel: ctx.t("saveOrder"),
     ...(erasable ? { secondaryAction: { label: ctx.t("eraseNow"), action: "eraseNow", confirm: ctx.t("eraseConfirm") } } : {}),
     fields,
   }];
@@ -478,8 +523,19 @@ async function exportPage(ctx, id) {
 }
 
 const fail = (ctx, key) => ({ error: ctx.t(key) });
+/** Why a product made by a workshop cannot go on sale yet, and the way forward (netdesign.mjs saleGate). */
+export const designGateText = (ctx, reason) => ctx.t(reason === "terms" ? "errNetTermsReview" : `designGate_${reason}`);
+/**
+ * A product made by a workshop is never sold at a loss: the sentence under the price says the minimum and what it covers (workshop price, shipping, worst-case
+ * payment fees, VAT, discounts included). Without the fees setting, nothing made by a workshop can be sold: the sentence says where to fill it in. "" = the price is fine.
+ */
+async function netPriceError(ctx, product, price) {
+  const f = await NP.productFloor(ctx, product);
+  if (f.ok) return price >= f.floor ? "" : NM.floorError(ctx, f.floor);
+  return ctx.t(f.reason === "fees" || f.reason === "impossible" ? "errNetFees" : f.reason === "undelivered" ? "errNetUndelivered" : f.reason === "terms" ? "errNetTermsReview" : f.reason === "currency" ? "errNetCurrency" : "errNetQuote");
+}
 /** The right each action asks for, checked by the core before the action runs (`{ right, run }`: a person of a custom role with the right can act; a bare function would be for the Administration role only). */
-const RIGHT = { saveSeller: "setup", savePayment: "setup", saveLegal: "setup", refund: "setup", eraseNow: "setup" };   // money out and erasing customer data: the sensitive right of the Administration, never the editing right
+const RIGHT = { saveSeller: "setup", savePayment: "setup", saveLegal: "setup", refund: "setup", eraseNow: "setup", saveWorkshop: SA.RIGHT, saveSupplierProduct: SA.RIGHT };   // money out and erasing customer data: the sensitive right of the Administration, never the editing right
 const actions = {
   /** The emergency control: says the state wanted, never flips. Whoever manages the shop can use it; nothing else changes (orders, payment notifications and the team's own work go on). */
   async pauseShop(ctx) {
@@ -538,6 +594,13 @@ const actions = {
     const r = D.normaliseProduct({ ...input, variants: undefined, costCents: undefined, marginBp: undefined }, existing);   // cost and margin are dormant in this version: nothing the browser sends can set them
     // The window never sends variants, so only these codes can come back; anything else would be a bug, answered with the general message rather than a missing text.
     if (r.errors) return { errors: Object.fromEntries(Object.entries(r.errors).map(([k, code]) => [k, PRODUCT_ERRORS.has(code) ? ctx.t(`err_${code}`) : ctx.t("saveFailed")])) };
+    if (r.value.net) {
+      const why = await netPriceError(ctx, { ...existing, ...r.value }, r.value.variants[0].price);
+      if (why) return { errors: { price: why } };
+      // on sale only with the design validated by the workshop (the same gate as « Put on sale »)
+      if (r.value.status === "published" && existing?.status !== "published") { const g = await ND.saleGate(ctx, { ...existing, ...r.value }); if (!g.ok) return { error: designGateText(ctx, g.reason) }; }
+      r.value.net = { ...r.value.net, held: "" };   // a price at or above the new floor: the pause for a price change is over (the person chooses on or off sale)
+    }
     // Photos: keep (claim) the new files, then release the ones taken out. A file that cannot be kept is said under the field, nothing is saved.
     const before = new Set((existing?.photos ?? []).map((x) => x.src)), after = new Set(r.value.photos.map((x) => x.src));
     for (const ph of r.value.photos) {
@@ -547,7 +610,7 @@ const actions = {
     }
     const saved = await D.saveProduct(ctx, id || null, r.value);
     if (!saved) return fail(ctx, "saveFailed");
-    for (const src of before) if (!after.has(src)) await ctx.api.files.remove(src);
+    for (const src of before) if (!after.has(src) && !(await D.fileInUse(ctx, src, { exceptProduct: saved }))) await ctx.api.files.remove(src);
     return { ok: ctx.t("saved") };     // no redirect: the core closes the window on a success and marks the saved row
   },
   async saveShipping(ctx, values) {
@@ -598,6 +661,14 @@ const actions = {
     const p = await D.getProduct(ctx, values.id);
     if (!p) return fail(ctx, "notFound");
     const { id, at, ...data } = p;
+    if (values.enabled === "1" && data.net) {
+      // never at a loss first (the floor, the fees setting); then the design: validated by the workshop for the product as it is now, the pairing running
+      const why = await netPriceError(ctx, p, p.variants[0].price);
+      if (why) return { error: why };
+      const g = await ND.saleGate(ctx, p);
+      if (!g.ok) return { error: designGateText(ctx, g.reason) };
+      data.net = { ...data.net, held: "" };
+    }
     await ctx.api.store.update(id, { ...data, status: values.enabled === "1" ? "published" : "draft" });
     return { ok: ctx.t("saved") };
   },
@@ -607,8 +678,11 @@ const actions = {
     if (!p) return { ok: ctx.t("deleted") };
     const now = Date.now();
     for (const v of p.variants) if ((await S.readAll(ctx, p.id, v.id)).some((r) => r.data.state === "held" && r.data.expiresAt > now)) return fail(ctx, "errDeleteBusy");   // in a cart or an order waiting for payment
+    if (D.netOf(p)?.design) await ND.withdraw(ctx, p.id);              // the workshop stops reading its design (a draft: nothing to tell)
     await ctx.api.store.remove(p.id);                                    // placed orders keep their own copy of the lines
-    for (const ph of p.photos ?? []) await ctx.api.files.remove(ph.src);   // and the photos go with the product (nothing else uses them)
+    // The photos, the workshop's template and the visual of a product made by a workshop go with it, unless another product or an order line still uses the file.
+    const files = [...(p.photos ?? []).map((ph) => ph.src), Sup.supplierOf(p)?.templateUrl, D.netOf(p)?.visual].filter(Boolean);
+    for (const src of new Set(files)) if (!(await D.fileInUse(ctx, src, { exceptProduct: p.id }))) await ctx.api.files.remove(src);
     return { ok: ctx.t("deleted") };
   },
   async markPaid(ctx, values) {
@@ -676,7 +750,17 @@ actions.refund = async (ctx, values) => {
   if (r.reason === "amount") { const o = await D.getOrder(ctx, values.id); return { errors: { amount: ctx.t("errRefundMax", { max: formatMoney(r.max ?? 0, o?.currency ?? currencyOf(ctx), ctx.locale) }) } }; }
   return fail(ctx, r.reason === "unknown" ? "notFound" : `errRefund_${r.reason}`);
 };
-Object.assign(actions, PA.actions);   // the discount-code screen: create / change, preview, switch, delete (all asked of the right to manage the shop)
+Object.assign(actions, PA.actions, SA.actions, NM.actions);   // the discount-code screen (PA), the workshop (SA), create a product with a workshop (NM, right "manage")
+for (const name of Object.keys(NA.actions)) RIGHT[name] = "network.pair";   // the shop network: the sensitive right of the Administration (netadmin.mjs, screens in pairadmin.mjs)
+Object.assign(actions, NA.actions);
+for (const name of Object.keys(NOA.actions)) RIGHT[name] = NOA.RIGHT;   // the network orders: their own sensitive right (customer's delivery details), Administration by default
+Object.assign(actions, NOA.actions);
+for (const name of Object.keys(Desk.actions)) RIGHT[name] = Desk.RIGHT;   // the messages: the same right as the orders between shops (a « problem » ticket names an order)
+Object.assign(actions, Desk.actions);
+for (const name of Object.keys(ND.actions)) RIGHT[name] = ND.RIGHTS[name];   // the designs: the shop that sells prepares them (manage), the workshop answers them (network.orders)
+Object.assign(actions, ND.actions);
+for (const name of Object.keys(DA.actions)) RIGHT[name] = DA.RIGHTS[name];   // « Send the changed design »: the shop that sells (manage)
+Object.assign(actions, DA.actions);
 export const adminActions = Object.fromEntries(Object.entries(actions).map(([name, run]) => [name, { right: RIGHT[name] ?? "manage", run }]));
 export async function adminBadge(ctx) {
   return (await D.listOrders(ctx)).filter((o) => o.state === "paid" || o.state === "paid_to_resolve" || o.flag || R.secondDue(o)).length;

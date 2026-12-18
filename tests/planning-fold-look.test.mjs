@@ -9,7 +9,7 @@ const { normalizeOptions, DEFAULTS } = await import("../modules/planning/appeara
 const byKey = Object.fromEntries(manifest.settings.map((s) => [s.key, s]));
 
 test("2.11.0: the three look settings are advanced, with the same keys, defaults, group and tab", () => {
-  assert.equal(manifest.version, "2.11.0");
+  assert.equal(manifest.version, "2.12.2");
   assert.deepEqual([byKey.density.default, byKey.showRelative.default, byKey.showCovers.default], ["comfortable", true, true]);
   for (const k of ["density", "showRelative", "showCovers"]) assert.deepEqual([byKey[k].advanced, byKey[k].rare, byKey[k].group, byKey[k].tab], [true, undefined, "appearance", "look"], k);
   assert.equal(byKey.appearance.advanced, undefined, "the look choice itself stays visible");

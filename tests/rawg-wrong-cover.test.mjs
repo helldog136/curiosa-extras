@@ -128,7 +128,7 @@ test("Story d'annonce : la route cover renvoie title, ambiguous et found ; faux 
 test("FR/EN : mêmes clés pour les trois modules ; minCore 0.2.10 ; versions augmentées ; extrait de changelog présent", () => {
   for (const m of ["planning", "stream-story", "game-suggestions"]) {
     assert.deepEqual(Object.keys(readJson(m, "locales/fr.json")).sort(), Object.keys(readJson(m, "locales/en.json")).sort(), m);
-    assert.equal(readJson(m, "module.json").minCore, m === "game-suggestions" || m === "planning" ? "0.11.0" : "0.6.7", m);   // le Planning et les Suggestions de jeux demandent 0.5.0 depuis leurs éléments d'overlay
+    assert.equal(readJson(m, "module.json").minCore, "0.63.0", m);   // T-095 (C-451-1): the rights of their assistant tools need core 0.63.0
   }
   assert.ok(fs.existsSync(new URL("../docs/changelog-parts/rawg-wrong-cover.md", import.meta.url)));
 });

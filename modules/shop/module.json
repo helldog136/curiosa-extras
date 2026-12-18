@@ -5,7 +5,7 @@
     "en": "Shop (beta)",
     "fr": "Boutique (bêta)"
   },
-  "version": "0.3.2",
+  "version": "0.5.1",
   "menuGroup": "tools",
   "minCore": "0.59.0",
   "description": {
@@ -15,14 +15,72 @@
   "author": "Helldog136",
   "license": "Curiosa License 1.0",
   "icon": "🛍️",
+  "dashboard": {
+    "tasks": [
+      {
+        "id": "pairings",
+        "label": {
+          "en": "Pairings to check ({n})",
+          "fr": "Jumelages à vérifier ({n})"
+        },
+        "href": "?tab=pairings",
+        "right": "network.pair"
+      },
+      {
+        "id": "workshop-price",
+        "label": {
+          "en": "Workshop products to check ({n})",
+          "fr": "Produits d'atelier à revoir ({n})"
+        },
+        "href": "?",
+        "right": "manage"
+      },
+      {
+        "id": "net-accept",
+        "label": {
+          "en": "Orders to make ({n})",
+          "fr": "Commandes à fabriquer ({n})"
+        },
+        "href": "?",
+        "right": "network.orders"
+      },
+      {
+        "id": "net-designs",
+        "label": {
+          "en": "Designs to validate ({n})",
+          "fr": "Designs à valider ({n})"
+        },
+        "href": "?",
+        "right": "network.orders"
+      },
+      {
+        "id": "net-refund",
+        "label": {
+          "en": "Refund to make ({n})",
+          "fr": "Remboursement à faire ({n})"
+        },
+        "href": "?",
+        "right": "setup"
+      },
+      {
+        "id": "desk-waiting",
+        "label": {
+          "en": "Messages waiting for you ({n})",
+          "fr": "Messages en attente de vous ({n})"
+        },
+        "href": "?",
+        "right": "network.orders"
+      }
+    ]
+  },
   "main": "index.mjs",
   "type": "widget",
   "instances": "single",
   "page": true,
   "basePath": "shop",
   "privacy": {
-    "en": "Saved: name, e-mail, address, terms version and time. Only the site team reads them. They are erased after the delay the site team has set. A dispute, a payment waiting for a refund or an unconfirmed refund holds them. Number, items, amounts and payment reference stay for the accounts. A one-use-per-person code also keeps your e-mail in coded form, erased with the rest. Some payment methods get name and country. A private link shows your order. The cart cookie (1 h) holds no personal data.",
-    "fr": "Gardés : nom, e-mail, adresse, version des conditions acceptée et heure. Seule l'équipe les lit. Ils sont effacés après le délai fixé. Un litige, un paiement qui attend un remboursement ou un remboursement non confirmé les garde. Numéro, articles, montants et référence du paiement restent (comptabilité). Un code « une fois par personne » garde l'e-mail codé, effacé de même. Certains paiements reçoivent nom et pays. Un lien privé ouvre la commande. Témoin du panier (1 h) sans donnée personnelle."
+    "en": "Saved: name, e-mail, address, terms version and time, and your text for a workshop product. They are erased after the delay the site team has set, later during a dispute or refund. Number, items, amounts and payment reference stay for accounting. A one-use-per-person code keeps your e-mail coded, erased with the rest. Some payment methods get name and country. The workshop receives name, address, country and your text. A private link shows your order. The cart cookie (1 h) has no personal data.",
+    "fr": "Gardés : nom, e-mail, adresse, conditions acceptées et heure, et texte saisi (produit d'atelier). Ils sont effacés après le délai fixé, plus tard en cas de litige ou remboursement. Numéro, articles, montants et référence du paiement restent (comptabilité). Un code « une fois par personne » garde l'e-mail codé, effacé aussi. Certains paiements reçoivent nom et pays. L'atelier reçoit nom, adresse, pays et texte saisi. Un lien privé ouvre la commande. Témoin du panier (1 h) sans donnée personnelle."
   },
   "tabs": [
     {
@@ -30,6 +88,22 @@
       "label": {
         "en": "Promo codes",
         "fr": "Codes promo"
+      },
+      "panel": true
+    },
+    {
+      "id": "workshop",
+      "label": {
+        "en": "Workshop",
+        "fr": "Atelier"
+      },
+      "panel": true
+    },
+    {
+      "id": "pairings",
+      "label": {
+        "en": "Paired shops",
+        "fr": "Boutiques jumelées"
       },
       "panel": true
     }
@@ -40,6 +114,7 @@
     "mail",
     "pages",
     "routes",
+    "secrets",
     "storage"
   ],
   "settings": [
@@ -197,6 +272,23 @@
       }
     },
     {
+      "key": "paymentFeesWorstCase",
+      "type": "text",
+      "optional": true,
+      "label": {
+        "en": "Payment fees, worst case",
+        "fr": "Frais de paiement, au pire"
+      },
+      "help": {
+        "en": "Amount + percent. Needed to sell workshop products.",
+        "fr": "Montant + pourcentage. Requis pour les produits d'atelier."
+      },
+      "example": {
+        "en": "1.00 + 1 %",
+        "fr": "1,00 + 1 %"
+      }
+    },
+    {
       "key": "retentionDays",
       "type": "number",
       "default": 30,
@@ -265,17 +357,99 @@
         "admin": true,
         "editor": false
       }
+    },
+    {
+      "id": "supplier.manage",
+      "label": {
+        "en": "make products for other shops",
+        "fr": "fabriquer pour d'autres boutiques"
+      },
+      "help": {
+        "en": "Workshop conditions and what each product offers.",
+        "fr": "Conditions de l'atelier et produits proposés."
+      },
+      "sensitive": true,
+      "default": {
+        "admin": true,
+        "editor": false
+      }
+    },
+    {
+      "id": "network.pair",
+      "label": {
+        "en": "pair the shop with other shops",
+        "fr": "jumeler la boutique avec d'autres boutiques"
+      },
+      "help": {
+        "en": "Invite, approve, suspend or end a pairing.",
+        "fr": "Inviter, approuver, suspendre ou terminer un jumelage."
+      },
+      "sensitive": true,
+      "default": {
+        "admin": true,
+        "editor": false
+      }
+    },
+    {
+      "id": "network.orders",
+      "label": {
+        "en": "handle orders between shops",
+        "fr": "traiter les commandes entre boutiques"
+      },
+      "help": {
+        "en": "Accept, refuse and ship; sees delivery details.",
+        "fr": "Accepter, refuser, expédier ; voit l'adresse de livraison."
+      },
+      "sensitive": true,
+      "default": {
+        "admin": true,
+        "editor": false
+      }
     }
   ],
   "offers": [
     {
       "service": "payment.consumer",
       "version": 1
+    },
+    {
+      "service": "shop.settlement.consumer",
+      "version": 1
+    },
+    {
+      "service": "shop.network",
+      "version": 1,
+      "readOnly": [
+        "offerList",
+        "offerRead",
+        "pairingRead",
+        "shipping",
+        "shopState",
+        "settings",
+        "availability",
+        "exportWorkshopData",
+        "pairingList",
+        "ticketRef",
+        "offerCandidates"
+      ],
+      "callerRights": [
+        "offerWrite"
+      ]
     }
   ],
   "requires": [
     {
       "service": "payment.provider",
+      "min": 1,
+      "optional": true
+    },
+    {
+      "service": "shop.settlement",
+      "min": 1,
+      "optional": true
+    },
+    {
+      "service": "shop.workshop",
       "min": 1,
       "optional": true
     }
@@ -419,6 +593,260 @@
       "label": {
         "en": "Code {code} used for {amount}",
         "fr": "Code {code} utilisé pour {amount}"
+      }
+    },
+    {
+      "key": "shop.net.invited",
+      "label": {
+        "en": "Pairing invite created",
+        "fr": "Invitation de jumelage créée"
+      }
+    },
+    {
+      "key": "shop.net.requested",
+      "fields": [
+        {
+          "key": "pairing",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Pairing {pairing} requested",
+        "fr": "Jumelage {pairing} demandé"
+      }
+    },
+    {
+      "key": "shop.net.paired",
+      "fields": [
+        {
+          "key": "pairing",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Pairing {pairing} approved",
+        "fr": "Jumelage {pairing} approuvé"
+      }
+    },
+    {
+      "key": "shop.net.ended",
+      "fields": [
+        {
+          "key": "pairing",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Pairing {pairing} ended",
+        "fr": "Jumelage {pairing} terminé"
+      }
+    },
+    {
+      "key": "shop.net.suspended",
+      "fields": [
+        {
+          "key": "pairing",
+          "type": "text"
+        },
+        {
+          "key": "by",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Pairing {pairing} suspended ({by})",
+        "fr": "Jumelage {pairing} suspendu ({by})"
+      }
+    },
+    {
+      "key": "shop.net.resumed",
+      "fields": [
+        {
+          "key": "pairing",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Pairing {pairing} resumed",
+        "fr": "Jumelage {pairing} repris"
+      }
+    },
+    {
+      "key": "shop.net.revoked",
+      "fields": [
+        {
+          "key": "count",
+          "type": "number"
+        }
+      ],
+      "label": {
+        "en": "Pairings stopped after a leak: {count}",
+        "fr": "Jumelages arrêtés après une fuite : {count}"
+      }
+    },
+    {
+      "key": "shop.net.keylost",
+      "label": {
+        "en": "Pairings suspended after a restore on another server",
+        "fr": "Jumelages suspendus après une restauration sur un autre serveur"
+      }
+    },
+    {
+      "key": "shop.net.restored",
+      "fields": [
+        {
+          "key": "count",
+          "type": "number"
+        }
+      ],
+      "label": {
+        "en": "Pairings to confirm again after a restore: {count}",
+        "fr": "Jumelages à confirmer de nouveau après une restauration : {count}"
+      }
+    },
+    {
+      "key": "shop.net.limited",
+      "fields": [
+        {
+          "key": "scope",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Pairing requests paused after repeated refusals ({scope})",
+        "fr": "Demandes de jumelage en pause après des refus répétés ({scope})"
+      }
+    },
+    {
+      "key": "shop.net.paused",
+      "fields": [
+        {
+          "key": "product",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Product {product} paused: the workshop price changed",
+        "fr": "Produit {product} en pause : le prix de l'atelier a changé"
+      }
+    },
+    {
+      "key": "shop.net.accepted",
+      "fields": [
+        {
+          "key": "pairing",
+          "type": "text"
+        },
+        {
+          "key": "version",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Pairing {pairing}: new workshop conditions accepted (version {version})",
+        "fr": "Jumelage {pairing} : nouvelles conditions de l'atelier acceptées (version {version})"
+      }
+    },
+    {
+      "key": "shop.net.order",
+      "fields": [
+        {
+          "key": "order",
+          "type": "text"
+        },
+        {
+          "key": "state",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Network order {order}: {state}",
+        "fr": "Commande du réseau {order} : {state}"
+      }
+    },
+    {
+      "key": "shop.net.order.dropped",
+      "fields": [
+        {
+          "key": "count",
+          "type": "number"
+        }
+      ],
+      "label": {
+        "en": "Network messages given up after their delay: {count}",
+        "fr": "Messages du réseau abandonnés après leur délai : {count}"
+      }
+    },
+    {
+      "key": "shop.net.erased",
+      "fields": [
+        {
+          "key": "orders",
+          "type": "number"
+        }
+      ],
+      "label": {
+        "en": "Delivery details erased for {orders} order(s) from other shops",
+        "fr": "Coordonnées de livraison effacées pour {orders} commande(s) d'autres boutiques"
+      }
+    },
+    {
+      "key": "shop.desk.msg",
+      "fields": [
+        {
+          "key": "ticket",
+          "type": "text"
+        },
+        {
+          "key": "seq",
+          "type": "text"
+        },
+        {
+          "key": "size",
+          "type": "text"
+        },
+        {
+          "key": "type",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Ticket {ticket}: message {seq} ({size} characters, {type})",
+        "fr": "Ticket {ticket} : message {seq} ({size} caractères, {type})"
+      }
+    },
+    {
+      "key": "shop.desk.state",
+      "fields": [
+        {
+          "key": "ticket",
+          "type": "text"
+        },
+        {
+          "key": "state",
+          "type": "text"
+        },
+        {
+          "key": "type",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Ticket {ticket} ({type}): {state}",
+        "fr": "Ticket {ticket} ({type}) : {state}"
+      }
+    },
+    {
+      "key": "shop.desk.erased",
+      "fields": [
+        {
+          "key": "tickets",
+          "type": "text"
+        }
+      ],
+      "label": {
+        "en": "Tickets erased after the end of a pairing: {tickets}",
+        "fr": "Tickets effacés après la fin d'un jumelage : {tickets}"
       }
     }
   ]

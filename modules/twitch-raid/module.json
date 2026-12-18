@@ -1,12 +1,12 @@
 {
   "apiVersion": 2,
-  "minCore": "0.11.0",
+  "minCore": "0.63.0",
   "id": "twitch-raid",
   "name": {
     "en": "Twitch raid",
     "fr": "Raid Twitch"
   },
-  "version": "2.6.4",
+  "version": "2.7.2",
   "adminMenu": "Réseaux.Twitch",
   "adminMenuOrder": 70,
   "menuGroup": "tools",
@@ -347,12 +347,15 @@
       }
     }
   ],
+  "mcpCategory": "live",
   "mcp": [
     {
       "name": "raid_partners_live",
+      "label": { "en": "List the partners live now", "fr": "Voir les partenaires en live" },
       "readOnly": true,
       "default": false,
       "description": "Which of the owner's partner Twitch channels are live right now, for choosing who to raid. For each live channel: name, game, title, viewers, how many minutes it has been live and the chat command to raid it ('/raid name', to be pasted by the owner: nothing is sent). Fewest viewers first. 'listed' is the number of partner channels in the raid list (the Twitch channels of the people of a Contacts category, 'Raid target' by default). With more than 500 channels the list is not shown: 'mode' is 'random' and 'live' holds at most ONE channel picked at random among those live (empty if nobody was found online). If Twitch or Contacts is unreachable or not set up, 'state' says so ('not_ready' or 'error', with a 'reason' such as 'contacts_missing', 'category_gone' or 'no_category') and the list is empty. Use it for 'who could I raid?'. Read only.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {}
@@ -360,9 +363,11 @@
     },
     {
       "name": "raid_featured_now",
+      "label": { "en": "List the featured picks", "fr": "Voir la sélection du moment" },
       "readOnly": true,
       "default": false,
       "description": "The 'Featured picks' of the owner's list right now: the few partner channels (1 to 10, 5 by default) drawn at random among those live, the same ones the OBS featured dock and the public page show. For each: name, game, title, viewers, minutes live and the raid command ('/raid name', to be pasted by the owner: nothing is sent). 'endsAt' is when the selection renews (ISO time). People filed in Contacts as 'Do not show' are never listed. If Twitch or Contacts is unreachable, the last known picks are returned with 'stale' set (10 minutes at most); otherwise 'state' says what is missing. Read only: it never forces a new draw.",
+      "right": "open",
       "input": {
         "type": "object",
         "properties": {}
