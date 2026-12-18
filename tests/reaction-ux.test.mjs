@@ -120,7 +120,7 @@ test("test button: builds the alert with what is typed, saved or not; nothing is
 
 test("manifests: one module, no reaction service between modules; core 0.15.0; FR/EN parity", () => {
   assert.ok(!alMan.offers.some((x) => ["alerts.reaction", "alerts.reaction.editor"].includes(x.service)), "the protocol between the two halves is gone");
-  assert.ok(alMan.permissions.includes("files")); assert.equal(alMan.minCore, "0.36.0");
+  assert.ok(alMan.permissions.includes("files")); assert.equal(alMan.minCore, "0.63.0");
   assert.deepEqual(Object.keys(alEn).sort(), Object.keys(alFr).sort());
   const vars = (s) => [...String(s).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join();
   for (const k of Object.keys(alEn).filter((k) => k.startsWith("rx_") || k.startsWith("cl_"))) assert.equal(vars(alEn[k]), vars(alFr[k]), k);

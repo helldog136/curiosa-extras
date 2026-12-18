@@ -1,12 +1,12 @@
 {
   "apiVersion": 2,
-  "minCore": "0.36.0",
+  "minCore": "0.63.0",
   "id": "game-covers",
   "name": {
     "en": "Game covers",
     "fr": "Jaquettes de jeux"
   },
-  "version": "1.7.1",
+  "version": "1.7.2",
   "description": {
     "en": "Finds the cover of your video games, even when one source is down.",
     "fr": "Trouve la jaquette de vos jeux vidéo, même quand une source est en panne."

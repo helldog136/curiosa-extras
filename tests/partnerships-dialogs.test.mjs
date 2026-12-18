@@ -36,7 +36,7 @@ const panel = (ctx, query) => def.adminPanel(ctx, { query });
 const dialogOf = (blocks) => find(blocks, "adminForm").find((f) => f.presentation === "dialog");
 
 test("minCore covers the window (0.6.7), and the module declares the log line of a deletion with counts only", () => {
-  assert.equal(manifest.minCore, "0.6.7");
+  assert.equal(manifest.minCore, "0.63.0");
   const ev = manifest.logEvents.find((e) => e.key === "partner.deleted");
   assert.deepEqual(ev.fields.map((f) => f.key).sort(), ["contacts", "journal"], "counts only: never the brand, a note or a person");
 });

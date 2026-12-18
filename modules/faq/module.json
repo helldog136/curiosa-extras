@@ -5,8 +5,8 @@
     "fr": "Questions fréquentes",
     "en": "FAQ"
   },
-  "version": "1.4.1",
-  "minCore": "0.6.0",
+  "version": "1.4.2",
+  "minCore": "0.63.0",
   "description": {
     "fr": "Une page de questions et réponses rangées par thèmes, qui s'ouvrent et se referment, avec recherche, avis « Cela m'a été utile » et une boîte pour les questions du public.",
     "en": "A page of questions and answers grouped by category, that open and close, with search, “It helped” feedback and a box for visitors' questions."

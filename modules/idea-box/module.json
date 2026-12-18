@@ -5,9 +5,9 @@
     "fr": "Boîte à idées",
     "en": "Idea box"
   },
-  "version": "1.2.1",
+  "version": "1.2.2",
   "menuGroup": "community",
-  "minCore": "0.6.0",
+  "minCore": "0.63.0",
   "description": {
     "fr": "Laissez votre public vous proposer des idées. Un champ, un bouton, puis une liste des idées retenues avec leur statut et un bouton « Je soutiens ». Chaque idée est relue avant d'apparaître : vous la publiez, la refusez ou la fusionnez avec un doublon.",
     "en": "Let your audience send you ideas. One field, one button, then a list of the ideas you keep with their status and a support button. Each idea is reviewed before it shows: you publish it, refuse it or merge it with a duplicate."

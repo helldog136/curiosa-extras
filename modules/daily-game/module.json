@@ -5,9 +5,9 @@
     "fr": "Jeu du jour",
     "en": "Daily game"
   },
-  "version": "1.4.1",
+  "version": "1.4.2",
   "menuGroup": "community",
-  "minCore": "0.6.0",
+  "minCore": "0.63.0",
   "description": {
     "fr": "Un petit jeu une fois par jour pour donner envie de revenir. Une question, quelques réponses, une explication, puis « revenez demain ». La série de jours est gardée dans le navigateur de chaque personne, sans compte. Classement de la semaine en option.",
     "en": "A small game once a day to make people want to come back. One question, a few answers, an explanation, then “come back tomorrow”. The streak of days is kept in each visitor's browser, with no account. Weekly ranking as an option."

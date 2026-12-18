@@ -5,7 +5,7 @@
     "en": "Legal pages",
     "fr": "Mentions légales"
   },
-  "version": "1.2.1",
+  "version": "1.2.2",
   "menuGroup": "content",
   "main": "index.mjs",
   "description": {
@@ -26,7 +26,7 @@
     "admin",
     "mcp"
   ],
-  "minCore": "0.2.5",
+  "minCore": "0.63.0",
   "tabs": [
     {
       "id": "use",

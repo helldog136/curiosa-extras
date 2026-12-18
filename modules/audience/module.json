@@ -5,9 +5,9 @@
     "fr": "Participation",
     "en": "Audience"
   },
-  "version": "1.13.1",
+  "version": "1.13.2",
   "menuGroup": "community",
-  "minCore": "0.11.0",
+  "minCore": "0.63.0",
   "description": {
     "fr": "La base des animations de stream : pseudo sans compte, télécommande pour votre téléphone et tirage au sort.",
     "en": "The base of stream interactions: a nickname per person with no account, a phone remote and the prize draw."

@@ -1,12 +1,12 @@
 {
   "apiVersion": 2,
-  "minCore": "0.38.0",
+  "minCore": "0.63.0",
   "id": "thanks-wall",
   "name": {
     "en": "Thank-you wall",
     "fr": "Mur des remerciements"
   },
-  "version": "1.6.1",
+  "version": "1.6.2",
   "menuGroup": "community",
   "description": {
     "en": "A thank-you page for your community: cards with photos, one person in the spotlight each month. Names stay in Contacts.",

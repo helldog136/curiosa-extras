@@ -42,7 +42,7 @@ const lines = (w) => w.ctx.dumpLog();
 test("le manifeste déclare ses événements et l'adresse du site, sans rien exiger de plus du cœur", () => {
   const r = parseManifest(manifest);
   assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.equal(manifest.minCore, "0.36.0", "le bloc « connection » (cœur 0.36.0) dit l'état du lien : un cœur plus ancien l'ignorerait");
+  assert.equal(manifest.minCore, "0.63.0", "rights of the assistant tools: core 0.63.0 (before: the connection block, 0.36.0)");
   assert.equal(manifest.returnAddresses, undefined, "aucun retour de connexion d'un service tiers : Home Assistant vient chercher, c'est lui qui connaît l'adresse");
   assert.equal(manifest.siteAddressUses.length, 1);
   const use = manifest.siteAddressUses[0];

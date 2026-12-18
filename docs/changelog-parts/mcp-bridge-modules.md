@@ -1,7 +1,7 @@
 ## Admin buttons of four modules offered to assistants / Boutons d'administration de quatre modules proposés aux assistants
 
-*EN: Twitch activity 1.15.3, Streamer.bot 0.1.1, On-screen chat 1.1.1, Hand-written streams 1.5.0. For Curiosa 0.63.0 or later (provisional: the release of the core fixes this version). Nothing changes until you grant these actions to an assistant.*
-*FR : Activité Twitch 1.15.3, Streamer.bot 0.1.1, Chat à l'écran 1.1.1, Streams saisis à la main 1.5.0. Pour Curiosa 0.63.0 ou plus (provisoire : la publication du cœur fixe cette version). Rien ne change tant que vous n'accordez pas ces actions à un assistant.*
+*EN: Twitch activity 1.15.3, Streamer.bot 0.1.1, On-screen chat 1.1.1, Hand-written streams 1.5.0. For Curiosa 0.63.0 or later. Nothing changes until you grant these actions to an assistant.*
+*FR : Activité Twitch 1.15.3, Streamer.bot 0.1.1, Chat à l'écran 1.1.1, Streams saisis à la main 1.5.0. Pour Curiosa 0.63.0 ou plus. Rien ne change tant que vous n'accordez pas ces actions à un assistant.*
 
 ### What changes for you / Ce qui change pour vous
 
@@ -20,4 +20,4 @@
 - `streamerbot`: `stop` (emergency stop, right `sb.stop`) is direct, `request: false`; `start` (right `sb.manage`) is level manage with `request: true`.
 - `twitch-events`: every admin action refuses once the module is retired (`handover.mjs`), so a bridged call never restarts the listening at Twitch.
 - `calendar-manual` 1.5.0: a new read tool `streams_list` (`mcp`, read-only, on by default like `planning_upcoming`, right `open`, area live, French description in `i18n`): the stored streams under the names of the form's fields, and the time zone. `stream_save` replaces a whole stream, so the assistant reads first and sends every value back.
-- `minCore` 0.63.0 for the four modules (provisional). `tests/mcp-bridge-modules.test.mjs`: the closed list of approved opt-ins, checked with the core's validators (`parseManifest`, `bridgeDeclIssues`, `bridgeMatchesCode`, `toolLabelProblem`).
+- `minCore` 0.63.0 for the four modules. `tests/mcp-bridge-modules.test.mjs`: the closed list of approved opt-ins, checked with the core's validators (`parseManifest`, `bridgeDeclIssues`, `bridgeMatchesCode`, `toolLabelProblem`).
