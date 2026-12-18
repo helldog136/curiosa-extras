@@ -15,11 +15,11 @@ let P = null;
 try { P = await import("@/core/modules/places"); } catch { /* core older than 0.31.0 */ }
 const noCore = P ? false : "the tested core has no places (0.31.0 or later)";
 
-test("twitch-events: two sections on Networks > Twitch > Activity, the legacy menu entry and the minimum core untouched", () => {
+test("twitch-events: two sections on Networks > Twitch > Activity, the legacy menu entry untouched", () => {
   assert.deepEqual(m.places.map((p) => [p.id, p.place, p.fromTab]), [["events", "networks.twitch.events", "settings"], ["types", "networks.twitch.events", "types"]]);
   assert.equal(m.adminMenu, "Réseaux.Twitch", "an older core keeps the module where it was");
   assert.equal(m.adminMenuOrder, 40);
-  assert.equal(m.minCore, "0.36.0", "no new core brick is used");
+  assert.equal(m.minCore, "0.63.0", "1.15.3: the core that offers admin buttons to assistants (assistantActions; provisional until the core release)");
   assert.equal(m.place, undefined, "full form only");
   assert.ok(m.tabs.every((t) => t.place === undefined), "never tabs[].place: a core older than 0.31.0 refuses it");
   for (const p of m.places) assert.ok(p.order >= 100 && p.order <= 999, p.id);

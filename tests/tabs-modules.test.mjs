@@ -48,6 +48,8 @@ const CORE_060 = ["bluesky", "discord", "github", "mastodon", "reddit", "discord
 const TV_SCALE = ["community-stats", "thanks-wall", "game-suggestions", "sponsor-ticker", "twitch-raid", "countdown", "events", "polls", "twitch-channel", "testimonials", "audience", "mascot", "planning"].map((d) => `modules/${d}`);   // overlay elements with the TV type scale: core 0.11.0
 // Modules dont le panneau rend le bloc « connection » (Configuré / Dégradé / Non configuré, R33) : cœur 0.36.0.
 const CONNECTION = ["discord-announcer", "game-covers", "supporters", "live-status", "twitch-connector", "twitch-channel", "youtube-connector", "youtube-live-actions", "twitch-bot", "twitch-events", "alerts-overlay", "home-assistant"].map((d) => `modules/${d}`);
+// T-095: admin buttons offered to assistants (assistantActions): the core of the bridge (provisional version until the core release).
+const BRIDGE = ["calendar-manual", "chat-overlay", "streamerbot", "twitch-events"].map((d) => `modules/${d}`);
 const HIDDEN = ["modules/twitch-connector", "modules/youtube-connector", "modules/live-status"];
 const LOOK = ["modules/planning", "modules/maze-overlay"];
 
@@ -57,7 +59,7 @@ test("onglets : « Utiliser » est renommé avec le nom de ce qu'on y fait (FR +
     assert.ok(parseManifest(m).ok, dir);
     assert.deepEqual(label(m, "use"), { fr, en }, dir);
     // Un module qui range un bloc de son panneau dans un autre onglet (clé `tab` d'un bloc, cœur 0.2.5) demande le 0.2.5.
-    const expected = CONNECTION.includes(dir) ? "0.36.0" : TV_SCALE.includes(dir) ? "0.11.0" : dir === "modules/twitch-channel" ? "0.8.0" : dir === "modules/twitch-bot" || dir === "modules/twitch-events" ? "0.15.0" : dir === "modules/stream-story" || dir === "modules/partnerships" ? "0.6.7" : CORE_060.includes(dir) || NATIVE_ADMIN.includes(dir) ? "0.6.0" : OVERLAY_ELEMENTS.includes(dir) ? "0.5.0" : RAWG_AMBIGUOUS.includes(dir) ? "0.2.10" : dir === "modules/twitch-raid" ? "0.2.12" : VISITOR_API.includes(dir) ? "0.2.6" : BLOCKS_IN_TABS.includes(dir) ? "0.2.5" : "0.2.2";
+    const expected = BRIDGE.includes(dir) ? "0.63.0" : CONNECTION.includes(dir) ? "0.36.0" : TV_SCALE.includes(dir) ? "0.11.0" : dir === "modules/twitch-channel" ? "0.8.0" : dir === "modules/twitch-bot" || dir === "modules/twitch-events" ? "0.15.0" : dir === "modules/stream-story" || dir === "modules/partnerships" ? "0.6.7" : CORE_060.includes(dir) || NATIVE_ADMIN.includes(dir) ? "0.6.0" : OVERLAY_ELEMENTS.includes(dir) ? "0.5.0" : RAWG_AMBIGUOUS.includes(dir) ? "0.2.10" : dir === "modules/twitch-raid" ? "0.2.12" : VISITOR_API.includes(dir) ? "0.2.6" : BLOCKS_IN_TABS.includes(dir) ? "0.2.5" : "0.2.2";
     assert.equal(m.minCore, expected, `${dir} : les onglets demandent le cœur ${expected}`);
     assert.ok(m.tabs.filter((t) => t.id !== "use" && !["settings", "sources", "general"].includes(t.id)).length <= 3, dir);
   }

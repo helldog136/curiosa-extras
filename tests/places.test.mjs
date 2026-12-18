@@ -41,8 +41,8 @@ const ROLLOUT = {
   "bandcamp": ["1.2.1", { main: "networks.accounts" }],
   "bluesky": ["1.3.1", { main: "networks.accounts", stats: "networks.stats" }],
   "calendar-ical": ["1.2.1", { sources: "calendar.schedule.sources" }],
-  "calendar-manual": ["1.4.0", { streams: "calendar.schedule.streams" }],
-  "chat-overlay": ["1.1.0", { main: "obs.chat" }],
+  "calendar-manual": ["1.5.0", { streams: "calendar.schedule.streams" }],
+  "chat-overlay": ["1.1.1", { main: "obs.chat" }],
   "commissions": ["1.2.1", { main: "community.commissions", packages: "community.commissions.packages" }],
   "community-stats": ["1.5.1", { main: "networks.stats" }],
   "contact-form": ["1.1.1", { form: "community.contacts.form" }],
@@ -103,6 +103,8 @@ const MIGRATED = { ...TWITCH, ...ROLLOUT };
 /** The last release before each migration: what the sites run (or update from). */
 // R33 (connection block, core 0.36.0): these four moved their codes out of the settings (legacySettings, dataVersion 2) and raised minCore: their structure is checked in their own tests.
 /** Modules whose minimum core moved for the live search of their lists (R15, `searchable` 0.6.0, `searchable: "server"` 0.38.0), the one other reason besides the connection block. */
+/** T-095: modules that offer admin buttons to assistants (assistantActions) need the core of the bridge (provisional version until the core release). */
+const BRIDGE_CORE = { "chat-overlay": "0.63.0", "calendar-manual": "0.63.0" };
 const LIVE_SEARCH_CORE = { faq: "0.6.0", "content-planner": "0.6.0", videos: "0.38.0", directory: "0.38.0", supporters: "0.38.0", "thanks-wall": "0.38.0", testimonials: "0.38.0", map: "0.38.0", commissions: "0.6.0" /* not a search: its state is a `segmented` field (F-SET-001) */ };
 const RESTRUCTURED = new Set(["twitch-connector", "twitch-channel", "youtube-connector", "youtube-live-actions", "discord-announcer", "game-covers", "supporters", "thanks-wall"]);
 /** Modules created after the migration: nothing to compare with in the older releases (the real-manifests upgrade test skips them): the discord connector, the Curiosa network and the on-screen chat. */
@@ -275,7 +277,7 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     if (id === "planning") rest.settings = rest.settings.map((f) => { if (!["density", "showRelative", "showCovers"].includes(f.key)) return f; const { advanced, ...o } = f; return o; }); // 2.11.0 (T-048 C): three look settings are advanced
     if (id === "planning") { rest.requires = rest.requires.filter((r) => r.service !== "discord.api"); rest.settings = rest.settings.filter((s) => !s.key.startsWith("discord")); }   // 2.10.0: the optional Discord connector
     const { version: oldVersion, minCore: oldCore, ...oldRest } = old;
-    assert.ok(nowCore === oldCore || nowCore === "0.36.0" || (id === "contacts" && nowCore === "0.38.0") || LIVE_SEARCH_CORE[id] === nowCore || (id === "sponsor-ticker" && nowCore === "0.57.0"), `${id}: minCore only moves for the connection block (0.36.0) or the live search (0.6.0)`);
+    assert.ok(nowCore === oldCore || nowCore === "0.36.0" || (id === "contacts" && nowCore === "0.38.0") || LIVE_SEARCH_CORE[id] === nowCore || BRIDGE_CORE[id] === nowCore || (id === "sponsor-ticker" && nowCore === "0.57.0"), `${id}: minCore only moves for the connection block (0.36.0) or the live search (0.6.0)`);
     // (1.20.0) alerts-overlay adds two animated elements AFTER the ones it had: those are compared, the new ones are checked in tests/alerts-gauges.test.mjs
     if (id === "alerts-overlay" && rest.overlayElements.length > oldRest.overlayElements.length) rest.overlayElements = rest.overlayElements.slice(0, oldRest.overlayElements.length);
     if (RESTRUCTURED.has(id)) { assert.equal(now.adminMenu, old.adminMenu, id); continue; }
@@ -294,6 +296,9 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     if (id === "twitch-bot") { delete rest.legacySettings; oldRest.settings = oldRest.settings.filter((x) => !["cooldownGlobal", "cooldownUser", "maxPer30s", "wordsPerMinute", "toleranceMinutes"].includes(x.key)); rest.settings = rest.settings.map((x) => (x.key === "rewardsNotice" ? (({ rare, ...y }) => y)(x) : x)); } // 1.28.0 (T-048): five waits and caps are fixed values (legacySettings, a saved value still read); "rewardsNotice" is folded (rare)
     if (id === "alerts-overlay") rest.settings = rest.settings.map((x) => (["accentColor", "durationSeconds", "minGapSeconds"].includes(x.key) ? (({ rare, ...y }) => y)(x) : x)); // 1.23.0 (T-048): three settings folded under "More options" (rare)
     if (id === "contacts") delete rest.imageHosts; // 2.7.0: the list shows the photos of the people (avatar hosts of Twitch, YouTube, Bluesky)
+    // T-095, the bridge: admin buttons offered to assistants (an older core ignores the key); calendar-manual 1.5.0 adds the read tool that goes with them
+    delete rest.assistantActions;
+    if (id === "calendar-manual") { delete rest.mcp; delete rest.i18n; rest.permissions = rest.permissions.filter((x) => x !== "mcp"); }
     // T-095: the right, the theme and the level of the assistant tools are an addition, like their short labels (an older core ignores them); a read of private data about people was turned off by default.
     delete rest.mcpCategory;
     const noRights = (list) => list?.map(({ right, level, category, label, ...t }) => t);
@@ -303,7 +308,7 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     // What an older core needs to keep showing the module in the same place.
     assert.equal(now.adminMenu, old.adminMenu, `${id}: adminMenu kept for cores older than 0.31.0`);
     assert.equal(now.adminMenuOrder, old.adminMenuOrder, id);
-    assert.ok(now.minCore === old.minCore || now.minCore === "0.36.0" || (id === "contacts" && now.minCore === "0.38.0") || LIVE_SEARCH_CORE[id] === now.minCore || (id === "sponsor-ticker" && now.minCore === "0.57.0"), `${id}: minCore unchanged (0.36.0 for the connection block, 0.6.0 for the live search)`);
+    assert.ok(now.minCore === old.minCore || now.minCore === "0.36.0" || (id === "contacts" && now.minCore === "0.38.0") || LIVE_SEARCH_CORE[id] === now.minCore || BRIDGE_CORE[id] === now.minCore || (id === "sponsor-ticker" && now.minCore === "0.57.0"), `${id}: minCore unchanged (0.36.0 for the connection block, 0.6.0 for the live search)`);
   }
   // The modules that stay without a place are untouched.
   for (const id of Object.keys(NOT_PLACED)) assert.equal(manifests[id].places, undefined, `${id}: ${NOT_PLACED[id]}`);

@@ -83,7 +83,7 @@ test("saisie : le champ est rare (replié), a un exemple et une aide courte ; FR
   const fr = rd("calendar-manual", "fr"), en = rd("calendar-manual", "en");
   assert.deepEqual(Object.keys(fr).sort(), Object.keys(en).sort());
   for (const k of ["errPartners", "errPartnersMax"]) assert.deepEqual(fr[k].match(/\{\w+\}/g) ?? [], en[k].match(/\{\w+\}/g) ?? [], k);
-  assert.equal(manifest("calendar-manual").minCore, "0.6.0", "folded et example demandent le cœur 0.6.0");
+  assert.equal(manifest("calendar-manual").minCore, "0.63.0", "1.5.0: admin buttons offered to assistants (core bridge; provisional version until the core release)");
   assert.deepEqual(adminPageErgonomicsProblems([{ type: "adminForm", action: "save", submitLabel: "Enregistrer le stream", fields: [{ ...f, label: f.label }] }]).map((p) => p.rule), []);
 });
 
@@ -251,6 +251,6 @@ test("manifestes : contact.book est FACULTATIF, le sujet déclare `partners`, l'
   assert.deepEqual(m.consumes.find((c) => c.topic === "planning.slot").schema.find((f) => f.key === "partners"), { key: "partners", type: "string[]" });
   assert.deepEqual(m.mcp.map((t) => [t.name, t.readOnly, t.default]), [["planning_upcoming", true, true]]);
   assert.equal(m.minCore, "0.11.0", "le Planning n'utilise aucune brique de la 0.6.0 : minCore inchangé");
-  assert.deepEqual([m.version, manifest("calendar-manual").version, manifest("calendar-ical").version], ["2.12.1", "1.4.0", "1.2.1"]);
+  assert.deepEqual([m.version, manifest("calendar-manual").version, manifest("calendar-ical").version], ["2.12.1", "1.5.0", "1.2.1"]);
   assert.equal(m.logEvents, undefined, "pas de nouvel événement au journal");
 });

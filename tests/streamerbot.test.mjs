@@ -88,7 +88,7 @@ async function paired(w, actions = { Confettis: () => {} }) {
 test("the manifest is valid and declares the exact contract", () => {
   const r = parseManifest(manifest);
   assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.equal(manifest.minCore, "0.53.0");
+  assert.equal(manifest.minCore, "0.63.0", "the core that offers admin buttons to assistants (assistantActions; provisional until the core release)");
   assert.deepEqual(manifest.offers.map((o) => [o.service, o.version]), [["streamerbot.bridge", 1]]);
   assert.deepEqual(manifest.consumes.map((c) => c.topic), ["streamerbot.actions"]);
   assert.deepEqual(Object.keys(def.exports).sort(), manifest.provides.map((p) => p.topic).sort());

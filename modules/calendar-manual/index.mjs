@@ -1,7 +1,7 @@
-// Streams saisis à la main — module communautaire de Curiosa. Pour qui n'a pas d'agenda en ligne : on écrit ses streams ici (titre, jour, heure, jeux,
-// « chaque semaine ») et ils sont mis à la disposition des autres modules comme ceux de n'importe quel agenda (sujet `planning.slot`). Il ne connaît aucun consommateur : le Planning les affiche, le bot du chat les lit, sans savoir d'où ils viennent.
-// Les streams sont gardés dans le stockage du module. La logique pure (validation, répétition) est dans schedule.mjs.
-const V = new URL(import.meta.url).search;   // même « version » pour les fichiers voisins : jamais d'ancien code en mémoire après une mise à jour
+// Hand-written streams — community module of Curiosa. For people without an online calendar: they write their streams here (title, day, time, games,
+// "every week") and the streams are offered to the other modules like those of any calendar (topic `planning.slot`). It knows no consumer: the schedule shows them, the chat bot reads them, without knowing where they come from.
+// The streams are kept in the module's storage. The pure logic (checks, repetition) is in schedule.mjs.
+const V = new URL(import.meta.url).search;   // the same "version" for the neighbour files: never old code in memory after an update
 const { cleanStream, slotsOf, parseDate } = await import(`./schedule.mjs${V}`);
 const { isValidTimeZone } = await import(`./zone.mjs${V}`);
 export { cleanStream, slotsOf };
@@ -13,14 +13,14 @@ const DAY = 86_400_000;
 const DEFAULT_ZONE = "Europe/Paris";
 const text = (v) => String(v ?? "").trim();
 
-/** Fuseau des heures saisies : celui du réglage, sinon celui par défaut. */
+/** Time zone of the typed times: the one of the setting, else the default one. */
 function zoneOf(ctx) {
   const tz = text(ctx.setting("timezone"));
   return isValidTimeZone(tz) ? tz : DEFAULT_ZONE;
 }
 const rowsOf = async (ctx) => (await ctx.api.store.list(COLLECTION, { limit: MAX_STREAMS })).filter((r) => r?.data && typeof r.data === "object");
 
-/** Plage demandée (Date) -> [from, to] bornés ; sans plage : maintenant → +60 jours, 400 jours au plus. */
+/** Asked range (Date) -> bounded [from, to]; without a range: now → +60 days, 400 days at most. */
 function windowOf({ from, to } = {}, now = Date.now()) {
   const a = from instanceof Date && !Number.isNaN(from.getTime()) ? from : null, b = to instanceof Date && !Number.isNaN(to.getTime()) ? to : null;
   const lo = a ?? new Date(now);
@@ -32,7 +32,7 @@ function windowOf({ from, to } = {}, now = Date.now()) {
 
 export default {
   exports: {
-    /** Les créneaux de la plage demandée, annulés compris (avec leur état : c'est au lecteur de décider). */
+    /** The slots of the asked range, cancelled ones included (with their status: the reader decides). */
     async "planning.slot"(ctx, { limit, from, to } = {}) {
       const [lo, hi] = windowOf({ from, to });
       const timeZone = zoneOf(ctx), untitled = ctx.t("untitled");
@@ -84,6 +84,26 @@ export default {
         : { type: "markdown", text: t("none") },
       form(null),
     ];
+  },
+
+  mcp: {
+    /**
+     * (1.5.0) The streams as they are stored, soonest day first: what the form shows, under the names of its fields. `stream_save` (the bridged Save button)
+     * replaces a whole stream, so an assistant reads here first and sends every value back. Nothing private: the Twitch names of partners are those of the schedule.
+     */
+    async streams_list(ctx, args = {}) {
+      const limit = Math.min(MAX_STREAMS, Math.max(1, Math.trunc(Number(args.limit)) || 100));
+      const list = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === "string") : []);
+      const rows = [...(await rowsOf(ctx))].sort((a, b) => String(a.data.startDate).localeCompare(String(b.data.startDate)) || String(a.data.startTime).localeCompare(String(b.data.startTime)));
+      return {
+        timezone: zoneOf(ctx), total: rows.length,
+        streams: rows.slice(0, limit).map(({ id, data: d }) => ({
+          id, title: String(d.title ?? ""), startDate: String(d.startDate ?? ""), startTime: String(d.startTime ?? ""), endTime: String(d.endTime ?? ""),
+          games: list(d.games), partners: list(d.partners), allDay: d.allDay === true, repeat: d.repeat === "weekly" ? "weekly" : "none",
+          repeatUntil: String(d.repeatUntil ?? ""), skip: list(d.skip), cancelled: d.cancelled === true,
+        })),
+      };
+    },
   },
 
   adminActions: {
