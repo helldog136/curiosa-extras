@@ -42,7 +42,7 @@ test("manifest: valid, an overlay with one instance per scene, the chat topics c
   assert.ok(r.ok, r.ok ? "" : r.error);
   assert.equal(manifest.type, "overlay");
   assert.equal(manifest.instances, "multiple");
-  assert.equal(manifest.version, "1.1.0");
+  assert.equal(manifest.version, "1.1.1");
   assert.deepEqual(manifest.consumes.map((c) => c.topic), ["chat.message", "chat.remove", "chat.clear", "chat.status"]);
   assert.deepEqual([...manifest.permissions].sort(), ["admin", "overlay", "routes", "secrets", "storage", "topics"]);
   assert.deepEqual(manifest.places, [{ id: "main", place: "obs.chat", order: 200, fromTab: "settings" }], "the page « On-screen chat » keeps its place and its title");

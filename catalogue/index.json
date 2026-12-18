@@ -338,12 +338,12 @@
       "repo": "https://github.com/helldog136/curiosa-extras",
       "subdir": "modules/chat-overlay",
       "ref": "v1.130.0",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "apiVersion": 2,
       "author": "Helldog136",
       "icon": "💬",
       "requires": {
-        "core": "0.48.0"
+        "core": "0.63.0"
       },
       "places": [
         "obs.chat"
@@ -2685,7 +2685,7 @@
       "repo": "https://github.com/helldog136/curiosa-extras",
       "subdir": "modules/streamerbot",
       "ref": "v1.130.0",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "apiVersion": 2,
       "author": "Helldog136",
       "icon": "🤖",
@@ -2695,7 +2695,7 @@
         "streamerbot.signal"
       ],
       "requires": {
-        "core": "0.53.0"
+        "core": "0.63.0"
       },
       "offers": [
         "streamerbot.bridge"
@@ -3250,7 +3250,7 @@
       "repo": "https://github.com/helldog136/curiosa-extras",
       "subdir": "modules/twitch-events",
       "ref": "v1.130.0",
-      "version": "1.15.2",
+      "version": "1.15.3",
       "platform": "twitch",
       "apiVersion": 2,
       "author": "Helldog136",
@@ -3259,7 +3259,7 @@
         "twitch.event"
       ],
       "requires": {
-        "core": "0.36.0"
+        "core": "0.63.0"
       },
       "offers": [
         "twitch.events.handover"

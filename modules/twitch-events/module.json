@@ -1,12 +1,12 @@
 {
   "apiVersion": 2,
-  "minCore": "0.36.0",
+  "minCore": "0.63.0",
   "id": "twitch-events",
   "name": {
     "en": "Twitch activity",
     "fr": "Activité Twitch"
   },
-  "version": "1.15.2",
+  "version": "1.15.3",
   "adminMenu": "Réseaux.Twitch",
   "adminMenuOrder": 40,
   "places": [
@@ -255,6 +255,242 @@
         "en": "Hands the journal and settings of Twitch activity over to Alerts overlay (OBS) 1.18.0, once",
         "fr": "Donne une fois le journal et les réglages d'Activité Twitch à Overlay alertes (OBS) 1.18.0"
       }
+    }
+  ],
+  "assistantActions": [
+    {
+      "action": "setEnabled",
+      "name": "alert_type_switch",
+      "label": {
+        "en": "Turn an alert type on or off",
+        "fr": "Allumer ou éteindre un type d'alerte"
+      },
+      "description": "Turns the alert of one kind of Twitch event on (enabled 1) or off (enabled 0), as the switch of the Types tab does. It says the wanted state and never inverts it. Turning a kind on may need a new Twitch permission: the answer then says so.",
+      "destructive": false,
+      "request": false,
+      "category": "live",
+      "fields": [
+        {
+          "name": "id",
+          "kind": "select",
+          "label": {
+            "en": "Kind of event",
+            "fr": "Type d'événement"
+          },
+          "required": true,
+          "options": [
+            {
+              "value": "follow",
+              "label": {
+                "en": "New follower",
+                "fr": "Nouveau follow"
+              }
+            },
+            {
+              "value": "sub",
+              "label": {
+                "en": "Subscription",
+                "fr": "Abonnement"
+              }
+            },
+            {
+              "value": "resub",
+              "label": {
+                "en": "Resubscription",
+                "fr": "Réabonnement"
+              }
+            },
+            {
+              "value": "gift",
+              "label": {
+                "en": "Gifted subs",
+                "fr": "Abonnements offerts"
+              }
+            },
+            {
+              "value": "cheer",
+              "label": {
+                "en": "Bits",
+                "fr": "Bits"
+              }
+            },
+            {
+              "value": "raid",
+              "label": {
+                "en": "Raid",
+                "fr": "Raid"
+              }
+            },
+            {
+              "value": "online",
+              "label": {
+                "en": "Stream start",
+                "fr": "Début de direct"
+              }
+            },
+            {
+              "value": "offline",
+              "label": {
+                "en": "Stream end",
+                "fr": "Fin de direct"
+              }
+            },
+            {
+              "value": "hype",
+              "label": {
+                "en": "Hype train",
+                "fr": "Train de la hype"
+              }
+            },
+            {
+              "value": "redeem",
+              "label": {
+                "en": "Channel point reward",
+                "fr": "Récompense en points"
+              }
+            }
+          ]
+        },
+        {
+          "name": "enabled",
+          "kind": "segmented",
+          "label": {
+            "en": "State",
+            "fr": "État"
+          },
+          "help": "1 to turn on, 0 to turn off.",
+          "required": true,
+          "options": [
+            {
+              "value": "1",
+              "label": {
+                "en": "On",
+                "fr": "Allumée"
+              }
+            },
+            {
+              "value": "0",
+              "label": {
+                "en": "Off",
+                "fr": "Éteinte"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "action": "check",
+      "name": "listening_check",
+      "label": {
+        "en": "Check the Twitch listening",
+        "fr": "Vérifier l'écoute de Twitch"
+      },
+      "description": "Checks now that the site receives the events of the Twitch channel and repairs what Twitch dropped, as the Check now button does. The answer says whether everything is received, or what is wrong and what to do.",
+      "destructive": false,
+      "request": false,
+      "category": "connections"
+    },
+    {
+      "action": "setRewardOn",
+      "name": "reward_alert_switch",
+      "label": {
+        "en": "Turn a reward alert on or off",
+        "fr": "Allumer ou éteindre une récompense"
+      },
+      "description": "Turns the alert of one channel point reward on (enabled 1) or off (enabled 0), as the switch of the Rewards tab does; id * is the line of all the other rewards. It says the wanted state and never inverts it. The reward itself stays as it is on Twitch.",
+      "destructive": false,
+      "request": false,
+      "category": "live",
+      "fields": [
+        {
+          "name": "id",
+          "kind": "hidden",
+          "label": {
+            "en": "Reward",
+            "fr": "Récompense"
+          },
+          "help": "The Twitch number of the reward, as Twitch gives it, or * for the line of all the other rewards.",
+          "required": true,
+          "maxLength": 64
+        },
+        {
+          "name": "enabled",
+          "kind": "segmented",
+          "label": {
+            "en": "State",
+            "fr": "État"
+          },
+          "help": "1 to turn on, 0 to turn off.",
+          "required": true,
+          "options": [
+            {
+              "value": "1",
+              "label": {
+                "en": "On",
+                "fr": "Allumée"
+              }
+            },
+            {
+              "value": "0",
+              "label": {
+                "en": "Off",
+                "fr": "Éteinte"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "action": "forgetReward",
+      "name": "reward_reaction_remove",
+      "label": {
+        "en": "Remove the reaction of a reward",
+        "fr": "Retirer la réaction d'une récompense"
+      },
+      "description": "Deletes the own reaction of one channel point reward (its files, placed texts and switch), as Remove the reaction does; the reward then shows the reaction of all the other rewards. The reward stays on Twitch. The owner approves each call.",
+      "destructive": true,
+      "request": true,
+      "category": "live",
+      "fields": [
+        {
+          "name": "id",
+          "kind": "hidden",
+          "label": {
+            "en": "Reward",
+            "fr": "Récompense"
+          },
+          "help": "The Twitch number of the reward, as Twitch gives it.",
+          "required": true,
+          "maxLength": 64
+        }
+      ]
+    },
+    {
+      "action": "remove",
+      "name": "journal_line_remove",
+      "label": {
+        "en": "Remove a line from the journal",
+        "fr": "Retirer une ligne du journal"
+      },
+      "description": "Deletes one line of the journal of Twitch events, as Remove from the journal does. Nothing is sent to Twitch or to the overlay. The owner approves each call.",
+      "destructive": true,
+      "request": true,
+      "category": "live",
+      "fields": [
+        {
+          "name": "id",
+          "kind": "hidden",
+          "label": {
+            "en": "Line",
+            "fr": "Ligne"
+          },
+          "help": "The number of the journal line.",
+          "required": true,
+          "maxLength": 100
+        }
+      ]
     }
   ]
 }
