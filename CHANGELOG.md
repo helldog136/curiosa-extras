@@ -4,6 +4,43 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.131.0 — 2026-12-18
+
+*In short: the assistant tools of 42 modules follow the rights of their person and wait until you grant the new actions. 39 of these modules require Curiosa 0.63.0: update the site first, then the modules.*
+
+### What you need to do
+
+- **Update Curiosa to 0.63.0 first, then the modules.** On an older Curiosa, 39 modules keep their installed version: in Modules › Updates their line has no update button and says "Update the site first". "Update all" leaves them out, and the catalogue cannot install them. Résumé, Discord bot connector and Sponsor ticker still update on an older Curiosa.
+- **Check the keys you gave all powers before you click "Grant the new actions".** Once granted, such a key can use the changes and deletions of these modules within your own rights, without a tick and without a confirmation.
+- **If an assistant used one of the 15 reads about people listed below, tick it again** on the page of that access (Admin › AI assistants). A tick you already gave is kept.
+
+### Improvements
+
+- **Nothing new reaches an assistant until you click "Grant the new actions" in AI assistants.** Then each tool follows the right of its module: opening the module for a read, the module's own right for a change.
+- **Confidentiality first: 15 reads about people are no longer granted by default.** The address book list and card, the people of a partnership file, the commission requests, the supporters list, the reviews list, the idea box list, the audience journal, the guestbook list, the Home Assistant journal, the YouTube live journal, the game suggestions list, the prize draw state, the people of the thanks wall and the questions typed by visitors in the FAQ. Grant them one by one on the page of the access.
+- **Changes, deletions and sensitive reads stay off until someone grants them, as before.**
+- **Each module says its area** (content, audience, live, partners, people, connections). An access set by area gives each action the level of its area.
+- **The pages of assistant rights name each action in plain words, in your language**, for example "List the polls" instead of "polls_list". The long description stays behind the "?".
+- **An assistant can press some admin buttons of four modules for you, once you grant them.** Twitch activity: turn an alert or a reward alert on or off, check the Twitch listening, remove a reaction or a journal line. Streamer.bot: stop everything, resume, remove an allowed action, clear the log. On-screen chat: show or hide the chat page for phones. Hand-written streams: schedule, change or delete a stream.
+- **Every deletion, resuming Streamer.bot, showing the chat page and scheduling or changing a stream wait for your approval of each call.** The emergency stop of Streamer.bot runs at once, without approval: whoever holds its right can cut everything.
+- **The new actions that write are not granted by default. The list of hand-written streams is.** It only reads the streams that the public schedule already shows, and an assistant reads it before it changes a stream.
+
+### Fixed
+
+- **Twitch activity, once taken over by the alerts overlay, runs no admin action any more.** It answers with the sentence of its page, which says where everything went.
+
+### Known limits
+
+- The shop modules are not offered in this release, not even in beta. A site that installed the shop 0.3.2 keeps it.
+
+### For developers
+
+- `minCore` 0.63.0 for 39 manifests: the 34 modules and `examples/guestbook` whose `mcp[]` tools gained a `right`, plus `twitch-events`, `streamerbot`, `chat-overlay` and `calendar-manual`. Not raised: `cv` (0.53.0), `discord-connector` (0.46.0), `sponsor-ticker` (0.57.0). A core before 0.63.0 would open these actions without the owner's agreement.
+- Every `mcp[]` tool declares `right` (190 rights, no new module right), root key `mcpCategory`, and a `label` in English and French (199 actions). `default` turned off, a narrowing on purpose, for `contacts_list`, `contact_get`, `partner_get`, `commissions_list`, `supporters_list`, `testimonials_list`, `idea_box_list`, `audience_journal`, `guestbook_list`, `ha_journal`, `youtube_live_journal`, `game_suggestions_list`, `draw_status`, `wall_people`, `faq_asked_list`. `testimonials_delete` declares `category: "people"`.
+- `assistantActions` (the core's bridge) in `twitch-events`, `streamerbot`, `chat-overlay` and `calendar-manual`; every destructive action has `request: true`. `streamerbot` `stop` is direct (`request: false`, right `sb.stop`); `start` asks. `calendar-manual` `save` (`stream_save`) asks every time; new read tool `streams_list`, on by default, right `open`. `twitch-events` refuses every admin action once retired.
+- 42 stable modules change: `guestbook` 1.0.7 → 1.1.2, `alerts-overlay` 1.23.0 → 1.24.2, `audience` 1.12.3 → 1.13.2, `calendar-manual` 1.4.0 → 1.5.0, `chat-overlay` 1.1.0 → 1.1.1, `commissions` 1.1.2 → 1.2.2, `community-stats` 1.4.2 → 1.5.2, `contacts` 2.8.0 → 2.9.2, `content-planner` 1.2.0 → 1.3.2, `countdown` 1.4.3 → 1.5.2, `cv` 0.5.0 → 0.5.2, `daily-game` 1.3.0 → 1.4.2, `directory` 1.3.0 → 1.4.2, `discord-connector` 1.1.1 → 1.1.3, `events` 1.5.3 → 1.6.2, `faq` 1.3.0 → 1.4.2, `gallery` 1.3.2 → 1.4.2, `game-covers` 1.6.0 → 1.7.2, `game-suggestions` 1.11.4 → 1.12.2, `home-assistant` 1.5.1 → 1.6.2, `idea-box` 1.1.3 → 1.2.2, `legal-pages` 1.1.4 → 1.2.2, `map` 1.3.0 → 1.4.2, `mascot` 1.5.3 → 1.6.2, `partnerships` 2.6.1 → 2.7.2, `planning` 2.11.0 → 2.12.2, `platform-links` 1.2.2 → 1.3.2, `polls` 1.9.3 → 1.10.2, `sponsor-ticker` 1.8.0 → 1.8.2, `stream-goals` 1.1.1 → 1.2.2, `stream-story` 2.16.0 → 2.17.2, `streamerbot` 0.1.0 → 0.1.1, `supporters` 1.4.0 → 1.5.2, `testimonials` 1.6.0 → 1.7.3, `thanks-wall` 1.5.1 → 1.6.2, `twitch-bot` 1.28.0 → 1.29.2, `twitch-channel` 2.6.3 → 2.7.2, `twitch-connector` 1.8.1 → 1.9.2, `twitch-events` 1.15.2 → 1.15.3, `twitch-raid` 2.6.4 → 2.7.2, `videos` 1.3.0 → 1.4.2, `youtube-live-actions` 1.5.0 → 1.6.2. No `dataVersion` changes.
+- `catalogue/index.json` (81 modules) and `catalogue/beta-index.json` are pinned on `v1.131.0`. `shop` 0.5.1, `shop-settle-invoice` 0.1.0 and `shop-settle-paylink` 0.1.0 move from `catalogue/beta.json` to `catalogue/unpublished.json`: `shop` leaves `beta-index.json` and the showcase. `payment-sumup` and `payment-mollie` 0.1.0 are unchanged and stay in beta. See `docs/changelog-parts/mcp-themes-modules.md`, `mcp-action-labels-modules.md`, `mcp-bridge-modules.md`, `mcp-rights-mincore.md` and `testimonials-delete-people.md`.
+
 ## 1.130.0 — 2026-12-11
 
 *In short: a new module, Carousel cards, turns a published blog article into images ready for Instagram. Nothing changes on a site that does not install it.*

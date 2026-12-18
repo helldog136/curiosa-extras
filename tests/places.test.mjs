@@ -122,12 +122,12 @@ const NOT_PLACED = {
   mascot: "five tabs with their own blocks: the core allows 3 sections of one module per page",
   cv: "one page of its own: the résumé editor (five lists in dialogs) is the whole module, nothing to share with another page",
   streamerbot: "MVP: one page of its own (link, allowed actions, signals) until it is tried with a real Streamer.bot; it joins Live › Rewards after that",
-  shop: "in beta (catalogue/beta.json): the shop admin is one page of its own; it joins a shared page when the shop screens are shared",
+  shop: "not yet published (catalogue/unpublished.json): the shop admin is one page of its own; it joins a shared page when the shop screens are shared",
   "payment-mollie": "in beta (catalogue/beta.json): one status card of its own; it joins a shared page when the payment screens of the shop are shared",
   "blog-cards": "one optional setting (the sentence of the closing card) and a section in the editor of a blog article: no page of the vocabulary is about the blog, so it keeps its own entry",
   "payment-sumup": "in beta (catalogue/beta.json): one status card of its own; it joins a shared page when the payment screens of the shop are shared",
-  "shop-settle-invoice": "in beta (catalogue/beta.json): the statements of a workshop are one page of their own; they join a shared page when the shop screens are shared",
-  "shop-settle-paylink": "in beta (catalogue/beta.json), test mode only: the payment links of a workshop are one page of their own; they join a shared page when the shop screens are shared",
+  "shop-settle-invoice": "not yet published (catalogue/unpublished.json): the statements of a workshop are one page of their own; they join a shared page when the shop screens are shared",
+  "shop-settle-paylink": "not yet published (catalogue/unpublished.json), test mode only: the payment links of a workshop are one page of their own; they join a shared page when the shop screens are shared",
 };
 
 const L = (t, lang) => t[lang];
