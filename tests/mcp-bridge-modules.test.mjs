@@ -31,7 +31,10 @@ const APPROVED = {
   "twitch-events": { setEnabled: "alert_type_switch", check: "listening_check", setRewardOn: "reward_alert_switch", forgetReward: "reward_reaction_remove", remove: "journal_line_remove" },
   streamerbot: { stop: "emergency_stop", start: "streamerbot_resume", allowRemove: "allowed_action_remove", clearLog: "log_clear" },
   "chat-overlay": { setPublic: "phone_page_switch" },
+  "calendar-manual": { save: "stream_save", remove: "stream_delete" },
 };
+/** A save that replaces a whole row needs a read tool in the same module, so that the assistant reads before it writes. */
+const READ_FIRST = { "calendar-manual": { save: "streams_list" } };
 /** Row switches of the admin pages post `{ id, enabled: "1" | "0" }` (AdminBlocks.tsx, RowSwitch): the bridged field must post the same values. */
 const ROW_SWITCHES = new Set(["twitch-events/setEnabled", "twitch-events/setRewardOn", "chat-overlay/setPublic"]);
 const AREAS = new Set(["live", "connections", "upkeep"]);
@@ -146,4 +149,50 @@ test("a bridged row switch reaches the module as the switch does: the values bui
     assert.ok((await mod.adminActions.setPublic(ctx, values)).ok);
     assert.equal((await S.config(ctx, { fresh: true })).public, shown, `enabled ${enabled}`);
   }
+});
+
+test("a save that replaces a whole row comes with its read tool: read-only, and it gives every field the save takes", () => {
+  for (const [id, saves] of Object.entries(READ_FIRST)) {
+    const m = manifests[id];
+    for (const [action, tool] of Object.entries(saves)) {
+      const t = m.mcp.find((x) => x.name === tool);
+      assert.ok(t, `${id}: the read tool ${tool}`);
+      assert.deepEqual([t.readOnly, t.right, t.destructive ?? false], [true, "open", false], `${id}.${tool}`);
+      assert.match(m.assistantActions.find((a) => a.action === action).description, new RegExp(tool), `${id}.${action}: the description says to read with ${tool} first`);
+    }
+  }
+});
+
+test("calendar-manual: streams_list gives back what stream_save takes; sending it back unchanged changes nothing, and a deletion goes through the hidden number", { skip: skipCore }, async () => {
+  const { bridgeValues, bridgeInput } = await import("@/core/modules/assistantActions");
+  const { validateArgs } = await import("@/core/services/mcp/validate");
+  const { fakeCtx } = await import("./helpers/fakeCtx.mjs");
+  const m = manifests["calendar-manual"], dir = path.join(root, "modules/calendar-manual");
+  const en = JSON.parse(fs.readFileSync(path.join(dir, "locales/en.json"), "utf8"));
+  const def = (await import("../modules/calendar-manual/index.mjs")).default;
+  const save = m.assistantActions.find((a) => a.action === "save"), del = m.assistantActions.find((a) => a.action === "remove");
+  const ctx = fakeCtx({ key: "man-bridge", moduleId: "calendar-manual", settings: { timezone: "Europe/Paris" }, messages: en, locale: "en", permissions: m.permissions });
+  // a new stream, as an assistant sends it (booleans for the switches, comma lists as text)
+  const args = { title: "Night of puzzles", startDate: "2026-11-05", startTime: "21:00", endTime: "23:30", games: "Celeste, Hades", partners: "etoile_nord, @lune_douce", allDay: false, repeat: "weekly", repeatUntil: "2026-12-31", skip: "2026-11-12", cancelled: false };
+  assert.ok((await def.adminActions.save(ctx, bridgeValues(save.fields, args))).ok);
+  const read = await def.mcp.streams_list(ctx, {});
+  assert.equal(read.timezone, "Europe/Paris"); assert.equal(read.total, 1);
+  const [s] = read.streams;
+  assert.deepEqual({ ...s, id: "-" }, { id: "-", title: "Night of puzzles", startDate: "2026-11-05", startTime: "21:00", endTime: "23:30", games: ["Celeste", "Hades"], partners: ["etoile_nord", "lune_douce"], allDay: false, repeat: "weekly", repeatUntil: "2026-12-31", skip: ["2026-11-12"], cancelled: false });
+  // every key of a stream is a field of the save (and the other way round), so a read can be sent back whole
+  assert.deepEqual(Object.keys(s).sort(), save.fields.map((f) => f.name).sort());
+  const back = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, Array.isArray(v) ? v.join(", ") : v]));
+  validateArgs(bridgeInput(save.fields), back);   // the core's own check of the arguments accepts what was read
+  const stored = JSON.stringify((await ctx.api.store.list("streams")).map((r) => r.data));
+  assert.ok((await def.adminActions.save(ctx, bridgeValues(save.fields, back))).ok);
+  assert.equal(JSON.stringify((await ctx.api.store.list("streams")).map((r) => r.data)), stored, "a stream sent back unchanged stays the same");
+  // a change of one value, the others sent back
+  assert.ok((await def.adminActions.save(ctx, bridgeValues(save.fields, { ...back, cancelled: true }))).ok);
+  assert.equal((await def.mcp.streams_list(ctx, {})).streams[0].cancelled, true);
+  // an unknown number is refused, nothing is created
+  assert.ok((await def.adminActions.save(ctx, bridgeValues(save.fields, { ...back, id: "nope" }))).error);
+  assert.ok((await def.adminActions.remove(ctx, bridgeValues(del.fields, { id: "nope" }))).error);
+  assert.equal((await def.mcp.streams_list(ctx, {})).total, 1);
+  assert.ok((await def.adminActions.remove(ctx, bridgeValues(del.fields, { id: s.id }))).ok);
+  assert.deepEqual(await def.mcp.streams_list(ctx, { limit: 5 }), { timezone: "Europe/Paris", total: 0, streams: [] });
 });

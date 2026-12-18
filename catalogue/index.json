@@ -307,7 +307,7 @@
       "repo": "https://github.com/helldog136/curiosa-extras",
       "subdir": "modules/calendar-manual",
       "ref": "v1.130.0",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "apiVersion": 2,
       "author": "Helldog136",
       "icon": "✍️",
@@ -315,7 +315,7 @@
         "planning.slot"
       ],
       "requires": {
-        "core": "0.6.0"
+        "core": "0.63.0"
       },
       "places": [
         "calendar.schedule"

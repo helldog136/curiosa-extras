@@ -41,7 +41,7 @@ const ROLLOUT = {
   "bandcamp": ["1.2.1", { main: "networks.accounts" }],
   "bluesky": ["1.3.1", { main: "networks.accounts", stats: "networks.stats" }],
   "calendar-ical": ["1.2.1", { sources: "calendar.schedule.sources" }],
-  "calendar-manual": ["1.4.0", { streams: "calendar.schedule.streams" }],
+  "calendar-manual": ["1.5.0", { streams: "calendar.schedule.streams" }],
   "chat-overlay": ["1.1.1", { main: "obs.chat" }],
   "commissions": ["1.2.1", { main: "community.commissions", packages: "community.commissions.packages" }],
   "community-stats": ["1.5.1", { main: "networks.stats" }],
@@ -298,7 +298,7 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     if (id === "contacts") delete rest.imageHosts; // 2.7.0: the list shows the photos of the people (avatar hosts of Twitch, YouTube, Bluesky)
     // T-095, the bridge: admin buttons offered to assistants (an older core ignores the key); calendar-manual 1.5.0 adds the read tool that goes with them
     delete rest.assistantActions;
-    if (id === "calendar-manual") { delete rest.mcp; rest.permissions = rest.permissions.filter((x) => x !== "mcp"); }
+    if (id === "calendar-manual") { delete rest.mcp; delete rest.i18n; rest.permissions = rest.permissions.filter((x) => x !== "mcp"); }
     // T-095: the right, the theme and the level of the assistant tools are an addition, like their short labels (an older core ignores them); a read of private data about people was turned off by default.
     delete rest.mcpCategory;
     const noRights = (list) => list?.map(({ right, level, category, label, ...t }) => t);
