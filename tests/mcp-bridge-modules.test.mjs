@@ -33,6 +33,16 @@ const APPROVED = {
   "chat-overlay": { setPublic: "phone_page_switch" },
   "calendar-manual": { save: "stream_save", remove: "stream_delete" },
 };
+/**
+ * What each opt-in may do without the owner, closed (review of #429, C-429-1): [destructive, request, publishes]. A change of the public site (a stream on the public
+ * schedule, the chat page) publishes and asks each time; only the emergency stop of Streamer.bot and the switches without public effect run directly.
+ */
+const POWERS = {
+  "twitch-events": { setEnabled: [false, false, false], check: [false, false, false], setRewardOn: [false, false, false], forgetReward: [true, true, false], remove: [true, true, false] },
+  streamerbot: { stop: [false, false, false], start: [false, true, false], allowRemove: [true, true, false], clearLog: [true, true, false] },
+  "chat-overlay": { setPublic: [false, true, true] },
+  "calendar-manual": { save: [false, true, true], remove: [true, true, false] },
+};
 /** A save that replaces a whole row needs a read tool in the same module, so that the assistant reads before it writes. */
 const READ_FIRST = { "calendar-manual": { save: "streams_list" } };
 /** Row switches of the admin pages post `{ id, enabled: "1" | "0" }` (AdminBlocks.tsx, RowSwitch): the bridged field must post the same values. */
@@ -195,4 +205,14 @@ test("calendar-manual: streams_list gives back what stream_save takes; sending i
   assert.equal((await def.mcp.streams_list(ctx, {})).total, 1);
   assert.ok((await def.adminActions.remove(ctx, bridgeValues(del.fields, { id: s.id }))).ok);
   assert.deepEqual(await def.mcp.streams_list(ctx, { limit: 5 }), { timezone: "Europe/Paris", total: 0, streams: [] });
+});
+
+test("what each opt-in may do without the owner is the reviewed one: the public schedule and the chat page publish and ask each time, the emergency stop runs at once", () => {
+  for (const [id, want] of Object.entries(POWERS)) {
+    const got = Object.fromEntries(manifests[id].assistantActions.map((a) => [a.action, [a.destructive, a.request, a.publishes === true]]));
+    assert.deepEqual(got, want, id);
+  }
+  const stop = manifests.streamerbot.assistantActions.find((a) => a.action === "stop");
+  assert.deepEqual([stop.right, stop.request], ["sb.stop", false], "the emergency stop is direct, with its own right");
+  assert.deepEqual(manifests["calendar-manual"].mcp.map((t) => [t.name, t.readOnly, t.default]), [["streams_list", true, true]], "the read of the streams is on by default (a read of the public schedule)");
 });

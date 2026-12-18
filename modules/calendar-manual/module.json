@@ -117,9 +117,10 @@
         "en": "Schedule or change a stream",
         "fr": "Programmer ou modifier un stream"
       },
-      "description": "Adds a stream, or changes one when id is given, as the form of the module page does. Times are in the time zone of the module (streams_list gives it). A change replaces the whole stream: read it with streams_list first and send every value back, changed or not.",
+      "description": "Adds a stream, or changes one when id is given, as the form of the module page does. Times are in the time zone of the module (streams_list gives it). A change replaces the whole stream: read it with streams_list first and send every value back, changed or not. The public schedule shows the result at once, so the owner approves each call.",
       "destructive": false,
-      "request": false,
+      "request": true,
+      "publishes": true,
       "category": "live",
       "fields": [
         {
