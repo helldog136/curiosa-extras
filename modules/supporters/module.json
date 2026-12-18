@@ -1,12 +1,12 @@
 {
   "apiVersion": 2,
-  "minCore": "0.38.0",
+  "minCore": "0.63.0",
   "id": "supporters",
   "name": {
     "en": "Supporters",
     "fr": "Soutiens"
   },
-  "version": "1.5.1",
+  "version": "1.5.2",
   "menuGroup": "community",
   "description": {
     "en": "Thank your supporters from a patronage platform. The public page only shows the nicknames they accepted.",

@@ -1,12 +1,12 @@
 {
   "apiVersion": 2,
-  "minCore": "0.36.0",
+  "minCore": "0.63.0",
   "id": "twitch-bot",
   "name": {
     "en": "Twitch bot",
     "fr": "Bot Twitch"
   },
-  "version": "1.29.1",
+  "version": "1.29.2",
   "adminMenu": "Réseaux.Twitch",
   "adminMenuOrder": 60,
   "platform": "twitch",

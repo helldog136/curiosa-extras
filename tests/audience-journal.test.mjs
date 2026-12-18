@@ -15,9 +15,9 @@ const central = async (c) => { let n = -1; for (let i = 0; i < 20 && c.dumpLog()
 await mk().api.log.write({ action: "warm.up" });   // le premier appel charge le cœur : on le fait avant les tests
 const enter = (c, name) => def.services["audience.draw"].enter(c, { pseudo: name, platform: "twitch", login: name.toLowerCase() });
 
-test("manifeste : événements déclarés, valides, minCore inchangé (le journal du cœur est facultatif)", () => {
+test("manifest: events declared and valid; minCore 0.63.0 for the rights of the assistant tools (the core journal stays optional)", () => {
   const r = parseManifest(manifest); assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.equal(manifest.minCore, "0.11.0");
+  assert.equal(manifest.minCore, "0.63.0");
   assert.ok(manifest.logEvents.length <= 30);
   assert.ok(Object.keys(fr).every((k) => k in en) && Object.keys(en).every((k) => k in fr));
 });

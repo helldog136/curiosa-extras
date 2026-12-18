@@ -35,7 +35,7 @@ const links = (ctx, q = { locale: "fr" }) => def.exports["social.link"](ctx, q);
 test("manifeste : valide, un seul exemplaire, fournit « social.link » comme les autres réseaux, minCore 0.2.13", () => {
   const r = parseManifest(manifest);
   assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.equal(manifest.minCore, "0.2.13");
+  assert.equal(manifest.minCore, "0.63.0");
   assert.equal(manifest.instances, "single");
   assert.deepEqual(manifest.provides.map((p) => p.topic), ["social.link"]);
   assert.deepEqual(Object.keys(def.exports), ["social.link"]);

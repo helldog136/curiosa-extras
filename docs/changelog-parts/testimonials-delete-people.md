@@ -5,4 +5,4 @@
 
 ### For developers
 
-- `testimonials_delete` now declares `category: "people"`, the same area as `testimonials_list` (the core's closed list of people tools holds it as a documented write exception). Its level, right and `default: false` are unchanged. An older core ignores the key. `tests/mcp-rights.test.mjs` lists it in `PEOPLE_WRITES`. Version 1.7.0 -> 1.7.1; `catalogue/index.json` regenerated.
+- `testimonials_delete` now declares `category: "people"`, the same area as `testimonials_list` (the core's closed list of people tools holds it as a documented write exception). Its level, right and `default: false` are unchanged. The module requires Curiosa 0.63.0 (see "35 modules require Curiosa 0.63.0"). `tests/mcp-rights.test.mjs` lists it in `PEOPLE_WRITES`. Version 1.7.0 -> 1.7.1; `catalogue/index.json` regenerated.

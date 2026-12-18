@@ -1,12 +1,12 @@
 {
   "apiVersion": 2,
-  "minCore": "0.6.7",
+  "minCore": "0.63.0",
   "id": "partnerships",
   "name": {
     "en": "Partnerships (internal)",
     "fr": "Partenariats (interne)"
   },
-  "version": "2.7.1",
+  "version": "2.7.2",
   "menuGroup": "community",
   "description": {
     "en": "Your private partnership pipeline: brands you approach, status, follow-ups and journal. The people are linked from your address book. Has no public page.",

@@ -7,7 +7,7 @@ const quiz = G.gameType("quiz");
 const form = (values, state = "published") => quiz.fromForm(ctxFor(), { correct: "2", q_fr: "Quelle couleur ?", ...values }, { locales: ["fr"], state });
 
 test("1.3.0: gameType keeps its key, its single option and its default, and stays advanced", () => {
-  assert.equal(manifest.version, "1.4.1");
+  assert.equal(manifest.version, "1.4.2");
   const s = manifest.settings.find((x) => x.key === "gameType");
   assert.deepEqual([s.default, s.advanced, s.options.map((o) => o.value)], ["quiz", true, ["quiz"]]);
   assert.equal(D.typeOf(ctxFor()).id, "quiz");

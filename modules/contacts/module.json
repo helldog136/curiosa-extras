@@ -1,12 +1,12 @@
 {
   "apiVersion": 2,
   "id": "contacts",
-  "minCore": "0.38.0",
+  "minCore": "0.63.0",
   "name": {
     "en": "Contacts",
     "fr": "Contacts"
   },
-  "version": "2.9.1",
+  "version": "2.9.2",
   "menuGroup": "community",
   "description": {
     "en": "Your private address book: people and organisations, their accounts on the networks (Twitch, YouTube, Bluesky…), categories, notes and photo. Each person lives here once; the rest of the site only links to them.",

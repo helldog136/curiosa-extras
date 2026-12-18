@@ -5,10 +5,10 @@
     "en": "Alerts overlay (OBS)",
     "fr": "Overlay alertes (OBS)"
   },
-  "version": "1.24.1",
+  "version": "1.24.2",
   "adminMenu": "Réseaux.Twitch",
   "adminMenuOrder": 50,
-  "minCore": "0.36.0",
+  "minCore": "0.63.0",
   "description": {
     "en": "A pop-up for OBS that shows your alerts one by one. With Twitch, it receives your events, keeps a journal and gives an OBS dock.",
     "fr": "Une fenêtre pour OBS qui montre vos alertes une par une. Avec Twitch, elle reçoit vos événements, tient un journal et donne un dock OBS."
