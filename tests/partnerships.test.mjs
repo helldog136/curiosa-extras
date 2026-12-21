@@ -73,10 +73,10 @@ test("manifest: MCP deletions destructive and off by default, writes not granted
     assert.equal(a.default, false, `${name} doit être OFF par défaut`);
     assert.ok(!a.readOnly);
   }
-  for (const name of ["partner_create", "partner_update", "partner_log", "partner_link_contact", "partner_unlink_contact"]) assert.equal(manifestJson.mcp.find((x) => x.name === name).default, false, `${name} écrit : l'accès IA l'accorde explicitement`);
+  for (const name of ["partner_create", "partner_update", "partner_premium_set", "partner_log", "partner_link_contact", "partner_unlink_contact"]) assert.equal(manifestJson.mcp.find((x) => x.name === name).default, false, `${name} écrit : l'accès IA l'accorde explicitement`);
   // partner_get returns the people linked to the file with their e-mail: a read of private data about people, never granted by default (tests/mcp-rights.test.mjs).
   assert.equal(manifestJson.mcp.find((x) => x.name === "partner_get").default, false, "partner_get");
-  for (const a of manifestJson.mcp.filter((x) => !["partner_delete", "partner_create", "partner_update", "partner_log", "partner_link_contact", "partner_unlink_contact", "partner_get"].includes(x.name))) {
+  for (const a of manifestJson.mcp.filter((x) => !["partner_delete", "partner_create", "partner_update", "partner_premium_set", "partner_log", "partner_link_contact", "partner_unlink_contact", "partner_get"].includes(x.name))) {
     assert.equal(a.default, true, a.name);
     assert.ok(!a.destructive, a.name);
   }
@@ -232,7 +232,7 @@ test("adminPanel : tri par urgence, compteur des fiches ouvertes, relance due si
   assert.equal(table.rows[0][4], "");
   assert.equal(table.rowIds.length, 5);
   assert.ok(blocks.some((b) => b.type === "heading" && b.text === "Overview (5)"), "the number is the number of rows of the table, closed files included (the search counts the same rows)");
-  assert.equal(table.rows[2][3], isoDaysAgo(30));
+  assert.deepEqual(table.rows[2][3], { text: new Intl.DateTimeFormat("en", { timeZone: "UTC", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(isoDaysAgo(30))), title: isoDaysAgo(30) }, "local form shown, ISO form in the title (the search reads both)");
   assert.equal(table.searchable, true, "live search from the start (R15)");
 });
 
@@ -340,7 +340,7 @@ test("MCP partners_list : filtre par statut et par texte, relance due, activité
   const all = await def.mcp.partners_list(ctx, {});
   assert.equal(all.length, 2);
   const A = all.find((x) => x.brand === "Alpha");
-  assert.deepEqual(Object.keys(A).sort(), ["brand", "chances", "followUpDue", "id", "lastActivity", "status"]);
+  assert.deepEqual(Object.keys(A).sort(), ["brand", "chances", "followUpDue", "id", "lastActivity", "share", "status", "tier"]);
   assert.equal(A.followUpDue, true); assert.equal(A.chances, null); assert.equal(A.lastActivity, isoDaysAgo(40));
   assert.equal(all.find((x) => x.brand === "Beta").followUpDue, false, "relance seulement pour le statut envoyé");
   assert.deepEqual((await def.mcp.partners_list(ctx, { status: "discussion" })).map((x) => x.brand), ["Beta"]);

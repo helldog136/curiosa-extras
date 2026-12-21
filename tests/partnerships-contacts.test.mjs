@@ -160,7 +160,7 @@ test("échappement : noms piégés en texte brut dans les cellules, liens markdo
 test("MCP : outils de personnes retirés (contacts_list, contact_create/update/delete), liens ajoutés ; manifeste = code", () => {
   const names = manifest.mcp.map((t) => t.name);
   for (const gone of ["contacts_list", "contact_create", "contact_update", "contact_delete"]) { assert.ok(!names.includes(gone), gone); assert.equal(def.mcp[gone], undefined, gone); }
-  assert.deepEqual(names, ["partners_list", "partner_get", "partner_create", "partner_update", "partner_log", "partner_link_contact", "partner_unlink_contact", "partner_delete"]);
+  assert.deepEqual(names, ["partners_list", "partner_get", "partner_create", "partner_update", "partner_premium_set", "partner_log", "partner_link_contact", "partner_unlink_contact", "partner_delete"]);
   assert.deepEqual(Object.keys(def.mcp).sort(), [...names].sort());
 });
 

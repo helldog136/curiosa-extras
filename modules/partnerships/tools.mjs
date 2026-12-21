@@ -1,6 +1,6 @@
 // Partnerships: the MCP tools: files, journal, and links to contacts (never a write in the address book: that is the role of Contacts).
 const v = new URL(import.meta.url).search; // the module version propagates to the neighbouring files (otherwise the old code would stay cached after an update)
-const { STATUSES, CLOSED, DAY, fail, clip, today, validDate, safeUrl, cleanPartner, parseCsv, importPartners, all, lastActivity, followUpDue, fmt, deletePartnerRecord } = await import(`./data.mjs${v}`);
+const { STATUSES, CLOSED, DAY, fail, clip, today, validDate, safeUrl, cleanPartner, parseCsv, importPartners, all, lastActivity, followUpDue, fmt, deletePartnerRecord, isPremium, cleanHook, cleanCommand, premiumSplit, setPremium } = await import(`./data.mjs${v}`);
 const { CONTACTS, MAX_LINKS, ID_MAX, esc, idOk, linksOf, person, book, bookAvailable, resolveLinks, healLinks, setLinks } = await import(`./contacts-link.mjs${v}`);
 
 export default {
@@ -12,9 +12,10 @@ export default {
     async partners_list(ctx, a) {
       const [partners, journal] = await Promise.all([all(ctx, "partners"), all(ctx, "journal")]);
       const q = String(a.q ?? "").toLowerCase();
+      const split = premiumSplit(ctx, partners);
       return partners
-        .filter((p) => (!a.status || p.data.status === a.status) && (!q || JSON.stringify({ ...p.data, contactIds: undefined }).toLowerCase().includes(q)))
-        .map((p) => ({ id: p.id, brand: p.data.brand, status: p.data.status, chances: p.data.chances ?? null, lastActivity: fmt(lastActivity(p, journal)), followUpDue: followUpDue(ctx, p, journal) }));
+        .filter((p) => (!a.status || p.data.status === a.status) && (!a.tier || (a.tier === "premium" && isPremium(p))) && (!q || JSON.stringify({ ...p.data, contactIds: undefined }).toLowerCase().includes(q)))
+        .map((p) => ({ id: p.id, brand: p.data.brand, status: p.data.status, chances: p.data.chances ?? null, lastActivity: fmt(lastActivity(p, journal)), followUpDue: followUpDue(ctx, p, journal), tier: isPremium(p) ? "premium" : null, share: isPremium(p) ? split[p.id] ?? null : null }));
     },
     async partner_get(ctx, a) {
       const p = await ctx.api.store.get(a.id);
@@ -46,6 +47,20 @@ export default {
       if (fields.brand !== undefined && !String(fields.brand).trim()) throw fail("brand cannot be empty");
       await ctx.api.store.update(id, { ...cleanPartner(fields, row.data), updatedBy: `agent:${actor.name}` });
       return { id, updated: Object.keys(fields) };
+    },
+    // Puts a partner on or off the premium list (and sets its hook, command and share). Same function as the admin switch. Level "publish": it is what the public screen will show.
+    async partner_premium_set(ctx, a, actor) {
+      if (typeof a.premium !== "boolean") throw fail("premium must be true or false");
+      const hook = a.hook === undefined ? undefined : cleanHook(a.hook);
+      const command = a.command === undefined ? undefined : cleanCommand(a.command);
+      if (hook?.error) throw fail("hook is 45 characters at most, on one line");
+      if (command?.error) throw fail("command is a word of letters, digits or _, for example !etoile");
+      if (a.share !== undefined && (!Number.isInteger(a.share) || a.share < 0 || a.share > 100)) throw fail("share is a whole number from 0 to 100");
+      if (!a.premium && (a.hook !== undefined || a.command !== undefined || a.share !== undefined)) throw fail("hook, command and share only apply to a premium partner: send premium true with them, or premium false alone to remove the level");
+      const r = await setPremium(ctx, a.id, a.premium, { by: `agent:${actor.name}`, hook: hook?.value, command: command?.value, share: a.share });
+      if (!r) throw fail("partnership not found");
+      const partners = await all(ctx, "partners");
+      return { id: a.id, brand: r.brand, premium: a.premium, share: a.premium ? r.split[a.id] ?? null : null, premiumPartners: partners.filter(isPremium).sort((x, y) => String(x.data.brand).localeCompare(String(y.data.brand))).map((p) => ({ id: p.id, brand: p.data.brand, share: r.split[p.id] ?? null })) };
     },
     async partner_log(ctx, a, actor) {
       if (!(await ctx.api.store.get(a.id))) throw fail("partnership not found");
