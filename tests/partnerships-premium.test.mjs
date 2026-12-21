@@ -168,7 +168,13 @@ test("table: one switch per line for who may change it, named after the partner,
   const col = table.columns.indexOf("Premium");
   assert.equal(col, 2);
   assert.deepEqual(table.filters, [{ column: 1, allLabel: "All statuses" }, { column: col, allLabel: "All partners" }], "two pill rows, never two identical \"All\"");
-  assert.ok(table.rows.every((r) => /^\d{4}\u2011\d{2}\u2011\d{2}$/.test(r[col + 2])), "a date has no ordinary hyphen: it never wraps on two lines");
+  // The date: local digits and slashes only (nothing to break on), and the ISO form in the title, which the core's live search reads (R15).
+  assert.ok(table.rows.every((r) => /^\d{2}\/\d{2}\/\d{4}$/.test(r[col + 2].text) && /^\d{4}-\d{2}-\d{2}$/.test(r[col + 2].title)), "a date never wraps and is found in both forms");
+  const fr = setup({ locale: "fr" });
+  await add(fr, "etoile_nord");
+  const d = (await tableOf(fr)).rows[0].find((c) => c?.title);
+  assert.match(d.text, /^\d{2}\/\d{2}\/\d{4}$/);
+  assert.equal(d.text, d.title.split("-").reverse().join("/"), "day first in French");
   assert.deepEqual(table.rows.map((r) => r[0]), ["Camille", "etoile_nord", "lune_douce"], "premium first, then the usual order (status, then name)");
   const sw = table.rows[0][col];
   assert.deepEqual(sw, { text: "Premium", switch: { on: true, action: "setTier", label: "Camille", onText: "premium partner: on", offText: "premium partner: off" } });

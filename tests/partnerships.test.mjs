@@ -232,7 +232,7 @@ test("adminPanel : tri par urgence, compteur des fiches ouvertes, relance due si
   assert.equal(table.rows[0][4], "");
   assert.equal(table.rowIds.length, 5);
   assert.ok(blocks.some((b) => b.type === "heading" && b.text === "Overview (5)"), "the number is the number of rows of the table, closed files included (the search counts the same rows)");
-  assert.equal(table.rows[2][3], isoDaysAgo(30).replaceAll("-", "\u2011"));
+  assert.deepEqual(table.rows[2][3], { text: new Intl.DateTimeFormat("en", { timeZone: "UTC", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(isoDaysAgo(30))), title: isoDaysAgo(30) }, "local form shown, ISO form in the title (the search reads both)");
   assert.equal(table.searchable, true, "live search from the start (R15)");
 });
 

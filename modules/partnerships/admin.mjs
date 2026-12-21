@@ -188,7 +188,7 @@ export default {
         ? {
             type: "table",
             columns: [t("brand"), t("status"), ...(showPremium ? [t("premium")] : []), ...(articles ? [t("articleHead")] : []), t("chances"), t("lastActivity"), t("followUpHead")],
-            rows: sorted.map((p) => [p.data.brand, t(`s_${p.data.status}`), ...(showPremium ? [premiumCell(p)] : []), ...(articles ? [articleCell(p)] : []), p.data.chances != null ? `${p.data.chances} %` : "", fmt(lastActivity(p, journal)).replaceAll("-", "\u2011"), followUpDue(ctx, p, journal) ? `⏰ ${t("followUp")}` : ""]),
+            rows: sorted.map((p) => [p.data.brand, t(`s_${p.data.status}`), ...(showPremium ? [premiumCell(p)] : []), ...(articles ? [articleCell(p)] : []), p.data.chances != null ? `${p.data.chances} %` : "", dateCell(ctx, lastActivity(p, journal)), followUpDue(ctx, p, journal) ? `⏰ ${t("followUp")}` : ""]),
             rowIds: sorted.map((p) => p.id),
             searchable: true,
             filters: [{ column: 1, allLabel: t("allStatuses") }, ...(showPremium && hasPremium ? [{ column: premiumAt, allLabel: t("allPartners") }] : [])],
@@ -353,6 +353,13 @@ async function contactsSection(ctx, partner, hasBook) {
   }
   return out;
 }
+
+/** A date as the person's locale writes it ("20/12/2026", "12/20/2026"): digits and slashes only, so it never breaks on two lines. The ISO form stays in the cell title, which the live search reads too. */
+const dateCell = (ctx, ms) => {
+  let text;
+  try { text = new Intl.DateTimeFormat(ctx.locale || "en", { timeZone: "UTC", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms)); } catch { text = fmt(ms); }
+  return { text, title: fmt(ms) };
+};
 
 /** The words of the shares field, in the partners' own terms (already translated: the core does not translate them). */
 const shareWords = (t) => ({ search: t("shareSearch"), noMatch: t("shareNoMatch"), never: t("shareNever") });
