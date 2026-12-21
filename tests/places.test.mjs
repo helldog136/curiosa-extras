@@ -46,7 +46,7 @@ const ROLLOUT = {
   "commissions": ["1.2.1", { main: "community.commissions", packages: "community.commissions.packages" }],
   "community-stats": ["1.5.1", { main: "networks.stats" }],
   "contact-form": ["1.1.1", { form: "community.contacts.form" }],
-  "contacts": ["2.9.1", { main: "community.contacts" }],
+  "contacts": ["2.10.0", { main: "community.contacts" }],
   "content-planner": ["1.3.1", { main: "calendar.notebook" }],
   "countdown": ["1.5.1", { main: "calendar.countdowns" }],
   "daily-game": ["1.4.1", { daily: "community.games.daily", packs: "community.games.daily" }],
@@ -289,6 +289,7 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     if (id === "content-planner") delete rest.i18n; // 1.2.0: the French texts of the four new tool descriptions
     if (id === "stream-story") rest.mcp = rest.mcp.filter((t) => t.name !== "story_week").map((t) => (t.name === "story_prepare" ? oldRest.mcp.find((o) => o.name === "story_prepare") : t)); // 2.16.0: the week's schedule (a new read tool; story_prepare gains kind, weekStart, weekPart, weekTitle)
     if (id === "stream-story") rest.i18n = { fr: Object.fromEntries(Object.entries(rest.i18n.fr).filter(([k]) => k !== "mcp.story_week")) }; // 2.16.0: the French text of the new tool description
+    if (id === "contacts") { rest.mcp = rest.mcp.filter((t) => t.name !== "contact_ensure_by_account").map((t) => (["contacts_list", "contact_get", "contact_create", "contact_update"].includes(t.name) ? oldRest.mcp.find((o) => o.name === t.name) : t)); delete rest.i18n; } // 2.10.0: categories on create and update, labelled categories on a card, the tool contact_ensure_by_account (and its French description)
     if (id === "contacts") { delete rest.consumes; rest.permissions = rest.permissions.filter((x) => x !== "topics"); } // 2.8.0: the optional topic core.user (linked cards for the login accounts) and the permission to read it
     if (id === "partnerships") rest.settings = rest.settings.filter((s) => s.key !== "articlesKey"); // 2.6.0: the module that holds the public articles (advanced setting, works with no setup)
     if (id === "discord") delete rest.requires; // 1.5.0: the optional service of the Discord bot (member count); a core that does not know the connector ignores it

@@ -9,9 +9,9 @@ const MAX = 100;
 const lim = (v, def = 30) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) && n >= 1 ? Math.min(MAX, n) : def; };
 const offCursor = { enc: (n) => Buffer.from(JSON.stringify(["q", n])).toString("base64url"), dec: (c) => { try { const v = JSON.parse(Buffer.from(String(c), "base64url").toString("utf8")); return Array.isArray(v) && v[0] === "q" && Number.isInteger(v[1]) && v[1] >= 0 ? v[1] : 0; } catch { return 0; } } };
 /** Une fiche pour un assistant, sans e-mail ni téléphone (sauf `privateFields`). */
-const brief = (c, privateFields = false) => {
+const brief = (c, privateFields = false, idx = null) => {
   const { email, phone, photo, source: _s, ...rest } = c;
-  return { ...rest, accounts: c.accounts.map(({ id, network, handle, url, displayName, followers }) => ({ id, network, handle, url, ...(displayName ? { displayName } : {}), ...(followers !== undefined ? { followers } : {}) })), photo: photo?.url ?? null, ...(privateFields ? { email, phone } : {}) };
+  return { ...rest, ...(idx ? { categories: B.categoryLabels(idx, c.categoryIds) } : {}), accounts: c.accounts.map(({ id, network, handle, url, displayName, followers }) => ({ id, network, handle, url, ...(displayName ? { displayName } : {}), ...(followers !== undefined ? { followers } : {}) })), photo: photo?.url ?? null, ...(privateFields ? { email, phone } : {}) };
 };
 async function getOrFail(ctx, id) {
   const r = await B.get(ctx, { id });
@@ -19,7 +19,7 @@ async function getOrFail(ctx, id) {
   return r;
 }
 const explain = (r) => {
-  if (!r.ok) throw fail(r.error === "taken" ? `account already on contact ${r.id}` : r.error === "account_linked" ? "this card follows a login account of the site and cannot be deleted (the person has to be removed from the Team page first)" : r.error);
+  if (!r.ok) throw fail(r.error === "taken" ? `account already on contact ${r.id}` : r.error === "category_not_found" ? `unknown category "${r.id}" (use an id from contact_categories; categories are not created here)` : r.error === "too_many_categories" ? `too many categories (at most ${B.LIMITS.categoriesPerContact} per card)` : r.error === "invalid_categories" ? "categories must be a list of category ids" : r.error === "account_linked" ? "this card follows a login account of the site and cannot be deleted (the person has to be removed from the Team page first)" : r.error);
   return r;
 };
 
@@ -44,16 +44,16 @@ export default {
         ids = r.ids; next = r.next;
       }
       const recs = await B.readMany(ctx, ids);
-      const items = ids.filter((id) => recs.has(id)).map((id) => B.card(ctx, idx, recs.get(id))).filter((c) => a.status !== "active" || c.status === "active").map((c) => brief(c));
+      const items = ids.filter((id) => recs.has(id)).map((id) => B.card(ctx, idx, recs.get(id))).filter((c) => a.status !== "active" || c.status === "active").map((c) => brief(c, false, idx));
       return { items, next, total: idx.list.length };
     },
     async contact_get(ctx, args) {
       const r = await getOrFail(ctx, args?.id);
-      return { ...brief(r.contact), others: r.contact.others, relation: r.contact.relation, notes: r.notes };
+      return { ...brief(r.contact, false, r.index), others: r.contact.others, relation: r.contact.relation, notes: r.notes };
     },
     async contact_get_private(ctx, args) {
       const r = await getOrFail(ctx, args?.id);
-      return { ...brief(r.contact, true), others: r.contact.others, relation: r.contact.relation, notes: r.notes };
+      return { ...brief(r.contact, true, r.index), others: r.contact.others, relation: r.contact.relation, notes: r.notes };
     },
     async contact_categories(ctx, args) {
       const r = await B.categories(ctx, { q: args?.q, cursor: args?.cursor, limit: lim(args?.limit, 100) });
@@ -62,12 +62,18 @@ export default {
     async contact_create(ctx, args) {
       const a = args && typeof args === "object" ? args : {};
       const r = explain(await B.create(ctx, { ...a, source: "agent", status: "active" }, { defaultSource: "agent" }));
-      return { id: r.id, created: r.created, ...(r.matchedBy ? { matchedBy: r.matchedBy } : {}) };
+      return { id: r.id, created: r.created, ...(r.matchedBy ? { matchedBy: r.matchedBy } : {}), contact: brief(r.contact, false, await B.getIndex(ctx)) };
     },
     async contact_update(ctx, args) {
       const a = args && typeof args === "object" ? args : {};
       const r = explain(await B.update(ctx, a, { allowStatus: true }));
-      return { id: r.contact.id };
+      return { id: r.contact.id, contact: brief(r.contact, false, await B.getIndex(ctx)) };
+    },
+    async contact_ensure_by_account(ctx, args) {
+      const a = args && typeof args === "object" ? args : {};
+      const r = explain(await B.findOrCreateByAccount(ctx, { network: a.network, handle: a.handle, name: a.name, categories: a.categories, source: "agent" }));
+      const g = await getOrFail(ctx, r.id);
+      return { contact: { ...brief(g.contact, false, g.index), others: g.contact.others, relation: g.contact.relation, notes: g.notes }, created: r.created, matchedBy: "account", categoriesAdded: r.categoriesAdded };
     },
     async contact_note(ctx, args, actor) {
       if (!clean(args?.text, 5000)) throw fail("empty note");
