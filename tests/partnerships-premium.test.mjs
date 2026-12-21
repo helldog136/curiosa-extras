@@ -40,7 +40,7 @@ const visible = (form) => form.fields.filter((f) => f.kind !== "hidden" && !f.fo
 test("manifest: 2.8.1, same data version (the new fields are optional), the right and the tool follow the rights model", () => {
   const r = parseManifest(manifest);
   assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.deepEqual([manifest.version, manifest.dataVersion, manifest.dataFloor, manifest.minCore], ["2.8.1", 2, 2, "0.63.0"]);
+  assert.deepEqual([manifest.version, manifest.dataVersion, manifest.dataFloor, manifest.minCore], ["2.8.2", 2, 2, "0.63.0"]);
   assert.deepEqual(manifest.rights.map((x) => x.id), ["premium.edit"]);
   assert.deepEqual(manifest.rights[0].default, { admin: true, editor: false });
   for (const l of ["en", "fr"]) assert.ok(manifest.rights[0].label[l] && manifest.rights[0].help[l]);

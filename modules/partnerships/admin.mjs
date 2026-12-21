@@ -60,7 +60,8 @@ export default {
         { name: "sector", label: t("sector"), folded: true, example: t("exSector"), value: p?.data.sector ?? "" },
         { name: "country", label: t("country"), folded: true, example: t("exCountry"), value: p?.data.country ?? "" },
         { name: "contact", label: t("contact"), folded: true, help: t("contactHelp"), example: t("exContact"), value: p?.data.contact ?? "" },
-        { name: "logo", label: t("logo"), kind: "image", folded: true, value: p?.data.logo ?? "" },
+        // A premium partner's logo goes to the screen and may be refused (premium.edit): it stays in sight, so its error is never hidden in a folded section.
+        { name: "logo", label: t("logo"), kind: "image", folded: !(p && isPremium(p)), value: p?.data.logo ?? "" },
         { name: "products", label: t("products"), kind: "textarea", folded: true, example: t("exProducts"), value: p?.data.products ?? "" },
         { name: "benefits", label: t("benefits"), kind: "textarea", folded: true, example: t("exBenefits"), value: p?.data.benefits ?? "" },
         { name: "brief", label: t("brief"), kind: "textarea", folded: true, example: t("exBrief"), value: p?.data.brief ?? "" },
@@ -216,7 +217,8 @@ export default {
         const next = cleanPartner({ ...v, articleId: v.articleId === undefined ? undefined : articleId }, row.data);
         // A premium partner's name and logo go to the screen: changing them needs the right. The rest of the file stays open to everyone who may edit.
         const locked = can(ctx, PREMIUM_RIGHT) ? [] : premiumLocked(row, next);
-        if (locked.length) return { errors: Object.fromEntries(locked.map((k) => [k, ctx.t("premiumFieldDenied")])) };
+        // The error sits under each field; the logo is a picture field the core cannot mark, so its refusal is also said next to the button, naming the field.
+        if (locked.length) return { errors: Object.fromEntries(locked.map((k) => [k, ctx.t("premiumFieldDenied")])), ...(locked.includes("logo") ? { error: ctx.t("premiumLogoDenied") } : {}) };
         await ctx.api.store.update(v.id, { ...next, updatedBy: "admin" });
         return { ok: ctx.t("saved") };
       }

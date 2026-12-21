@@ -90,3 +90,25 @@ test("assistant: partner_update on a partner that is not premium is unchanged; c
   const d = await rowOf(ctx, prem);
   assert.deepEqual([d.logo, d.sector], [undefined, "Games"], "the import completes the rest, never the logo of a premium partner");
 });
+
+test("2.8.2 admin: the logo of a premium partner is in sight in the edit window (never folded), a plain partner keeps it folded; a refused logo is also said next to the button", async () => {
+  const base = setup(ADMIN);
+  const prem = await add(base, "etoile_nord", { tier: "premium", share: 100, logo: "" });
+  const plain = await add(base, "lune_douce");
+  const logoField = async (ctx, id) => {
+    const blocks = await def.adminPanel(ctx, { query: { edit: id } });
+    const forms = blocks.filter((b) => b.type === "adminForm" && b.action === "savePartner");
+    assert.equal(forms.length, 1);
+    return forms[0].fields.find((f) => f.name === "logo");
+  };
+  assert.equal((await logoField(base, prem)).folded, false, "premium: not folded, so an error under it is seen");
+  assert.equal((await logoField(base, plain)).folded, true, "a plain partner is unchanged");
+  const ed = setup(EDITOR, base);
+  const r = await edit(ed, { id: prem, brand: "etoile_nord", logo: "/uploads/autre.png" });
+  assert.deepEqual(Object.keys(r.errors), ["logo"]);
+  assert.match(r.error, /^Logo: reserved to the Administration/);
+  const fr = fakeCtx({ key: "partnerships", locale: "fr", messages: messages.fr }); fr.can = EDITOR; fr.api.store = base.api.store;
+  assert.match((await edit(fr, { id: prem, brand: "etoile_nord", logo: "/uploads/autre.png" })).error, /^Logo : réservé à l'Administration/);
+  const brandOnly = await edit(ed, { id: prem, brand: "autre", logo: "" });
+  assert.deepEqual([Object.keys(brandOnly.errors), brandOnly.error], [["brand"], undefined], "no logo refused: no extra message");
+});

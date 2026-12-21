@@ -32,18 +32,19 @@ const initialOf = (out) => JSON.parse(out.script.match(/bootOverlay\(window,docu
 const get = (url) => new Request(`https://example.test${url}`);
 
 // ── Déclaration ─────────────────────────────────────────────────────────────────────────────────────────────────────
-for (const [name, manifest, def, id, minCore, version] of [["Compte à rebours", cdManifest, cd, "countdown", "0.63.0", "1.5.2"], ["Overlay sponsors", tkManifest, tk, "sponsors", "0.57.0", "1.8.2"]]) {
+for (const [name, manifest, def, id, minCore, version] of [["Compte à rebours", cdManifest, cd, "countdown", "0.63.0", "1.5.2"], ["Overlay sponsors", tkManifest, tk, "sponsors", "0.57.0", "1.9.0"]]) {
   test(`${name} : manifeste valide, minCore ${minCore}, un élément « ${id} » qui garde ses proportions`, () => {
     const r = parseManifest(manifest);
     assert.ok(r.ok, r.ok ? "" : r.error);
     assert.equal(r.manifest.minCore, minCore);
     assert.equal(r.manifest.version, version);
-    assert.deepEqual(r.manifest.overlayElements.map((e) => e.id), [id]);
+    assert.deepEqual(r.manifest.overlayElements.map((e) => e.id).slice(0, 1), [id]);   // the premium partners element (sponsor-ticker 1.9.0) comes after, tested in sponsor-ticker-premium.test.mjs
     const e = r.manifest.overlayElements[0];
     assert.equal(e.fit, "scale");
     assert.equal(e.followsStyle, true);
     assert.equal(e.demo, true);
-    assert.deepEqual(Object.keys(def.overlayElements), [id], "une fonction par élément déclaré, et inversement");
+    assert.deepEqual(Object.keys(def.overlayElements).slice(0, 1), [id], "une fonction par élément déclaré, et inversement");
+    assert.deepEqual(Object.keys(def.overlayElements).sort(), r.manifest.overlayElements.map((x) => x.id).sort(), "autant de fonctions que d'éléments");
   });
 
   test(`${name} : libellés, descriptions et options en français ET en anglais, sans doublon`, () => {

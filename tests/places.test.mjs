@@ -71,7 +71,7 @@ const ROLLOUT = {
   "map": ["1.4.2", { main: "content.map", types: "content.map.types" }],
   "mastodon": ["1.3.1", { main: "networks.accounts", stats: "networks.stats" }],
   "maze-overlay": ["1.3.1", { look: "obs.overlays.maze", motion: "obs.overlays.maze" }],
-  "partnerships": ["2.8.1", { main: "community.partners" }],
+  "partnerships": ["2.8.2", { main: "community.partners" }],
   "patreon": ["1.2.1", { main: "networks.accounts" }],
   "pinterest": ["1.2.1", { main: "networks.accounts" }],
   "planning": ["2.12.2", { main: "calendar.schedule", look: "calendar.schedule.look" }],
@@ -81,7 +81,7 @@ const ROLLOUT = {
   "reddit": ["1.3.1", { main: "networks.accounts", stats: "networks.stats" }],
   "snapchat": ["1.2.1", { main: "networks.accounts" }],
   "soundcloud": ["1.2.1", { main: "networks.accounts" }],
-  "sponsor-ticker": ["1.8.2", { main: "obs.overlays.sponsors", frequency: "obs.overlays.sponsors" }],
+  "sponsor-ticker": ["1.9.0", { main: "obs.overlays.sponsors", frequency: "obs.overlays.sponsors" }],
   "sponsors": ["1.3.0", { sponsors: "community.partners.sponsors" }],
   "spotify": ["1.2.0", { main: "networks.accounts" }],
   "steam": ["1.2.1", { main: "networks.accounts" }],
@@ -286,6 +286,7 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     if (id === "home-assistant") rest.consumes = rest.consumes.filter((c) => c.topic !== "home.info"); // 1.5.0: the optional topic of the information provided by other modules
     if (id === "sponsor-ticker") delete rest.provides; // 1.6.0: it tells the sponsor on screen to Home Assistant (topic home.info)
     if (id === "sponsor-ticker") { rest.settings = rest.settings.filter((s) => !["promoChat", "promoSeconds"].includes(s.key)); rest.consumes = rest.consumes.filter((c) => c.topic !== "sponsor.promo"); } // 1.8.0 (T-041): the "Chat promotion" (two rare settings, off by default) and the topic sponsor.promo it reads
+    if (id === "sponsor-ticker") { rest.settings = rest.settings.filter((s) => !s.key.startsWith("premium")); rest.overlayElements = rest.overlayElements.filter((e) => e.id !== "premium"); rest.consumes = rest.consumes.filter((c) => !["partnership.partner", "sponsor.command"].includes(c.topic)).map((c) => (c.topic === "sponsor.card" ? { ...c, schema: c.schema.filter((f) => f.key !== "partner") } : c)); } // 1.9.0: the premium partners element (three folded durations, two topics read, the partner id on sponsor.card)
     if (id === "sponsor-ticker") { delete rest.tabs; delete rest.rights; delete rest.mcp; delete rest.i18n; rest.permissions = rest.permissions.filter((x) => !["admin", "mcp", "storage"].includes(x)); } // 1.8.0: the "Appearance frequency" tab (core 0.57.0, `shares` field), its right, the two assistant tools and the store of the split
     if (id === "content-planner") rest.mcp = rest.mcp.filter((t) => !t.name.startsWith("idea_doc_")).map((t) => (t.name === "idea_get" ? { ...t, description: oldRest.mcp.find((o) => o.name === "idea_get").description } : t)); // 1.2.0: the documents of an idea (four tools; idea_get says how many an idea holds)
     if (id === "content-planner") delete rest.i18n; // 1.2.0: the French texts of the four new tool descriptions
