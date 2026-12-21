@@ -428,8 +428,7 @@ export async function update(ctx, a, { allowContact = true, allowStatus = false 
       data.email = email;
     }
     for (const k of Object.keys(FIELDS)) if (k !== "email" && a[k] !== undefined && (allowContact || k !== "phone")) data[k] = clean(a[k], k === "name" && org ? ORG_NAME_MAX : FIELDS[k], k === "others");
-    if (a.organisation !== undefined && !org) data.orgId = await orgFor(ctx, idx, a.organisation);
-    if (allowStatus && STATUSES.includes(a.status)) data.status = a.status;
+    // Checked BEFORE anything is written (orgFor may create an organisation card): a refusal writes nothing.
     if (a.categories !== undefined || a.addCategories !== undefined) {
       const set = resolveCategories(idx, a.categories), add = resolveCategories(idx, a.addCategories);
       if (!set.ok) return set;
@@ -438,6 +437,8 @@ export async function update(ctx, a, { allowContact = true, allowStatus = false 
       if (merged.length > LIMITS.categoriesPerContact) return err("too_many_categories");
       data.categoryIds = merged;
     }
+    if (a.organisation !== undefined && !org) data.orgId = await orgFor(ctx, idx, a.organisation);
+    if (allowStatus && STATUSES.includes(a.status)) data.status = a.status;
     const saved = await save(ctx, idx, rec, data);
     return { ok: true, contact: card(ctx, idx, saved) };
   });

@@ -158,3 +158,33 @@ test("contact_get / contact_get_private / contacts_list: categories with labels 
   assert.equal((await B.renameCategory(ctx, k, "Close friends")).ok, true);
   assert.equal((await T.contact_get(ctx, { id: c.id })).categories[0].label, "Close friends");
 });
+
+test("C-433-1: contact_ensure_by_account (write) never returns notes, other channels or relation of an existing card", async () => {
+  const ctx = makeCtx();
+  const c = await T.contact_create(ctx, { name: "Camille", others: "secret channel", relation: "close friend" });
+  await T.contact_add_account(ctx, { id: c.id, network: "twitch", handle: "etoile_nord" });
+  await T.contact_note(ctx, { id: c.id, text: "private note text" });
+  const r = await T.contact_ensure_by_account(ctx, { network: "twitch", handle: "@Etoile_Nord" });
+  assert.equal(r.created, false);
+  assert.ok(!JSON.stringify(r).match(/secret channel|close friend|private note|"notes"|"others"|"relation"/));
+  assert.equal((await T.contact_get(ctx, { id: c.id })).notes.length, 1, "contact_get (read) still gives them");
+});
+
+test("C-433-2: a refused categories list writes nothing, organisation included (update and create)", async () => {
+  const ctx = makeCtx();
+  const c = await T.contact_create(ctx, { name: "Camille" });
+  await rejects(T.contact_update(ctx, { id: c.id, organisation: "Studio Lune", categories: ["nope"] }), /unknown category "nope"/);
+  await rejects(T.contact_create(ctx, { name: "Lune Douce", organisation: "Studio Lune", categories: ["nope"] }), /unknown category "nope"/);
+  const idx = await B.getIndex(ctx);
+  assert.equal(idx.list.length, 1, "no organisation card, no new card");
+  assert.equal((await T.contacts_list(ctx, { q: "Studio Lune" })).items.length, 0);
+});
+
+test("C-433-3: contact_create on an existing e-mail returns only { id, created, matchedBy }", async () => {
+  const ctx = makeCtx();
+  const k = await cat(ctx, "Friends");
+  const first = await T.contact_create(ctx, { name: "Camille", email: "camille@example.test", categories: [k] });
+  assert.ok(first.contact, "a new card is returned");
+  const again = await T.contact_create(ctx, { name: "Other", email: "camille@example.test" });
+  assert.deepEqual(again, { id: first.id, created: false, matchedBy: "email" });
+});

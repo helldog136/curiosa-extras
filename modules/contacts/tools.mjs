@@ -62,7 +62,8 @@ export default {
     async contact_create(ctx, args) {
       const a = args && typeof args === "object" ? args : {};
       const r = explain(await B.create(ctx, { ...a, source: "agent", status: "active" }, { defaultSource: "agent" }));
-      return { id: r.id, created: r.created, ...(r.matchedBy ? { matchedBy: r.matchedBy } : {}), contact: brief(r.contact, false, await B.getIndex(ctx)) };
+      // The card is returned only for a card just created: for an existing one (matched by e-mail or name) it would tell who owns that e-mail.
+      return { id: r.id, created: r.created, ...(r.matchedBy ? { matchedBy: r.matchedBy } : {}), ...(r.created ? { contact: brief(r.contact, false, await B.getIndex(ctx)) } : {}) };
     },
     async contact_update(ctx, args) {
       const a = args && typeof args === "object" ? args : {};
@@ -72,8 +73,8 @@ export default {
     async contact_ensure_by_account(ctx, args) {
       const a = args && typeof args === "object" ? args : {};
       const r = explain(await B.findOrCreateByAccount(ctx, { network: a.network, handle: a.handle, name: a.name, categories: a.categories, source: "agent" }));
-      const g = await getOrFail(ctx, r.id);
-      return { contact: { ...brief(g.contact, false, g.index), others: g.contact.others, relation: g.contact.relation, notes: g.notes }, created: r.created, matchedBy: "account", categoriesAdded: r.categoriesAdded };
+      // Write access only: no notes, other channels or relation of an existing card (those need contact_get).
+      return { contact: brief(r.contact, false, await B.getIndex(ctx)), created: r.created, matchedBy: "account", categoriesAdded: r.categoriesAdded };
     },
     async contact_note(ctx, args, actor) {
       if (!clean(args?.text, 5000)) throw fail("empty note");
