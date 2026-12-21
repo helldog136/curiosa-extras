@@ -246,6 +246,8 @@ En français : un sujet de plus, `chat.status`, dit à un overlay de chat si le 
 
 `sponsor.promo` is `{ sponsorId, ts }` (50 at most), published when a command that belongs to a sponsor card was really posted in the chat.
 
+`sponsor.command` (1.30.0) is `{ sponsorId, name }` (200 at most), worked out when read and never kept: the public name of the chat command of a sponsor card, with the prefix (`!etoile_nord`), only while that command is active (on, inside its period, card still there). A command that is off, paused or absent gives no record. The reply text, aliases, delays and role are never published. Nothing to turn on: a name is already public in the chat.
+
 On the page of the bot, once the setting is on, a card "Chat for other modules" says **Configured**, **Degraded** (a subscription is missing or refused, with the reason and what to do; since 1.27.0 a quiet chat is never "degraded", live or not) or **Not configured** (the chat itself is not connected). With both settings off, the bot behaves exactly as before: no subscription, no memory, empty feeds.
 
 ## Finding the on-screen chat (1.26.2)

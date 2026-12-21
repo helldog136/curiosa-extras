@@ -10,7 +10,7 @@ Ce que ce module ajoute :
 - **Un champ « Partenaire »** : une référence vers une fiche du module *Partenariats* (liste déroulante). Rien de ce
   lien n'apparaît sur le site public.
 - **Le sujet `sponsor.card`** (nom, texte, lien, code, logo, date) qui alimente les overlays — l'overlay *Overlay
-  sponsors* le digère, sans que ce module le connaisse. Le logo vient de l'image du sponsor, à défaut du logo du partenaire.
+  sponsors* le digère, sans que ce module le connaisse. Le logo vient de l'image du sponsor, à défaut du logo du partenaire. Depuis 1.3.0 la carte porte aussi `partner` (facultatif) : l'identifiant de la fiche Partenariats liée, absent sans lien.
 - Actions MCP éditoriales générées par le cœur : un assistant peut proposer des **brouillons** de sponsors, jamais les publier.
 
 Plusieurs instances possibles (une liste de sponsors par chaîne, par exemple).

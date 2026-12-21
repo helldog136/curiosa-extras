@@ -435,7 +435,7 @@ test("page : la vérification à l'ouverture crée les abonnements ; l'action «
 /* ───────────── Manifeste, textes ───────────── */
 
 test("manifeste : version 1.26.1, sujets fournis, deux réglages éteints par défaut, au plus 7 réglages simples, pas de nouvelle autorisation, FR/EN à parité", () => {
-  assert.equal(manifest.version, "1.29.2");
+  assert.equal(manifest.version, "1.30.0");
   assert.equal(manifest.minCore, "0.63.0");
   const provided = manifest.provides.map((p) => p.topic);
   for (const t of ["chat.message", "chat.remove", "chat.clear", "chat.status", "sponsor.promo", "home.actions", "streamerbot.actions"]) assert.ok(provided.includes(t), t);
@@ -587,7 +587,7 @@ test("chat.status : types simples, raison dans la liste fixe, aucun identifiant,
 test("chat.status : identité, les autres sujets et le comportement sans le sujet ne changent pas", async () => {
   const w = feedWorld();
   const names = Object.keys(def.exports);
-  assert.deepEqual(names.filter((n) => n !== "chat.status"), ["home.actions", "streamerbot.actions", "chat.message", "chat.remove", "chat.clear", "sponsor.promo"]);
+  assert.deepEqual(names.filter((n) => n !== "chat.status"), ["home.actions", "streamerbot.actions", "chat.message", "chat.remove", "chat.clear", "sponsor.promo", "sponsor.command"]);
   assert.deepEqual(await def.exports["chat.message"](w.ctx, {}), []);
   assert.deepEqual(F.counts(w.ctx), { message: 0, remove: 0, clear: 0, promo: 0 }, "lire le statut ne crée rien en mémoire");
   await status(w.ctx);

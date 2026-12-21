@@ -6,7 +6,7 @@
     "en": "Twitch bot",
     "fr": "Bot Twitch"
   },
-  "version": "1.29.2",
+  "version": "1.30.0",
   "adminMenu": "Réseaux.Twitch",
   "adminMenuOrder": 60,
   "platform": "twitch",
@@ -286,6 +286,13 @@
       "label": {
         "en": "The partners whose chat command was just posted (for the sponsors overlay)",
         "fr": "Les partenaires dont la commande vient d'être postée dans le chat (pour l'overlay sponsors)"
+      }
+    },
+    {
+      "topic": "sponsor.command",
+      "label": {
+        "en": "The chat command name of each partner whose command is on (for the sponsors overlay)",
+        "fr": "Le nom de la commande de chat de chaque partenaire dont la commande est active (pour l'overlay sponsors)"
       }
     }
   ],

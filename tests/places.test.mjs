@@ -29,7 +29,7 @@ const vocab = P ? P.mergeVocabulary(P.BUILTIN_VOCABULARY, P.sanitizeVocabulary(v
 const TWITCH = {
   "alerts-overlay": ["1.24.2", { events: "live.alerts.events", rules: "live.alerts.rules", voice: "live.alerts.voice", media: "live.chat.media", rewards: "live.rewards" }],
   "curiosa": ["1.0.0", { main: "networks.accounts" }],
-  "twitch-bot": ["1.29.2", { commands: "live.chat.commands", timers: "live.chat.timers", rewards: "live.rewards" }],
+  "twitch-bot": ["1.30.0", { commands: "live.chat.commands", timers: "live.chat.timers", rewards: "live.rewards" }],
   "home-assistant": ["1.6.2", { main: "live.rewards.home" }],
   "twitch-connector": ["1.9.2", { main: "networks.twitch" }],
   "twitch-channel": ["2.7.2", { main: "networks.twitch", stats: "networks.stats" }],
@@ -82,7 +82,7 @@ const ROLLOUT = {
   "snapchat": ["1.2.1", { main: "networks.accounts" }],
   "soundcloud": ["1.2.1", { main: "networks.accounts" }],
   "sponsor-ticker": ["1.8.2", { main: "obs.overlays.sponsors", frequency: "obs.overlays.sponsors" }],
-  "sponsors": ["1.2.0", { sponsors: "community.partners.sponsors" }],
+  "sponsors": ["1.3.0", { sponsors: "community.partners.sponsors" }],
   "spotify": ["1.2.0", { main: "networks.accounts" }],
   "steam": ["1.2.1", { main: "networks.accounts" }],
   "stream-story": ["2.17.2", { main: "calendar.story", styles: "calendar.story.styles" }],
@@ -296,7 +296,7 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     if (id === "partnerships") rest.settings = rest.settings.filter((s) => s.key !== "articlesKey"); // 2.6.0: the module that holds the public articles (advanced setting, works with no setup)
     if (id === "partnerships") { rest.mcp = rest.mcp.filter((t) => t.name !== "partner_premium_set").map((t) => (t.name === "partners_list" ? oldRest.mcp.find((o) => o.name === t.name) : t)); delete rest.i18n; delete rest.rights; } // 2.8.0 (T-098): the right premium.edit, the premium tool, the `tier` filter and description of partners_list, and the French text of the new tool
     if (id === "discord") delete rest.requires; // 1.5.0: the optional service of the Discord bot (member count); a core that does not know the connector ignores it
-    if (id === "twitch-bot") { rest.requires = rest.requires.filter((r) => r.service !== "streamerbot.bridge"); rest.consumes = rest.consumes.filter((c) => c.topic !== "streamerbot.result"); rest.provides = rest.provides.filter((p) => !["streamerbot.actions", "chat.message", "chat.remove", "chat.clear", "chat.status", "sponsor.promo"].includes(p.topic)); rest.settings = rest.settings.filter((x) => !["chatShare", "sponsorPromo"].includes(x.key)); oldRest.settings = oldRest.settings.filter((x) => x.key !== "onlyWhenLive"); } // 1.25.0: the optional Streamer.bot connector; 1.26.0: the chat feed for other modules (topics and two switches); 1.27.0: the setting "onlyWhenLive" is gone (the bot answers live or not; a stored value is inert)
+    if (id === "twitch-bot") { rest.requires = rest.requires.filter((r) => r.service !== "streamerbot.bridge"); rest.consumes = rest.consumes.filter((c) => c.topic !== "streamerbot.result"); rest.provides = rest.provides.filter((p) => !["streamerbot.actions", "chat.message", "chat.remove", "chat.clear", "chat.status", "sponsor.promo", "sponsor.command"].includes(p.topic)); rest.settings = rest.settings.filter((x) => !["chatShare", "sponsorPromo"].includes(x.key)); oldRest.settings = oldRest.settings.filter((x) => x.key !== "onlyWhenLive"); } // 1.25.0: the optional Streamer.bot connector; 1.26.0: the chat feed for other modules (topics and two switches); 1.27.0: the setting "onlyWhenLive" is gone (the bot answers live or not; a stored value is inert)
     if (id === "twitch-bot") { delete rest.legacySettings; oldRest.settings = oldRest.settings.filter((x) => !["cooldownGlobal", "cooldownUser", "maxPer30s", "wordsPerMinute", "toleranceMinutes"].includes(x.key)); rest.settings = rest.settings.map((x) => (x.key === "rewardsNotice" ? (({ rare, ...y }) => y)(x) : x)); } // 1.28.0 (T-048): five waits and caps are fixed values (legacySettings, a saved value still read); "rewardsNotice" is folded (rare)
     if (id === "alerts-overlay") rest.settings = rest.settings.map((x) => (["accentColor", "durationSeconds", "minGapSeconds"].includes(x.key) ? (({ rare, ...y }) => y)(x) : x)); // 1.23.0 (T-048): three settings folded under "More options" (rare)
     if (id === "contacts") delete rest.imageHosts; // 2.7.0: the list shows the photos of the people (avatar hosts of Twitch, YouTube, Bluesky)
