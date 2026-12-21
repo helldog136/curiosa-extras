@@ -632,13 +632,13 @@ test("texts: both languages with the same {variables}; labels short; sentences s
   assert.ok(!/invoice|facture|légal|legal|fiscal|commission|[€$£]|\d/i.test(JSON.stringify(shown)), "what a person reads of the manifest");
   assert.match(PAYLINK_MANIFEST.description.en, /test mode only/i); assert.match(PAYLINK_MANIFEST.description.fr, /mode test seulement/i);
 });
-test("registry: in beta (catalogue/beta.json and beta-index.json), never in index.json; a showcase entry; a reason to have no place; the shop lists the two ways of settling", () => {
-  const beta = readJ(new URL("catalogue/beta.json", ROOT));
-  assert.ok(beta.includes("shop-settle-paylink"));
+test("registry: not yet published (catalogue/unpublished.json), in neither index.json nor beta-index.json; a showcase entry; a reason to have no place; the shop lists the two ways of settling", () => {
+  assert.ok(readJ(new URL("catalogue/unpublished.json", ROOT)).includes("shop-settle-paylink"));
+  assert.ok(!readJ(new URL("catalogue/beta.json", ROOT)).includes("shop-settle-paylink"));
   assert.ok(!readJ(new URL("catalogue/index.json", ROOT)).modules.some((m) => m.id === "shop-settle-paylink"));
-  assert.ok(readJ(new URL("catalogue/beta-index.json", ROOT)).modules.some((m) => m.id === "shop-settle-paylink"));
+  assert.ok(!readJ(new URL("catalogue/beta-index.json", ROOT)).modules.some((m) => m.id === "shop-settle-paylink"));
   assert.ok(fs.existsSync(new URL("showcase/modules/shop-settle-paylink/entry.json", ROOT)));
-  assert.match(fs.readFileSync(new URL("tests/places.test.mjs", ROOT), "utf8"), /"shop-settle-paylink": "in beta/);
+  assert.match(fs.readFileSync(new URL("tests/places.test.mjs", ROOT), "utf8"), /"shop-settle-paylink": "not yet published/);
   const readme = fs.readFileSync(new URL("README.md", SHOP_DIR), "utf8");
   assert.match(readme, /\*\*Statement of orders\*\* \(mode `invoice`/); assert.match(readme, /\*\*Payment link\*\* \(mode `paylink`/);
   assert.ok(!/only `invoice`, shown as "Statement of orders", in this beta/.test(readme), "the old list of modes is gone");

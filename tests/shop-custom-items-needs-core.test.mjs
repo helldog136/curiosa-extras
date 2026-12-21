@@ -12,6 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { coreHelper } from "./helpers/core.mjs";
+import { serviceList } from "../scripts/rules.mjs";
 
 const { useTestDb } = await coreHelper("db.mjs");
 const db = await useTestDb();
@@ -69,10 +70,10 @@ const quiet = async (fn) => {
   for (const k of ["log", "info", "warn", "error", "debug"]) { keep[k] = console[k]; console[k] = (...a) => lines.push(a.map(String).join(" ")); }
   try { return { out: await fn(), lines }; } finally { Object.assign(console, keep); }
 };
-/** A catalogue entry of the shop as the regenerated index describes it; `channel` "stable" (SUPPOSÉ: the shop is in beta today, and a beta is never pulled by a cascade). */
+/** A catalogue entry of the shop as build-index writes it (scripts/rules.mjs serviceList); `channel` "stable" (SUPPOSÉ: the shop is not yet published today, and a beta is never pulled by a cascade). */
 const obj = (x) => (typeof x === "string" ? { service: x } : x);   // the index writes a plain service as a string, as the core reads it
 const shopEntry = () => {
-  const e = JSON.parse(fs.readFileSync(fileURLToPath(new URL("../catalogue/beta-index.json", import.meta.url)), "utf8")).modules.find((m) => m.id === "shop");
+  const e = { version: SHOP.version, offers: serviceList(SHOP.offers, "version"), needs: serviceList(SHOP.requires, "min") };
   return { id: "shop", name: name("shop"), description: name("shop"), version: e.version, kind: "recognized", compatible: true, origin: "official", channel: "stable", offers: SV.normalizeOffers(e.offers.map(obj)), needs: SV.normalizeNeeds(e.needs.map(obj)) };
 };
 
