@@ -1,6 +1,6 @@
 // Partnerships: the MCP tools: files, journal, and links to contacts (never a write in the address book: that is the role of Contacts).
 const v = new URL(import.meta.url).search; // the module version propagates to the neighbouring files (otherwise the old code would stay cached after an update)
-const { STATUSES, CLOSED, DAY, fail, clip, today, validDate, safeUrl, cleanPartner, parseCsv, importPartners, all, lastActivity, followUpDue, fmt, deletePartnerRecord, isPremium, cleanHook, cleanCommand, premiumSplit, setPremium } = await import(`./data.mjs${v}`);
+const { STATUSES, CLOSED, DAY, fail, clip, today, validDate, safeUrl, cleanPartner, parseCsv, importPartners, all, lastActivity, followUpDue, fmt, deletePartnerRecord, isPremium, cleanHook, cleanCommand, premiumSplit, setPremium, premiumLocked } = await import(`./data.mjs${v}`);
 const { CONTACTS, MAX_LINKS, ID_MAX, esc, idOk, linksOf, person, book, bookAvailable, resolveLinks, healLinks, setLinks } = await import(`./contacts-link.mjs${v}`);
 
 export default {
@@ -45,7 +45,11 @@ export default {
       const row = await ctx.api.store.get(id);
       if (!row) throw fail("partnership not found");
       if (fields.brand !== undefined && !String(fields.brand).trim()) throw fail("brand cannot be empty");
-      await ctx.api.store.update(id, { ...cleanPartner(fields, row.data), updatedBy: `agent:${actor.name}` });
+      const next = cleanPartner(fields, row.data);
+      // The name and logo of a premium partner go to the screen: an assistant never changes them here (no person's right is carried to the MCP); the administration window does.
+      const locked = premiumLocked(row, next);
+      if (locked.length) throw fail(`${locked.join(" and ")} of a premium partner can only be changed in the administration by someone with the premium right: ask the person who runs the site`);
+      await ctx.api.store.update(id, { ...next, updatedBy: `agent:${actor.name}` });
       return { id, updated: Object.keys(fields) };
     },
     // Puts a partner on or off the premium list (and sets its hook, command and share). Same function as the admin switch. Level "publish": it is what the public screen will show.

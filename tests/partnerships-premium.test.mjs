@@ -37,10 +37,10 @@ const dialogOf = (blocks) => find(blocks, "adminForm").find((f) => f.presentatio
 const visible = (form) => form.fields.filter((f) => f.kind !== "hidden" && !f.folded);
 
 // ── Manifest ───────────────────────────────────────────────────────────────────────────────────
-test("manifest: 2.8.0, same data version (the new fields are optional), the right and the tool follow the rights model", () => {
+test("manifest: 2.8.1, same data version (the new fields are optional), the right and the tool follow the rights model", () => {
   const r = parseManifest(manifest);
   assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.deepEqual([manifest.version, manifest.dataVersion, manifest.dataFloor, manifest.minCore], ["2.8.0", 2, 2, "0.63.0"]);
+  assert.deepEqual([manifest.version, manifest.dataVersion, manifest.dataFloor, manifest.minCore], ["2.8.1", 2, 2, "0.63.0"]);
   assert.deepEqual(manifest.rights.map((x) => x.id), ["premium.edit"]);
   assert.deepEqual(manifest.rights[0].default, { admin: true, editor: false });
   for (const l of ["en", "fr"]) assert.ok(manifest.rights[0].label[l] && manifest.rights[0].help[l]);
@@ -402,7 +402,7 @@ test("export partnership.partner: tier, hook, command and share for a premium pa
 
 // ── Texts ──────────────────────────────────────────────────────────────────────────────────────
 test("texts: the new texts have no reassurance or filler, no forbidden word, and exist in both languages with the same variables", () => {
-  const newKeys = ["premium", "premiumOn", "premiumOff", "premiumZero", "premiumSet", "premiumUnset", "premiumDenied", "onScreen", "screenTitle", "screenSubmit", "hook", "hookHelp", "exHook", "hookTooLong", "command", "commandHelp", "exCommand", "commandInvalid", "shareLabel", "shareInvalid", "shareSearch", "shareNoMatch", "shareNever", "allStatuses", "allPartners"];
+  const newKeys = ["premium", "premiumOn", "premiumOff", "premiumZero", "premiumSet", "premiumUnset", "premiumDenied", "premiumFieldDenied", "onScreen", "screenTitle", "screenSubmit", "hook", "hookHelp", "exHook", "hookTooLong", "command", "commandHelp", "exCommand", "commandInvalid", "shareLabel", "shareInvalid", "shareSearch", "shareNoMatch", "shareNever", "allStatuses", "allPartners"];
   for (const k of newKeys) {
     for (const l of ["en", "fr"]) {
       const text = messages[l][k];

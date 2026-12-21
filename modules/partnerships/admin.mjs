@@ -1,6 +1,6 @@
 // Partnerships: the admin interface: overview, partner page (journal, linked contacts), and the windows to add, edit and delete.
 const v = new URL(import.meta.url).search; // the module version propagates to the neighbouring files (otherwise the old code would stay cached after an update)
-const { STATUSES, CLOSED, DAY, fail, clip, today, validDate, safeUrl, cleanPartner, parseCsv, importPartners, all, lastActivity, followUpDue, fmt, deletePartnerRecord, deletionPreview, loadArticles, pairArticles, HOOK_MAX, isPremium, cleanHook, cleanCommand, premiumSplit, setPremium, saveOnScreen } = await import(`./data.mjs${v}`);
+const { STATUSES, CLOSED, DAY, fail, clip, today, validDate, safeUrl, cleanPartner, parseCsv, importPartners, all, lastActivity, followUpDue, fmt, deletePartnerRecord, deletionPreview, loadArticles, pairArticles, HOOK_MAX, isPremium, cleanHook, cleanCommand, premiumSplit, setPremium, saveOnScreen, premiumLocked } = await import(`./data.mjs${v}`);
 const { CONTACTS, MAX_LINKS, ID_MAX, esc, idOk, linksOf, person, book, bookAvailable, resolveLinks, healLinks, setLinks } = await import(`./contacts-link.mjs${v}`);
 
 /** `ctx.can` does not exist on an old core (and stays false outside the administration): its absence counts as a refusal. */
@@ -213,7 +213,11 @@ export default {
       if (v.id) {
         const row = await ctx.api.store.get(v.id);
         if (!row) return { error: ctx.t("notFound") };
-        await ctx.api.store.update(v.id, { ...cleanPartner({ ...v, articleId: v.articleId === undefined ? undefined : articleId }, row.data), updatedBy: "admin" });
+        const next = cleanPartner({ ...v, articleId: v.articleId === undefined ? undefined : articleId }, row.data);
+        // A premium partner's name and logo go to the screen: changing them needs the right. The rest of the file stays open to everyone who may edit.
+        const locked = can(ctx, PREMIUM_RIGHT) ? [] : premiumLocked(row, next);
+        if (locked.length) return { errors: Object.fromEntries(locked.map((k) => [k, ctx.t("premiumFieldDenied")])) };
+        await ctx.api.store.update(v.id, { ...next, updatedBy: "admin" });
         return { ok: ctx.t("saved") };
       }
       // New file from an article ("Add the file"): replayed, it creates nothing twice.
