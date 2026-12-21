@@ -215,7 +215,7 @@ const premiumTimes = (ctx, rhythm) => PM.durations({ logo: ctx.setting("premiumL
 /** The options of the element, read from its address and checked here (an unknown value takes the default). */
 function premiumOptions(query) {
   const one = (id, allowed, def) => (allowed.includes(query.get(`opt-${id}`)) ? query.get(`opt-${id}`) : def);
-  return { rhythm: one("rhythm", Object.keys(PM.RHYTHMS), "normal"), arrival: one("arrival", PM.ARRIVALS, "fade"), pulse: query.get("opt-pulse") !== "0", logoOnly: query.get("opt-logoOnly") !== "0" };
+  return { rhythm: one("rhythm", Object.keys(PM.RHYTHMS), "normal"), arrival: one("arrival", PM.ARRIVALS, "fade"), pulse: query.get("opt-pulse") !== "0", logoOnly: query.get("opt-logoOnly") !== "0", plate: one("plate", PM.PLATES, "dark") };
 }
 
 export default {
@@ -225,13 +225,13 @@ export default {
       const query = new URL(request.url).searchParams, o = premiumOptions(query);
       const html = PM.premiumPage({
         dataUrl: `/m/${ctx.instance.key}/premium/data?lang=${encodeURIComponent(ctx.locale)}${query.get("ov-demo") === "1" ? "&demo=1" : ""}`,
-        tokens: `:root{${elementTokens(query)};${tvTokens(tvOf(query))}}`, motion: ctx.overlay?.animateMotionCss?.() ?? "", light: query.get("ov-text") !== "dark",
+        tokens: `:root{${elementTokens(query)};${tvTokens(tvOf(query))}}`, motion: ctx.overlay?.animateMotionCss?.() ?? "", plate: o.plate,
         arrival: o.arrival, pulse: o.pulse, logoOnly: o.logoOnly, d: premiumTimes(ctx, o.rhythm), k0: Math.floor(Date.now() / 1000) % 100_000,
       });
       return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self'" } });
     },
     async "premium/data"(request, ctx) {
-      let items = await premiumNow(ctx);
+      let items = PM.showable(await premiumNow(ctx));   // a partner at 0 % is never shown: it never leaves the server
       if (!items.length && new URL(request.url).searchParams.get("demo") === "1") items = PREMIUM_DEMO(ctx);   // test mode: a sample with an invented brand, so the frame can be placed
       return Response.json({ items: items.map(({ id, name, logo, hook, command, share }) => ({ id, name, logo, hook, command, share })), serverTime: Date.now() }, { headers: { "cache-control": "no-store" } });
     },
@@ -343,7 +343,7 @@ export default {
       visual: ["neon", "cine", "broadcast"].includes(ctx.setting("visual")) ? ctx.setting("visual") : "neon",
       showQr: ctx.setting("showQr") !== false && (!element || element.qr),
       // Entrée / sortie : l'option de l'élément (si elle n'est pas « comme le module »), sinon le réglage ; « auto » = le glissement depuis la droite d'avant.
-      tr: transitionConfig({ inOpt: element?.transitionIn, inSetting: ctx.setting("transitionIn"), outOpt: element?.transitionOut, outSetting: ctx.setting("transitionOut"), seconds: ctx.setting("transitionSeconds") }, 600),
+      tr: transitionConfig({ inOpt: element?.transitionIn, inSetting: ctx.setting("transitionIn"), outOpt: element?.transitionOut, outSetting: ctx.setting("transitionOut"), seconds: ctx.setting("transitionSeconds") }, 250),
       seed: dev?.seed ?? null,
       ...(element ? { tv: true } : {}),
       badge: ctx.t("badge"),

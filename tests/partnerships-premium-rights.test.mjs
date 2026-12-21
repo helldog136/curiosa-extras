@@ -104,9 +104,20 @@ test("2.8.2 admin: the logo of a premium partner is in sight in the edit window 
   assert.equal((await logoField(base, prem)).folded, false, "premium: not folded, so an error under it is seen");
   assert.equal((await logoField(base, plain)).folded, true, "a plain partner is unchanged");
   const ed = setup(EDITOR, base);
+  // Without premium.edit the name and the logo of a premium partner cannot be edited: single-value choices that post what is there, with the reason in the label (the core has no disabled field)
+  const lockedFields = async (ctx, id) => { const f = (await def.adminPanel(ctx, { query: { edit: id } })).find((b) => b.action === "savePartner").fields; return Object.fromEntries(["brand", "logo"].map((n) => [n, f.find((x) => x.name === n)])); };
+  const lk = await lockedFields(ed, prem);
+  assert.deepEqual([lk.brand.kind, lk.brand.options, lk.brand.value, lk.brand.label], ["select", [{ value: "etoile_nord", label: "etoile_nord" }], "etoile_nord", "Brand (Administration only)"]);
+  assert.deepEqual([lk.logo.kind, lk.logo.options, lk.logo.value, lk.logo.label], ["select", [{ value: "", label: "No logo" }], "", "Logo (Administration only)"]);
+  assert.equal(lk.logo.help, "Reserved to the Administration, because this partner is premium. Ask the person who runs the site.");
+  const open = await lockedFields(base, prem);
+  assert.deepEqual([open.brand.kind ?? "text", open.logo.kind], ["text", "image"], "the Administration edits both");
+  const plainEd = await lockedFields(ed, plain);
+  assert.deepEqual([plainEd.brand.kind ?? "text", plainEd.logo.kind], ["text", "image"], "a partner that is not premium stays editable for the Editors");
+  assert.ok((await edit(ed, { id: prem, brand: "etoile_nord", logo: "", status: "accepte" })).ok, "what the locked window posts is never refused");
   const r = await edit(ed, { id: prem, brand: "etoile_nord", logo: "/uploads/autre.png" });
   assert.deepEqual(Object.keys(r.errors), ["logo"]);
-  assert.match(r.error, /^Logo: reserved to the Administration/);
+  assert.match(r.error, /^Logo: reserved to the Administration/, "a forged request is still refused, and said next to the button");
   const fr = fakeCtx({ key: "partnerships", locale: "fr", messages: messages.fr }); fr.can = EDITOR; fr.api.store = base.api.store;
   assert.match((await edit(fr, { id: prem, brand: "etoile_nord", logo: "/uploads/autre.png" })).error, /^Logo : réservé à l'Administration/);
   const brandOnly = await edit(ed, { id: prem, brand: "autre", logo: "" });

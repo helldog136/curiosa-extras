@@ -41,7 +41,7 @@ export default {
     const back = open ? `?partner=${open.id}` : "?"; // where a window returns when it closes
 
     // The edit window: four fields in sight, the rare ones under "More options" (the core summarises what is already filled in there).
-    const partnerForm = async (p) => ({
+    const partnerForm = async (p) => { const locked = !!p && !p.virtual && isPremium(p) && !can(ctx, PREMIUM_RIGHT); return ({
       type: "adminForm",
       presentation: "dialog",
       action: "savePartner",
@@ -53,15 +53,19 @@ export default {
       fields: [
         { name: "id", kind: "hidden", value: p?.virtual ? "" : p?.id ?? "" },
         ...(p?.virtual ? [{ name: "articleId", kind: "hidden", value: p.data.articleId }] : []),
-        { name: "brand", label: t("brand"), required: true, example: t("exBrand"), value: p?.data.brand ?? "" },
+        // A premium partner's name and logo go to the screen. Without `premium.edit` they are shown as what they are, a choice with a single value (the core has no disabled or read-only field,
+        // and no text under a field but "For example: …"): the form still posts them unchanged, so saving the rest never gets refused, and the reason is the label and its "?".
+        ...(locked ? [{ name: "brand", label: t("brandLocked"), kind: "select", help: t("premiumFieldDenied"), options: [{ value: p.data.brand ?? "", label: p.data.brand ?? "" }], value: p.data.brand ?? "" }]
+          : [{ name: "brand", label: t("brand"), required: true, example: t("exBrand"), value: p?.data.brand ?? "" }]),
         { name: "status", label: t("status"), kind: "select", options: statusOptions, value: p?.data.status ?? "a_contacter" },
         { name: "chances", label: t("chances"), kind: "number", min: 0, max: 100, step: 1, unit: "%", value: String(p?.data.chances ?? "") },
         { name: "url", label: t("url"), kind: "url", example: t("exUrl"), value: p?.data.url ?? "" },
         { name: "sector", label: t("sector"), folded: true, example: t("exSector"), value: p?.data.sector ?? "" },
         { name: "country", label: t("country"), folded: true, example: t("exCountry"), value: p?.data.country ?? "" },
         { name: "contact", label: t("contact"), folded: true, help: t("contactHelp"), example: t("exContact"), value: p?.data.contact ?? "" },
-        // A premium partner's logo goes to the screen and may be refused (premium.edit): it stays in sight, so its error is never hidden in a folded section.
-        { name: "logo", label: t("logo"), kind: "image", folded: !(p && isPremium(p)), value: p?.data.logo ?? "" },
+        // A premium partner's logo stays in sight (never folded); without `premium.edit` it is a single-value choice, like the name above.
+        ...(locked ? [{ name: "logo", label: t("logoLocked"), kind: "select", help: t("premiumFieldDenied"), options: [{ value: p.data.logo ?? "", label: t(p.data.logo ? "logoKept" : "logoNone") }], value: p.data.logo ?? "" }]
+          : [{ name: "logo", label: t("logo"), kind: "image", folded: !(p && isPremium(p)), value: p?.data.logo ?? "" }]),
         { name: "products", label: t("products"), kind: "textarea", folded: true, example: t("exProducts"), value: p?.data.products ?? "" },
         { name: "benefits", label: t("benefits"), kind: "textarea", folded: true, example: t("exBenefits"), value: p?.data.benefits ?? "" },
         { name: "brief", label: t("brief"), kind: "textarea", folded: true, example: t("exBrief"), value: p?.data.brief ?? "" },
@@ -70,7 +74,7 @@ export default {
         // Which article stands for this file: empty = found by name. Only the articles no other file already has.
         ...(articles && p && !p.virtual ? [{ name: "articleId", label: t("articleField"), kind: "select", folded: true, value: p.data.articleId ?? "", options: [{ value: "", label: t("articleAuto") }, ...articles.items.filter((a) => a.id === p.data.articleId || !partners.some((q) => q.data.articleId === a.id)).map((a) => ({ value: a.id, label: a.title }))] }] : []),
       ],
-    });
+    }); };
 
     // The "On screen" window (premium.edit): two fields in sight (hook, command), the split between the premium partners when there are two or more, the logo under "More options".
     // Nothing is required: an empty hook shows the logo alone, an empty command uses the bot's own.

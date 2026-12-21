@@ -25,8 +25,10 @@ export const MOTION_MS = 220;
 export const SLIDE_PX = 12;
 /** The single pulse of the command when it appears: once, 280 ms at most, 3 % at most. Never a loop. */
 export const PULSE = { ms: 280, scale: 1.03 };
-/** The plate under the panel: at least 80 % opaque whatever the person chose for the background, so the text reads over any scene. Light text gets the dark one. */
-export const PLATE = { light: "rgba(16,18,24,.88)", dark: "rgba(250,250,247,.88)" };
+/** The plate under the panel: at least 80 % opaque whatever the person chose for the background, so the text reads over any scene. Dark by default (a logo drawn in white stays readable);
+ *  light only by the element option, or when an overlay skin paints its own surface over it. `fg` is the text colour on that plate (a skin or the appearance kit may still set its own on the text parts). */
+export const PLATE = { dark: { bg: "rgba(16,18,24,.88)", fg: "#ffffff" }, light: { bg: "rgba(250,250,247,.88)", fg: "#111111" } };
+export const PLATES = ["dark", "light"];
 /** What comes in and goes out of the frame. */
 export const LIMITS = { partners: 30, hook: 60, name: 80, command: 40, poll: 30_000 };
 
@@ -74,6 +76,14 @@ export function premiumItems({ partners = [], cards = [], commands = [] } = {}) 
   }
   for (const i of out) if (i.command && !i.commandFrom) i.commandFrom = "bot";
   return out;
+}
+
+/**
+ * What may leave the server for the PUBLIC page: a partner at 0 % is never shown, so it is not sent at all (name, logo, tagline and command stay private) as soon as another partner has a share
+ * above 0. When every partner is at 0 % they come round equally, so all of them may be shown and are kept. The assistant tool lists every partner (it is behind a right), see `carousel`.
+ */
+export function showable(items) {
+  return items.some((i) => i.share !== 0) ? items.filter((i) => i.share !== 0) : items;
 }
 
 /** `{ id: percent }` for the draw, or null when no partner has a share (every partner then comes round equally). */
@@ -138,7 +148,7 @@ export function carousel(items, { logoOnly = true, d = durations() } = {}) {
 
 /**
  * The page of the element (a whole HTML document). Only what is shown is ever sent to it by the data route; it draws one partner at a time in a fixed frame.
- * `o`: { dataUrl, tokens (the `:root{--ov-…}` rules), motion (the core's `--ov-dur-*`/`--ov-ease-*` rules, may be empty), light (text colour is light), arrival, pulse, logoOnly, d (durations), demo, k0, locale }.
+ * `o`: { dataUrl, tokens (the `:root{--ov-…}` rules), motion (the core's `--ov-dur-*`/`--ov-ease-*` rules, may be empty), plate ("dark" or "light"), arrival, pulse, logoOnly, d (durations), demo, k0, locale }.
  */
 export function premiumPage(o) {
   const cfg = { dataUrl: o.dataUrl, arrival: ARRIVALS.includes(o.arrival) ? o.arrival : "fade", pulse: o.pulse !== false, logoOnly: o.logoOnly !== false, d: o.d, ms: MOTION_MS, poll: LIMITS.poll, k0: Number.isFinite(o.k0) ? Math.trunc(o.k0) : 0, pulseMs: PULSE.ms };
@@ -146,14 +156,14 @@ export function premiumPage(o) {
   const u = "var(--pm-u)";
   const css = `
 ${o.tokens || ""}${o.motion || ""}
-:root{--pm-u:calc(1px*var(--ov-tv,1));--pm-ms:${MOTION_MS}ms;--pm-ease:var(--ov-ease-smooth,cubic-bezier(.2,0,0,1));--pm-dy:0px;--pm-plate:${o.light === false ? PLATE.dark : PLATE.light}}
+:root{--pm-u:calc(1px*var(--ov-tv,1));--pm-ms:${MOTION_MS}ms;--pm-ease:var(--ov-ease-smooth,cubic-bezier(.2,0,0,1));--pm-dy:0px;--pm-plate:${PLATE[o.plate === "light" ? "light" : "dark"].bg};--pm-fg:${PLATE[o.plate === "light" ? "light" : "dark"].fg}}
 .pm-slide{--pm-dy:calc(${SLIDE_PX}*${u})}
 html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;font-weight:600;letter-spacing:-.005em}
 #pm-stage{position:fixed;inset:0}
 /* The plate comes first and the panel (which a skin or the appearance kit paints) lies on top: the person's background only ever adds to it, so the text keeps 80 % of an opaque plate under it. */
 .pm-plate,.pm-panel{position:absolute;inset:0;border-radius:var(--ov-radius,12px);box-sizing:border-box}
 .pm-plate{background:var(--pm-plate);opacity:0;transition:opacity var(--pm-ms) var(--pm-ease)}
-.pm-panel{background-color:var(--ov-surface,transparent);border:1px solid var(--ov-border,transparent);color:var(--ov-fg,#fff);display:flex;align-items:center;justify-content:center;padding:calc(8*${u}) calc(12*${u});overflow:hidden;opacity:0;transition:opacity var(--pm-ms) var(--pm-ease)}
+.pm-panel{border:1px solid var(--ov-border,transparent);color:var(--pm-fg);display:flex;align-items:center;justify-content:center;padding:calc(8*${u}) calc(12*${u});overflow:hidden;opacity:0;transition:opacity var(--pm-ms) var(--pm-ease)}
 .pm-on .pm-plate,.pm-on .pm-panel{opacity:1}
 .pm-view{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
 .pm-page{box-sizing:border-box;width:100%;max-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;opacity:0;transform:translateY(var(--pm-dy));transition:opacity var(--pm-ms) var(--pm-ease),transform var(--pm-ms) var(--pm-ease);will-change:opacity,transform}

@@ -349,10 +349,6 @@
       "label": {
         "en": "Premium partners, time on the command",
         "fr": "Partenaires premium, temps sur la commande"
-      },
-      "help": {
-        "en": "5 seconds at least, so it can be typed.",
-        "fr": "Au moins 5 secondes, pour pouvoir la taper."
       }
     },
     {
@@ -363,10 +359,6 @@
       "label": {
         "fr": "Comment il arrive",
         "en": "How it enters"
-      },
-      "help": {
-        "fr": "« Par défaut » garde le style actuel.",
-        "en": "\"Default\" keeps the current look."
       },
       "options": [
         {
@@ -450,10 +442,6 @@
         "fr": "Comment il part",
         "en": "How it leaves"
       },
-      "help": {
-        "fr": "« Comme l'arrivée » la joue à l'envers.",
-        "en": "\"Same\" plays the entrance backwards."
-      },
       "options": [
         {
           "value": "same",
@@ -530,10 +518,10 @@
     {
       "key": "transitionSeconds",
       "type": "number",
-      "default": 0.6,
+      "default": 0.25,
       "rare": true,
       "min": 0.2,
-      "max": 2,
+      "max": 0.8,
       "step": 0.1,
       "unit": {
         "fr": "secondes",
@@ -871,6 +859,31 @@
             "fr": "Sans accroche : le logo seul, sans page de commande."
           },
           "default": true
+        },
+        {
+          "id": "plate",
+          "type": "choice",
+          "label": {
+            "en": "Background",
+            "fr": "Fond"
+          },
+          "choices": [
+            {
+              "value": "dark",
+              "label": {
+                "en": "Dark",
+                "fr": "Sombre"
+              }
+            },
+            {
+              "value": "light",
+              "label": {
+                "en": "Light",
+                "fr": "Clair"
+              }
+            }
+          ],
+          "default": "dark"
         }
       ]
     }

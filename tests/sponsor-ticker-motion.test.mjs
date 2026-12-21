@@ -144,7 +144,7 @@ test("reduced motion: no travel and no loops, but the same timing and an opacity
 
 test("options and defaults keep working: same settings, same transition config, same default length", () => {
   const cfg = (s, q = "") => JSON.parse(page(s, q).script.match(/^\(function\(\)\{var c=(\{.*?\}),slider=/s)[1]).tr;
-  assert.deepEqual(cfg({}), { in: "auto", out: "auto", ms: 600 });
+  assert.deepEqual(cfg({}), { in: "auto", out: "auto", ms: 250 });   // the default movement is 0.25 s since 1.9.0
   assert.deepEqual(cfg({ transitionIn: "slideLeft", transitionOut: "fade", transitionSeconds: 1.2 }), { in: "slideLeft", out: "fade", ms: 1200 });
   assert.ok(page({ transitionSeconds: 1.2 }).script.includes('setProperty("--tr-ms"'));
 });

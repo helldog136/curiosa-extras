@@ -38,13 +38,13 @@ test("manifest: 1.9.0, valid, no new core needed, the three topics read with the
   assert.ok(manifest.consumes.length <= 10);
 });
 
-test("manifest: the premium element (320x88, follows the style, TV scale, test mode) and its options (4 simple, nothing required)", () => {
+test("manifest: the premium element (320x88, follows the style, TV scale, test mode) and its options (5 simple, nothing required)", () => {
   const el = manifest.overlayElements.find((e) => e.id === "premium");
   assert.deepEqual([el.fit, el.size, el.followsStyle, el.tvScale, el.demo], ["scale", { width: 320, height: 88 }, true, true, true]);
-  assert.deepEqual(el.options.map((o) => o.id), ["rhythm", "arrival", "pulse", "logoOnly"]);
+  assert.deepEqual(el.options.map((o) => o.id), ["rhythm", "arrival", "pulse", "logoOnly", "plate"]);
   assert.deepEqual(el.options[0].choices.map((c) => c.value), ["calm", "normal", "fast"]);
   assert.deepEqual(el.options[1].choices.map((c) => c.value), ["fade", "slide"]);
-  assert.deepEqual(el.options.map((o) => o.default), ["normal", "fade", true, true]);
+  assert.deepEqual(el.options.map((o) => o.default), ["normal", "fade", true, true, "dark"]);
   assert.deepEqual(Object.keys(tk.overlayElements).sort(), manifest.overlayElements.map((e) => e.id).sort());
   for (const o of el.options) { assert.ok(o.label.en.length <= 60 && !/:\s*$/.test(o.label.en) && !/:\s*$/.test(o.label.fr)); if (o.help) assert.ok(o.help.en.length <= 60 && o.help.fr.length <= 60); }
 });
@@ -99,6 +99,18 @@ test("data route: the page receives name, logo, tagline, command and share, noth
   const secret = make({ "partnership.partner": [P("p1", "Etoile Nord", { url: "https://secret.example.test/deal", status: "accepte", benefits: "never", brief: "never" })] });
   assert.ok(!JSON.stringify(await data(secret)).match(/secret|accepte|never/), "a link, a status or a note never reaches the page");
   for (const topics of [{ "partnership.partner": [] }, { "partnership.partner": [{ id: "x", title: "Marque Grise" }] }]) assert.deepEqual((await data(make(topics))).items, []);
+});
+
+test("data route: a partner at 0 % never reaches the public page (name, logo, tagline, command), unless everyone is at 0 % (then all are equal and shown)", async () => {
+  const hidden = P("b", "Marque Cachee", { hook: "NE PAS MONTRER", command: "!cachee", share: 0, logo: "/uploads/cachee.png" });
+  const out = JSON.stringify(await data(make({ "partnership.partner": [P("a", "Etoile Nord", { hook: "Clear nights", share: 100 }), hidden] })));
+  assert.ok(out.includes("Etoile Nord"));
+  for (const word of ["NE PAS MONTRER", "Marque Cachee", "!cachee", "cachee.png"]) assert.ok(!out.includes(word), `${word} stays on the server`);
+  const all0 = await data(make({ "partnership.partner": [P("a", "Etoile Nord", { share: 0 }), hidden] }));
+  assert.deepEqual(all0.items.map((i) => i.id), ["a", "b"], "all at 0 %: equal, so all shown");
+  assert.deepEqual(PM.showable(PM.premiumItems({ partners: [P("a", "A", { share: 70 }), P("b", "B", { share: 0 }), P("c", "C")] })).map((i) => i.id), ["a", "c"], "a partner without a share is not at 0 %");
+  const tool = await tk.mcp.premium_carousel_read(make({ "partnership.partner": [P("a", "Etoile Nord", { share: 100 }), hidden] }));
+  assert.deepEqual(tool.partners.map((p) => [p.id, p.shown]), [["a", true], ["b", false]], "the assistant tool (behind a right) still lists it, as not shown");
 });
 
 test("data route: every topic is optional (a module that is absent gives an empty element, not an error)", async () => {
@@ -235,25 +247,30 @@ test("page: the core's motion tokens are copied in when the core has them, and t
   assert.ok((await pageHtml("", make())).length > 1000);
 });
 
-test("page: the plate is at least 80 % opaque and keeps 4.5:1 over a pure white and a pure black scene, for light and dark text", () => {
-  for (const [name, plate, fg] of [["light text", PM.PLATE.light, 255], ["dark text", PM.PLATE.dark, 17]]) {
-    const rgba = plate.match(/[\d.]+/g).map(Number);
+test("page: the plate is at least 80 % opaque and keeps 4.5:1 with its text over a pure white and a pure black scene, dark and light", () => {
+  for (const name of ["dark", "light"]) {
+    const { bg, fg } = PM.PLATE[name], rgba = bg.match(/[\d.]+/g).map(Number), f = parseInt(fg.slice(1, 3), 16);
     assert.ok(rgba[3] >= 0.8, `${name}: ${rgba[3]}`);
-    for (const scene of [0, 255]) { const [r, g, b] = over(rgba, scene); assert.ok(ratio(lum(r, g, b), lum(fg, fg, fg)) >= 4.5, `${name} over ${scene}: ${ratio(lum(r, g, b), lum(fg, fg, fg)).toFixed(1)}`); }
+    for (const scene of [0, 255]) { const [r, g, b] = over(rgba, scene); assert.ok(ratio(lum(r, g, b), lum(f, f, f)) >= 4.5, `${name} over ${scene}: ${ratio(lum(r, g, b), lum(f, f, f)).toFixed(1)}`); }
   }
 });
 
-test("page: the plate follows the text colour, the panel carries the skin's part and the person's surface on top of it", async () => {
-  const light = await pageHtml("ov-text=light"), dark = await pageHtml("ov-text=dark");
-  assert.ok(light.includes(`--pm-plate:${PM.PLATE.light}`) && dark.includes(`--pm-plate:${PM.PLATE.dark}`));
-  for (const h of [light, dark]) {
+test("page: the plate is DARK by default whatever the page's text colour (a white logo stays readable); light only by the option; the panel carries the skin's part and the person's surface on top", async () => {
+  for (const text of ["light", "dark"]) {
+    const h = await pageHtml(`ov-text=${text}`);
+    assert.ok(h.includes(`--pm-plate:${PM.PLATE.dark.bg};--pm-fg:#ffffff`), `ov-text=${text}: dark plate, white text`);
+  }
+  assert.ok((await pageHtml("opt-plate=light")).includes(`--pm-plate:${PM.PLATE.light.bg};--pm-fg:#111111`), "the option");
+  assert.ok((await pageHtml("opt-plate=blue")).includes(`--pm-plate:${PM.PLATE.dark.bg}`), "an unknown value takes the default");
+  for (const h of [await pageHtml("ov-text=light"), await pageHtml("opt-plate=light")]) {
     assert.match(h, /data-ov-region="element"/);
     assert.match(h, /id="pm-panel" data-ov-part="panel"/);
-    assert.match(h, /\.pm-panel\{background-color:var\(--ov-surface,transparent\)/);
+    assert.ok(!/\.pm-panel\{[^}]*background/.test(h), "the page style never lightens the plate: only a skin or the appearance kit paints the panel part");
+    assert.match(h, /color:var\(--pm-fg\)/);
     assert.match(h, /--ov-text-xs:calc\(24px\*var\(--ov-tv\)\)/);
     assert.match(h, /\.pm-hook\{font-size:var\(--ov-text-xs,24px\)/);
   }
-  const script = light.match(/<script>([\s\S]*)<\/script>/)[1];
+  const script = (await pageHtml()).match(/<script>([\s\S]*)<\/script>/)[1];
   for (const part of ["logo", "title", "text", "code"]) assert.ok(script.includes(`"data-ov-part","${part}"`), part);
 });
 
@@ -309,7 +326,7 @@ async function live(ctx, { query = "", reduced = false } = {}) {
   const page = await context.newPage();
   await page.clock.install({ time: 0 });
   await page.goto(`http://127.0.0.1:${server.address().port}/m/ticker/premium?lang=en&ov-w=320&ov-h=88&ov-fit=scale&ov-tv=1&ov-text=light&ov-surface=soft&${query}`);
-  const sample = () => page.evaluate(() => { const box = document.querySelector(".pm-page"), n = box?.firstElementChild; return { text: n?.textContent ?? null, shown: !!box?.classList.contains("pm-in"), pulse: !!n?.classList.contains("pm-pulse"), part: n?.getAttribute("data-ov-part") ?? null, display: document.getElementById("pm-stage").hidden ? "none" : "", on: document.getElementById("pm-stage").classList.contains("pm-on") }; });
+  const sample = () => page.evaluate(() => { const box = document.querySelector(".pm-page"), n = box?.firstElementChild; return { text: n?.textContent ?? null, shown: !!box?.classList.contains("pm-in"), pulse: !!n?.classList.contains("pm-pulse"), part: n?.getAttribute("data-ov-part") ?? null, display: document.getElementById("pm-stage").hidden ? "none" : "", on: document.getElementById("pm-stage").classList.contains("pm-on"), anims: document.getAnimations().map((a) => ({ kind: a.constructor.name, name: a.animationName ?? a.transitionProperty, dur: a.effect.getTiming().duration, iter: a.effect.getTiming().iterations, kf: a.effect.getKeyframes().map((k) => ({ transform: k.transform ?? null, opacity: k.opacity ?? null })) })) }; });
   /** Advances the page clock by `ms` in steps of 50 and returns what was on screen at each step. */
   const watch = async (ms, step = 50) => { const log = []; for (let t = 0; t < ms; t += step) { await page.clock.runFor(step); await new Promise((r) => setTimeout(r, 2)); log.push({ t: t + step, ...(await sample()) }); } return log; };
   return { page, sample, watch, close: async () => { await context.close(); server.close(); } };
@@ -369,6 +386,48 @@ test("browser: the command pulses once when it appears, and a partner with nothi
   } finally { await L.close(); }
   const alone = await live(make({ "partnership.partner": [P("p1", "Camille Outdoor")], "sponsor.command": [] }));
   try { const seq = runs(await alone.watch(13_000)); assert.equal(seq[0].text, "Camille Outdoor"); assert.ok(seq.every((r) => r.text === "Camille Outdoor"), "name only, over and over"); } finally { await alone.close(); }
+});
+
+/** What the browser really ran: every animation and transition seen while the page cycled, with its measured timing and keyframes. */
+const measured = (log) => log.flatMap((x) => x.anims ?? []);
+const tyOf = (t) => { if (!t || t === "none") return 0; const m = /matrix\(([^)]*)\)/.exec(t); if (m) return Math.abs(Number(m[1].split(",")[5])); const y = /translateY\((-?[\d.]+)px\)/.exec(t); return y ? Math.abs(Number(y[1])) : 0; };
+const scaleOf = (t) => { if (!t || t === "none") return 1; const m = /matrix\(([^)]*)\)/.exec(t); if (m) return Number(m[1].split(",")[0]); const y = /scale\(([\d.]+)\)/.exec(t); return y ? Number(y[1]) : 1; };
+const PARTNER = P("p1", "Etoile Nord", { hook: "Clear nights", command: "!etoile_nord", share: 100 });
+
+test("browser, measured: pages come and go in 200 to 250 ms by opacity and transform only; the pulse runs once, 280 ms at most, 3 % at most; a fade does not move", async () => {
+  const L = await live(make({ "partnership.partner": [PARTNER], "sponsor.command": [] }), { query: "opt-arrival=fade" });
+  try {
+    const seen = measured(await L.watch(17_000)), moves = seen.filter((a) => a.kind === "CSSTransition");
+    assert.ok(moves.length >= 6, `${moves.length} transitions seen`);
+    assert.deepEqual([...new Set(moves.map((a) => a.name))].sort(), ["opacity", "transform"], "only opacity and transform");
+    for (const a of moves) assert.ok(a.dur >= 200 && a.dur <= 250, `${a.name}: ${a.dur} ms`);
+    for (const a of moves.filter((x) => x.name === "transform")) for (const k of a.kf) assert.ok(tyOf(k.transform) === 0, `a fade does not travel (${k.transform})`);
+    const pulses = seen.filter((a) => a.kind === "CSSAnimation");
+    assert.ok(pulses.length >= 1 && pulses.every((a) => a.name === "pmPulse"), "the pulse is the only animation");
+    for (const a of pulses) { assert.equal(a.iter, 1, "iteration count 1"); assert.ok(a.dur <= 280, `${a.dur} ms`); assert.ok(Math.max(...a.kf.map((k) => scaleOf(k.transform))) <= 1.03 + 1e-9, "scale 1.03 at most"); assert.ok(Math.max(...a.kf.map((k) => scaleOf(k.transform))) > 1, "and it does grow"); }
+  } finally { await L.close(); }
+});
+
+test("browser, measured: a slide travels 16 px at most (12) and stays within 200 to 250 ms", async () => {
+  const L = await live(make({ "partnership.partner": [PARTNER], "sponsor.command": [] }), { query: "opt-arrival=slide" });
+  try {
+    const moves = measured(await L.watch(17_000)).filter((a) => a.kind === "CSSTransition" && a.name === "transform");
+    assert.ok(moves.length >= 4, `${moves.length} slides seen`);
+    const travel = Math.max(...moves.flatMap((a) => a.kf.map((k) => tyOf(k.transform))));
+    assert.ok(travel > 0 && travel <= 16, `travel ${travel} px`);
+    for (const a of moves) assert.ok(a.dur >= 200 && a.dur <= 250, `${a.dur} ms`);
+  } finally { await L.close(); }
+});
+
+test("browser, measured: with reduced motion not one animation or transition runs longer than 1 ms, the pulse never starts, nothing travels", async () => {
+  const L = await live(make({ "partnership.partner": [PARTNER], "sponsor.command": [] }), { reduced: true, query: "opt-arrival=slide" });
+  try {
+    const log = await L.watch(17_000), seen = measured(log);
+    assert.deepEqual(seen.filter((a) => a.kind === "CSSAnimation"), [], "no animation at all");
+    assert.deepEqual(seen.filter((a) => a.dur > 1).map((a) => `${a.name} ${a.dur}`), [], "nothing longer than the 1 ms fade");
+    for (const a of seen) for (const k of a.kf) assert.equal(tyOf(k.transform), 0, "no travel");
+    assert.ok(log.some((x) => x.part === "code" && x.shown), "the command is on screen");
+  } finally { await L.close(); }
 });
 
 test("browser: with reduced motion nothing pulses or slides, the page still changes at the right moments and the command stays 5 s", async () => {
