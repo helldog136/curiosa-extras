@@ -6,7 +6,7 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 ## 1.132.0 — 2026-12-21
 
-*In short: the assistant can put a contact card in categories and find a person by account, and a few texts in Audience, Stream story and the Twitch bot no longer say "this tab". Nothing changes for a site that gives no AI access to Contacts.*
+*In short: the assistant can put a contact card in categories and find a person by account, and a few texts in Audience, Stream story and the Twitch bot no longer say "this tab". Nothing changes in what the assistant can do on a site that gives it no access to Contacts.*
 
 ### Improvements
 
