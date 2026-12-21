@@ -36,6 +36,12 @@ export const safeUrlOrUpload = (v) => (String(v ?? "").startsWith("/uploads/") ?
 export const HOOK_MAX = 45;
 export const isPremium = (p) => p?.data?.tier === "premium";
 
+/** What a premium partner puts on screen is protected: the fields (`brand`, `logo`) that `next` (the cleaned file) would change on a premium `row`. Nothing for a partner that is not premium. */
+export function premiumLocked(row, next) {
+  if (!isPremium(row)) return [];
+  return ["brand", "logo"].filter((k) => (next[k] ?? "") !== (row.data[k] ?? ""));
+}
+
 /** The hook: one line, 45 characters at most. `{ value }` or `{ error }` (the key of the message; nothing is cut silently). */
 export function cleanHook(raw) {
   const value = String(raw ?? "").replace(/\s+/g, " ").trim();
@@ -159,7 +165,7 @@ export function parseCsv(text) {
 }
 
 export const IMPORT_MAX_ROWS = 500;
-/** Bulk import: one partner per line (`brand` column required). Re-runnable: a brand already known is only COMPLETED (empty fields), never overwritten. */
+/** Bulk import: one partner per line (`brand` column required). Re-runnable: a brand already known is only COMPLETED (empty fields), never overwritten; the logo of a premium partner is never filled (it goes to the screen). */
 export async function importPartners(ctx, text) {
   const table = parseCsv(String(text ?? "").slice(0, 1_000_000));
   if (table.length < 2) return { created: 0, completed: 0, skipped: 0, error: "empty" };
@@ -178,7 +184,7 @@ export async function importPartners(ctx, text) {
       known.set(brand.toLowerCase(), { id, data });
       created++;
     } else {
-      const fill = Object.fromEntries(Object.entries(input).filter(([k, v]) => k !== "brand" && String(v).trim() !== "" && (existing.data[k] === undefined || existing.data[k] === "" || existing.data[k] === null)));
+      const fill = Object.fromEntries(Object.entries(input).filter(([k, v]) => k !== "brand" && String(v).trim() !== "" && (existing.data[k] === undefined || existing.data[k] === "" || existing.data[k] === null) && !(k === "logo" && isPremium(existing))));
       const next = cleanPartner(fill, existing.data);
       if (JSON.stringify(next) !== JSON.stringify(existing.data)) { await ctx.api.store.update(existing.id, { ...next, updatedBy: "import" }); completed++; } else skipped++;
     }
