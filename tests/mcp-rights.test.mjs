@@ -32,6 +32,11 @@ const CORE_PEOPLE = corePeopleTools();
  */
 const PEOPLE_BY_MODULE_ONLY = new Set(["twitch_events_list", "youtube_live_journal"]);
 
+/** People tools that the core lists only from the given version: an older core lacks them in its list, the module puts them in people itself (category "people"). */
+const PEOPLE_LISTED_SINCE = { contact_ensure_by_account: "0.65.0" };
+const versionBefore = (v, min) => { const a = String(v).split(".").map(Number), b = min.split(".").map(Number); for (let i = 0; i < 3; i++) if ((a[i] || 0) !== b[i]) return (a[i] || 0) < b[i]; return false; };
+const notYetListed = (n) => PEOPLE_LISTED_SINCE[n] !== undefined && versionBefore(coreVersion, PEOPLE_LISTED_SINCE[n]);
+
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 
 /** The themes of the assistant rights (T-095 §3.1). */
@@ -146,7 +151,7 @@ test("the people tools of the modules and the core's closed list are the same (T
   const allModuleTools = new Set(withTools.flatMap((m) => m.mcp.map((t) => t.name)));
   const modulePeople = new Set(withTools.flatMap((m) => m.mcp.filter((t) => (t.category ?? m.mcpCategory) === "people").map((t) => t.name)));
   for (const n of PEOPLE_BY_MODULE_ONLY) assert.ok(modulePeople.has(n), `${n} is in people through its module`);
-  const missingInCore = [...modulePeople].filter((n) => !core.has(n) && !PEOPLE_BY_MODULE_ONLY.has(n)).sort();
+  const missingInCore = [...modulePeople].filter((n) => !core.has(n) && !PEOPLE_BY_MODULE_ONLY.has(n) && !notYetListed(n)).sort();
   const missingInModules = [...core].filter((n) => allModuleTools.has(n) && !modulePeople.has(n)).sort();
   assert.deepEqual({ missingInCore, missingInModules }, { missingInCore: [], missingInModules: [] });
 });

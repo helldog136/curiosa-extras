@@ -352,7 +352,8 @@ test("core 0.31.0: each migrated module places everything it shows (every settin
     const shown = m.settings.filter((s) => !["sources", "general"].includes(settingTab(plan, s))).map((s) => s.key);
     assert.deepEqual([...placed].sort(), [...shown].sort(), `${id}: every setting of the module page is on a place page`);
     // A section on a page of the core is accepted and listed, but the core does not show it there yet (docs/PLACES.md § 3): such a module keeps its own entry.
-    if (!ON_CORE_PAGE.includes(id)) assert.ok(P.fullyPlaced(m, sections, (s) => P.isCorePage(s.place, vocab)), `${id}: fully placed (its own sidebar entry goes on core 0.31.0)`);
+    // A content module keeps its own sidebar entry (core 0.64.0: it places its settings but is never "fully placed").
+    if (!ON_CORE_PAGE.includes(id) && !m.content) assert.ok(P.fullyPlaced(m, sections, (s) => P.isCorePage(s.place, vocab)), `${id}: fully placed (its own sidebar entry goes on core 0.31.0)`);
     for (const s of sections) assert.ok(sections.filter((x) => P.pageId(x.place) === P.pageId(s.place)).length <= 3, `${id}: 3 sections on a page at most`);
     assert.deepEqual(P.placeIssues(m, vocab), [], `${id}: places valid against the vocabulary in force`);
   }

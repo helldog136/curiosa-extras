@@ -101,7 +101,7 @@
   "ui_silent_note": "The video has no sound, which suits Instagram very well.",
   "ui_generate": "Generate the video",
   "ui_progress_start": "Getting ready...",
-  "ui_progress": "Making the video: {pct}%. Keep this tab open.",
+  "ui_progress": "Making the video: {pct}%. Keep this page open.",
   "ui_progress_finish": "Finishing the file...",
   "ui_cancelled": "Cancelled.",
   "ui_cancel_video": "Cancel",

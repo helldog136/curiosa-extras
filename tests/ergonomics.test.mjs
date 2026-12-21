@@ -66,6 +66,9 @@ test("la base ne s'allonge pas : comparée à la branche de base du dépôt", (t
 test("la copie de l'aide est identique à celle du cœur quand le cœur l'a (testsupport/ergonomics.mjs)", (t) => {
   const core = path.join(process.env.CURIOSA_DIR ?? process.cwd(), "testsupport", "ergonomics.mjs");
   if (!fs.existsSync(core)) { t.skip("le cœur testé est plus ancien que le kit d'ergonomie : la copie de ce dépôt fait foi"); return; }
+  const coreVersion = (() => { try { return JSON.parse(fs.readFileSync(path.join(path.dirname(path.dirname(core)), "package.json"), "utf8")).version; } catch { return null; } })();
+  const [maj, min] = String(coreVersion).split(".").map(Number);
+  if (coreVersion && (maj === 0 && min < 65)) { t.skip(`SKIPPED: core ${coreVersion} predates the copy of this repository (taken from core 0.65.0, which added the R32 filler phrases to the shared kit)`); return; }
   assert.equal(fs.readFileSync(path.join(root, "tests/helpers/ergonomics.mjs"), "utf8"), fs.readFileSync(core, "utf8"), "recopiez testsupport/ergonomics.mjs du cœur dans tests/helpers/ergonomics.mjs");
 });
 

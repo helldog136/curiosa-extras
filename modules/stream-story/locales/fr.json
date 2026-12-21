@@ -101,7 +101,7 @@
   "ui_silent_note": "La vidéo est muette, ce qui convient très bien à Instagram.",
   "ui_generate": "Générer la vidéo",
   "ui_progress_start": "Préparation…",
-  "ui_progress": "Création de la vidéo : {pct} %. Gardez cet onglet ouvert.",
+  "ui_progress": "Création de la vidéo : {pct} %. Gardez cette page ouverte.",
   "ui_progress_finish": "Finalisation du fichier…",
   "ui_cancelled": "Création annulée.",
   "ui_cancel_video": "Annuler la création",
