@@ -180,3 +180,17 @@ test("sponsor.card : une URL de lien dangereuse n'est pas relayée aux overlays"
   assert.ok(!/^javascript:/i.test(String(card.url)));
   assert.ok(!/^javascript:/i.test(String(card.logo)));
 });
+
+test("sponsor.card (1.3.0) : `partner` porte l'id de la fiche liée, absent sans lien ; les autres champs ne changent pas", async () => {
+  const ctx = ctxFor("en", { key: "sponsors" });
+  ctx.api = {
+    siteUrl: "https://site.example.org",
+    entries: { list: async () => [entry({ id: "e1", fields: { partner: "p-etoile" } }), entry({ id: "e2", path: "/sponsors/lune", fields: {} }), entry({ id: "e3", path: "/sponsors/x", fields: { partner: 42 } })] },
+    topics: { collect: async () => [] },
+  };
+  const out = await def.exports["sponsor.card"](ctx, { limit: 10 });
+  assert.equal(out[0].partner, "p-etoile");
+  assert.ok(!("partner" in out[1]), "no key at all without a link");
+  assert.equal(out[2].partner, undefined, "a value that is not a string is never passed on");
+    assert.equal(manifestJson.version, "1.3.0");
+});
