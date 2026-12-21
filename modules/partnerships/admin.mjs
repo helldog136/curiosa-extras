@@ -86,8 +86,8 @@ export default {
         cancelHref: back,
         fields: [
           { name: "id", kind: "hidden", value: p.id },
-          { name: "hook", label: t("hook"), help: t("hookHelp", { n: HOOK_MAX }), example: t("exHook"), value: p.data.hook ?? "" },
-          { name: "command", label: t("command"), help: t("commandHelp"), example: t("exCommand"), value: p.data.command ?? "" },
+          { name: "hook", label: t("hook"), placeholder: t("hookHelp", { n: HOOK_MAX }), example: t("exHook"), value: p.data.hook ?? "" },
+          { name: "command", label: t("command"), placeholder: t("commandHelp"), example: t("exCommand"), value: p.data.command ?? "" },
           ...(isPremium(p) && premium.length > 1 ? [{ name: "split", kind: "shares", label: t("shareLabel"), value: JSON.stringify(split), words: shareWords(t),
             shares: premium.map((q) => ({ id: q.id, label: q.data.brand, ...(q.data.logo ? { image: { src: q.data.logo, alt: q.data.brand } } : {}) })) }] : []),
           { name: "logo", label: t("logo"), kind: "image", folded: true, value: p.data.logo ?? "" },
@@ -188,10 +188,10 @@ export default {
         ? {
             type: "table",
             columns: [t("brand"), t("status"), ...(showPremium ? [t("premium")] : []), ...(articles ? [t("articleHead")] : []), t("chances"), t("lastActivity"), t("followUpHead")],
-            rows: sorted.map((p) => [p.data.brand, t(`s_${p.data.status}`), ...(showPremium ? [premiumCell(p)] : []), ...(articles ? [articleCell(p)] : []), p.data.chances != null ? `${p.data.chances} %` : "", fmt(lastActivity(p, journal)), followUpDue(ctx, p, journal) ? `⏰ ${t("followUp")}` : ""]),
+            rows: sorted.map((p) => [p.data.brand, t(`s_${p.data.status}`), ...(showPremium ? [premiumCell(p)] : []), ...(articles ? [articleCell(p)] : []), p.data.chances != null ? `${p.data.chances} %` : "", fmt(lastActivity(p, journal)).replaceAll("-", "\u2011"), followUpDue(ctx, p, journal) ? `⏰ ${t("followUp")}` : ""]),
             rowIds: sorted.map((p) => p.id),
             searchable: true,
-            filters: [{ column: 1 }, ...(showPremium && hasPremium ? [{ column: premiumAt }] : [])],
+            filters: [{ column: 1, allLabel: t("allStatuses") }, ...(showPremium && hasPremium ? [{ column: premiumAt, allLabel: t("allPartners") }] : [])],
             truncate: [0],
             rowActions: [{ label: t("open"), href: "?partner={id}" }, { label: t("edit"), href: "?edit={id}", presentation: "dialog" }, ...(canPremium ? [{ label: t("onScreen"), href: "?screen={id}", presentation: "dialog", inMenu: true }] : []), { label: t("deleteBtn"), href: "?delete={id}", presentation: "dialog", danger: true, inMenu: true }],
           }

@@ -144,14 +144,16 @@
   "hook": "Accroche",
   "hookHelp": "{n} caractères au plus",
   "exHook": "Des jeux pour chaque soirée",
-  "hookTooLong": "Écrivez {n} caractères au plus, par exemple : {example}",
+  "hookTooLong": "Écrivez {n} caractères au plus",
   "command": "Commande",
   "commandHelp": "Vide : !commande du bot",
   "exCommand": "!etoile",
-  "commandInvalid": "Écrivez un seul mot de lettres ou de chiffres, par exemple {example}",
+  "commandInvalid": "Écrivez un seul mot de lettres ou de chiffres",
   "shareLabel": "Part de chaque partenaire premium",
   "shareInvalid": "Les parts n'ont pas pu être lues. Fermez la fenêtre et réessayez.",
   "shareSearch": "Chercher un partenaire",
   "shareNoMatch": "Aucun partenaire ne correspond.",
-  "shareNever": "Non montré"
+  "shareNever": "Non montré",
+  "allStatuses": "Tous les statuts",
+  "allPartners": "Tous les partenaires"
 }

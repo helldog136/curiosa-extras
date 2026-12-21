@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
-import { assertAdminPageErgonomics, fillerPhrases, errorMessageProblems, forbiddenWords } from "./helpers/ergonomics.mjs";
+import { assertAdminPageErgonomics, fillerPhrases, forbiddenWords } from "./helpers/ergonomics.mjs";
 import { parseManifest } from "@/core/modules/manifest";
 
 const DIR = new URL("../modules/partnerships", import.meta.url).pathname;
@@ -167,7 +167,8 @@ test("table: one switch per line for who may change it, named after the partner,
   const table = await tableOf(ctx);
   const col = table.columns.indexOf("Premium");
   assert.equal(col, 2);
-  assert.deepEqual(table.filters, [{ column: 1 }, { column: col }]);
+  assert.deepEqual(table.filters, [{ column: 1, allLabel: "All statuses" }, { column: col, allLabel: "All partners" }], "two pill rows, never two identical \"All\"");
+  assert.ok(table.rows.every((r) => /^\d{4}\u2011\d{2}\u2011\d{2}$/.test(r[col + 2])), "a date has no ordinary hyphen: it never wraps on two lines");
   assert.deepEqual(table.rows.map((r) => r[0]), ["Camille", "etoile_nord", "lune_douce"], "premium first, then the usual order (status, then name)");
   const sw = table.rows[0][col];
   assert.deepEqual(sw, { text: "Premium", switch: { on: true, action: "setTier", label: "Camille", onText: "premium partner: on", offText: "premium partner: off" } });
@@ -279,6 +280,9 @@ test("window: hook and command in sight, the split only when two or more partner
   assert.deepEqual(split.shares[0].image, { src: "/uploads/etoile.png", alt: "etoile_nord" });
   assert.deepEqual(form.fields.filter((f) => f.folded).map((f) => f.name), ["logo"]);
   assert.ok(form.fields.every((f) => !f.required), "nothing is required");
+  const hookField = form.fields.find((f) => f.name === "hook"), cmdField = form.fields.find((f) => f.name === "command");
+  assert.deepEqual([hookField.help, cmdField.help], [undefined, undefined], "no help line to repeat the error under the field: the limit and the default are placeholders");
+  assert.deepEqual([hookField.placeholder, cmdField.placeholder], ["45 characters at most", "Empty: the bot's !command"]);
   assert.match(form.title, /^On screen — etoile_nord$/);
   assert.equal(form.submitLabel, "Save what is on screen");
   assert.equal(form.cancelHref, "?");
@@ -306,9 +310,9 @@ test("window: a hook over 45 characters, a command that is not one word and a sp
   const before = ctx.calls.writes.length;
   const r = await def.adminActions.saveScreen(ctx, { id: a, hook: "x".repeat(46), command: "two words" });
   assert.deepEqual(Object.keys(r.errors).sort(), ["command", "hook"]);
-  assert.equal(r.errors.hook, "Write 45 characters at most, for example: Games for every evening");
-  assert.equal(r.errors.command, "Write one word of letters or digits, for example !etoile");
-  for (const m of Object.values(r.errors)) assert.deepEqual(errorMessageProblems(m), [], m);
+  assert.equal(r.errors.hook, "Write 45 characters at most");
+  assert.equal(r.errors.command, "Write one word of letters or digits");
+  // The example is the line under the field (never said twice): the message says the rule only.
   assert.equal(ctx.calls.writes.length, before);
   assert.equal((await rowOf(ctx, a)).hook, "kept");
   const bad = await def.adminActions.saveScreen(ctx, { id: a, hook: "new", command: "", split: "{not json" });
@@ -317,7 +321,7 @@ test("window: a hook over 45 characters, a command that is not one word and a sp
   assert.equal((await def.adminActions.saveScreen(ctx, { id: a, hook: "x".repeat(45), command: "!a_1" })).ok, "Saved.", "45 is allowed");
   const fr = setup({ locale: "fr" });
   const f = await add(fr, "etoile_nord");
-  assert.equal((await def.adminActions.saveScreen(fr, { id: f, hook: "x".repeat(50), command: "!ok" })).errors.hook, "Écrivez 45 caractères au plus, par exemple : Des jeux pour chaque soirée");
+  assert.equal((await def.adminActions.saveScreen(fr, { id: f, hook: "x".repeat(50), command: "!ok" })).errors.hook, "Écrivez 45 caractères au plus");
 });
 
 // ── The assistant tool ─────────────────────────────────────────────────────────────────────────
@@ -347,7 +351,7 @@ test("tool: every refusal is exposed and writes nothing (unknown file, bad types
   await refused({ id: a, premium: true, command: "two words" }, /command is a word/);
   await refused({ id: a, premium: true, share: 101 }, /whole number from 0 to 100/);
   await refused({ id: a, premium: true, share: 1.5 }, /whole number from 0 to 100/);
-  await refused({ id: a, premium: false, share: 10 }, /only applies to a premium partner/);
+  for (const extra of [{ share: 10 }, { hook: "Games" }, { command: "!etoile" }, { hook: "", command: "" }]) await refused({ id: a, premium: false, ...extra }, /only apply to a premium partner/);
   assert.equal(ctx.calls.writes.length, before, "no write at all");
 });
 
@@ -392,7 +396,7 @@ test("export partnership.partner: tier, hook, command and share for a premium pa
 
 // ── Texts ──────────────────────────────────────────────────────────────────────────────────────
 test("texts: the new texts have no reassurance or filler, no forbidden word, and exist in both languages with the same variables", () => {
-  const newKeys = ["premium", "premiumOn", "premiumOff", "premiumZero", "premiumSet", "premiumUnset", "premiumDenied", "onScreen", "screenTitle", "screenSubmit", "hook", "hookHelp", "exHook", "hookTooLong", "command", "commandHelp", "exCommand", "commandInvalid", "shareLabel", "shareInvalid", "shareSearch", "shareNoMatch", "shareNever"];
+  const newKeys = ["premium", "premiumOn", "premiumOff", "premiumZero", "premiumSet", "premiumUnset", "premiumDenied", "onScreen", "screenTitle", "screenSubmit", "hook", "hookHelp", "exHook", "hookTooLong", "command", "commandHelp", "exCommand", "commandInvalid", "shareLabel", "shareInvalid", "shareSearch", "shareNoMatch", "shareNever", "allStatuses", "allPartners"];
   for (const k of newKeys) {
     for (const l of ["en", "fr"]) {
       const text = messages[l][k];

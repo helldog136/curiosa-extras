@@ -144,14 +144,16 @@
   "hook": "Tagline",
   "hookHelp": "{n} characters at most",
   "exHook": "Games for every evening",
-  "hookTooLong": "Write {n} characters at most, for example: {example}",
+  "hookTooLong": "Write {n} characters at most",
   "command": "Command",
   "commandHelp": "Empty: the bot's !command",
   "exCommand": "!etoile",
-  "commandInvalid": "Write one word of letters or digits, for example {example}",
+  "commandInvalid": "Write one word of letters or digits",
   "shareLabel": "Share of each premium partner",
   "shareInvalid": "The shares could not be read. Close the window and try again.",
   "shareSearch": "Find a partner",
   "shareNoMatch": "No partner matches.",
-  "shareNever": "Not shown"
+  "shareNever": "Not shown",
+  "allStatuses": "All statuses",
+  "allPartners": "All partners"
 }

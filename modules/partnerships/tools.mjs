@@ -56,7 +56,7 @@ export default {
       if (hook?.error) throw fail("hook is 45 characters at most, on one line");
       if (command?.error) throw fail("command is a word of letters, digits or _, for example !etoile");
       if (a.share !== undefined && (!Number.isInteger(a.share) || a.share < 0 || a.share > 100)) throw fail("share is a whole number from 0 to 100");
-      if (a.share !== undefined && !a.premium) throw fail("a share only applies to a premium partner");
+      if (!a.premium && (a.hook !== undefined || a.command !== undefined || a.share !== undefined)) throw fail("hook, command and share only apply to a premium partner: send premium true with them, or premium false alone to remove the level");
       const r = await setPremium(ctx, a.id, a.premium, { by: `agent:${actor.name}`, hook: hook?.value, command: command?.value, share: a.share });
       if (!r) throw fail("partnership not found");
       const partners = await all(ctx, "partners");
