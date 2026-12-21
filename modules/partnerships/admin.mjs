@@ -1,7 +1,11 @@
 // Partnerships: the admin interface: overview, partner page (journal, linked contacts), and the windows to add, edit and delete.
 const v = new URL(import.meta.url).search; // the module version propagates to the neighbouring files (otherwise the old code would stay cached after an update)
-const { STATUSES, CLOSED, DAY, fail, clip, today, validDate, safeUrl, cleanPartner, parseCsv, importPartners, all, lastActivity, followUpDue, fmt, deletePartnerRecord, deletionPreview, loadArticles, pairArticles } = await import(`./data.mjs${v}`);
+const { STATUSES, CLOSED, DAY, fail, clip, today, validDate, safeUrl, cleanPartner, parseCsv, importPartners, all, lastActivity, followUpDue, fmt, deletePartnerRecord, deletionPreview, loadArticles, pairArticles, HOOK_MAX, isPremium, cleanHook, cleanCommand, premiumSplit, setPremium, saveOnScreen } = await import(`./data.mjs${v}`);
 const { CONTACTS, MAX_LINKS, ID_MAX, esc, idOk, linksOf, person, book, bookAvailable, resolveLinks, healLinks, setLinks } = await import(`./contacts-link.mjs${v}`);
+
+/** `ctx.can` does not exist on an old core (and stays false outside the administration): its absence counts as a refusal. */
+const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
+const PREMIUM_RIGHT = "premium.edit";
 
 export default {
   // ── Core dashboard: "n partners to follow up" ─────────────────────────────────────────────────
@@ -67,6 +71,30 @@ export default {
       ],
     });
 
+    // The "On screen" window (premium.edit): two fields in sight (hook, command), the split between the premium partners when there are two or more, the logo under "More options".
+    // Nothing is required: an empty hook shows the logo alone, an empty command uses the bot's own.
+    const canPremium = can(ctx, PREMIUM_RIGHT);
+    const split = premiumSplit(ctx, partners);
+    const screenForm = (p) => {
+      const premium = partners.filter(isPremium).sort((a, b) => String(a.data.brand).localeCompare(String(b.data.brand)));
+      return {
+        type: "adminForm",
+        presentation: "dialog",
+        action: "saveScreen",
+        title: t("screenTitle", { brand: p.data.brand }),
+        submitLabel: t("screenSubmit"),
+        cancelHref: back,
+        fields: [
+          { name: "id", kind: "hidden", value: p.id },
+          { name: "hook", label: t("hook"), help: t("hookHelp", { n: HOOK_MAX }), example: t("exHook"), value: p.data.hook ?? "" },
+          { name: "command", label: t("command"), help: t("commandHelp"), example: t("exCommand"), value: p.data.command ?? "" },
+          ...(isPremium(p) && premium.length > 1 ? [{ name: "split", kind: "shares", label: t("shareLabel"), value: JSON.stringify(split), words: shareWords(t),
+            shares: premium.map((q) => ({ id: q.id, label: q.data.brand, ...(q.data.logo ? { image: { src: q.data.logo, alt: q.data.brand } } : {}) })) }] : []),
+          { name: "logo", label: t("logo"), kind: "image", folded: true, value: p.data.logo ?? "" },
+        ],
+      };
+    };
+
     // The deletion window: says what is lost (counts) and what is not (the people in Contacts), and asks for a tick: nothing is deleted by opening it.
     const deleteForm = async (p) => {
       const { journal: n, contacts: k } = await deletionPreview(ctx, p);
@@ -98,6 +126,7 @@ export default {
     const dialogs = [];
     if (query.new) dialogs.push(await partnerForm(null));
     else if (byId(query.edit)) dialogs.push(await partnerForm(byId(query.edit)));
+    else if (canPremium && byId(query.screen) && !byId(query.screen).virtual) dialogs.push(screenForm(byId(query.screen)));
     else if (picked?.virtual) dialogs.push(await partnerForm(picked));
     else if (byId(query.delete) && !byId(query.delete).virtual) dialogs.push(await deleteForm(byId(query.delete)));
     else if (open && query.log) dialogs.push(journalForm(open));
@@ -130,9 +159,9 @@ export default {
       ];
     }
 
-    // Overview: sorted by urgency (discussion > accepted > sent > to contact > published > closed)
+    // Overview: premium partners first, then sorted by urgency (discussion > accepted > sent > to contact > published > closed)
     const rank = (s) => ({ discussion: 0, accepte: 1, envoye: 2, a_contacter: 3, publie: 4 })[s] ?? 5;
-    const sorted = [...partners, ...virtuals].sort((a, b) => rank(a.data.status) - rank(b.data.status) || String(a.data.brand).localeCompare(String(b.data.brand)));
+    const sorted = [...partners, ...virtuals].sort((a, b) => Number(isPremium(b)) - Number(isPremium(a)) || rank(a.data.status) - rank(b.data.status) || String(a.data.brand).localeCompare(String(b.data.brand)));
     // The article column exists only when the articles module is there; the number in the title is the number of rows of the table (what the search says "n of N" about).
     const articleCell = (p) => {
       if (p.virtual) return { text: t("articleOnly"), badge: "info", href: articleHref(p.virtual), title: p.virtual.title };
@@ -140,6 +169,17 @@ export default {
       if (a) return { text: t("articlePublished"), badge: "ok", href: articleHref(a), title: a.title };
       return p.data.status === "publie" ? { text: t("articleMissing"), badge: "warn" } : "";
     };
+    // The premium column: a switch for who may change it (the cell text only feeds the "Premium" filter and the search, the switch writes no word: R37), a written pill for the others.
+    // A premium partner at 0 % stays premium and is never shown: the switch says so on that line only.
+    const hasPremium = sorted.some(isPremium);
+    const showPremium = canPremium || hasPremium;
+    const premiumCell = (p) => {
+      if (p.virtual) return "";
+      const on = isPremium(p);
+      if (!canPremium) return on ? { text: t("premium"), badge: "accent" } : "";
+      return { text: on ? t("premium") : "", switch: { on, action: "setTier", label: p.data.brand, onText: t("premiumOn"), offText: t("premiumOff"), ...(on && Object.keys(split).length > 1 && split[p.id] === 0 ? { note: t("premiumZero") } : {}) } };
+    };
+    const premiumAt = 2; // column index, after the brand and the status
     blocks.push(
       ...notices,
       { type: "heading", text: `${t("overview")} (${sorted.length})` },
@@ -147,13 +187,13 @@ export default {
       sorted.length
         ? {
             type: "table",
-            columns: [t("brand"), t("status"), ...(articles ? [t("articleHead")] : []), t("chances"), t("lastActivity"), t("followUpHead")],
-            rows: sorted.map((p) => [p.data.brand, t(`s_${p.data.status}`), ...(articles ? [articleCell(p)] : []), p.data.chances != null ? `${p.data.chances} %` : "", fmt(lastActivity(p, journal)), followUpDue(ctx, p, journal) ? `⏰ ${t("followUp")}` : ""]),
+            columns: [t("brand"), t("status"), ...(showPremium ? [t("premium")] : []), ...(articles ? [t("articleHead")] : []), t("chances"), t("lastActivity"), t("followUpHead")],
+            rows: sorted.map((p) => [p.data.brand, t(`s_${p.data.status}`), ...(showPremium ? [premiumCell(p)] : []), ...(articles ? [articleCell(p)] : []), p.data.chances != null ? `${p.data.chances} %` : "", fmt(lastActivity(p, journal)), followUpDue(ctx, p, journal) ? `⏰ ${t("followUp")}` : ""]),
             rowIds: sorted.map((p) => p.id),
             searchable: true,
-            filters: [{ column: 1 }],
+            filters: [{ column: 1 }, ...(showPremium && hasPremium ? [{ column: premiumAt }] : [])],
             truncate: [0],
-            rowActions: [{ label: t("open"), href: "?partner={id}" }, { label: t("edit"), href: "?edit={id}", presentation: "dialog" }, { label: t("deleteBtn"), href: "?delete={id}", presentation: "dialog", danger: true, inMenu: true }],
+            rowActions: [{ label: t("open"), href: "?partner={id}" }, { label: t("edit"), href: "?edit={id}", presentation: "dialog" }, ...(canPremium ? [{ label: t("onScreen"), href: "?screen={id}", presentation: "dialog", inMenu: true }] : []), { label: t("deleteBtn"), href: "?delete={id}", presentation: "dialog", danger: true, inMenu: true }],
           }
         : { type: "markdown", text: t("none") },
       { type: "adminForm", action: "importPartners", title: t("importTitle"), submitLabel: t("importSubmit"), fields: [{ name: "csv", label: t("importCsv"), kind: "textarea", required: true, help: t("importHelp"), example: t("importExample") }] },
@@ -179,6 +219,27 @@ export default {
       // New file from an article ("Add the file"): replayed, it creates nothing twice.
       if (articleId && (await all(ctx, "partners")).some((p) => p.data.articleId === articleId)) return { ok: ctx.t("saved") };
       await ctx.api.store.add("partners", { ...cleanPartner({ ...v, articleId, status: v.status || "a_contacter" }), ...(articleId ? { fromArticle: true } : {}), updatedBy: "admin" });
+      return { ok: ctx.t("saved") };
+    },
+    // The premium switch: the action says the state wanted (`enabled` "1" or "0"), it never flips anything. The shares of the premium partners are brought back to 100 at once.
+    async setTier(ctx, v) {
+      if (!can(ctx, PREMIUM_RIGHT)) return { error: ctx.t("premiumDenied") };
+      const on = v.enabled === "1";
+      if (v.enabled !== "1" && v.enabled !== "0") return { error: ctx.t("notFound") };
+      const r = await setPremium(ctx, v.id, on, { by: "admin" });
+      if (!r) return { error: ctx.t("notFound") };
+      return { ok: ctx.t(on ? "premiumSet" : "premiumUnset") };
+    },
+    // The "On screen" window: hook, command, logo and the split between the premium partners. Errors sit under their field, with an example.
+    async saveScreen(ctx, v) {
+      if (!can(ctx, PREMIUM_RIGHT)) return { error: ctx.t("premiumDenied") };
+      const hook = cleanHook(v.hook), command = cleanCommand(v.command);
+      const errors = { ...(hook.error ? { hook: ctx.t(hook.error, { n: HOOK_MAX, example: ctx.t("exHook") }) } : {}), ...(command.error ? { command: ctx.t(command.error, { example: ctx.t("exCommand") }) } : {}) };
+      if (Object.keys(errors).length) return { errors };
+      // The shares field always posts readable text; anything else is a form that was not made by the window, and it must never become "equal shares" by accident.
+      if (v.split !== undefined && String(v.split).trim()) { try { JSON.parse(v.split); } catch { return { error: ctx.t("shareInvalid") }; } }
+      const r = await saveOnScreen(ctx, v.id, { hook: hook.value, command: command.value, logo: v.logo, split: v.split === undefined || !String(v.split).trim() ? undefined : v.split, by: "admin" });
+      if (!r) return { error: ctx.t("notFound") };
       return { ok: ctx.t("saved") };
     },
     async importPartners(ctx, v) {
@@ -292,6 +353,9 @@ async function contactsSection(ctx, partner, hasBook) {
   }
   return out;
 }
+
+/** The words of the shares field, in the partners' own terms (already translated: the core does not translate them). */
+const shareWords = (t) => ({ search: t("shareSearch"), noMatch: t("shareNoMatch"), never: t("shareNever") });
 
 /** Picks the text variant for a count: none, one, several (the language files have `…0`, `…1` and `…N`). */
 const count = (n) => (n === 0 ? "0" : n === 1 ? "1" : "N");

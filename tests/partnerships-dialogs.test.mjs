@@ -51,7 +51,7 @@ test("overview: no inline form, a 'New partner' button opening a window, live se
   assert.equal(table.searchable, true);
   assert.deepEqual(table.filters, [{ column: 1 }]);
   assert.deepEqual(table.rowIds, [a]);
-  const [open, edit, del] = table.rowActions;
+  const [open, edit, del] = table.rowActions; // no premium.edit right here: no "On screen" entry, no premium column
   assert.deepEqual([open.label, open.href, open.presentation], ["Open", "?partner={id}", undefined]);
   assert.deepEqual([edit.label, edit.href, edit.presentation], ["Edit", "?edit={id}", "dialog"]);
   assert.deepEqual([del.label, del.href, del.presentation, del.danger, del.inMenu], ["Delete the partner", "?delete={id}", "dialog", true, true]);

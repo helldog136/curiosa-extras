@@ -6,7 +6,7 @@
     "en": "Partnerships (internal)",
     "fr": "Partenariats (interne)"
   },
-  "version": "2.7.2",
+  "version": "2.8.0",
   "menuGroup": "community",
   "description": {
     "en": "Your private partnership pipeline: brands you approach, status, follow-ups and journal. The people are linked from your address book. Has no public page.",
@@ -113,12 +113,20 @@
   "dataVersion": 2,
   "dataFloor": 2,
   "mcpCategory": "partners",
+  "rights": [
+    {
+      "id": "premium.edit",
+      "label": { "en": "choose the premium partners and their on-screen text", "fr": "choisir les partenaires premium et leur affichage" },
+      "help": { "en": "A premium partner is shown on your stream. Changing it changes what your audience sees.", "fr": "Un partenaire premium est montré sur votre stream. Le changer modifie ce que votre public voit." },
+      "default": { "admin": true, "editor": false }
+    }
+  ],
   "mcp": [
     {
       "name": "partners_list",
       "label": { "en": "List the partnership files", "fr": "Voir les dossiers de partenariat" },
       "readOnly": true,
-      "description": "List the partnership files (brands being approached) with status, chances and whether a follow-up is due. Use it to find a brand; people are not listed here: they live in the Contacts module (contacts_list).",
+      "description": "List the partnership files (brands being approached) with status, chances and whether a follow-up is due, and whether the partner is premium (tier) with its share. Use it to find a brand; people are not listed here: they live in the Contacts module (contacts_list).",
       "right": "open",
       "input": {
         "type": "object",
@@ -140,6 +148,11 @@
           "q": {
             "type": "string",
             "maxLength": 120
+          },
+          "tier": {
+            "type": "string",
+            "enum": ["premium"],
+            "description": "Only the premium partners."
           }
         }
       },
@@ -315,6 +328,25 @@
       "default": false
     },
     {
+      "name": "partner_premium_set",
+      "label": { "en": "Set a premium partner", "fr": "Régler un partenaire premium" },
+      "description": "Make a partnership file premium or not, and optionally set its on-screen hook (45 characters, one line), its chat command (empty = the bot's own) and its share in percent (0 to 100, premium only). The shares of the premium partners always add up to 100: a new premium partner takes an equal part, the others give in proportion, and a share you set takes the difference from the others. 0 keeps the partner premium but never shown. Level publish: the premium partners are what the audience sees on screen. Returns the current split.",
+      "default": false,
+      "level": "publish",
+      "right": "premium.edit",
+      "input": {
+        "type": "object",
+        "required": ["id", "premium"],
+        "properties": {
+          "id": { "type": "string", "maxLength": 60 },
+          "premium": { "type": "boolean" },
+          "hook": { "type": "string", "maxLength": 45 },
+          "command": { "type": "string", "maxLength": 31 },
+          "share": { "type": "integer", "minimum": 0, "maximum": 100 }
+        }
+      }
+    },
+    {
       "name": "partner_log",
       "label": { "en": "Add a journal entry", "fr": "Ajouter une entrée au journal" },
       "description": "Add a dated journal entry to a partnership file (exchange, decision, next step). Notes about a person, whatever the brand, go to the Contacts module (contact_note).",
@@ -449,5 +481,10 @@
         }
       ]
     }
-  ]
+  ],
+  "i18n": {
+    "fr": {
+      "mcp.partner_premium_set": "Rend un dossier de partenariat premium ou non, et règle au besoin son accroche à l'écran (45 caractères, une ligne), sa commande de chat (vide = celle du bot) et sa part en pourcents (0 à 100, premium seulement). Les parts des partenaires premium font toujours 100 : un nouveau premium prend une part égale, les autres cèdent au prorata, et la part que vous donnez prend la différence aux autres. 0 garde le partenaire premium mais ne le montre jamais. Niveau publication : les partenaires premium sont ce que le public voit à l'écran. Renvoie la répartition actuelle."
+    }
+  }
 }

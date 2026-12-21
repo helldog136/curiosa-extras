@@ -12,7 +12,7 @@
 //   • des actions MCP pour les assistants (suppression d'une fiche désactivée d'office).
 const v = new URL(import.meta.url).search; // la version du module se propage aux fichiers voisins (sinon l'ancien code resterait en cache après une mise à jour)
 const data = await import(`./data.mjs${v}`);
-const { all, safeUrl } = data;
+const { all, safeUrl, isPremium, premiumSplit } = data;
 const { default: privacy } = await import(`./privacy.mjs${v}`);
 const { default: admin } = await import(`./admin.mjs${v}`);
 const { default: tools } = await import(`./tools.mjs${v}`);
@@ -24,8 +24,15 @@ export { timing };
 
 export default {
   exports: {
-    "partnership.partner": async (ctx) =>
-      (await all(ctx, "partners")).map((p) => ({ id: p.id, title: p.data.brand, status: p.data.status, url: safeUrl(p.data.url) || undefined, logo: p.data.logo || undefined })),
+    // `tier`, `hook`, `command` and `share` only for a premium partner, and nothing else of the file: never `benefits`, `brief`, the journal or anything commercial.
+    "partnership.partner": async (ctx) => {
+      const partners = await all(ctx, "partners");
+      const split = premiumSplit(ctx, partners);
+      return partners.map((p) => ({
+        id: p.id, title: p.data.brand, status: p.data.status, url: safeUrl(p.data.url) || undefined, logo: p.data.logo || undefined,
+        ...(isPremium(p) ? { tier: "premium", hook: p.data.hook || undefined, command: p.data.command || undefined, share: split[p.id] } : {}),
+      }));
+    },
   },
 
   services: { "privacy.subject": privacy },
