@@ -50,7 +50,7 @@
   "limitsText": "There is no account: a person is recognised thanks to a private code kept in their browser. Someone who clears their data, changes browser or uses private browsing is therefore seen as a new person. The site slows down abuse (limits per connection, unique nicknames, forbidden words) but cannot stop all of it. Inactive participants are erased after {days} days. For anything that matters (prize draws, contests), do not rely on these protections alone.",
   "moderateNoRight": "You are not allowed to moderate rooms. Ask the owner of the site.",
   "roomsTitle": "The rooms",
-  "roomsIntro": "Mute someone or clear a room. The words not allowed in nicknames are set at the bottom of this tab.",
+  "roomsIntro": "Mute someone or clear a room. The words not allowed in nicknames are set at the bottom of the page.",
   "noRooms": "No room yet. They appear by themselves when someone takes part.",
   "colRoom": "Room",
   "colPeople": "People",

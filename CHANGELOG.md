@@ -4,6 +4,27 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.132.0 — 2026-12-21
+
+*In short: the assistant can put a contact card in categories and find a person by account, and a few texts in Audience, Stream story and the Twitch bot no longer say "this tab". Nothing changes in what the assistant can do on a site that gives it no access to Contacts.*
+
+### Improvements
+
+- **The assistant can put a card in categories when it creates or changes it.** An unknown category is refused with its name, never ignored. Categories are not created this way.
+- **New assistant tool "Find or create a card by account".** Give a network and a handle (or a profile link): the card that owns the account is returned, or created with its account and categories. Two requests at the same time never make two cards. Like the other writing tools, it is not granted by default.
+- **A card read by the assistant shows its categories by name.** The assistant reveals no more than before.
+- **Clearer texts in Audience, Stream story and the Twitch bot.** Four messages no longer point to "this tab" when the thing is elsewhere on the page.
+
+### Known limits
+
+- The shop modules are still not offered, not even in beta. A site that installed the shop 0.3.2 keeps it.
+
+### For developers
+
+- `contacts` 2.9.2 → 2.10.0, `minCore` unchanged (0.63.0), no migration. `book.resolveCategories` and `book.findOrCreateByAccount` (one `withLock`); `contact_create` and `contact_update` take `categories` (`contact_update` also `addCategories`); results carry `categories: [{ id, label }]`. See `docs/changelog-parts/contacts-mcp-categories.md`.
+- Texts only, no version change: `audience`, `stream-story` and `twitch-bot` locale strings reworded for the core 0.65.0 text gate.
+- `catalogue/index.json` (81 modules) and `catalogue/beta-index.json` are pinned on `v1.132.0`. `shop`, `shop-settle-invoice` and `shop-settle-paylink` stay in `catalogue/unpublished.json`; `payment-sumup` and `payment-mollie` stay in beta.
+
 ## 1.131.0 — 2026-12-18
 
 *In short: the assistant tools of 42 modules follow the rights of their person and wait until you grant the new actions. 39 of these modules require Curiosa 0.63.0: update the site first, then the modules.*
