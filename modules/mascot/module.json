@@ -5,9 +5,9 @@
     "fr": "Mascotte",
     "en": "Mascot"
   },
-  "version": "1.6.1",
+  "version": "1.6.2",
   "menuGroup": "content",
-  "minCore": "0.11.0",
+  "minCore": "0.63.0",
   "description": {
     "fr": "Un petit personnage discret dans un coin du site. Il dit bonjour, donne une astuce ou annonce une nouveauté, puis se range. Votre dessin ou le sien, vos phrases.",
     "en": "A small, discreet character in a corner of the site. It says hello, gives a tip or announces something new, then steps aside. Its own drawing or yours, your sentences."

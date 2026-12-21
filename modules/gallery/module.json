@@ -5,8 +5,8 @@
     "fr": "Galeries photos",
     "en": "Photo galleries"
   },
-  "version": "1.4.1",
-  "minCore": "0.6.0",
+  "version": "1.4.2",
+  "minCore": "0.63.0",
   "description": {
     "fr": "Des albums de photos pour votre site : rétrospectives, portfolio, coulisses. Visionneuse plein écran et demande de retrait.",
     "en": "Photo albums for your site: event recaps, portfolio, behind the scenes. Full-screen viewer and takedown requests."

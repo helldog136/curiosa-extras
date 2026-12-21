@@ -483,5 +483,5 @@ test("audio: assistants see the file in use and can pick your own sound only whe
   assert.equal((await def.mcp.mascot_animation_get(ctx)).voice.ownSoundChosen, true);
   assert.deepEqual(await def.mcp.mascot_animation_update(ctx, { voiceMode: "custom", blipsPreset: "custom" }), { ok: true });
   assert.equal(K.manifest.settings.find((s) => s.key === "voiceFile").type, "audio");
-  assert.equal(K.manifest.minCore, "0.11.0");
+  assert.equal(K.manifest.minCore, "0.63.0");
 });

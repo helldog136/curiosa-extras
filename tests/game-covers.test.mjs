@@ -69,7 +69,7 @@ test("manifeste : valide, service game.cover v1 (lecture seule + droit « fix »
   assert.deepEqual(manifest.mcp.map((t) => t.name), ["rawg_covers_to_check", "rawg_covers_list", "rawg_cover_set"]);
   assert.equal(manifest.mcp.find((t) => t.name === "rawg_covers_list").readOnly, true, "la liste est une lecture : même niveau que rawg_covers_to_check");
   assert.deepEqual(manifest.tabs.map((t) => t.id), ["use", "saved"]);
-  assert.equal(manifest.minCore, "0.36.0", "le bloc « connection » (états Configuré / Dégradé / Non configuré) demande le cœur 0.36.0");
+  assert.equal(manifest.minCore, "0.63.0", "rights of the assistant tools: core 0.63.0 (before: the connection block, 0.36.0)");
   assert.ok(manifest.permissions.every((p) => ["storage", "routes", "admin", "mcp"].includes(p)), "un seul droit de plus : la route qui sert les copies");
   assert.equal(manifest.mcp.find((t) => t.name === "rawg_cover_set").default, false, "l'écriture n'est jamais accordée d'office");
   assert.deepEqual(Object.keys(read("en")).sort(), Object.keys(fr).sort(), "mêmes clés en français et en anglais");

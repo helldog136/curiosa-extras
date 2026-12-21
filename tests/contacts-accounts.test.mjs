@@ -383,12 +383,12 @@ test("privacy : nothing new is public and nothing new is handed to other modules
   assert.ok(!JSON.stringify(person.contacts).includes("acc_nord"));
 });
 
-test("wiring : the manifest consumes the core topic with the topics permission and does not raise minCore; the texts are in both languages", () => {
+test("wiring : the manifest consumes the core topic with the topics permission and its minCore is 0.63.0 only for the rights of the assistant tools; the texts are in both languages", () => {
   const decl = manifest.consumes.find((c) => c.topic === "core.user");
   assert.ok(decl, "consumes core.user");
   assert.deepEqual(decl.schema.map((f) => f.key), ["id", "name", "email", "level", "roles", "createdAt", "updatedAt"]);
   assert.ok(manifest.permissions.includes("topics"));
-  assert.equal(manifest.minCore, "0.38.0", "an older core still runs the module (the topic is optional)");
+  assert.equal(manifest.minCore, "0.63.0", "the rights of the assistant tools need core 0.63.0; the topic itself stays optional");
   assert.equal(manifest.version, "2.10.0");
   const en = JSON.parse(fs.readFileSync(new URL("../modules/contacts/locales/en.json", import.meta.url), "utf8"));
   const fr = JSON.parse(fs.readFileSync(new URL("../modules/contacts/locales/fr.json", import.meta.url), "utf8"));

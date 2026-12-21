@@ -1,7 +1,7 @@
 {
   "apiVersion": 2,
   "id": "contacts",
-  "minCore": "0.38.0",
+  "minCore": "0.63.0",
   "name": {
     "en": "Contacts",
     "fr": "Contacts"

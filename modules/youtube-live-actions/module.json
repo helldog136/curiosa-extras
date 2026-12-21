@@ -1,12 +1,12 @@
 {
   "apiVersion": 2,
-  "minCore": "0.36.0",
+  "minCore": "0.63.0",
   "id": "youtube-live-actions",
   "name": {
     "fr": "Actions du live YouTube",
     "en": "YouTube live actions"
   },
-  "version": "1.6.1",
+  "version": "1.6.2",
   "adminMenu": "Réseaux.YouTube",
   "platform": "youtube",
   "description": {

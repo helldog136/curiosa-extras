@@ -5,8 +5,8 @@
     "en": "Live goals",
     "fr": "Objectifs du live"
   },
-  "version": "1.2.1",
-  "minCore": "0.30.0",
+  "version": "1.2.2",
+  "minCore": "0.63.0",
   "description": {
     "en": "A goal bar and a subathon whose time grows with each sub, bits or follow. Both follow the skin of your overlay pages.",
     "fr": "Une barre d'objectif et un subathon dont le temps grandit à chaque sub, bits ou follow. Les deux suivent le skin de vos pages d'overlay."

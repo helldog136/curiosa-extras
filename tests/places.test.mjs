@@ -27,56 +27,56 @@ const vocab = P ? P.mergeVocabulary(P.BUILTIN_VOCABULARY, P.sanitizeVocabulary(v
 
 /** The Twitch cluster (1.96.0): version after migration, and the sections each one declares (id → place). */
 const TWITCH = {
-  "alerts-overlay": ["1.24.1", { events: "live.alerts.events", rules: "live.alerts.rules", voice: "live.alerts.voice", media: "live.chat.media", rewards: "live.rewards" }],
+  "alerts-overlay": ["1.24.2", { events: "live.alerts.events", rules: "live.alerts.rules", voice: "live.alerts.voice", media: "live.chat.media", rewards: "live.rewards" }],
   "curiosa": ["1.0.0", { main: "networks.accounts" }],
-  "twitch-bot": ["1.29.1", { commands: "live.chat.commands", timers: "live.chat.timers", rewards: "live.rewards" }],
-  "home-assistant": ["1.6.1", { main: "live.rewards.home" }],
-  "twitch-connector": ["1.9.1", { main: "networks.twitch" }],
-  "twitch-channel": ["2.7.1", { main: "networks.twitch", stats: "networks.stats" }],
-  "twitch-raid": ["2.7.1", { list: "live.raid.list", featured: "live.raid.featured" }],
+  "twitch-bot": ["1.29.2", { commands: "live.chat.commands", timers: "live.chat.timers", rewards: "live.rewards" }],
+  "home-assistant": ["1.6.2", { main: "live.rewards.home" }],
+  "twitch-connector": ["1.9.2", { main: "networks.twitch" }],
+  "twitch-channel": ["2.7.2", { main: "networks.twitch", stats: "networks.stats" }],
+  "twitch-raid": ["2.7.2", { list: "live.raid.list", featured: "live.raid.featured" }],
 };
 /** Every other module with settings or an admin panel (1.100.0): version after migration, and its sections (id → place). */
 const ROLLOUT = {
-  "audience": ["1.13.1", { rooms: "live.participation.rooms", nicknames: "live.participation.rooms", draw: "live.participation.draw" }],
+  "audience": ["1.13.2", { rooms: "live.participation.rooms", nicknames: "live.participation.rooms", draw: "live.participation.draw" }],
   "bandcamp": ["1.2.1", { main: "networks.accounts" }],
   "bluesky": ["1.3.1", { main: "networks.accounts", stats: "networks.stats" }],
   "calendar-ical": ["1.2.1", { sources: "calendar.schedule.sources" }],
   "calendar-manual": ["1.5.0", { streams: "calendar.schedule.streams" }],
   "chat-overlay": ["1.1.1", { main: "obs.chat" }],
-  "commissions": ["1.2.1", { main: "community.commissions", packages: "community.commissions.packages" }],
-  "community-stats": ["1.5.1", { main: "networks.stats" }],
+  "commissions": ["1.2.2", { main: "community.commissions", packages: "community.commissions.packages" }],
+  "community-stats": ["1.5.2", { main: "networks.stats" }],
   "contact-form": ["1.1.1", { form: "community.contacts.form" }],
   "contacts": ["2.10.0", { main: "community.contacts" }],
-  "content-planner": ["1.3.1", { main: "calendar.notebook" }],
-  "countdown": ["1.5.1", { main: "calendar.countdowns" }],
-  "daily-game": ["1.4.1", { daily: "community.games.daily", packs: "community.games.daily" }],
-  "directory": ["1.4.1", { main: "content.directory" }],
+  "content-planner": ["1.3.2", { main: "calendar.notebook" }],
+  "countdown": ["1.5.2", { main: "calendar.countdowns" }],
+  "daily-game": ["1.4.2", { daily: "community.games.daily", packs: "community.games.daily" }],
+  "directory": ["1.4.2", { main: "content.directory" }],
   "discord-connector": ["1.1.3", { main: "networks.discord" }],
   "discord-announcer": ["1.6.0", { main: "networks.discord", golive: "live.golive" }],
   "discord": ["1.5.0", { main: "networks.discord", stats: "networks.stats" }],
-  "events": ["1.6.1", { main: "calendar.events", types: "calendar.events.types" }],
+  "events": ["1.6.2", { main: "calendar.events", types: "calendar.events.types" }],
   "facebook": ["1.2.1", { main: "networks.accounts" }],
-  "faq": ["1.4.1", { main: "content.faq", inbox: "content.faq.inbox" }],
-  "gallery": ["1.4.1", { main: "content.galleries", takedowns: "content.galleries.takedowns" }],
-  "game-covers": ["1.7.1", { covers: "community.games.covers", kept: "community.games.covers" }],
-  "game-suggestions": ["1.12.1", { main: "community.games" }],
+  "faq": ["1.4.2", { main: "content.faq", inbox: "content.faq.inbox" }],
+  "gallery": ["1.4.2", { main: "content.galleries", takedowns: "content.galleries.takedowns" }],
+  "game-covers": ["1.7.2", { covers: "community.games.covers", kept: "community.games.covers" }],
+  "game-suggestions": ["1.12.2", { main: "community.games" }],
   "github": ["1.3.2", { main: "networks.accounts", stats: "networks.stats" }],
   "hero": ["1.1.0", { banner: "site.home.banners" }],
-  "idea-box": ["1.2.1", { main: "community.ideas" }],
+  "idea-box": ["1.2.2", { main: "community.ideas" }],
   "instagram": ["1.2.1", { main: "networks.accounts" }],
   "kick": ["1.2.1", { main: "networks.accounts" }],
   "kofi": ["1.2.1", { main: "networks.accounts" }],
-  "legal-pages": ["1.2.1", { legal: "site.general.privacy" }],
+  "legal-pages": ["1.2.2", { legal: "site.general.privacy" }],
   "live-status": ["1.6.1", { main: "live.golive" }],
-  "map": ["1.4.1", { main: "content.map", types: "content.map.types" }],
+  "map": ["1.4.2", { main: "content.map", types: "content.map.types" }],
   "mastodon": ["1.3.1", { main: "networks.accounts", stats: "networks.stats" }],
   "maze-overlay": ["1.3.1", { look: "obs.overlays.maze", motion: "obs.overlays.maze" }],
-  "partnerships": ["2.7.1", { main: "community.partners" }],
+  "partnerships": ["2.7.2", { main: "community.partners" }],
   "patreon": ["1.2.1", { main: "networks.accounts" }],
   "pinterest": ["1.2.1", { main: "networks.accounts" }],
-  "planning": ["2.12.1", { main: "calendar.schedule", look: "calendar.schedule.look" }],
-  "platform-links": ["1.3.1", { main: "networks.accounts.other" }],
-  "polls": ["1.10.1", { polls: "live.participation.polls", screen: "live.participation.polls" }],
+  "planning": ["2.12.2", { main: "calendar.schedule", look: "calendar.schedule.look" }],
+  "platform-links": ["1.3.2", { main: "networks.accounts.other" }],
+  "polls": ["1.10.2", { polls: "live.participation.polls", screen: "live.participation.polls" }],
   "press-kit": ["1.2.0", { main: "content.press-kit" }],
   "reddit": ["1.3.1", { main: "networks.accounts", stats: "networks.stats" }],
   "snapchat": ["1.2.1", { main: "networks.accounts" }],
@@ -85,26 +85,28 @@ const ROLLOUT = {
   "sponsors": ["1.2.0", { sponsors: "community.partners.sponsors" }],
   "spotify": ["1.2.0", { main: "networks.accounts" }],
   "steam": ["1.2.1", { main: "networks.accounts" }],
-  "stream-story": ["2.17.1", { main: "calendar.story", styles: "calendar.story.styles" }],
-  "supporters": ["1.5.1", { main: "community.supporters" }],
+  "stream-story": ["2.17.2", { main: "calendar.story", styles: "calendar.story.styles" }],
+  "supporters": ["1.5.2", { main: "community.supporters" }],
   "telegram": ["1.2.1", { main: "networks.accounts" }],
-  "testimonials": ["1.7.2", { main: "community.reviews", share: "community.reviews.share" }],
-  "thanks-wall": ["1.6.1", { wall: "community.supporters.wall" }],
+  "testimonials": ["1.7.3", { main: "community.reviews", share: "community.reviews.share" }],
+  "thanks-wall": ["1.6.2", { wall: "community.supporters.wall" }],
   "threads": ["1.2.1", { main: "networks.accounts" }],
   "ticker-overlay": ["1.3.0", { main: "obs.overlays.ticker" }],
   "tiktok": ["1.2.1", { main: "networks.accounts" }],
-  "videos": ["1.4.1", { main: "content.videos", shelves: "content.videos.shelves" }],
+  "videos": ["1.4.2", { main: "content.videos", shelves: "content.videos.shelves" }],
   "x-twitter": ["1.2.1", { main: "networks.accounts" }],
   "youtube-channel": ["1.5.1", { main: "networks.youtube", stats: "networks.stats" }],
   "youtube-connector": ["1.6.0", { main: "networks.youtube" }],
-  "youtube-live-actions": ["1.6.1", { chat: "live.chat.youtube", alerts: "live.alerts.events" }],
+  "youtube-live-actions": ["1.6.2", { chat: "live.chat.youtube", alerts: "live.alerts.events" }],
 };
 const MIGRATED = { ...TWITCH, ...ROLLOUT };
 /** The last release before each migration: what the sites run (or update from). */
 // R33 (connection block, core 0.36.0): these four moved their codes out of the settings (legacySettings, dataVersion 2) and raised minCore: their structure is checked in their own tests.
 /** Modules whose minimum core moved for the live search of their lists (R15, `searchable` 0.6.0, `searchable: "server"` 0.38.0), the one other reason besides the connection block. */
-/** T-095: modules that offer admin buttons to assistants (assistantActions) need the core of the bridge (provisional version until the core release). */
+/** T-095: modules that offer admin buttons to assistants (assistantActions) need the core of the bridge (0.63.0). */
 const BRIDGE_CORE = { "chat-overlay": "0.63.0", "calendar-manual": "0.63.0" };
+/** T-095 (C-451-1): modules whose assistant tools gained a `right` need core 0.63.0, the core that holds a new right until the owner agrees. */
+const RIGHTS_CORE = new Set(["alerts-overlay", "audience", "commissions", "community-stats", "contacts", "content-planner", "countdown", "daily-game", "directory", "events", "faq", "gallery", "game-covers", "game-suggestions", "home-assistant", "idea-box", "legal-pages", "map", "mascot", "partnerships", "planning", "platform-links", "polls", "stream-goals", "stream-story", "supporters", "testimonials", "thanks-wall", "twitch-bot", "twitch-channel", "twitch-connector", "twitch-raid", "videos", "youtube-live-actions"]);
 const LIVE_SEARCH_CORE = { faq: "0.6.0", "content-planner": "0.6.0", videos: "0.38.0", directory: "0.38.0", supporters: "0.38.0", "thanks-wall": "0.38.0", testimonials: "0.38.0", map: "0.38.0", commissions: "0.6.0" /* not a search: its state is a `segmented` field (F-SET-001) */ };
 const RESTRUCTURED = new Set(["twitch-connector", "twitch-channel", "youtube-connector", "youtube-live-actions", "discord-announcer", "game-covers", "supporters", "thanks-wall"]);
 /** Modules created after the migration: nothing to compare with in the older releases (the real-manifests upgrade test skips them): the discord connector, the Curiosa network and the on-screen chat. */
@@ -277,7 +279,7 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     if (id === "planning") rest.settings = rest.settings.map((f) => { if (!["density", "showRelative", "showCovers"].includes(f.key)) return f; const { advanced, ...o } = f; return o; }); // 2.11.0 (T-048 C): three look settings are advanced
     if (id === "planning") { rest.requires = rest.requires.filter((r) => r.service !== "discord.api"); rest.settings = rest.settings.filter((s) => !s.key.startsWith("discord")); }   // 2.10.0: the optional Discord connector
     const { version: oldVersion, minCore: oldCore, ...oldRest } = old;
-    assert.ok(nowCore === oldCore || nowCore === "0.36.0" || (id === "contacts" && nowCore === "0.38.0") || LIVE_SEARCH_CORE[id] === nowCore || BRIDGE_CORE[id] === nowCore || (id === "sponsor-ticker" && nowCore === "0.57.0"), `${id}: minCore only moves for the connection block (0.36.0) or the live search (0.6.0)`);
+    assert.ok(nowCore === oldCore || nowCore === "0.36.0" || (id === "contacts" && nowCore === "0.38.0") || LIVE_SEARCH_CORE[id] === nowCore || BRIDGE_CORE[id] === nowCore || (RIGHTS_CORE.has(id) && nowCore === "0.63.0") || (id === "sponsor-ticker" && nowCore === "0.57.0"), `${id}: minCore only moves for the connection block (0.36.0), the live search (0.6.0) or the rights of the assistant tools (0.63.0)`);
     // (1.20.0) alerts-overlay adds two animated elements AFTER the ones it had: those are compared, the new ones are checked in tests/alerts-gauges.test.mjs
     if (id === "alerts-overlay" && rest.overlayElements.length > oldRest.overlayElements.length) rest.overlayElements = rest.overlayElements.slice(0, oldRest.overlayElements.length);
     if (RESTRUCTURED.has(id)) { assert.equal(now.adminMenu, old.adminMenu, id); continue; }
@@ -309,7 +311,7 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     // What an older core needs to keep showing the module in the same place.
     assert.equal(now.adminMenu, old.adminMenu, `${id}: adminMenu kept for cores older than 0.31.0`);
     assert.equal(now.adminMenuOrder, old.adminMenuOrder, id);
-    assert.ok(now.minCore === old.minCore || now.minCore === "0.36.0" || (id === "contacts" && now.minCore === "0.38.0") || LIVE_SEARCH_CORE[id] === now.minCore || BRIDGE_CORE[id] === now.minCore || (id === "sponsor-ticker" && now.minCore === "0.57.0"), `${id}: minCore unchanged (0.36.0 for the connection block, 0.6.0 for the live search)`);
+    assert.ok(now.minCore === old.minCore || now.minCore === "0.36.0" || (id === "contacts" && now.minCore === "0.38.0") || LIVE_SEARCH_CORE[id] === now.minCore || BRIDGE_CORE[id] === now.minCore || (RIGHTS_CORE.has(id) && now.minCore === "0.63.0") || (id === "sponsor-ticker" && now.minCore === "0.57.0"), `${id}: minCore unchanged (0.36.0 for the connection block, 0.6.0 for the live search, 0.63.0 for the rights of the assistant tools)`);
   }
   // The modules that stay without a place are untouched.
   for (const id of Object.keys(NOT_PLACED)) assert.equal(manifests[id].places, undefined, `${id}: ${NOT_PLACED[id]}`);

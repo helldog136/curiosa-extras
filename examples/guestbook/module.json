@@ -1,9 +1,9 @@
 {
   "apiVersion": 2,
-  "minCore": "0.2.6",
+  "minCore": "0.63.0",
   "id": "guestbook",
   "name": { "en": "Guestbook", "fr": "Livre d'or" },
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": {
     "en": "A moderated guestbook: visitors sign, you approve. Example module that uses every capability of the framework.",
     "fr": "Un livre d'or modéré : le public signe, vous validez. Module d'exemple qui utilise toutes les capacités du framework."

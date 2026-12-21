@@ -20,7 +20,7 @@ test("manifeste valide, réglages déclarés et lus, parité FR/EN, clés ctx.t 
   for (const a of manifestJson.mcp) assert.equal(typeof def.mcp[a.name], "function", a.name);
   assert.ok(manifestJson.dashboard.tasks.every((t) => typeof def.dashboard.tasks[t.id] === "function"));
   assert.ok(manifestJson.dashboard.cards.every((c) => typeof def.dashboard.cards[c.id] === "function"));
-  assert.equal(manifestJson.minCore, "0.6.0");
+  assert.equal(manifestJson.minCore, "0.63.0");
   assert.equal(manifestJson.settings.find((s) => s.key === "autoPublish").default, false, "la relecture est la règle");
   assert.deepEqual(manifestJson.permissions.slice().sort(), ["admin", "mcp", "pages", "routes", "storage"], "aucune permission en trop : ni e-mail, ni réseau");
 });
