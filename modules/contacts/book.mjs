@@ -29,6 +29,24 @@ export const accountView = (a) => ({ id: a.id, network: a.network, handle: a.han
 export const accountsOf = (d) => (Array.isArray(d.accounts) ? d.accounts.filter((a) => a && NETWORKS.includes(a.network) && typeof a.handle === "string") : []);
 export const orgOf = (idx, d) => (kindOf(d) === "person" && idOk(d.orgId) ? idx.byId.get(d.orgId) ?? null : null);
 export const liveCategoryIds = (idx, ids) => [...new Set((Array.isArray(ids) ? ids : []).map((k) => liveCategory(idx, k)).filter(Boolean))];
+/** The categories of a card as `[{ id, label }]` (live categories only, in the card's order). */
+export const categoryLabels = (idx, ids) => liveCategoryIds(idx, ids).map((id) => ({ id, label: idx.cats.get(id)?.name ?? id }));
+/**
+ * Category identifiers asked by a caller (MCP): every one must be a live category (a merged one follows its target), never silently dropped, never created here.
+ * `undefined` (not given) → `{ ok: true, ids: null }`. Errors: `invalid_categories` (not a list), `category_not_found` (+ `id`), `too_many_categories`.
+ */
+export function resolveCategories(idx, raw) {
+  if (raw === undefined || raw === null) return { ok: true, ids: null };
+  if (!Array.isArray(raw)) return err("invalid_categories");
+  const ids = [];
+  for (const x of raw) {
+    const live = typeof x === "string" ? liveCategory(idx, x.trim()) : null;
+    if (!live) return err("category_not_found", { id: typeof x === "string" ? x.trim().slice(0, 80) : String(x).slice(0, 80) });
+    if (!ids.includes(live)) ids.push(live);
+  }
+  if (ids.length > LIMITS.categoriesPerContact) return err("too_many_categories");
+  return { ok: true, ids };
+}
 
 /** La fiche telle que la voient les autres modules (get / resolve / list). Jamais d'e-mail ni de téléphone dans les comptes. */
 export function card(ctx, idx, rec) {
@@ -355,6 +373,8 @@ async function createLocked(ctx, idx, a, { defaultSource = "partnerships", extra
   if (!name) return err("name_required");
   const email = clean(a.email, FIELDS.email).toLowerCase();
   if (email && !validEmail(email)) return err("invalid_email");
+  const cats = resolveCategories(idx, a.categories);
+  if (!cats.ok) return cats;
   let knownId = null, matchedBy = null;
   if (email) {
     const r = await byEmail(ctx, idx, email);
@@ -375,6 +395,7 @@ async function createLocked(ctx, idx, a, { defaultSource = "partnerships", extra
   const source = sourceOk(a.source) ? a.source : defaultSource;
   const data = { ...blankContact({ kind, name, status: STATUSES.includes(a.status) ? a.status : "active", source }), email, role: clean(a.role, FIELDS.role), phone: clean(a.phone, FIELDS.phone), others: clean(a.others, FIELDS.others, true), relation: clean(a.relation, FIELDS.relation) };
   if (kind === "person") data.orgId = await orgFor(ctx, idx, a.organisation);
+  if (cats.ids) data.categoryIds = cats.ids;
   if (extra) extra(data);
   const rec = await insert(ctx, idx, data);
   if (a.note) await addNoteTo(ctx, rec.id, a.note, source);
@@ -395,7 +416,7 @@ export async function update(ctx, a, { allowContact = true, allowStatus = false 
     const idx = await getIndex(ctx);
     const rec = idOk(a.id) && idx.byId.has(a.id) ? await readContact(ctx, a.id) : null;
     if (!rec) return err("not_found");
-    const keys = [...Object.keys(FIELDS), "organisation", ...(allowStatus ? ["status"] : [])].filter((k) => a[k] !== undefined && (allowContact || (k !== "email" && k !== "phone")));
+    const keys = [...Object.keys(FIELDS), "organisation", "categories", "addCategories", ...(allowStatus ? ["status"] : [])].filter((k) => a[k] !== undefined && (allowContact || (k !== "email" && k !== "phone")));
     if (!keys.length) return err("nothing_to_update");
     const data = { ...rec.data };
     const org = kindOf(data) === "org";
@@ -407,6 +428,15 @@ export async function update(ctx, a, { allowContact = true, allowStatus = false 
       data.email = email;
     }
     for (const k of Object.keys(FIELDS)) if (k !== "email" && a[k] !== undefined && (allowContact || k !== "phone")) data[k] = clean(a[k], k === "name" && org ? ORG_NAME_MAX : FIELDS[k], k === "others");
+    // Checked BEFORE anything is written (orgFor may create an organisation card): a refusal writes nothing.
+    if (a.categories !== undefined || a.addCategories !== undefined) {
+      const set = resolveCategories(idx, a.categories), add = resolveCategories(idx, a.addCategories);
+      if (!set.ok) return set;
+      if (!add.ok) return add;
+      const merged = [...new Set([...(set.ids ?? liveCategoryIds(idx, data.categoryIds)), ...(add.ids ?? [])])];
+      if (merged.length > LIMITS.categoriesPerContact) return err("too_many_categories");
+      data.categoryIds = merged;
+    }
     if (a.organisation !== undefined && !org) data.orgId = await orgFor(ctx, idx, a.organisation);
     if (allowStatus && STATUSES.includes(a.status)) data.status = a.status;
     const saved = await save(ctx, idx, rec, data);
@@ -506,6 +536,41 @@ export async function upsertByAccount(ctx, a) {
     }
     const acc = accountsOf(rec.data).find((x) => accountKey(x.network, x.handle) === key);
     return { ok: true, created, id: rec.id, accountId: acc.id };
+  });
+}
+
+/**
+ * Finds the card that owns a network account, or creates it (card + account + categories) in ONE write under the lock: two calls at the same time never make two cards.
+ * An existing card is left as it is, except that the requested categories are added. Errors: invalid_network, invalid_handle, invalid_categories, category_not_found (+ id),
+ * too_many_categories, too_many (address book full), too_many_accounts. Returns `{ ok, created, id, contact, categoriesAdded }`.
+ */
+export async function findOrCreateByAccount(ctx, a) {
+  a = obj(a) ?? {};
+  const n = normalizeAccount(a.network, a.handle);
+  if (n.error) return err(n.error);
+  return withLock(ctx, async () => {
+    const idx = await getIndex(ctx);
+    const cats = resolveCategories(idx, a.categories);
+    if (!cats.ok) return cats;
+    const key = accountKey(n.network, n.handle);
+    const ownerId = idx.byAccount.get(key);
+    let rec = ownerId ? await readContact(ctx, ownerId) : null;
+    if (ownerId && !rec) return err("not_found");
+    const created = !rec;
+    let added = [];
+    if (created) {
+      if (full(ctx, idx)) return err("too_many");
+      const data = blankContact({ kind: "person", name: clean(a.name, FIELDS.name) || n.handle.slice(0, FIELDS.name), source: sourceOk(a.source) ? a.source : "agent" });
+      attach(idx, null, data, n);
+      if (cats.ids) { data.categoryIds = cats.ids; added = cats.ids; }
+      rec = await insert(ctx, idx, data);
+    } else if (cats.ids) {
+      const have = liveCategoryIds(idx, rec.data.categoryIds);
+      added = cats.ids.filter((k) => !have.includes(k));
+      if (have.length + added.length > LIMITS.categoriesPerContact) return err("too_many_categories");
+      if (added.length) rec = await save(ctx, idx, rec, { ...rec.data, categoryIds: [...have, ...added] });
+    }
+    return { ok: true, created, id: rec.id, contact: card(ctx, idx, rec), categoriesAdded: categoryLabels(idx, added) };
   });
 }
 

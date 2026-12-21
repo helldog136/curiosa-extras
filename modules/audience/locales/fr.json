@@ -50,7 +50,7 @@
   "limitsText": "Il n'y a pas de compte : une personne est reconnue grâce à un code privé gardé dans son navigateur. Une personne qui vide ses données, change de navigateur ou utilise la navigation privée est donc vue comme une nouvelle personne. Le site freine les abus (limites par connexion, pseudos uniques, mots interdits) mais ne peut pas tous les empêcher. Les personnes inactives sont effacés au bout de {days} jours. Pour un enjeu important (tirage au sort, concours), ne vous fiez pas à ces seules protections.",
   "moderateNoRight": "Vous n'avez pas le droit de modérer les salles. Demandez à la personne propriétaire du site.",
   "roomsTitle": "Les salles",
-  "roomsIntro": "Mettez une personne en sourdine ou videz une salle. Les mots interdits dans les pseudos se règlent en bas de cet onglet.",
+  "roomsIntro": "Mettez une personne en sourdine ou videz une salle. Les mots interdits dans les pseudos se règlent en bas de la page.",
   "noRooms": "Aucune salle. Elles apparaissent toutes seules quand une personne participe.",
   "colRoom": "Salle",
   "colPeople": "Personnes",

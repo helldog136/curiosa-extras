@@ -6,7 +6,7 @@
     "en": "Contacts",
     "fr": "Contacts"
   },
-  "version": "2.9.2",
+  "version": "2.10.0",
   "menuGroup": "community",
   "description": {
     "en": "Your private address book: people and organisations, their accounts on the networks (Twitch, YouTube, Bluesky…), categories, notes and photo. Each person lives here once; the rest of the site only links to them.",
@@ -185,13 +185,18 @@
       }
     }
   ],
+  "i18n": {
+    "fr": {
+      "mcp.contact_ensure_by_account": "Donnez un réseau et un pseudo (ou un lien de profil ; majuscules et @ ignorés). Si une fiche a déjà ce compte, elle est rendue telle quelle (created: false, matchedBy: 'account'), sauf les 'categories' demandées, qui sont ajoutées et listées dans categoriesAdded. Sinon la fiche, son compte et ses catégories sont créés en une seule étape (created: true) ; 'name' vaut le pseudo par défaut. Rend la fiche sans e-mail ni téléphone."
+    }
+  },
   "mcpCategory": "people",
   "mcp": [
     {
       "name": "contacts_list",
       "label": { "en": "Search the address book", "fr": "Chercher dans le carnet" },
       "readOnly": true,
-      "description": "List or search THE address book (people and organisations; every person of the site lives here once). Never returns e-mails or phone numbers. Use it before creating a contact (never duplicate someone). Paginated: at most 100 per call, pass 'next' as 'cursor' to continue. Filters: q (name, @handle, organisation; accents and case ignored), status ('to_review' = website form messages to check), kind, categoryId (see contact_categories), network. Partnership files only link to these people (partner_get, Partnerships module).",
+      "description": "List or search THE address book (people and organisations; every person of the site lives here once). Never returns e-mails or phone numbers. Use it before creating a contact (never duplicate someone). Paginated: at most 100 per call, pass 'next' as 'cursor' to continue. Filters: q (name, @handle, organisation; accents and case ignored), status ('to_review' = website form messages to check), kind, categoryId (see contact_categories), network. Partnership files only link to these people (partner_get, Partnerships module). Example: all the cards of a category with their accounts: categoryId '<id from contact_categories>', then follow 'next'; each item lists accounts as { network, handle }.",
       "default": false,
       "level": "manage",
       "category": "people",
@@ -255,7 +260,7 @@
       "name": "contact_get",
       "label": { "en": "Read a card", "fr": "Lire une fiche" },
       "readOnly": true,
-      "description": "Read one card of the address book: name, organisation, function, categories, accounts on the networks, notes (50 latest). No e-mail or phone (contact_get_private gives them, if your access allows it).",
+      "description": "Read one card of the address book: name, organisation, function, categories ({ id, label }), accounts on the networks, notes (50 latest). No e-mail or phone (contact_get_private gives them, if your access allows it).",
       "default": false,
       "level": "manage",
       "category": "people",
@@ -326,7 +331,7 @@
       "name": "contact_create",
       "label": { "en": "Create a card", "fr": "Créer une fiche" },
       "default": false,
-      "description": "Create a NEW card (person, or organisation with kind 'org'). Always search with contacts_list first: if the same e-mail (or the same name and organisation) already exists, that card is returned (created: false) and nothing changes. 'organisation' is the organisation's name: its card is found or created. To attach a person to a brand, then call partner_link_contact (Partnerships module).",
+      "description": "Create a NEW card (person, or organisation with kind 'org'). Always search with contacts_list first: if the same e-mail (or the same name and organisation) already exists, that card is returned (created: false) and nothing changes. To start from a network account instead, use contact_ensure_by_account. 'organisation' is the organisation's name: its card is found or created. To attach a person to a brand, then call partner_link_contact (Partnerships module).",
       "right": "open",
       "input": {
         "type": "object",
@@ -366,6 +371,12 @@
           "relation": {
             "type": "string",
             "maxLength": 300
+          },
+          "categories": {
+            "type": "array",
+            "maxItems": 50,
+            "items": { "type": "string", "maxLength": 80 },
+            "description": "Category ids from contact_categories. An unknown id is an error (categories are not created here). Ignored when the card already exists."
           }
         },
         "required": [
@@ -420,6 +431,18 @@
               "to_review",
               "active"
             ]
+          },
+          "categories": {
+            "type": "array",
+            "maxItems": 50,
+            "items": { "type": "string", "maxLength": 80 },
+            "description": "REPLACES the categories of the card (ids from contact_categories; [] removes them all). An unknown id is an error."
+          },
+          "addCategories": {
+            "type": "array",
+            "maxItems": 50,
+            "items": { "type": "string", "maxLength": 80 },
+            "description": "Adds these categories and keeps the others."
           }
         },
         "required": [
@@ -486,6 +509,53 @@
         },
         "required": [
           "id",
+          "network",
+          "handle"
+        ]
+      }
+    },
+    {
+      "name": "contact_ensure_by_account",
+      "label": { "en": "Find or create a card by account", "fr": "Trouver ou créer une fiche par compte" },
+      "default": false,
+      "description": "Give a network and a handle (or a profile link; case and @ ignored). If a card already owns that account it is returned unchanged (created: false, matchedBy: 'account'), apart from the 'categories' you ask for, which are added and listed in categoriesAdded. Otherwise the card, its account and its categories are created in one step (created: true); 'name' defaults to the handle. Returns the card without e-mail or phone. Example: network 'twitch', handle '@etoile_nord', categories ['<id from contact_categories>'].",
+      "right": "open",
+      "input": {
+        "type": "object",
+        "properties": {
+          "network": {
+            "type": "string",
+            "enum": [
+              "twitch",
+              "youtube",
+              "tiktok",
+              "instagram",
+              "discord",
+              "x",
+              "bluesky",
+              "mastodon",
+              "web",
+              "other"
+            ]
+          },
+          "handle": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Handle or profile link."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Name for a NEW card (default: the handle). Never changes an existing card."
+          },
+          "categories": {
+            "type": "array",
+            "maxItems": 50,
+            "items": { "type": "string", "maxLength": 80 },
+            "description": "Category ids from contact_categories, added to the card. An unknown id is an error."
+          }
+        },
+        "required": [
           "network",
           "handle"
         ]

@@ -46,7 +46,7 @@ const ROLLOUT = {
   "commissions": ["1.2.2", { main: "community.commissions", packages: "community.commissions.packages" }],
   "community-stats": ["1.5.2", { main: "networks.stats" }],
   "contact-form": ["1.1.1", { form: "community.contacts.form" }],
-  "contacts": ["2.9.2", { main: "community.contacts" }],
+  "contacts": ["2.10.0", { main: "community.contacts" }],
   "content-planner": ["1.3.2", { main: "calendar.notebook" }],
   "countdown": ["1.5.2", { main: "calendar.countdowns" }],
   "daily-game": ["1.4.2", { daily: "community.games.daily", packs: "community.games.daily" }],
@@ -291,6 +291,7 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     if (id === "content-planner") delete rest.i18n; // 1.2.0: the French texts of the four new tool descriptions
     if (id === "stream-story") rest.mcp = rest.mcp.filter((t) => t.name !== "story_week").map((t) => (t.name === "story_prepare" ? oldRest.mcp.find((o) => o.name === "story_prepare") : t)); // 2.16.0: the week's schedule (a new read tool; story_prepare gains kind, weekStart, weekPart, weekTitle)
     if (id === "stream-story") rest.i18n = { fr: Object.fromEntries(Object.entries(rest.i18n.fr).filter(([k]) => k !== "mcp.story_week")) }; // 2.16.0: the French text of the new tool description
+    if (id === "contacts") { rest.mcp = rest.mcp.filter((t) => t.name !== "contact_ensure_by_account").map((t) => (["contacts_list", "contact_get", "contact_create", "contact_update"].includes(t.name) ? oldRest.mcp.find((o) => o.name === t.name) : t)); delete rest.i18n; } // 2.10.0: categories on create and update, labelled categories on a card, the tool contact_ensure_by_account (and its French description)
     if (id === "contacts") { delete rest.consumes; rest.permissions = rest.permissions.filter((x) => x !== "topics"); } // 2.8.0: the optional topic core.user (linked cards for the login accounts) and the permission to read it
     if (id === "partnerships") rest.settings = rest.settings.filter((s) => s.key !== "articlesKey"); // 2.6.0: the module that holds the public articles (advanced setting, works with no setup)
     if (id === "discord") delete rest.requires; // 1.5.0: the optional service of the Discord bot (member count); a core that does not know the connector ignores it
@@ -351,7 +352,8 @@ test("core 0.31.0: each migrated module places everything it shows (every settin
     const shown = m.settings.filter((s) => !["sources", "general"].includes(settingTab(plan, s))).map((s) => s.key);
     assert.deepEqual([...placed].sort(), [...shown].sort(), `${id}: every setting of the module page is on a place page`);
     // A section on a page of the core is accepted and listed, but the core does not show it there yet (docs/PLACES.md § 3): such a module keeps its own entry.
-    if (!ON_CORE_PAGE.includes(id)) assert.ok(P.fullyPlaced(m, sections, (s) => P.isCorePage(s.place, vocab)), `${id}: fully placed (its own sidebar entry goes on core 0.31.0)`);
+    // A content module keeps its own sidebar entry (core 0.64.0: it places its settings but is never "fully placed").
+    if (!ON_CORE_PAGE.includes(id) && !m.content) assert.ok(P.fullyPlaced(m, sections, (s) => P.isCorePage(s.place, vocab)), `${id}: fully placed (its own sidebar entry goes on core 0.31.0)`);
     for (const s of sections) assert.ok(sections.filter((x) => P.pageId(x.place) === P.pageId(s.place)).length <= 3, `${id}: 3 sections on a page at most`);
     assert.deepEqual(P.placeIssues(m, vocab), [], `${id}: places valid against the vocabulary in force`);
   }
