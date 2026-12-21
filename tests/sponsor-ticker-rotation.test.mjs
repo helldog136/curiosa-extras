@@ -153,7 +153,7 @@ test("home.info: nothing depends on what a page did (no state, no route to repor
   const ctx = make();
   const a = await valueOf(ctx), b = await valueOf(make());
   assert.equal(a, b);
-  assert.deepEqual(Object.keys(def.routes), ["items"]);
+  assert.deepEqual(Object.keys(def.routes), ["premium", "premium/data", "items"]);   // 1.9.0: the page and the data of the premium partners element
   assert.deepEqual(cleanInfo(await def.exports["home.info"](ctx)).map((i) => i.key), ["sponsor-ticker.ticker"], "what the Home Assistant connector keeps of it");
   mock.timers.reset();
 });
@@ -161,7 +161,7 @@ test("home.info: nothing depends on what a page did (no state, no route to repor
 test("manifest: provides home.info (EN and FR labels), 1.8.0, still valid, locales in parity, no `shown` anywhere", () => {
   const r = parseManifest(manifest);
   assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.equal(manifest.version, "1.8.2");
+  assert.equal(manifest.version, "1.9.0");
   const p = manifest.provides.find((x) => x.topic === "home.info");
   assert.ok(p && p.label.en?.trim() && p.label.fr?.trim());
   assert.ok(manifest.permissions.includes("topics") && manifest.permissions.includes("routes"));

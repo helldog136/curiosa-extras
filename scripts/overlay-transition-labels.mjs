@@ -39,11 +39,11 @@ export const LABELS = {
 };
 
 /** The three module settings (all folded under "More options"). `seconds` = the module's default length. */
-export function settingsBlock(seconds) {
+export function settingsBlock(seconds, { max = SECONDS.max, plain = false } = {}) {   // `plain`: no help line under the two choices (they only repeat the choice named next to them); `max`: the longest movement the module allows
   return [
-    { key: "transitionIn", type: "select", default: "auto", rare: true, label: LABELS.in, help: LABELS.inHelp, options: choices(ENTRANCES, IN) },
-    { key: "transitionOut", type: "select", default: "same", rare: true, label: LABELS.out, help: LABELS.outHelp, options: choices(EXITS, OUT) },
-    { key: "transitionSeconds", type: "number", default: seconds, rare: true, min: SECONDS.min, max: SECONDS.max, step: 0.1, unit: { fr: "secondes", en: "seconds" }, label: LABELS.seconds },
+    { key: "transitionIn", type: "select", default: "auto", rare: true, label: LABELS.in, ...(plain ? {} : { help: LABELS.inHelp }), options: choices(ENTRANCES, IN) },
+    { key: "transitionOut", type: "select", default: "same", rare: true, label: LABELS.out, ...(plain ? {} : { help: LABELS.outHelp }), options: choices(EXITS, OUT) },
+    { key: "transitionSeconds", type: "number", default: seconds, rare: true, min: SECONDS.min, max, step: 0.1, unit: { fr: "secondes", en: "seconds" }, label: LABELS.seconds },
   ];
 }
 
