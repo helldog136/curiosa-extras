@@ -26,7 +26,7 @@ export const SLIDE_PX = 12;
 /** The single pulse of the command when it appears: once, 280 ms at most, 3 % at most. Never a loop. */
 export const PULSE = { ms: 280, scale: 1.03 };
 /** The plate under the panel: at least 80 % opaque whatever the person chose for the background, so the text reads over any scene. Dark by default (a logo drawn in white stays readable);
- *  light only by the element option, or when an overlay skin paints its own surface over it. `fg` is the text colour on that plate (a skin or the appearance kit may still set its own on the text parts). */
+ *  light only by the element option. `fg` is the text colour on that plate (a skin or the appearance kit may still set its own on the text parts). */
 export const PLATE = { dark: { bg: "rgba(16,18,24,.88)", fg: "#ffffff" }, light: { bg: "rgba(250,250,247,.88)", fg: "#111111" } };
 export const PLATES = ["dark", "light"];
 /** What comes in and goes out of the frame. */

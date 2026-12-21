@@ -308,10 +308,13 @@ test("page: the options come from the address and bad values take the default", 
 
 /* ───────────── the page in a real browser, with a fake clock ───────────── */
 
-// This file never skips: a machine without Chromium fails here, loudly, instead of passing without having looked.
+// The repository's convention for Chromium (tests/helpers/dockBrowser.mjs): where Playwright or Chromium is missing (CI installs neither) the browser tests are skipped, with the reason written out;
+// they never wait for it. Everything in the browser has its own time limit and the local server is always closed, so this file can never keep the process alive.
 const b = await browser();
+const NO_BROWSER = b ? false : "no Playwright/Chromium here (set CURIOSA_CHROMIUM or PLAYWRIGHT_BROWSERS_PATH)";
+const BROWSER = { skip: NO_BROWSER, timeout: 90_000 };
 after(closeBrowser);
-test("browser: Chromium is available for the cycle tests", () => { assert.equal(b?.newContext?.name, "newContext", "Chromium is needed: set CURIOSA_CHROMIUM or PLAYWRIGHT_BROWSERS_PATH"); });
+test("browser: Chromium is available for the cycle tests", { skip: NO_BROWSER, timeout: 30_000 }, () => { assert.equal(b.newContext.name, "newContext"); });
 
 async function live(ctx, { query = "", reduced = false } = {}) {
   const server = http.createServer(async (req, res) => {
@@ -322,19 +325,23 @@ async function live(ctx, { query = "", reduced = false } = {}) {
     res.writeHead(r.status, Object.fromEntries(r.headers)); res.end(Buffer.from(await r.arrayBuffer()));
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  const context = await b.newContext({ viewport: { width: 320, height: 88 }, reducedMotion: reduced ? "reduce" : "no-preference" });
+  let context = null;
+  try {
+  context = await b.newContext({ viewport: { width: 320, height: 88 }, reducedMotion: reduced ? "reduce" : "no-preference" });
   const page = await context.newPage();
+  page.setDefaultTimeout(15_000);
   await page.clock.install({ time: 0 });
-  await page.goto(`http://127.0.0.1:${server.address().port}/m/ticker/premium?lang=en&ov-w=320&ov-h=88&ov-fit=scale&ov-tv=1&ov-text=light&ov-surface=soft&${query}`);
+  await page.goto(`http://127.0.0.1:${server.address().port}/m/ticker/premium?lang=en&ov-w=320&ov-h=88&ov-fit=scale&ov-tv=1&ov-text=light&ov-surface=soft&${query}`, { timeout: 15_000 });
   const sample = () => page.evaluate(() => { const box = document.querySelector(".pm-page"), n = box?.firstElementChild; return { text: n?.textContent ?? null, shown: !!box?.classList.contains("pm-in"), pulse: !!n?.classList.contains("pm-pulse"), part: n?.getAttribute("data-ov-part") ?? null, display: document.getElementById("pm-stage").hidden ? "none" : "", on: document.getElementById("pm-stage").classList.contains("pm-on"), anims: document.getAnimations().map((a) => ({ kind: a.constructor.name, name: a.animationName ?? a.transitionProperty, dur: a.effect.getTiming().duration, iter: a.effect.getTiming().iterations, kf: a.effect.getKeyframes().map((k) => ({ transform: k.transform ?? null, opacity: k.opacity ?? null })) })) }; });
   /** Advances the page clock by `ms` in steps of 50 and returns what was on screen at each step. */
   const watch = async (ms, step = 50) => { const log = []; for (let t = 0; t < ms; t += step) { await page.clock.runFor(step); await new Promise((r) => setTimeout(r, 2)); log.push({ t: t + step, ...(await sample()) }); } return log; };
   return { page, sample, watch, close: async () => { await context.close(); server.close(); } };
+  } catch (e) { await context?.close().catch(() => {}); server.close(); throw e; }
 }
 /** The sequence of texts, consecutive duplicates folded, with how long (ms) each stayed. */
 const runs = (log, step = 50) => log.reduce((out, s) => { if (s.text === null) return out; const last = out[out.length - 1]; if (last && last.text === s.text) last.ms += step; else out.push({ text: s.text, ms: step, part: s.part }); return out; }, []);
 
-test("browser: a partner shows its logo (the name when there is none), then its tagline, then its command; the command stays 5 s; then the next partner", async () => {
+test("browser: a partner shows its logo (the name when there is none), then its tagline, then its command; the command stays 5 s; then the next partner", BROWSER, async () => {
   const ctx = make({ "partnership.partner": [P("p1", "Etoile Nord", { hook: "Clear nights", command: "!etoile_nord", share: 50 }), P("p2", "Lune Douce", { hook: "Slow mornings", share: 50 })], "sponsor.card": [], "sponsor.command": [] });
   const L = await live(ctx);
   try {
@@ -356,7 +363,7 @@ test("browser: a partner shows its logo (the name when there is none), then its 
   } finally { await L.close(); }
 });
 
-test("browser: no premium partner, nothing is painted; a partner appearing later shows up; one leaving makes the frame go", async () => {
+test("browser: no premium partner, nothing is painted; a partner appearing later shows up; one leaving makes the frame go", BROWSER, async () => {
   const topics = { "partnership.partner": [] };
   const ctx = make(topics);
   const L = await live(ctx, { query: "" });
@@ -374,7 +381,7 @@ test("browser: no premium partner, nothing is painted; a partner appearing later
   } finally { await L.close(); }
 });
 
-test("browser: the command pulses once when it appears, and a partner with nothing but a name still shows", async () => {
+test("browser: the command pulses once when it appears, and a partner with nothing but a name still shows", BROWSER, async () => {
   const L = await live(make({ "partnership.partner": [P("p1", "Etoile Nord", { hook: "Clear nights", command: "!etoile_nord", share: 100 })], "sponsor.command": [] }));
   try {
     const log = await L.watch(16_000);
@@ -394,7 +401,7 @@ const tyOf = (t) => { if (!t || t === "none") return 0; const m = /matrix\(([^)]
 const scaleOf = (t) => { if (!t || t === "none") return 1; const m = /matrix\(([^)]*)\)/.exec(t); if (m) return Number(m[1].split(",")[0]); const y = /scale\(([\d.]+)\)/.exec(t); return y ? Number(y[1]) : 1; };
 const PARTNER = P("p1", "Etoile Nord", { hook: "Clear nights", command: "!etoile_nord", share: 100 });
 
-test("browser, measured: pages come and go in 200 to 250 ms by opacity and transform only; the pulse runs once, 280 ms at most, 3 % at most; a fade does not move", async () => {
+test("browser, measured: pages come and go in 200 to 250 ms by opacity and transform only; the pulse runs once, 280 ms at most, 3 % at most; a fade does not move", BROWSER, async () => {
   const L = await live(make({ "partnership.partner": [PARTNER], "sponsor.command": [] }), { query: "opt-arrival=fade" });
   try {
     const seen = measured(await L.watch(17_000)), moves = seen.filter((a) => a.kind === "CSSTransition");
@@ -408,7 +415,7 @@ test("browser, measured: pages come and go in 200 to 250 ms by opacity and trans
   } finally { await L.close(); }
 });
 
-test("browser, measured: a slide travels 16 px at most (12) and stays within 200 to 250 ms", async () => {
+test("browser, measured: a slide travels 16 px at most (12) and stays within 200 to 250 ms", BROWSER, async () => {
   const L = await live(make({ "partnership.partner": [PARTNER], "sponsor.command": [] }), { query: "opt-arrival=slide" });
   try {
     const moves = measured(await L.watch(17_000)).filter((a) => a.kind === "CSSTransition" && a.name === "transform");
@@ -419,7 +426,7 @@ test("browser, measured: a slide travels 16 px at most (12) and stays within 200
   } finally { await L.close(); }
 });
 
-test("browser, measured: with reduced motion not one animation or transition runs longer than 1 ms, the pulse never starts, nothing travels", async () => {
+test("browser, measured: with reduced motion not one animation or transition runs longer than 1 ms, the pulse never starts, nothing travels", BROWSER, async () => {
   const L = await live(make({ "partnership.partner": [PARTNER], "sponsor.command": [] }), { reduced: true, query: "opt-arrival=slide" });
   try {
     const log = await L.watch(17_000), seen = measured(log);
@@ -430,7 +437,7 @@ test("browser, measured: with reduced motion not one animation or transition run
   } finally { await L.close(); }
 });
 
-test("browser: with reduced motion nothing pulses or slides, the page still changes at the right moments and the command stays 5 s", async () => {
+test("browser: with reduced motion nothing pulses or slides, the page still changes at the right moments and the command stays 5 s", BROWSER, async () => {
   const L = await live(make({ "partnership.partner": [P("p1", "Etoile Nord", { hook: "Clear nights", command: "!etoile_nord", share: 100 })], "sponsor.command": [] }), { reduced: true, query: "opt-arrival=slide" });
   try {
     const log = await L.watch(16_000);
