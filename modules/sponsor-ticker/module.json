@@ -5,7 +5,7 @@
     "en": "Sponsor ticker overlay (OBS)",
     "fr": "Overlay sponsors (OBS)"
   },
-  "version": "1.9.1",
+  "version": "1.10.0",
   "minCore": "0.57.0",
   "description": {
     "en": "A lower-third for OBS that periodically shows one of your sponsors with its promo code and a QR code.",
@@ -60,6 +60,22 @@
           "type": "string"
         },
         {
+          "key": "tier",
+          "type": "string"
+        },
+        {
+          "key": "hook",
+          "type": "string"
+        },
+        {
+          "key": "command",
+          "type": "string"
+        },
+        {
+          "key": "share",
+          "type": "number"
+        },
+        {
           "key": "publishedAt",
           "type": "string"
         },
@@ -99,8 +115,8 @@
     {
       "topic": "partnership.partner",
       "label": {
-        "en": "Premium partners (from the Partnerships module)",
-        "fr": "Partenaires premium (du module Partenariats)"
+        "en": "Premium partners (old place, from the Partnerships module)",
+        "fr": "Partenaires premium (ancien emplacement, du module Partenariats)"
       },
       "schema": [
         {
@@ -970,7 +986,7 @@
       },
       "readOnly": true,
       "right": "open",
-      "description": "Read the premium partners carousel: whether it is hidden (no premium partner), a single partner or rotating, and for each partner its name, its share in percent, how many times in 100 turns it comes round, the pages it shows (logo, tagline, command) with their seconds, and whether its command comes from the partner file or from the Twitch bot. Read only: a partner is changed in Partnerships.",
+      "description": "Read the premium partners carousel: whether it is hidden (no premium partner), a single partner or rotating, and for each partner its name, its share in percent, how many times in 100 turns it comes round, the pages it shows (logo, tagline, command) with their seconds, and whether its command comes from the sponsor card, the partner file or the Twitch bot. It also says where the list comes from (source: the sponsor cards, or the Partnerships files while no card is premium). Read only: a premium sponsor is changed on its sponsor card.",
       "input": {
         "type": "object",
         "properties": {}
@@ -981,7 +997,7 @@
     "fr": {
       "mcp.sponsor_shares_read": "Lit la fréquence d'apparition de chaque sponsor : son identifiant, son nom, sa part en pourcentage (le total fait toujours 100), si la part est verrouillée, et si la répartition est égale ou personnalisée. À lire avant de la modifier.",
       "mcp.sponsor_shares_set": "Modifie la fréquence d'apparition d'un sponsor, ou répartit tout également. Donnez l'identifiant du sponsor, sa nouvelle part en pourcentage (0 veut dire jamais affiché) et/ou s'il faut la verrouiller. Les autres gardent leur part autant que possible ; le total est ramené à 100 sur ceux qui ne sont pas verrouillés. Une part verrouillée ne bouge jamais. Enregistré tout de suite. Aucun sponsor n'est retiré ni modifié.",
-      "mcp.premium_carousel_read": "Lit le carrousel des partenaires premium : s'il est caché (aucun partenaire premium), sur un seul partenaire ou en rotation, et pour chaque partenaire son nom, sa part en pourcentage, combien de fois sur 100 passages il revient, les pages qu'il montre (logo, accroche, commande) avec leurs secondes, et si sa commande vient de la fiche du partenaire ou du bot Twitch. Lecture seule : un partenaire se change dans Partenariats."
+      "mcp.premium_carousel_read": "Lit le carrousel des partenaires premium : s'il est caché (aucun partenaire premium), sur un seul partenaire ou en rotation, et pour chaque partenaire son nom, sa part en pourcentage, combien de fois sur 100 passages il revient, les pages qu'il montre (logo, accroche, commande) avec leurs secondes, et si sa commande vient de la fiche de sponsor, de la fiche du partenaire ou du bot Twitch. Dit aussi d'où vient la liste (source : les fiches de sponsors, ou les fiches de Partenariats tant qu'aucune fiche n'est premium). Lecture seule : un sponsor premium se change sur sa fiche de sponsor."
     }
   }
 }

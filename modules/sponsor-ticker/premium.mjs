@@ -1,11 +1,13 @@
 // The "Premium partners" overlay element (sponsor-ticker 1.9.0): a small constant frame that cycles through the premium partners, one at a time:
 // logo, then tagline, then chat command. Pure rules here (what is shown, in which order, for how long) and the page of the element; index.mjs only wires them.
 //
-// It reads three optional topics, all of them may be missing (the element is then empty and shows nothing):
-//   `partnership.partner` { id, title, logo?, tier, hook?, command?, share? }  premium partners only (tier "premium"); `share` is the whole percent that sets how OFTEN a partner comes round
-//   `sponsor.card`        { id, partner?, logo? }                              links a partner to its sponsor entry (`partner`) and gives a fallback logo
-//   `sponsor.command`     { sponsorId, name }                                  the public chat command of that entry, used when the partner file has none
-// Nothing else of a partner leaves the server: the page receives the name, the logo, the tagline, the command and the share. Never a link, a status or a note.
+// It reads three optional topics, all of them may be missing (the element is then empty and shows nothing). Since 1.10.0 the sponsor card is the source:
+//   `sponsor.card`        { id, name, logo?, tier?, hook?, command?, share?, partner? }  `tier`, `hook`, `command` and `share` come on premium cards only (Sponsors 1.4.0); `share` is the whole percent
+//                         that sets how OFTEN a partner comes round. The card also gives the name and the logo: the logo is always the card's, never a file of Partnerships.
+//   `sponsor.command`     { sponsorId, name }                                            the public chat command of that card (the key is the card id), used when the card has none
+//   `partnership.partner` { id, title, logo?, tier, hook?, command?, share? }            FALLBACK for one version: read only while NO card is premium (the old place of the premium setting)
+// One source at a time, never a mix: as soon as one card is premium the cards are the only source and Partnerships is ignored altogether (two totals of 100 would skew the shares).
+// Nothing else leaves the server: the page receives the name, the logo, the tagline, the command and the share. Never a link, a status or a note.
 //
 // Neighbour file: dynamic, versioned import (docs/HOT-UPDATE.md). `nextTurn`, `pagesOf` and `fitStep` are also copied as text into the page (Function.prototype.toString),
 // so each one stays self-contained: no import, no reference to anything outside its body but `weightedPick` and `rotationPick` (the page gets both, see rotation.mjs).
@@ -49,13 +51,37 @@ export function durations(settings = {}, rhythm = "normal") {
 
 /**
  * The premium partners as the element shows them, from what the three topics gave. Never throws, whatever the topics hold.
- * A partner whose `tier` is not "premium" is never taken. The command of the partner file wins; without one, the bot's command of its sponsor entry (the entry whose `partner` is this file).
+ * Source: the sponsor cards when AT LEAST ONE carries `tier` "premium" (Partnerships is then ignored, never mixed); otherwise the premium partner files (the fallback of one version).
+ * Each item says where it comes from (`source`: "sponsoring" or "partnerships") and where its command comes from (`commandFrom`: "card", "partner" or "bot").
  */
 export function premiumItems({ partners = [], cards = [], commands = [] } = {}) {
+  const cardList = Array.isArray(cards) ? cards.filter((c) => c && typeof c === "object") : [];
   const byCard = new Map();
   for (const c of Array.isArray(commands) ? commands : []) if (c && typeof c.sponsorId === "string" && !byCard.has(c.sponsorId)) { const n = cleanCommand(c.name); if (n) byCard.set(c.sponsorId, n); }
+  if (cardList.some((c) => c.tier === "premium")) return fromCards(cardList, byCard);
+  return fromPartners(partners, cardList, byCard);
+}
+const shareOf = (x) => (Number.isInteger(x) && x >= 0 && x <= 100 ? x : null);
+
+/** The premium sponsor cards: name, logo, tagline, command and share all come from the card (the command of the card's own bot entry when it has none). */
+function fromCards(cards, byCard) {
+  const out = [], seen = new Set();
+  for (const c of cards) {
+    if (c.tier !== "premium" || typeof c.id !== "string" || !c.id || seen.has(c.id)) continue;
+    const name = typeof c.name === "string" ? cleanText(c.name, LIMITS.name) : "";
+    if (!name) continue;
+    seen.add(c.id);
+    const own = typeof c.command === "string" ? cleanCommand(c.command) : "", bot = byCard.get(c.id) ?? null;
+    out.push({ id: c.id, name, logo: safeImage(c.logo), hook: (typeof c.hook === "string" ? cleanText(c.hook, LIMITS.hook) : "") || null, command: own || bot, commandFrom: own ? "card" : bot ? "bot" : null, share: shareOf(c.share), source: "sponsoring" });
+    if (out.length >= LIMITS.partners) break;
+  }
+  return out;
+}
+
+/** The old way (until no card is premium): the premium partner files. The command of the file wins; without one, the bot's command of its sponsor card (the card whose `partner` is this file). */
+function fromPartners(partners, cards, byCard) {
   const byPartner = new Map();
-  for (const c of Array.isArray(cards) ? cards : []) if (c && typeof c.partner === "string" && c.partner) byPartner.set(c.partner, [...(byPartner.get(c.partner) ?? []), c]);
+  for (const c of cards) if (typeof c.partner === "string" && c.partner) byPartner.set(c.partner, [...(byPartner.get(c.partner) ?? []), c]);
   const out = [], seen = new Set();
   for (const p of Array.isArray(partners) ? partners : []) {
     if (!p || p.tier !== "premium" || typeof p.id !== "string" || !p.id || seen.has(p.id)) continue;
@@ -63,14 +89,14 @@ export function premiumItems({ partners = [], cards = [], commands = [] } = {}) 
     if (!name) continue;
     seen.add(p.id);
     const linked = byPartner.get(p.id) ?? [];
-    const share = Number.isInteger(p.share) && p.share >= 0 && p.share <= 100 ? p.share : null;
     out.push({
       id: p.id, name,
       logo: safeImage(p.logo) ?? linked.map((c) => safeImage(c.logo)).find(Boolean) ?? null,
       hook: cleanText(p.hook, LIMITS.hook) || null,
       command: cleanCommand(p.command) || linked.map((c) => byCard.get(String(c.id))).find(Boolean) || null,
       commandFrom: cleanCommand(p.command) ? "partner" : null,
-      share,
+      share: shareOf(p.share),
+      source: "partnerships",
     });
     if (out.length >= LIMITS.partners) break;
   }
@@ -140,10 +166,10 @@ export function carousel(items, { logoOnly = true, d = durations() } = {}) {
   const weights = weightsOf(items), counts = frequency(items, 100);
   const partners = items.map((i) => {
     const pages = pagesOf(i, logoOnly).map((p) => ({ page: p, seconds: Math.round((d[p] + 2 * MOTION_MS) / 100) / 10 }));
-    return { id: i.id, name: i.name, share: i.share, per100Turns: counts[i.id] ?? 0, shown: (counts[i.id] ?? 0) > 0, pages, hasLogo: !!i.logo, hasTagline: !!i.hook, command: i.command, commandFrom: i.commandFrom };
+    return { id: i.id, name: i.name, share: i.share, per100Turns: counts[i.id] ?? 0, shown: (counts[i.id] ?? 0) > 0, pages, hasLogo: !!i.logo, hasTagline: !!i.hook, command: i.command, commandFrom: i.commandFrom, source: i.source ?? null };
   });
   const live = partners.filter((p) => p.shown).length;
-  return { state: !items.length ? "hidden" : live <= 1 ? "single" : "rotating", equal: !weights || new Set(items.map((i) => i.share)).size <= 1, partners };
+  return { source: items[0]?.source ?? null, state: !items.length ? "hidden" : live <= 1 ? "single" : "rotating", equal: !weights || new Set(items.map((i) => i.share)).size <= 1, partners };
 }
 
 /**
