@@ -223,6 +223,26 @@ test("2.9.0 link: the pill and the partner page lead to the Sponsoring page, or 
   assert.equal((await tableOf(alone)).rows[0][2].href, undefined);
 });
 
+test("2.9.0 a page taken over by name has no link field: the pill and the button still find it; two pages of that name find none", async () => {
+  const ctx = setup();
+  const a = await add(ctx, "Etoile Nord");
+  await toggle(ctx, a, true);
+  const named = { id: "e7", name: "  ÉTOILE   nord ", tier: "premium", share: 100 };
+  withCards(ctx, [named]);
+  const cell = (await tableOf(ctx)).rows[0][2];
+  assert.deepEqual([cell.text, cell.href, cell.title], ["Premium", "/admin/entries/e7", "Open the Sponsoring page →"]);
+  const links = (blocks) => find(blocks, "links").flatMap((l) => l.items).map((i) => [i.label, i.href]).filter((x) => /Sponsoring/.test(x[0]));
+  assert.deepEqual(links(await panel(ctx, { partner: a })), [["Open the Sponsoring page →", "/admin/entries/e7"]]);
+  // A non premium page found by name: the file is not premium through it, and the button says Open.
+  const quiet = setup();
+  const b = await add(quiet, "Lune Douce");
+  withCards(quiet, [{ id: "e8", name: "lune douce" }]);
+  assert.deepEqual(links(await panel(quiet, { partner: b })), [["Open the Sponsoring page →", "/admin/entries/e8"]]);
+  // Two pages of the same name: unique match fails, so "Create".
+  withCards(ctx, [named, { id: "e9", name: "Etoile Nord" }]);
+  assert.equal((await tableOf(ctx)).rows[0][2].href, "/admin/entries/new?c=sponsoring");
+});
+
 test("2.9.0 the same page for every role: the pill and the link need no right, the data stays protected by premium.edit", async () => {
   const base = setup();
   const id = await add(base, "etoile_nord");

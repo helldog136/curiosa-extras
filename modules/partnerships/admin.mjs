@@ -77,7 +77,14 @@ export default {
     }); };
 
     // Premium is set on the Sponsoring page (module Sponsors). A file shows a "Premium" pill when it is premium itself (the old place) or when its Sponsoring page is.
-    const cardOf = (p) => cards.find((c) => c && c.partner === p.id);
+    // The Sponsoring page of a file: the page linked to it, else the ONE page whose name is the file's brand (case, accents and spaces ignored), like the takeover of the Sponsors module. Two pages or none: no page.
+    const fold = (x) => String(x ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+    const named = cards.filter((c) => c && typeof c.name === "string");
+    const cardOf = (p) => {
+      const byLink = cards.filter((c) => c && c.partner === p.id), brand = fold(p.data?.brand);
+      const found = byLink.length ? byLink : brand ? named.filter((c) => fold(c.name) === brand) : [];
+      return found.length === 1 ? found[0] : undefined;
+    };
     const premiumOf = (p) => !p.virtual && (isPremium(p) || cardOf(p)?.tier === "premium");
     const sponsorHref = (p) => { const c = cardOf(p); return sponsorsKey && !c ? `/admin/entries/new?c=${encodeURIComponent(sponsorsKey)}` : c ? `/admin/entries/${encodeURIComponent(c.id)}` : undefined; };
 

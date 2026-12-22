@@ -5,8 +5,9 @@
 //   `sponsor.card`        { id, name, logo?, tier?, hook?, command?, share?, partner? }  `tier`, `hook`, `command` and `share` come on premium cards only (Sponsors 1.4.0); `share` is the whole percent
 //                         that sets how OFTEN a partner comes round. The card also gives the name and the logo: the logo is always the card's, never a file of Partnerships.
 //   `sponsor.command`     { sponsorId, name }                                            the public chat command of that card (the key is the card id), used when the card has none
-//   `partnership.partner` { id, title, logo?, tier, hook?, command?, share? }            FALLBACK for one version: read only while NO card is premium (the old place of the premium setting)
-// One source at a time, never a mix: as soon as one card is premium the cards are the only source and Partnerships is ignored altogether (two totals of 100 would skew the shares).
+//   `partnership.partner` { id, title, logo?, tier, hook?, command?, share? }            read for one version, only for the premium files that have no sponsor card
+// Cards and files together, never twice: a premium file that has a sponsor card (linked, or the one card of the same name) is replaced by that card, whatever the card's level (unticking the card removes it); a premium file
+// without a card stays on screen the old way. When both groups are present the shares are scaled to a total of 100.
 // Nothing else leaves the server: the page receives the name, the logo, the tagline, the command and the share. Never a link, a status or a note.
 //
 // Neighbour file: dynamic, versioned import (docs/HOT-UPDATE.md). `nextTurn`, `pagesOf` and `fitStep` are also copied as text into the page (Function.prototype.toString),
@@ -51,7 +52,7 @@ export function durations(settings = {}, rhythm = "normal") {
 
 /**
  * The premium partners as the element shows them, from what the three topics gave. Never throws, whatever the topics hold.
- * Source: the sponsor cards when AT LEAST ONE carries `tier` "premium" (Partnerships is then ignored, never mixed); otherwise the premium partner files (the fallback of one version).
+ * Sources: the premium sponsor cards, plus the premium partner files that no card stands for (see `supersededIds`); a file with a card is never counted twice. With both groups the shares are scaled to 100.
  * Each item says where it comes from (`source`: "sponsoring" or "partnerships") and where its command comes from (`commandFrom`: "card", "partner" or "bot").
  */
 export function premiumItems(input) {
@@ -59,8 +60,41 @@ export function premiumItems(input) {
   const cardList = Array.isArray(cards) ? cards.filter((c) => c && typeof c === "object") : [];
   const byCard = new Map();
   for (const c of Array.isArray(commands) ? commands : []) if (c && typeof c.sponsorId === "string" && !byCard.has(c.sponsorId)) { const n = cleanCommand(c.name); if (n) byCard.set(c.sponsorId, n); }
-  if (cardList.some((c) => c.tier === "premium")) return fromCards(cardList, byCard);
-  return fromPartners(partners, cardList, byCard);
+  const list = Array.isArray(partners) ? partners : [];
+  const gone = supersededIds(list, cardList);
+  const fromCard = fromCards(cardList, byCard);
+  const fromFile = fromPartners(list.filter((p) => !(p && gone.has(p.id))), cardList, byCard);
+  const taken = new Set(fromCard.map((i) => i.id));
+  const out = [...fromCard, ...fromFile.filter((i) => !taken.has(i.id))].slice(0, LIMITS.partners);
+  return fromCard.length && fromFile.length ? scaleShares(out) : out;
+}
+const fold = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * The premium partner files that a sponsor card stands for (same match as the takeover of the Sponsors module): the card whose `partner` is the file, else the ONE card whose name
+ * (case, accents and spaces ignored) is the file's title. Two cards or none: the file is not replaced and is read as before. A card replaces its file whatever its own level is.
+ */
+function supersededIds(partners, cards) {
+  const pool = cards.filter((c) => typeof c.id === "string" && c.id && typeof c.name === "string");
+  const gone = new Set();
+  for (const p of partners) {
+    if (!p || p.tier !== "premium" || typeof p.id !== "string" || !p.id) continue;
+    const byLink = pool.filter((c) => c.partner === p.id), name = typeof p.title === "string" ? fold(p.title) : "";
+    const found = byLink.length ? byLink : name ? pool.filter((c) => fold(c.name) === name) : [];
+    if (found.length === 1) gone.add(p.id);
+  }
+  return gone;
+}
+
+/** Brings the shares of a mixed list (cards and files together) back to 100, whole numbers, largest remainder. A list without any share, or with only 0 %, is left alone. */
+function scaleShares(items) {
+  const have = items.filter((i) => i.share !== null), sum = have.reduce((n, i) => n + i.share, 0);
+  if (!sum || sum === 100) return items;
+  const raw = have.map((i) => (i.share * 100) / sum), base = raw.map(Math.floor);
+  let left = 100 - base.reduce((n, x) => n + x, 0);
+  raw.map((r, k) => [r - base[k], k]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).forEach(([, k]) => { if (left > 0) { base[k]++; left--; } });
+  const by = new Map(have.map((i, k) => [i.id, base[k]]));
+  return items.map((i) => (by.has(i.id) ? { ...i, share: by.get(i.id) } : i));
 }
 const shareOf = (x) => (Number.isInteger(x) && x >= 0 && x <= 100 ? x : null);
 
@@ -79,7 +113,7 @@ function fromCards(cards, byCard) {
   return out;
 }
 
-/** The old way (until no card is premium): the premium partner files. The command of the file wins; without one, the bot's command of its sponsor card (the card whose `partner` is this file). */
+/** The old way, for the premium files that no sponsor card stands for: the premium partner files. The command of the file wins; without one, the bot's command of its sponsor card (the card whose `partner` is this file). */
 function fromPartners(partners, cards, byCard) {
   const byPartner = new Map();
   for (const c of cards) if (typeof c.partner === "string" && c.partner) byPartner.set(c.partner, [...(byPartner.get(c.partner) ?? []), c]);
@@ -170,7 +204,8 @@ export function carousel(items, { logoOnly = true, d = durations() } = {}) {
     return { id: i.id, name: i.name, share: i.share, per100Turns: counts[i.id] ?? 0, shown: (counts[i.id] ?? 0) > 0, pages, hasLogo: !!i.logo, hasTagline: !!i.hook, command: i.command, commandFrom: i.commandFrom, source: i.source ?? null };
   });
   const live = partners.filter((p) => p.shown).length;
-  return { source: items[0]?.source ?? null, state: !items.length ? "hidden" : live <= 1 ? "single" : "rotating", equal: !weights || new Set(items.map((i) => i.share)).size <= 1, partners };
+  const kinds = new Set(items.map((i) => i.source));
+  return { source: kinds.size > 1 ? "mixed" : items[0]?.source ?? null, state: !items.length ? "hidden" : live <= 1 ? "single" : "rotating", equal: !weights || new Set(items.map((i) => i.share)).size <= 1, partners };
 }
 
 /**
