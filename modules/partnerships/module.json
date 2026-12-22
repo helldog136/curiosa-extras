@@ -51,6 +51,10 @@
         { "key": "id", "type": "string", "required": true },
         { "key": "name", "type": "string", "required": true },
         { "key": "partner", "type": "string" },
+        {
+          "key": "taken",
+          "type": "boolean"
+        },
         { "key": "tier", "type": "string" }
       ]
     }

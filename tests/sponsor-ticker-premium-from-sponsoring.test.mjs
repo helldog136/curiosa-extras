@@ -63,11 +63,17 @@ test("during the move: a file with its card is counted once, a file without a ca
 
 test("unticking the card of a partner removes it from the screen; the partner without a card stays", () => {
   const brise = { id: "p2", title: "Brise", tier: "premium", share: 50 };
-  const unticked = { id: "c1", name: "Etoile Nord", partner: "p1", logo: CARD_LOGO };
-  for (const card of [unticked, { id: "c1", name: "  ÉTOILE   nord ", logo: CARD_LOGO }]) {
+  const unticked = { id: "c1", name: "Etoile Nord", partner: "p1", logo: CARD_LOGO, taken: true };
+  for (const card of [unticked, { id: "c1", name: "  ÉTOILE   nord ", logo: CARD_LOGO, taken: true }]) {
     assert.deepEqual(PM.premiumItems({ partners: [{ ...FILE, share: 50 }, brise], cards: [card] }).map((i) => i.name), ["Brise"]);
   }
   assert.equal(PM.premiumItems({ partners: [FILE], cards: [unticked] }).length, 0);
+});
+
+test("before the takeover has run: a card that exists but is neither premium nor taken over does not replace its partner (the screen never goes blank)", () => {
+  const waiting = { id: "c1", name: "Etoile Nord", logo: CARD_LOGO };
+  assert.deepEqual(PM.premiumItems({ partners: [FILE], cards: [waiting] }).map((i) => [i.id, i.source, i.logo]), [["p1", "partnerships", FILE_LOGO]]);
+  assert.deepEqual(PM.premiumItems({ partners: [FILE], cards: [{ ...waiting, taken: true }] }).length, 0, "taken over, then unticked: gone");
 });
 
 test("two cards with the same name do not replace the partner: it stays on the old path", () => {

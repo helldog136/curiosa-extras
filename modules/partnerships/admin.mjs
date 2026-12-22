@@ -76,7 +76,7 @@ export default {
       ],
     }); };
 
-    // Premium is set on the Sponsoring page (module Sponsors). A file shows a "Premium" pill when it is premium itself (the old place) or when its Sponsoring page is.
+    // Premium is set on the Sponsoring page (module Sponsors). A file shows a "Premium" pill when its Sponsoring page is premium, or when it is premium itself (the old place) and its page does not stand for it yet.
     // The Sponsoring page of a file: the page linked to it, else the ONE page whose name is the file's brand (case, accents and spaces ignored), like the takeover of the Sponsors module. Two pages or none: no page.
     const fold = (x) => String(x ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
     const named = cards.filter((c) => c && typeof c.name === "string");
@@ -85,7 +85,8 @@ export default {
       const found = byLink.length ? byLink : brand ? named.filter((c) => fold(c.name) === brand) : [];
       return found.length === 1 ? found[0] : undefined;
     };
-    const premiumOf = (p) => !p.virtual && (isPremium(p) || cardOf(p)?.tier === "premium");
+    // With its page, the page decides (premium, or taken over and unticked: not premium); without a page, or before the takeover has run, the file's own level counts: the same rule as the overlay.
+    const premiumOf = (p) => { if (p.virtual) return false; const c = cardOf(p); return c?.tier === "premium" || (isPremium(p) && !c?.taken); };
     const sponsorHref = (p) => { const c = cardOf(p); return sponsorsKey && !c ? `/admin/entries/new?c=${encodeURIComponent(sponsorsKey)}` : c ? `/admin/entries/${encodeURIComponent(c.id)}` : undefined; };
 
     // The deletion window: says what is lost (counts) and what is not (the people in Contacts), and asks for a tick: nothing is deleted by opening it.

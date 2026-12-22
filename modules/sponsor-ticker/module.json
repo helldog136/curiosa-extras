@@ -60,6 +60,10 @@
           "type": "string"
         },
         {
+          "key": "taken",
+          "type": "boolean"
+        },
+        {
           "key": "tier",
           "type": "string"
         },

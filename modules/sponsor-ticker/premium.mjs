@@ -6,7 +6,7 @@
 //                         that sets how OFTEN a partner comes round. The card also gives the name and the logo: the logo is always the card's, never a file of Partnerships.
 //   `sponsor.command`     { sponsorId, name }                                            the public chat command of that card (the key is the card id), used when the card has none
 //   `partnership.partner` { id, title, logo?, tier, hook?, command?, share? }            read for one version, only for the premium files that have no sponsor card
-// Cards and files together, never twice: a premium file that has a sponsor card (linked, or the one card of the same name) is replaced by that card, whatever the card's level (unticking the card removes it); a premium file
+// Cards and files together, never twice: a premium file that has a sponsor card (linked, or the one card of the same name) is replaced by that card once the card is premium or the takeover put the file onto it (then unticking the card removes it); a premium file
 // without a card stays on screen the old way. When both groups are present the shares are scaled to a total of 100.
 // Nothing else leaves the server: the page receives the name, the logo, the tagline, the command and the share. Never a link, a status or a note.
 //
@@ -72,7 +72,7 @@ const fold = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g,
 
 /**
  * The premium partner files that a sponsor card stands for (same match as the takeover of the Sponsors module): the card whose `partner` is the file, else the ONE card whose name
- * (case, accents and spaces ignored) is the file's title. Two cards or none: the file is not replaced and is read as before. A card replaces its file whatever its own level is.
+ * (case, accents and spaces ignored) is the file's title. Two cards or none: the file is not replaced and is read as before. A card replaces its file once it is premium or once the file was taken over onto it (`taken`, Sponsors 1.4.0), whatever its level is afterwards: before the takeover has run, the file is still read as before, so the screen never goes blank.
  */
 function supersededIds(partners, cards) {
   const pool = cards.filter((c) => typeof c.id === "string" && c.id && typeof c.name === "string");
@@ -81,7 +81,7 @@ function supersededIds(partners, cards) {
     if (!p || p.tier !== "premium" || typeof p.id !== "string" || !p.id) continue;
     const byLink = pool.filter((c) => c.partner === p.id), name = typeof p.title === "string" ? fold(p.title) : "";
     const found = byLink.length ? byLink : name ? pool.filter((c) => fold(c.name) === name) : [];
-    if (found.length === 1) gone.add(p.id);
+    if (found.length === 1 && (found[0].tier === "premium" || found[0].taken === true)) gone.add(p.id);
   }
   return gone;
 }

@@ -201,6 +201,11 @@ test("2.9.0 table: a file is premium by itself OR when its linked Sponsoring pag
   const d = await add(own, "lune_douce");
   await toggle(own, d, true);
   assert.equal((await tableOf(withCards(own, []))).rows[0][2].text, "Premium", "premium on the file itself still counts");
+  // The page stands for the file once it is premium or taken over: taken over and unticked = not premium (like the overlay); not taken over yet = the file's own level.
+  withCards(own, [{ ...SPONSOR_CARD("e9", d), taken: true }]);
+  assert.equal((await tableOf(own)).rows[0][2], "", "taken over and unticked: not premium any more");
+  withCards(own, [SPONSOR_CARD("e9", d)]);
+  assert.equal((await tableOf(own)).rows[0][2].text, "Premium", "the page does not stand for the file yet: the file's own level counts");
 });
 
 test("2.9.0 link: the pill and the partner page lead to the Sponsoring page, or to its creation when the file has none (R25, R30)", async () => {
@@ -286,7 +291,7 @@ test("2.9.0 saving what is on screen through the data function keeps the other f
 
 test("2.9.0 manifest: reads sponsor.card, the tool says the setting is now done on the Sponsoring page, and still works", () => {
   const c = manifest.consumes.find((x) => x.topic === "sponsor.card");
-  assert.deepEqual(c.schema.map((f) => `${f.key}:${f.type}${f.required ? "!" : ""}`), ["id:string!", "name:string!", "partner:string", "tier:string"]);
+  assert.deepEqual(c.schema.map((f) => `${f.key}:${f.type}${f.required ? "!" : ""}`), ["id:string!", "name:string!", "partner:string", "taken:boolean", "tier:string"]);
   assert.ok(c.label.en && c.label.fr);
   const tool = manifest.mcp.find((t) => t.name === "partner_premium_set");
   assert.match(tool.description, /Sponsoring page/);
