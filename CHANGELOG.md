@@ -10,15 +10,15 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 ### Improvements
 
-- **A "Premium" switch on each partner line in Partnerships.** Premium partners come first in the list and a "Premium" filter keeps only them. Only the Administration can change the switch; the Editors see a written "Premium" pill.
+- **A "Premium" switch on each partner line in Partnerships.** Premium partners come first in the list and a "Premium" filter keeps only them. Only a person with the right "premium.edit" (below) can change the switch; the others see a written "Premium" pill.
 - **A new window "On screen" in the line menu.** Write a tagline (45 characters at most) and, if you want, a chat command (empty: the bot's own). With two premium partners or more, the same window sets the share of each one.
 - **The shares of the premium partners always add up to 100 %.** A new premium partner takes an equal part and the others give in proportion; one that leaves gives its part back. 0 % keeps a partner premium without showing it. A partner that is not premium has no share.
-- **New right "choose the premium partners and their on-screen text"** (Administration yes, Editors no). The name and the logo of a premium partner need it, because they go to your stream; an error under the field says who can help. The rest of the file stays open to the Editors. In the edit window, the logo of a premium partner stays in sight, and the two locked fields are shown as locked instead of being refused after saving.
+- **New right "choose the premium partners and their on-screen text"** (Administration yes, Editors no). The name and the logo of a premium partner need it, because they go to your stream; an error under the field says who can help. The rest of the file stays open to everyone who can edit partners. In the edit window, the logo of a premium partner stays in sight, and the two locked fields are shown as locked instead of being refused after saving.
 - **The assistant can set a premium partner** with the new tool "Set a premium partner", not granted by default. It cannot change the name or the logo of a premium partner, and the list of partners can be limited to premium ones.
 - **The chat command of a sponsor can be read by other modules** (new topic `sponsor.command` of the Twitch bot): only commands that are on now. The reply text and the settings of the command stay private.
 - **New overlay element "Premium partners".** Each premium partner takes a turn of its logo, its tagline, then its chat command; an empty page is skipped. Its share sets how often it comes round, never how long it stays. No premium partner: nothing on screen, and a partner at 0 % is never sent to the public page. Options: pace, how a page arrives, a single pulse of the command, logo alone without a tagline, and a dark plate by default (or light). The seconds per page are under "More options".
 - **The "Length of the movement" of the sponsor banner is now 0.25 s by default, 0.8 s at most.** A value you saved between 0.8 and 2 seconds is still used, but the settings form will ask for 0.8 or less the next time you save.
-- **New assistant tool "premium_carousel_read"** (read only, granted by default): who comes round, how often, what each turn shows.
+- **New assistant tool "premium_carousel_read"** (read only): who comes round, how often, what each turn shows.
 
 ### Known limits
 
