@@ -88,12 +88,13 @@ test("QR code off: the page is exactly what it was before the full-height QR (ha
   // The hashes were re-pinned for Sponsor ticker 1.6.0 on purpose: the page script now places its displays on the server clock (rotation.mjs, `serverTime` of the items route) instead of picking at random.
   // Re-pinned again for Sponsor ticker 1.7.0 on purpose: motion only (entrance and exit curves, content stagger, idle loops, reduced-motion path, no clipped shadow or useless blur); the html is untouched, the QR sizing code is untouched (docs/SPONSOR-MOTION-AUDIT.md).
   // Re-pinned again for Sponsor ticker 1.8.0 on purpose: only the page script grew (the text of `weightedPick`, a `weights` variable filled by the items route, and a `weightedPick` call used only when weights are saved); the html and the css are byte for byte those of 1.7.0, the cfg object is unchanged.
+  // Re-pinned for Sponsor ticker 1.9.0 on purpose: the default length of the movement is 0.25 s (it was 0.6 s), a number in the config of the page script.
   // Nothing of the QR sizing or of any visual changed (the html and css parts are untouched, see tests/overlay-elements-regression.test.mjs).
   const h = (settings, q) => crypto.createHash("sha256").update(JSON.stringify(tk.overlay(makeCtx([], settings), { query: new URLSearchParams(q) }))).digest("hex").slice(0, 16);
-  assert.equal(h({ showQr: false }, ""), "9fad83c405d4d4c8");
-  assert.equal(h({}, "ov-w=720&ov-h=180&ov-tv=1&opt-qr=0&ov-text=light"), "83e4787fbd911f3c");
-  assert.equal(h({ showQr: false }, "ov-w=720&ov-h=180&ov-tv=2&ov-text=dark&ov-surface=soft"), "980782886006fb24");
-  assert.equal(h({ showQr: false, visual: "broadcast", accentColor: "#336699" }, ""), "325a55640c261595");
+  assert.equal(h({ showQr: false }, ""), "8f98c9d2c4bc9574");
+  assert.equal(h({}, "ov-w=720&ov-h=180&ov-tv=1&opt-qr=0&ov-text=light"), "7c0ef550c1055498");
+  assert.equal(h({ showQr: false }, "ov-w=720&ov-h=180&ov-tv=2&ov-text=dark&ov-surface=soft"), "13a59900873accb5");
+  assert.equal(h({ showQr: false, visual: "broadcast", accentColor: "#336699" }, ""), "d30485df08972055");
 });
 
 // ── In a real browser ───────────────────────────────────────────────────────────────────────────

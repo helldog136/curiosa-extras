@@ -51,12 +51,12 @@ for (const [id, spec] of Object.entries(TRANSITION_MODULES)) {
     assert.ok(m.minCore.split(".").map(Number).reduce((a, n, i) => a || (n - [0, 6, 0][i]), 0) >= 0, "needs at least core 0.6.0");
     const mine = m.settings.filter((s) => s.key.startsWith("transition"));
     assert.deepEqual(mine.map((s) => s.key), ["transitionIn", "transitionOut", "transitionSeconds"]);
-    assert.deepEqual(mine, settingsBlock(spec.seconds));
+    assert.deepEqual(mine, settingsBlock(spec.seconds, spec));
     for (const s of mine) { assert.equal(s.rare, true, `${s.key} is folded under "More options"`); assert.ok(!s.advanced); }
     assert.deepEqual(mine[0].options.map((o) => o.value), ENTRANCES);
     assert.deepEqual(mine[1].options.map((o) => o.value), EXITS);
     assert.equal(mine[0].default, "auto"); assert.equal(mine[1].default, "same");
-    assert.deepEqual([mine[2].min, mine[2].max], [0.2, 2]);
+    assert.deepEqual([mine[2].min, mine[2].max], [0.2, spec.max ?? 2]);
     const el = m.overlayElements.find((e) => e.id === spec.element);
     assert.deepEqual(el.options.filter((o) => o.id.startsWith("transition")), optionsBlock());
     for (const o of optionsBlock()) assert.equal(o.default, INHERIT);
@@ -72,12 +72,12 @@ for (const [id, spec] of Object.entries(TRANSITION_MODULES)) {
 test("the sponsor banner: default config, setting, element option, hostile values", async () => {
   const tk = (await import("../modules/sponsor-ticker/index.mjs")).default;
   const ctx = (settings = {}) => fakeCtx({ key: "ticker", name: "T", locale: "fr", messages: messages("sponsor-ticker"), settings });
-  assert.deepEqual(cfgOf(tk.overlay(ctx(), { query: new URLSearchParams() }).script), { in: "auto", out: "auto", ms: 600 });
+  assert.deepEqual(cfgOf(tk.overlay(ctx(), { query: new URLSearchParams() }).script), { in: "auto", out: "auto", ms: 250 });
   assert.deepEqual(cfgOf(tk.overlay(ctx({ transitionIn: "slideLeft", transitionOut: "slideBottom", transitionSeconds: 1 }), { query: frame() }).script), { in: "slideLeft", out: "slideBottom", ms: 1000 });
   assert.equal(cfgOf(tk.overlay(ctx({ transitionIn: "slideLeft" }), { query: frame("opt-transitionIn=fade") }).script).in, "fade", "the element option wins");
   assert.equal(cfgOf(tk.overlay(ctx({ transitionIn: "slideLeft" }), { query: frame("opt-transitionIn=module") }).script).in, "slideLeft");
   const hostile = tk.overlay(ctx(), { query: frame("opt-transitionIn=%22%3E%3C%2Fscript%3E&opt-transitionOut=x") });
-  assert.deepEqual(cfgOf(hostile.script), { in: "auto", out: "auto", ms: 600 });
+  assert.deepEqual(cfgOf(hostile.script), { in: "auto", out: "auto", ms: 250 });
   assert.ok(hostile.css.includes("transform var(--tr-ms,.58s)"), "same timing as before when no length is set");
 });
 

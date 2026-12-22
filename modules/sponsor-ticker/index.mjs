@@ -10,6 +10,7 @@ const { ovTransition, transitionConfig } = await import(new URL(`./transition.mj
 const { rotationPick, weightedPick, slotMs, scheduledId } = await import(new URL(`./rotation.mjs${v}`, import.meta.url).href);
 const { normalizeShares, parseShares, isEven, applyChanges } = await import(new URL(`./shares.mjs${v}`, import.meta.url).href);
 const { PROMO, promoMs, ingest, readFrom, promoView, promoState, forgetPromo } = await import(new URL(`./promo.mjs${v}`, import.meta.url).href);
+const PM = await import(new URL(`./premium.mjs${v}`, import.meta.url).href);
 const color = (v, def) => (typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v : def);
 const num = (v, def, min, max) => Math.min(max, Math.max(min, Number(v) || def));
 const safeImage = (v) => (typeof v === "string" && /^(https?:\/\/|\/uploads\/)/.test(v) ? v : null);
@@ -199,8 +200,41 @@ async function promoNow(ctx, now, items) {
   return promoView(state, now);
 }
 
+
+// ── Premium partners element (1.9.0, premium.mjs) ──────────────────────────────────────────────────────
+// Three optional topics (a missing module just means nothing to show): the premium partner files (`partnership.partner`), the sponsor entries that point to them (`sponsor.card`.partner)
+// and the chat command of each entry (`sponsor.command`). The page gets only name, logo, tagline, command and share.
+const PREMIUM_DEMO = (ctx) => [{ id: "demo", name: ctx.t("premiumDemoName"), logo: null, hook: ctx.t("premiumDemoHook"), command: ctx.t("premiumDemoCommand"), commandFrom: "partner", share: null }];
+async function premiumNow(ctx) {
+  const read = (topic) => ctx.api.topics.collect(topic, { limit: 200 }).catch(() => []);
+  const [partners, cards, commands] = await Promise.all([read("partnership.partner"), read("sponsor.card"), read("sponsor.command")]);
+  return PM.premiumItems({ partners, cards, commands });
+}
+/** The length of each page, from the module settings (seconds) and the pace of the element. */
+const premiumTimes = (ctx, rhythm) => PM.durations({ logo: ctx.setting("premiumLogoSeconds"), hook: ctx.setting("premiumHookSeconds"), command: ctx.setting("premiumCommandSeconds") }, rhythm);
+/** The options of the element, read from its address and checked here (an unknown value takes the default). */
+function premiumOptions(query) {
+  const one = (id, allowed, def) => (allowed.includes(query.get(`opt-${id}`)) ? query.get(`opt-${id}`) : def);
+  return { rhythm: one("rhythm", Object.keys(PM.RHYTHMS), "normal"), arrival: one("arrival", PM.ARRIVALS, "fade"), pulse: query.get("opt-pulse") !== "0", logoOnly: query.get("opt-logoOnly") !== "0", plate: one("plate", PM.PLATES, "dark") };
+}
+
 export default {
   routes: {
+    // The page of the "Premium partners" element (an overlay page frame) and the list it draws from. Both are public like the overlay itself: only what is shown on screen is sent.
+    async premium(request, ctx) {
+      const query = new URL(request.url).searchParams, o = premiumOptions(query);
+      const html = PM.premiumPage({
+        dataUrl: `/m/${ctx.instance.key}/premium/data?lang=${encodeURIComponent(ctx.locale)}${query.get("ov-demo") === "1" ? "&demo=1" : ""}`,
+        tokens: `:root{${elementTokens(query)};${tvTokens(tvOf(query))}}`, motion: ctx.overlay?.animateMotionCss?.() ?? "", plate: o.plate,
+        arrival: o.arrival, pulse: o.pulse, logoOnly: o.logoOnly, d: premiumTimes(ctx, o.rhythm), k0: Math.floor(Date.now() / 1000) % 100_000,
+      });
+      return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self'" } });
+    },
+    async "premium/data"(request, ctx) {
+      let items = PM.showable(await premiumNow(ctx));   // a partner at 0 % is never shown: it never leaves the server
+      if (!items.length && new URL(request.url).searchParams.get("demo") === "1") items = PREMIUM_DEMO(ctx);   // test mode: a sample with an invented brand, so the frame can be placed
+      return Response.json({ items: items.map(({ id, name, logo, hook, command, share }) => ({ id, name, logo, hook, command, share })), serverTime: Date.now() }, { headers: { "cache-control": "no-store" } });
+    },
     // JSON rafraîchi par la page de l'overlay : l'état courant, rien n'est mis en cache côté serveur.
     async items(request, ctx) {
       // The light poll of the page while "Chat promotion" is on (every 3 s): the promotion and the shift only, no sponsor list, no QR code.
@@ -269,6 +303,10 @@ export default {
       await saveShares(ctx, done.values, done.locked);
       return { total: 100, sponsors: items.map((i) => ({ id: i.id, name: i.name, share: done.values[i.id] ?? 0, locked: done.locked.includes(i.id) })), adjusted: done.adjusted };
     },
+    // What the premium carousel holds right now: who comes round, how often, and what each turn shows (with the default options of the element). Read only; a partner changes in Partnerships.
+    async premium_carousel_read(ctx) {
+      return PM.carousel(await premiumNow(ctx), { logoOnly: true, d: premiumTimes(ctx, "normal") });
+    },
   },
 
   // The topic `home.info` (optional, read by the Home Assistant connector): the sponsor the server schedules on the OBS overlay now (see rotation.mjs: the page computes the same answer from the same clock).
@@ -290,6 +328,8 @@ export default {
   // Aucun secret à ajouter : l'overlay de ce module n'en a pas (`/overlays/<clé>`). Il ne retient rien d'un lecteur : plusieurs pages peuvent montrer le même bandeau.
   overlayElements: {
     sponsors: (ctx, request) => ({ url: `/overlays/${ctx.instance.key}?lang=${encodeURIComponent(request?.lang ?? ctx.locale)}` }),
+    // The premium partners frame: its own page (a route), like every element that is not the standalone overlay.
+    premium: (ctx, request) => ({ url: `/m/${ctx.instance.key}/premium?lang=${encodeURIComponent(request?.lang ?? ctx.locale)}` }),
   },
 
   overlay(ctx, { query }) {
@@ -303,7 +343,7 @@ export default {
       visual: ["neon", "cine", "broadcast"].includes(ctx.setting("visual")) ? ctx.setting("visual") : "neon",
       showQr: ctx.setting("showQr") !== false && (!element || element.qr),
       // Entrée / sortie : l'option de l'élément (si elle n'est pas « comme le module »), sinon le réglage ; « auto » = le glissement depuis la droite d'avant.
-      tr: transitionConfig({ inOpt: element?.transitionIn, inSetting: ctx.setting("transitionIn"), outOpt: element?.transitionOut, outSetting: ctx.setting("transitionOut"), seconds: ctx.setting("transitionSeconds") }, 600),
+      tr: transitionConfig({ inOpt: element?.transitionIn, inSetting: ctx.setting("transitionIn"), outOpt: element?.transitionOut, outSetting: ctx.setting("transitionOut"), seconds: ctx.setting("transitionSeconds") }, 250),
       seed: dev?.seed ?? null,
       ...(element ? { tv: true } : {}),
       badge: ctx.t("badge"),

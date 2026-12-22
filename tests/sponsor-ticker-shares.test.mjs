@@ -314,7 +314,7 @@ async function tool(ctx, name, args = {}, grants = []) {
 const fails = async (p, text) => assert.rejects(p, (e) => { assert.equal(e.expose, true, "the message may be read by the assistant"); assert.equal(e.message, text); return true; });
 
 test("tools: declared = implemented; reading is granted by default, writing is not; the right of the writing tool is declared", async () => {
-  assert.deepEqual(manifest.mcp.map((t) => t.name), ["sponsor_shares_read", "sponsor_shares_set"]);
+  assert.deepEqual(manifest.mcp.map((t) => t.name), ["sponsor_shares_read", "sponsor_shares_set", "premium_carousel_read"]);
   assert.deepEqual(Object.keys(def.mcp).sort(), manifest.mcp.map((t) => t.name).sort());
   const [read, set] = manifest.mcp;
   assert.equal(read.readOnly, true); assert.ok(grantedByDefault(read));
@@ -444,7 +444,7 @@ test("applyChanges: several changes in order (locks, then shares, then equalize)
 test("manifest: 1.8.0, valid, minCore 0.57.0 (the admin field), a placed section and a tab named like the section, EN and FR in exact parity", () => {
   const r = parseManifest(manifest);
   assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.deepEqual([manifest.version, manifest.minCore], ["1.8.2", "0.57.0"]);
+  assert.deepEqual([manifest.version, manifest.minCore], ["1.9.0", "0.57.0"]);
   for (const p of ["admin", "mcp", "storage"]) assert.ok(manifest.permissions.includes(p), p);
   const tab = manifest.tabs.find((t) => t.id === "frequency"), place = manifest.places.find((p) => p.id === "frequency");
   assert.deepEqual([tab.label.en, tab.label.fr, tab.panel], ["Appearance frequency", "Fréquence d'apparition", true]);

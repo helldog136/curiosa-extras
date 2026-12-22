@@ -59,6 +59,12 @@ const IDLE = {
     const o = def.overlay(fakeCtx({ key: "sp", locale: "fr", messages: msgs("sponsor-ticker"), topics: { "sponsor.card": [], "core.entry": [] } }), { query: q() });
     return { idle: o.html };
   },
+  "sponsor-ticker/premium": async () => {
+    // no premium partner: the page starts with its frame hidden and empty (the cycle tests of sponsor-ticker-premium.test.mjs show it stays so)
+    const def = (await import("../modules/sponsor-ticker/index.mjs")).default;
+    const ctx = fakeCtx({ key: "sp", locale: "fr", messages: msgs("sponsor-ticker"), topics: { "sponsor.card": [], "core.entry": [], "partnership.partner": [], "sponsor.command": [] } });
+    return { idle: await (await def.routes.premium(new Request(`https://site.test/m/sp/premium?${q()}`), ctx)).text(), panel: "pm-stage" };
+  },
   "ticker-overlay/banner": async () => {
     const def = (await import("../modules/ticker-overlay/index.mjs")).default;
     const o = def.overlay(fakeCtx({ key: "tk", locale: "fr", messages: msgs("ticker-overlay") }), { query: q() });

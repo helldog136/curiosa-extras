@@ -28,6 +28,124 @@ export function cleanPartner(input, previous = {}) {
 }
 export const safeUrlOrUpload = (v) => (String(v ?? "").startsWith("/uploads/") ? String(v).slice(0, 200) : safeUrl(v));
 
+// ── Premium partners (2.8.0) ───────────────────────────────────────────────────────────────────────────
+// A partner file may be "premium": `tier: "premium"` (absent otherwise; the later scale of tiers will only add values, so there is nothing to migrate), an on-screen `hook`
+// (45 characters), an optional `command` (empty = the bot's own) and a `share`: whole percent, 0 to 100, meaningful only on a premium file. THE RULE: the shares of the
+// premium files always add up to 100 and a file that is not premium holds none. These fields are never part of `cleanPartner` (so `partner_update` and the CSV import cannot
+// touch them): they have their own cleaners and their own writers below.
+export const HOOK_MAX = 45;
+export const isPremium = (p) => p?.data?.tier === "premium";
+
+/** What a premium partner puts on screen is protected: the fields (`brand`, `logo`) that `next` (the cleaned file) would change on a premium `row`. Nothing for a partner that is not premium. */
+export function premiumLocked(row, next) {
+  if (!isPremium(row)) return [];
+  return ["brand", "logo"].filter((k) => (next[k] ?? "") !== (row.data[k] ?? ""));
+}
+
+/** The hook: one line, 45 characters at most. `{ value }` or `{ error }` (the key of the message; nothing is cut silently). */
+export function cleanHook(raw) {
+  const value = String(raw ?? "").replace(/\s+/g, " ").trim();
+  return value.length > HOOK_MAX ? { error: "hookTooLong" } : { value };
+}
+/** The command: "!word" (letters, digits, underscore; the "!" is added when missing). Empty is valid (the bot's own command is used). */
+export function cleanCommand(raw) {
+  let value = String(raw ?? "").trim();
+  if (!value) return { value: "" };
+  if (!value.startsWith("!")) value = `!${value}`;
+  return /^![\p{L}\p{N}_]{1,30}$/u.test(value) ? { value } : { error: "commandInvalid" };
+}
+
+/** Spreads a whole `total` over `weights` in proportion, in whole numbers, by the largest remainder; all weights at 0: equal parts. Always adds up to `total`. */
+export function spreadTotal(total, weights) {
+  const n = weights.length;
+  if (!n) return [];
+  const w = weights.map((x) => (Number.isFinite(x) && x > 0 ? x : 0));
+  const sum = w.reduce((a, b) => a + b, 0);
+  const raw = w.map((x) => (sum > 0 ? (total * x) / sum : total / n));
+  const base = raw.map(Math.floor);
+  const left = total - base.reduce((a, b) => a + b, 0);
+  raw.map((r, i) => ({ i, f: r - Math.floor(r) })).sort((a, b) => b.f - a.f || a.i - b.i).slice(0, left).forEach((o) => { base[o.i] += 1; });
+  return base;
+}
+
+/** The split of the premium files, `{ <id>: whole percent }`, always adding up to 100 (empty when no file is premium). Pure read: nothing is written. */
+export function premiumSplit(ctx, partners) {
+  const premium = partners.filter(isPremium);
+  if (!premium.length) return {};
+  const known = Object.fromEntries(premium.filter((p) => Number.isInteger(p.data.share) && p.data.share >= 0 && p.data.share <= 100).map((p) => [p.id, p.data.share]));
+  return ctx.api.shares.normalize(premium.map((p) => p.id), JSON.stringify(known));
+}
+
+/** Moves one share to `value` and spreads the rest over the others in proportion (all others at 0: equal parts). Returns a new split. */
+export function moveShare(split, id, value) {
+  const others = Object.keys(split).filter((k) => k !== id);
+  if (!others.length) return { [id]: 100 };
+  const v = Math.max(0, Math.min(100, Math.round(value)));
+  const parts = spreadTotal(100 - v, others.map((k) => split[k]));
+  return { [id]: v, ...Object.fromEntries(others.map((k, i) => [k, parts[i]])) };
+}
+
+// One write at a time: a switch, a deletion and a tool can arrive together, and each of them re-balances the shares of several files.
+let chain = Promise.resolve();
+const serial = (fn) => { const run = chain.then(() => fn()); chain = run.then(() => {}, () => {}); return run; };
+
+/** Writes `split` on the premium files and removes any share from the others; only the files that change are written. */
+async function writeSplit(ctx, partners, split) {
+  for (const p of partners) {
+    const want = isPremium(p) ? split[p.id] : undefined;
+    if (p.data.share === want) continue;
+    const { share: _old, ...rest } = p.data;
+    await ctx.api.store.update(p.id, want === undefined ? rest : { ...rest, share: want });
+  }
+}
+async function rebalanceNow(ctx) {
+  const partners = (await all(ctx, "partners")).filter((p) => p.data.brand !== undefined);
+  const split = premiumSplit(ctx, partners);
+  await writeSplit(ctx, partners, split);
+  return split;
+}
+/** Brings the shares back to 100 on the premium files (after a deletion, for example). Returns the split. */
+export const rebalancePremium = (ctx) => serial(() => rebalanceNow(ctx));
+
+/**
+ * Turns a file premium or not, then re-balances: a new premium file arrives at its equal part and the others give in proportion; one that leaves gives its part back
+ * in proportion. `fields` (`hook`, `command`, already cleaned) and `share` are written in the same step. Returns `null` when `id` is not a partner file.
+ */
+export function setPremium(ctx, id, premium, { by = "admin", hook, command, share } = {}) {
+  return serial(async () => {
+    const row = typeof id === "string" && id.length > 0 && id.length <= 80 ? await ctx.api.store.get(id) : null;
+    if (!row || row.data?.brand === undefined) return null;
+    const next = { ...row.data, updatedBy: by };
+    if (premium) next.tier = "premium"; else { delete next.tier; delete next.share; }
+    for (const [k, v] of [["hook", hook], ["command", command]]) if (v !== undefined) { if (v) next[k] = v; else delete next[k]; }
+    await ctx.api.store.update(id, next);
+    let split = await rebalanceNow(ctx);
+    if (premium && share !== undefined) {
+      split = moveShare(split, id, share);
+      await writeSplit(ctx, (await all(ctx, "partners")).filter((p) => p.data.brand !== undefined), split);
+    }
+    return { brand: next.brand, split };
+  });
+}
+
+/** Saves what the "On screen" window sends: the hook and the command of one file, and (when the premium files are shared) the split posted by the shares field. */
+export function saveOnScreen(ctx, id, { hook, command, logo, split, by = "admin" }) {
+  return serial(async () => {
+    const row = typeof id === "string" && id.length > 0 && id.length <= 80 ? await ctx.api.store.get(id) : null;
+    if (!row || row.data?.brand === undefined) return null;
+    const next = { ...row.data, updatedBy: by };
+    for (const [k, v] of [["hook", hook], ["command", command]]) { if (v) next[k] = v; else delete next[k]; }
+    if (logo !== undefined) { const l = safeUrlOrUpload(logo); if (l) next.logo = l; else delete next.logo; }
+    await ctx.api.store.update(id, next);
+    if (split !== undefined && isPremium(row)) {
+      const partners = (await all(ctx, "partners")).filter((p) => p.data.brand !== undefined);
+      const ids = partners.filter(isPremium).map((p) => p.id);
+      await writeSplit(ctx, partners, ctx.api.shares.normalize(ids, split));
+    }
+    return { brand: next.brand };
+  });
+}
+
 /** Minimal CSV (RFC 4180): "," or ";" separator detected on the header, doubled quotes, line breaks inside quotes. */
 export function parseCsv(text) {
   const src = String(text ?? "").replace(/^\uFEFF/, "");
@@ -47,7 +165,7 @@ export function parseCsv(text) {
 }
 
 export const IMPORT_MAX_ROWS = 500;
-/** Bulk import: one partner per line (`brand` column required). Re-runnable: a brand already known is only COMPLETED (empty fields), never overwritten. */
+/** Bulk import: one partner per line (`brand` column required). Re-runnable: a brand already known is only COMPLETED (empty fields), never overwritten; the logo of a premium partner is never filled (it goes to the screen). */
 export async function importPartners(ctx, text) {
   const table = parseCsv(String(text ?? "").slice(0, 1_000_000));
   if (table.length < 2) return { created: 0, completed: 0, skipped: 0, error: "empty" };
@@ -66,7 +184,7 @@ export async function importPartners(ctx, text) {
       known.set(brand.toLowerCase(), { id, data });
       created++;
     } else {
-      const fill = Object.fromEntries(Object.entries(input).filter(([k, v]) => k !== "brand" && String(v).trim() !== "" && (existing.data[k] === undefined || existing.data[k] === "" || existing.data[k] === null)));
+      const fill = Object.fromEntries(Object.entries(input).filter(([k, v]) => k !== "brand" && String(v).trim() !== "" && (existing.data[k] === undefined || existing.data[k] === "" || existing.data[k] === null) && !(k === "logo" && isPremium(existing))));
       const next = cleanPartner(fill, existing.data);
       if (JSON.stringify(next) !== JSON.stringify(existing.data)) { await ctx.api.store.update(existing.id, { ...next, updatedBy: "import" }); completed++; } else skipped++;
     }
@@ -113,6 +231,7 @@ export async function deletePartnerRecord(ctx, id) {
   const contacts = Array.isArray(row.data.contactIds) ? new Set(row.data.contactIds).size : 0;
   for (const j of entries) await ctx.api.store.remove(j.id);
   await ctx.api.store.remove(id);
+  if (row.data.tier === "premium") await rebalancePremium(ctx); // the shares of the others add up to 100 again
   // One line in the core log, counts only (never the brand, a note or a person).
   try { await ctx.api.log?.write?.({ action: "partner.deleted", data: { journal: entries.length, contacts } }); } catch { /* the log is a bonus */ }
   return { brand: row.data.brand, journal: entries.length, contacts };

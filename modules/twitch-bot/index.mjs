@@ -16,6 +16,7 @@ const { ensureListening, ensureRedeemListening, ensureFeedListening, diagnose, d
 const { processTimers } = await import(`./timers.mjs${v}`);
 const { reconcile } = await import(`./redeem.mjs${v}`);
 const { settingsOf } = await import(`./settings.mjs${v}`);
+const sponsorCommand = await import(`./sponsorCommand.mjs${v}`);
 const { tidy, migrateConfig } = await import(`./commands.mjs${v}`);
 const es = await import(`./eventsub.mjs${v}`);
 const sources = await import(`./sources.mjs${v}`);
@@ -83,6 +84,8 @@ export default {
     "chat.status": (ctx) => feed.statusRecords(ctx, settingsOf(ctx)),
     // (1.26.0) A partner's command was posted in the chat (for the sponsors overlay); empty while the setting "sponsorPromo" is off.
     "sponsor.promo": (ctx, q) => feed.records(ctx, settingsOf(ctx), "sponsor.promo", q),
+    // (1.30.0) The public name of the chat command of each sponsor card whose command is active: [{ sponsorId, name }] (see sponsorCommand.mjs). Never the reply text or a setting.
+    "sponsor.command": (ctx, q) => sponsorCommand.records(ctx, q),
   },
   // La commande d'un partenaire se règle dans SA fiche (section ajoutée à l'éditeur d'entrée de Sponsors par le cœur, seulement si le bot est installé).
   entryPanels: { "chat-command": entry.default },

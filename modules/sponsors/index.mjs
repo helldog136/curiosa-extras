@@ -41,6 +41,8 @@ export default {
           logo: safeLink(e.cover) ?? safeLink(partner?.logo),
           publishedAt: e.publishedAt ? e.publishedAt.toISOString() : undefined,
           tags: e.tags,
+          // (1.3.0) The id of the linked partner card (module Partnerships), when there is one: lets an overlay look the partner up. Absent otherwise.
+          ...(typeof e.fields.partner === "string" && e.fields.partner ? { partner: e.fields.partner } : {}),
         };
       });
     },

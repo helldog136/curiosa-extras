@@ -29,7 +29,7 @@ const vocab = P ? P.mergeVocabulary(P.BUILTIN_VOCABULARY, P.sanitizeVocabulary(v
 const TWITCH = {
   "alerts-overlay": ["1.24.2", { events: "live.alerts.events", rules: "live.alerts.rules", voice: "live.alerts.voice", media: "live.chat.media", rewards: "live.rewards" }],
   "curiosa": ["1.0.0", { main: "networks.accounts" }],
-  "twitch-bot": ["1.29.2", { commands: "live.chat.commands", timers: "live.chat.timers", rewards: "live.rewards" }],
+  "twitch-bot": ["1.30.0", { commands: "live.chat.commands", timers: "live.chat.timers", rewards: "live.rewards" }],
   "home-assistant": ["1.6.2", { main: "live.rewards.home" }],
   "twitch-connector": ["1.9.2", { main: "networks.twitch" }],
   "twitch-channel": ["2.7.2", { main: "networks.twitch", stats: "networks.stats" }],
@@ -71,7 +71,7 @@ const ROLLOUT = {
   "map": ["1.4.2", { main: "content.map", types: "content.map.types" }],
   "mastodon": ["1.3.1", { main: "networks.accounts", stats: "networks.stats" }],
   "maze-overlay": ["1.3.1", { look: "obs.overlays.maze", motion: "obs.overlays.maze" }],
-  "partnerships": ["2.7.2", { main: "community.partners" }],
+  "partnerships": ["2.8.2", { main: "community.partners" }],
   "patreon": ["1.2.1", { main: "networks.accounts" }],
   "pinterest": ["1.2.1", { main: "networks.accounts" }],
   "planning": ["2.12.2", { main: "calendar.schedule", look: "calendar.schedule.look" }],
@@ -81,8 +81,8 @@ const ROLLOUT = {
   "reddit": ["1.3.1", { main: "networks.accounts", stats: "networks.stats" }],
   "snapchat": ["1.2.1", { main: "networks.accounts" }],
   "soundcloud": ["1.2.1", { main: "networks.accounts" }],
-  "sponsor-ticker": ["1.8.2", { main: "obs.overlays.sponsors", frequency: "obs.overlays.sponsors" }],
-  "sponsors": ["1.2.0", { sponsors: "community.partners.sponsors" }],
+  "sponsor-ticker": ["1.9.0", { main: "obs.overlays.sponsors", frequency: "obs.overlays.sponsors" }],
+  "sponsors": ["1.3.0", { sponsors: "community.partners.sponsors" }],
   "spotify": ["1.2.0", { main: "networks.accounts" }],
   "steam": ["1.2.1", { main: "networks.accounts" }],
   "stream-story": ["2.17.2", { main: "calendar.story", styles: "calendar.story.styles" }],
@@ -286,6 +286,7 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     if (id === "home-assistant") rest.consumes = rest.consumes.filter((c) => c.topic !== "home.info"); // 1.5.0: the optional topic of the information provided by other modules
     if (id === "sponsor-ticker") delete rest.provides; // 1.6.0: it tells the sponsor on screen to Home Assistant (topic home.info)
     if (id === "sponsor-ticker") { rest.settings = rest.settings.filter((s) => !["promoChat", "promoSeconds"].includes(s.key)); rest.consumes = rest.consumes.filter((c) => c.topic !== "sponsor.promo"); } // 1.8.0 (T-041): the "Chat promotion" (two rare settings, off by default) and the topic sponsor.promo it reads
+    if (id === "sponsor-ticker") { rest.settings = rest.settings.filter((s) => !s.key.startsWith("premium")).map((s) => (s.key.startsWith("transition") ? oldRest.settings.find((o) => o.key === s.key) : s)); rest.overlayElements = rest.overlayElements.filter((e) => e.id !== "premium"); rest.consumes = rest.consumes.filter((c) => !["partnership.partner", "sponsor.command"].includes(c.topic)).map((c) => (c.topic === "sponsor.card" ? { ...c, schema: c.schema.filter((f) => f.key !== "partner") } : c)); } // 1.9.0: the movement is 0.25 s by default (0.8 s at most, no help line under the two choices); the premium partners element (three folded durations, two topics read, the partner id on sponsor.card)
     if (id === "sponsor-ticker") { delete rest.tabs; delete rest.rights; delete rest.mcp; delete rest.i18n; rest.permissions = rest.permissions.filter((x) => !["admin", "mcp", "storage"].includes(x)); } // 1.8.0: the "Appearance frequency" tab (core 0.57.0, `shares` field), its right, the two assistant tools and the store of the split
     if (id === "content-planner") rest.mcp = rest.mcp.filter((t) => !t.name.startsWith("idea_doc_")).map((t) => (t.name === "idea_get" ? { ...t, description: oldRest.mcp.find((o) => o.name === "idea_get").description } : t)); // 1.2.0: the documents of an idea (four tools; idea_get says how many an idea holds)
     if (id === "content-planner") delete rest.i18n; // 1.2.0: the French texts of the four new tool descriptions
@@ -294,8 +295,9 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     if (id === "contacts") { rest.mcp = rest.mcp.filter((t) => t.name !== "contact_ensure_by_account").map((t) => (["contacts_list", "contact_get", "contact_create", "contact_update"].includes(t.name) ? oldRest.mcp.find((o) => o.name === t.name) : t)); delete rest.i18n; } // 2.10.0: categories on create and update, labelled categories on a card, the tool contact_ensure_by_account (and its French description)
     if (id === "contacts") { delete rest.consumes; rest.permissions = rest.permissions.filter((x) => x !== "topics"); } // 2.8.0: the optional topic core.user (linked cards for the login accounts) and the permission to read it
     if (id === "partnerships") rest.settings = rest.settings.filter((s) => s.key !== "articlesKey"); // 2.6.0: the module that holds the public articles (advanced setting, works with no setup)
+    if (id === "partnerships") { rest.mcp = rest.mcp.filter((t) => t.name !== "partner_premium_set").map((t) => (t.name === "partners_list" ? oldRest.mcp.find((o) => o.name === t.name) : t)); delete rest.i18n; delete rest.rights; } // 2.8.0 (T-098): the right premium.edit, the premium tool, the `tier` filter and description of partners_list, and the French text of the new tool
     if (id === "discord") delete rest.requires; // 1.5.0: the optional service of the Discord bot (member count); a core that does not know the connector ignores it
-    if (id === "twitch-bot") { rest.requires = rest.requires.filter((r) => r.service !== "streamerbot.bridge"); rest.consumes = rest.consumes.filter((c) => c.topic !== "streamerbot.result"); rest.provides = rest.provides.filter((p) => !["streamerbot.actions", "chat.message", "chat.remove", "chat.clear", "chat.status", "sponsor.promo"].includes(p.topic)); rest.settings = rest.settings.filter((x) => !["chatShare", "sponsorPromo"].includes(x.key)); oldRest.settings = oldRest.settings.filter((x) => x.key !== "onlyWhenLive"); } // 1.25.0: the optional Streamer.bot connector; 1.26.0: the chat feed for other modules (topics and two switches); 1.27.0: the setting "onlyWhenLive" is gone (the bot answers live or not; a stored value is inert)
+    if (id === "twitch-bot") { rest.requires = rest.requires.filter((r) => r.service !== "streamerbot.bridge"); rest.consumes = rest.consumes.filter((c) => c.topic !== "streamerbot.result"); rest.provides = rest.provides.filter((p) => !["streamerbot.actions", "chat.message", "chat.remove", "chat.clear", "chat.status", "sponsor.promo", "sponsor.command"].includes(p.topic)); rest.settings = rest.settings.filter((x) => !["chatShare", "sponsorPromo"].includes(x.key)); oldRest.settings = oldRest.settings.filter((x) => x.key !== "onlyWhenLive"); } // 1.25.0: the optional Streamer.bot connector; 1.26.0: the chat feed for other modules (topics and two switches); 1.27.0: the setting "onlyWhenLive" is gone (the bot answers live or not; a stored value is inert)
     if (id === "twitch-bot") { delete rest.legacySettings; oldRest.settings = oldRest.settings.filter((x) => !["cooldownGlobal", "cooldownUser", "maxPer30s", "wordsPerMinute", "toleranceMinutes"].includes(x.key)); rest.settings = rest.settings.map((x) => (x.key === "rewardsNotice" ? (({ rare, ...y }) => y)(x) : x)); } // 1.28.0 (T-048): five waits and caps are fixed values (legacySettings, a saved value still read); "rewardsNotice" is folded (rare)
     if (id === "alerts-overlay") rest.settings = rest.settings.map((x) => (["accentColor", "durationSeconds", "minGapSeconds"].includes(x.key) ? (({ rare, ...y }) => y)(x) : x)); // 1.23.0 (T-048): three settings folded under "More options" (rare)
     if (id === "contacts") delete rest.imageHosts; // 2.7.0: the list shows the photos of the people (avatar hosts of Twitch, YouTube, Bluesky)

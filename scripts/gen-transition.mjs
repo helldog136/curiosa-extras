@@ -10,13 +10,13 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 import { optionsBlock, settingsBlock } from "./overlay-transition-labels.mjs";
 
 /** module id → its default length (seconds) and the overlay element that gets the two options. */
-export const TRANSITION_MODULES = { "sponsor-ticker": { seconds: 0.6, element: "sponsors" }, "ticker-overlay": { seconds: 0.5, element: "banner" }, "alerts-overlay": { seconds: 0.5, element: "alerts" }, mascot: { seconds: 0.5, element: "mascot" } };
+export const TRANSITION_MODULES = { "sponsor-ticker": { seconds: 0.25, max: 0.8, plain: true, element: "sponsors" }, "ticker-overlay": { seconds: 0.5, element: "banner" }, "alerts-overlay": { seconds: 0.5, element: "alerts" }, mascot: { seconds: 0.5, element: "mascot" } };
 
 /** The manifest of `id` with the transition settings and element options (re-applied in place, so running twice changes nothing). */
-export function withTransitions(manifest, { seconds, element }) {
+export function withTransitions(manifest, { seconds, element, ...look }) {
   const m = structuredClone(manifest);
   if (m.minCore.split(".")[1] < 6) m.minCore = "0.6.0"; // `rare`, `unit`, `step` need core 0.6.0
-  const mine = settingsBlock(seconds);
+  const mine = settingsBlock(seconds, look);
   const keep = m.settings.filter((s) => !mine.some((t) => t.key === s.key));
   const at = keep.findIndex((s) => s.key === "devMode");
   m.settings = at < 0 ? [...keep, ...mine] : [...keep.slice(0, at), ...mine, ...keep.slice(at)];
