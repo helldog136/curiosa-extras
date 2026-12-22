@@ -11,8 +11,8 @@
 - **FR : le fond de l'élément est sombre par défaut** (option « Fond » : sombre ou clair), un partenaire à 0 % n'est jamais envoyé à la page publique, et la « Durée du mouvement » du bandeau sponsors vaut 0,25 s par défaut (0,8 s au plus), sans ses deux aides tautologiques.
 - **EN: a "Length of the movement" you saved between 0.8 and 2 seconds is still used, but the settings form will ask for 0.8 or less the next time you save.**
 - **FR : une « Durée du mouvement » enregistrée entre 0,8 et 2 secondes reste utilisée, mais le formulaire demandera 0,8 ou moins à la prochaine sauvegarde.**
-- **EN: new assistant tool `premium_carousel_read`** (read only, granted by default): who comes round, how often, what each turn shows.
-- **FR : nouvel outil d'assistant `premium_carousel_read`** (lecture seule, accordé par défaut) : qui passe, à quelle fréquence, ce que montre chaque tour.
+- **EN: new assistant tool `premium_carousel_read`** (read only): who comes round, how often, what each turn shows.
+- **FR : nouvel outil d'assistant `premium_carousel_read`** (lecture seule) : qui passe, à quelle fréquence, ce que montre chaque tour.
 - **EN: Partnerships 2.8.2: the logo of a premium partner stays in sight in the edit window**, and when the Editors are refused a change of logo without the right to change a premium partner's name and logo, those two fields are shown as locked (Administration only) instead of being refused after saving.
 - **FR : Partenariats 2.8.2 : le logo d'un partenaire premium reste visible dans la fenêtre « Modifier »**, et quand la Rédaction se voit refuser un changement de logo, sans le droit de changer le nom et le logo d'un partenaire premium, ces deux champs sont montrés verrouillés (Administration seulement) au lieu d'être refusés après l'enregistrement.
 
