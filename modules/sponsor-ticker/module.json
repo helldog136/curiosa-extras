@@ -115,8 +115,8 @@
     {
       "topic": "partnership.partner",
       "label": {
-        "en": "Premium partners (old place, from the Partnerships module)",
-        "fr": "Partenaires premium (ancien emplacement, du module Partenariats)"
+        "en": "Premium partners (from Partnerships, while no sponsor card is)",
+        "fr": "Partenaires premium (de Partenariats, tant qu'aucune fiche ne l'est)"
       },
       "schema": [
         {
