@@ -4,7 +4,7 @@
 
 ### What changes for you
 
-- **The logo of a premium partner fits the plate whole, whatever its shape.** It was allowed 72 units of height while the plate leaves 70 once its padding is taken out, so a tall logo could run into the padding or past the edge of the plate. It is now scaled down to the room the plate leaves it, never cut, never stretched, never enlarged, and the padding of the plate is kept around it. The name written out when the image fails to load, the tagline, the command, the pace, the movement and the size of the frame are unchanged.
+- **The logo of a premium partner fits the plate whole, whatever its shape.** It was allowed 72 units of height while the plate leaves 70 once its padding is taken out, so a tall logo could run into the padding of the plate. It is now scaled down to the room the plate leaves it, never cut, never stretched, never enlarged, and the padding of the plate is kept around it. The name written out when the image fails to load, the tagline, the command, the pace, the movement and the size of the frame are unchanged.
 
 ### For developers
 
