@@ -5,7 +5,8 @@
     "en": "Sponsors",
     "fr": "Sponsors"
   },
-  "version": "1.3.0",
+  "version": "1.4.0",
+  "minCore": "0.63.0",
   "description": {
     "en": "Shows your sponsors and their promo codes on the site, with the mandatory partnership mention.",
     "fr": "Affiche vos sponsors et leurs codes promo sur le site, avec la mention de partenariat obligatoire."
@@ -69,6 +70,22 @@
         {
           "key": "logo",
           "type": "url"
+        },
+        {
+          "key": "tier",
+          "type": "string"
+        },
+        {
+          "key": "hook",
+          "type": "string"
+        },
+        {
+          "key": "command",
+          "type": "string"
+        },
+        {
+          "key": "share",
+          "type": "number"
         }
       ]
     }
@@ -83,8 +100,11 @@
     }
   ],
   "permissions": [
+    "admin",
+    "mcp",
     "pages",
     "slots",
+    "storage",
     "topics"
   ],
   "places": [
@@ -112,5 +132,111 @@
         "fr": "Affichée sur chaque page de sponsor et au-dessus de la liste. La réglementation sur la publicité l'exige : gardez-la claire."
       }
     }
-  ]
+  ],
+  "tabs": [
+    {
+      "id": "screen",
+      "label": {
+        "en": "On screen",
+        "fr": "À l'écran"
+      },
+      "panel": true
+    }
+  ],
+  "entryPanels": [
+    {
+      "id": "screen",
+      "for": {
+        "topic": "sponsor.card"
+      },
+      "title": {
+        "en": "On screen",
+        "fr": "À l'écran"
+      },
+      "help": {
+        "en": "Make this sponsor premium and write what it shows on your stream. This part saves on its own with its own button.",
+        "fr": "Rendez ce sponsor premium et écrivez ce qu'il montre sur votre stream. Cette partie s'enregistre toute seule avec son propre bouton."
+      }
+    }
+  ],
+  "rights": [
+    {
+      "id": "premium.edit",
+      "label": {
+        "en": "choose the premium sponsors and their on-screen text",
+        "fr": "choisir les sponsors premium et leur texte à l'écran"
+      },
+      "help": {
+        "en": "A premium sponsor is shown on your stream. Changing it changes what your audience sees.",
+        "fr": "Un sponsor premium est montré sur votre stream. Le changer modifie ce que votre public voit."
+      },
+      "default": {
+        "admin": true,
+        "editor": false
+      }
+    }
+  ],
+  "mcp": [
+    {
+      "name": "sponsor_premium_list",
+      "label": {
+        "en": "See the premium sponsors",
+        "fr": "Voir les sponsors premium"
+      },
+      "readOnly": true,
+      "description": "List the published sponsor cards with their premium level: tier, on-screen hook, chat command and share in percent (premium cards only). Use it before sponsor_premium_set.",
+      "right": "open",
+      "default": true,
+      "input": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "sponsor_premium_set",
+      "label": {
+        "en": "Set a premium sponsor",
+        "fr": "Régler un sponsor premium"
+      },
+      "description": "Make a sponsor card premium or not, and optionally set its on-screen hook (45 characters, one line), its chat command (empty = the bot's own) and its share in percent (0 to 100, premium only). The shares of the published premium cards always add up to 100: a new premium card takes an equal part, the others give in proportion, and a share you set takes the difference from the others. 0 keeps the card premium but never shown. A draft can be premium: it takes its part once published. Never changes the title, the picture or the text of the card. Level publish: the premium sponsors are what the audience sees on screen. Returns the current split.",
+      "default": false,
+      "level": "publish",
+      "right": "premium.edit",
+      "input": {
+        "type": "object",
+        "required": [
+          "id",
+          "premium"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "premium": {
+            "type": "boolean"
+          },
+          "hook": {
+            "type": "string",
+            "maxLength": 45
+          },
+          "command": {
+            "type": "string",
+            "maxLength": 31
+          },
+          "share": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          }
+        }
+      }
+    }
+  ],
+  "i18n": {
+    "fr": {
+      "mcp.sponsor_premium_set": "Rend une fiche de sponsor premium ou non, et règle au besoin son accroche à l'écran (45 caractères, une ligne), sa commande de chat (vide = celle du bot) et sa part en pourcents (0 à 100, premium seulement). Les parts des fiches premium publiées font toujours 100 : une nouvelle fiche premium prend une part égale, les autres cèdent au prorata, et la part que vous donnez prend la différence aux autres. 0 garde la fiche premium mais ne la montre jamais. Un brouillon peut être premium : il prend sa part à la publication. Ne change jamais le titre, l'image ni le texte de la fiche. Niveau publication : les sponsors premium sont ce que le public voit à l'écran. Renvoie la répartition actuelle.",
+      "mcp.sponsor_premium_list": "Liste les fiches de sponsors publiées avec leur niveau premium : niveau, accroche à l'écran, commande de chat et part en pourcents (fiches premium seulement). À lire avant sponsor_premium_set."
+    }
+  }
 }

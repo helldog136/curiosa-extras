@@ -6,6 +6,11 @@
 //   2. le sujet « sponsor.card » qui nourrit les overlays sponsors (aucun overlay n'est connu d'ici) ;
 //   3. la résolution du champ « Partenaire » : une référence vers une fiche du module Partenariats,
 //      dont on reprend le logo quand le sponsor n'a pas d'image.
+const v = new URL(import.meta.url).search; // the module version propagates to the neighbouring files (otherwise the old code would stay cached after an update)
+const { rows, published, isPremium, premiumSplit, takeOver } = await import(`./data.mjs${v}`);
+const { default: admin } = await import(`./admin.mjs${v}`);
+const { default: tools } = await import(`./tools.mjs${v}`);
+
 const disclosure = (ctx) => ctx.setting("disclosure") || ctx.t("disclosure");
 
 // Une seule ligne : un réglage multiligne ne doit pas sortir de la citation ni ouvrir un titre ou une liste.
@@ -23,14 +28,19 @@ export default {
 
   exports: {
     async "sponsor.card"(ctx, { limit }) {
-      const [entries, partners] = await Promise.all([
+      const [entries, partners, cards] = await Promise.all([
         ctx.api.entries.list({ limit }),
         // Peut échouer ou être vide (module Partenariats absent) : un sponsor reste affichable sans partenaire.
         ctx.api.topics.collect("partnership.partner", { limit: 200 }).catch(() => []),
+        rows(ctx),
       ]);
+      // (1.4.0) `tier`, `hook`, `command` and `share` for a PREMIUM card only; a card that is not premium is exactly what it was.
+      // The split is read on ALL the published cards, never on the slice a caller asked for; with no premium card there is nothing to read.
+      const split = cards.some(isPremium) ? premiumSplit(ctx, cards, new Set((await published(ctx)).map((e) => e.id))) : {};
       const site = ctx.api.siteUrl;
       return entries.map((e) => {
         const partner = partners.find((p) => p.id === e.fields.partner);
+        const card = cards.find((r) => r.data.entryId === e.id);
         return {
           id: e.id,
           name: e.title,
@@ -43,8 +53,18 @@ export default {
           tags: e.tags,
           // (1.3.0) The id of the linked partner card (module Partnerships), when there is one: lets an overlay look the partner up. Absent otherwise.
           ...(typeof e.fields.partner === "string" && e.fields.partner ? { partner: e.fields.partner } : {}),
+          ...(isPremium(card) ? { tier: "premium", hook: card.data.hook || undefined, command: card.data.command || undefined, share: split[e.id] } : {}),
         };
       });
     },
   },
+
+  // (1.4.0) Background: takes the premium partners of the Partnerships module over onto their sponsor card (once per partner, nothing overwritten), then gives back
+  // the share of a card that was unpublished or removed. Idempotent: the server may restart or miss a pass.
+  tasks: {
+    "premium-sync": { everyMinutes: 5, run: async (ctx) => { await takeOver(ctx); } },
+  },
+
+  ...admin, // adminPanel, adminActions, entryPanels
+  ...tools, // mcp
 };
