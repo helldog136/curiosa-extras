@@ -89,6 +89,28 @@
           "type": "number"
         }
       ]
+    },
+    {
+      "topic": "sponsor.card",
+      "label": {
+        "en": "Sponsor cards of every list (to match a premium partner to one card)",
+        "fr": "Fiches de sponsors de toutes les listes (pour rapprocher un partenaire premium d'une seule fiche)"
+      },
+      "schema": [
+        {
+          "key": "id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "key": "name",
+          "type": "string"
+        },
+        {
+          "key": "partner",
+          "type": "string"
+        }
+      ]
     }
   ],
   "provides": [
