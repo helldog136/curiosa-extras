@@ -7,7 +7,7 @@
 //   3. la résolution du champ « Partenaire » : une référence vers une fiche du module Partenariats,
 //      dont on reprend le logo quand le sponsor n'a pas d'image.
 const v = new URL(import.meta.url).search; // the module version propagates to the neighbouring files (otherwise the old code would stay cached after an update)
-const { rows, published, isPremium, premiumSplit, takeOver } = await import(`./data.mjs${v}`);
+const { rows, published, isPremium, premiumSplit, takeOver, takenCards } = await import(`./data.mjs${v}`);
 const { default: admin } = await import(`./admin.mjs${v}`);
 const { default: tools } = await import(`./tools.mjs${v}`);
 
@@ -37,6 +37,7 @@ export default {
       // (1.4.0) `tier`, `hook`, `command` and `share` for a PREMIUM card only; a card that is not premium is exactly what it was.
       // The split is read on ALL the published cards, never on the slice a caller asked for; with no premium card there is nothing to read.
       const split = cards.some(isPremium) ? premiumSplit(ctx, cards, new Set((await published(ctx)).map((e) => e.id))) : {};
+      const taken = await takenCards(ctx);   // the cards a premium partner was taken over onto: an overlay stops reading that partner file once its card stands for it
       const site = ctx.api.siteUrl;
       return entries.map((e) => {
         const partner = partners.find((p) => p.id === e.fields.partner);
@@ -53,6 +54,7 @@ export default {
           tags: e.tags,
           // (1.3.0) The id of the linked partner card (module Partnerships), when there is one: lets an overlay look the partner up. Absent otherwise.
           ...(typeof e.fields.partner === "string" && e.fields.partner ? { partner: e.fields.partner } : {}),
+          ...(taken.has(e.id) ? { taken: true } : {}),
           ...(isPremium(card) ? { tier: "premium", hook: card.data.hook || undefined, command: card.data.command || undefined, share: split[e.id] } : {}),
         };
       });
