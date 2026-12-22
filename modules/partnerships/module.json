@@ -6,7 +6,7 @@
     "en": "Partnerships (internal)",
     "fr": "Partenariats (interne)"
   },
-  "version": "2.8.2",
+  "version": "2.9.0",
   "menuGroup": "community",
   "description": {
     "en": "Your private partnership pipeline: brands you approach, status, follow-ups and journal. The people are linked from your address book. Has no public page.",
@@ -38,6 +38,21 @@
         "en": "Partners (for linking)",
         "fr": "Partenaires (pour s'y référer)"
       }
+    }
+  ],
+  "consumes": [
+    {
+      "topic": "sponsor.card",
+      "label": {
+        "en": "Sponsoring pages (to link a file to its page)",
+        "fr": "Fiches Sponsoring (pour relier un dossier à sa fiche)"
+      },
+      "schema": [
+        { "key": "id", "type": "string", "required": true },
+        { "key": "name", "type": "string", "required": true },
+        { "key": "partner", "type": "string" },
+        { "key": "tier", "type": "string" }
+      ]
     }
   ],
   "offers": [
@@ -330,7 +345,7 @@
     {
       "name": "partner_premium_set",
       "label": { "en": "Set a premium partner", "fr": "Régler un partenaire premium" },
-      "description": "Make a partnership file premium or not, and optionally set its on-screen hook (45 characters, one line), its chat command (empty = the bot's own) and its share in percent (0 to 100, premium only). The shares of the premium partners always add up to 100: a new premium partner takes an equal part, the others give in proportion, and a share you set takes the difference from the others. 0 keeps the partner premium but never shown. Level publish: the premium partners are what the audience sees on screen. Returns the current split.",
+      "description": "Make a partnership file premium or not, and optionally set its on-screen hook (45 characters, one line), its chat command (empty = the bot's own) and its share in percent (0 to 100, premium only). The shares of the premium partners always add up to 100: a new premium partner takes an equal part, the others give in proportion, and a share you set takes the difference from the others. 0 keeps the partner premium but never shown. Level publish: the premium partners are what the audience sees on screen. Returns the current split. This is the old place: the premium setting is now done on the Sponsoring page (module Sponsors).",
       "default": false,
       "level": "publish",
       "right": "premium.edit",
@@ -484,7 +499,7 @@
   ],
   "i18n": {
     "fr": {
-      "mcp.partner_premium_set": "Rend un dossier de partenariat premium ou non, et règle au besoin son accroche à l'écran (45 caractères, une ligne), sa commande de chat (vide = celle du bot) et sa part en pourcents (0 à 100, premium seulement). Les parts des partenaires premium font toujours 100 : un nouveau premium prend une part égale, les autres cèdent au prorata, et la part que vous donnez prend la différence aux autres. 0 garde le partenaire premium mais ne le montre jamais. Niveau publication : les partenaires premium sont ce que le public voit à l'écran. Renvoie la répartition actuelle."
+      "mcp.partner_premium_set": "Rend un dossier de partenariat premium ou non, et règle au besoin son accroche à l'écran (45 caractères, une ligne), sa commande de chat (vide = celle du bot) et sa part en pourcents (0 à 100, premium seulement). Les parts des partenaires premium font toujours 100 : un nouveau premium prend une part égale, les autres cèdent au prorata, et la part que vous donnez prend la différence aux autres. 0 garde le partenaire premium mais ne le montre jamais. Niveau publication : les partenaires premium sont ce que le public voit à l'écran. Renvoie la répartition actuelle. Ancien emplacement : le réglage premium se fait désormais sur la fiche Sponsoring (module Sponsors)."
     }
   }
 }
