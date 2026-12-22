@@ -17,6 +17,7 @@
   "main": "index.mjs",
   "type": "content",
   "instances": "multiple",
+  "mcpCategory": "partners",
   "content": {
     "display": "codes",
     "clickAction": "detail",
