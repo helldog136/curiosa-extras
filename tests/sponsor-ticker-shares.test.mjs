@@ -444,7 +444,7 @@ test("applyChanges: several changes in order (locks, then shares, then equalize)
 test("manifest: 1.8.0, valid, minCore 0.57.0 (the admin field), a placed section and a tab named like the section, EN and FR in exact parity", () => {
   const r = parseManifest(manifest);
   assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.deepEqual([manifest.version, manifest.minCore], ["1.9.0", "0.57.0"]);
+  assert.deepEqual([manifest.version, manifest.minCore], ["1.9.1", "0.57.0"]);
   for (const p of ["admin", "mcp", "storage"]) assert.ok(manifest.permissions.includes(p), p);
   const tab = manifest.tabs.find((t) => t.id === "frequency"), place = manifest.places.find((p) => p.id === "frequency");
   assert.deepEqual([tab.label.en, tab.label.fr, tab.panel], ["Appearance frequency", "Fréquence d'apparition", true]);

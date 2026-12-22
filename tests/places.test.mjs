@@ -81,7 +81,7 @@ const ROLLOUT = {
   "reddit": ["1.3.1", { main: "networks.accounts", stats: "networks.stats" }],
   "snapchat": ["1.2.1", { main: "networks.accounts" }],
   "soundcloud": ["1.2.1", { main: "networks.accounts" }],
-  "sponsor-ticker": ["1.9.0", { main: "obs.overlays.sponsors", frequency: "obs.overlays.sponsors" }],
+  "sponsor-ticker": ["1.9.1", { main: "obs.overlays.sponsors", frequency: "obs.overlays.sponsors" }],
   "sponsors": ["1.3.0", { sponsors: "community.partners.sponsors" }],
   "spotify": ["1.2.0", { main: "networks.accounts" }],
   "steam": ["1.2.1", { main: "networks.accounts" }],

@@ -166,10 +166,11 @@ html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-famil
 .pm-panel{border:1px solid var(--ov-border,transparent);color:var(--pm-fg);display:flex;align-items:center;justify-content:center;padding:calc(8*${u}) calc(12*${u});overflow:hidden;opacity:0;transition:opacity var(--pm-ms) var(--pm-ease)}
 .pm-on .pm-plate,.pm-on .pm-panel{opacity:1}
 .pm-view{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
-.pm-page{box-sizing:border-box;width:100%;max-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;opacity:0;transform:translateY(var(--pm-dy));transition:opacity var(--pm-ms) var(--pm-ease),transform var(--pm-ms) var(--pm-ease);will-change:opacity,transform}
+.pm-page{box-sizing:border-box;width:100%;height:100%;max-height:100%;display:flex;align-items:center;justify-content:center;text-align:center;opacity:0;transform:translateY(var(--pm-dy));transition:opacity var(--pm-ms) var(--pm-ease),transform var(--pm-ms) var(--pm-ease);will-change:opacity,transform}
 .pm-page.pm-in{opacity:1;transform:none}
 .pm-page.pm-out{opacity:0;transform:translateY(calc(var(--pm-dy)*-1))}
-.pm-logo{display:block;max-width:100%;max-height:calc(72*${u});object-fit:contain}
+/* The logo always fits whole in the room the panel leaves it (its padding and border are taken out): the page has a definite height, so the percentages are real. 72 units is only the cap on a roomy frame. */
+.pm-logo{display:block;min-width:0;min-height:0;max-width:100%;max-height:min(100%,calc(72*${u}));object-fit:contain}
 .pm-name,.pm-hook,.pm-cmd{display:block;max-width:100%;overflow-wrap:anywhere;line-height:1.12;text-shadow:0 1px 3px rgba(0,0,0,.35)}
 .pm-name{font-size:var(--ov-text-lg,40px);font-weight:700}
 .pm-hook{font-size:var(--ov-text-xs,24px)}
