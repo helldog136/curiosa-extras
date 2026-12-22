@@ -54,7 +54,8 @@ export function durations(settings = {}, rhythm = "normal") {
  * Source: the sponsor cards when AT LEAST ONE carries `tier` "premium" (Partnerships is then ignored, never mixed); otherwise the premium partner files (the fallback of one version).
  * Each item says where it comes from (`source`: "sponsoring" or "partnerships") and where its command comes from (`commandFrom`: "card", "partner" or "bot").
  */
-export function premiumItems({ partners = [], cards = [], commands = [] } = {}) {
+export function premiumItems(input) {
+  const { partners = [], cards = [], commands = [] } = input && typeof input === "object" ? input : {};
   const cardList = Array.isArray(cards) ? cards.filter((c) => c && typeof c === "object") : [];
   const byCard = new Map();
   for (const c of Array.isArray(commands) ? commands : []) if (c && typeof c.sponsorId === "string" && !byCard.has(c.sponsorId)) { const n = cleanCommand(c.name); if (n) byCard.set(c.sponsorId, n); }
