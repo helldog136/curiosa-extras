@@ -4,6 +4,37 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.133.0 — 2026-12-22
+
+*In short: premium partners. Partnerships can mark a partner as premium, give it a tagline and a chat command and share the screen time between premium partners, and Sponsor ticker gets a new overlay element "Premium partners" that shows them one after the other. Nothing appears on stream until you add the element to an overlay page.*
+
+### Improvements
+
+- **A "Premium" switch on each partner line in Partnerships.** Premium partners come first in the list and a "Premium" filter keeps only them. Only the Administration can change the switch; the Editors see a written "Premium" pill.
+- **A new window "On screen" in the line menu.** Write a tagline (45 characters at most) and, if you want, a chat command (empty: the bot's own). With two premium partners or more, the same window sets the share of each one.
+- **The shares of the premium partners always add up to 100 %.** A new premium partner takes an equal part and the others give in proportion; one that leaves gives its part back. 0 % keeps a partner premium without showing it. A partner that is not premium has no share.
+- **New right "choose the premium partners and their on-screen text"** (Administration yes, Editors no). The name and the logo of a premium partner need it, because they go to your stream; an error under the field says who can help. The rest of the file stays open to the Editors. In the edit window, the logo of a premium partner stays in sight, and the two locked fields are shown as locked instead of being refused after saving.
+- **The assistant can set a premium partner** with the new tool "Set a premium partner", not granted by default. It cannot change the name or the logo of a premium partner, and the list of partners can be limited to premium ones.
+- **The chat command of a sponsor can be read by other modules** (new topic `sponsor.command` of the Twitch bot): only commands that are on now. The reply text and the settings of the command stay private.
+- **New overlay element "Premium partners".** Each premium partner takes a turn of its logo, its tagline, then its chat command; an empty page is skipped. Its share sets how often it comes round, never how long it stays. No premium partner: nothing on screen, and a partner at 0 % is never sent to the public page. Options: pace, how a page arrives, a single pulse of the command, logo alone without a tagline, and a dark plate by default (or light). The seconds per page are under "More options".
+- **The "Length of the movement" of the sponsor banner is now 0.25 s by default, 0.8 s at most.** A value you saved between 0.8 and 2 seconds is still used, but the settings form will ask for 0.8 or less the next time you save.
+- **New assistant tool "premium_carousel_read"** (read only, granted by default): who comes round, how often, what each turn shows.
+
+### Known limits
+
+- In the partner table, a click on the "Premium" column header does not sort: premium first is the order of the rows.
+- The "On screen" window has no preview of the frame and no character counter for the tagline.
+- The motion tests of the new element run in Chromium; the CI installs none, so they are skipped there and were measured on a machine that has it.
+
+### For developers
+
+- `partnerships` 2.7.2 → 2.8.2, `sponsors` 1.2.0 → 1.3.0, `twitch-bot` 1.29.2 → 1.30.0, `sponsor-ticker` 1.8.2 → 1.9.0. `minCore` unchanged: 0.63.0 (`partnerships`, `twitch-bot`), 0.57.0 (`sponsor-ticker`). No migration.
+- `partnerships`: optional fields `tier`, `hook`, `command`, `share`; the `partnership.partner` topic adds them for a premium partner only; right `premium.edit`; tool `partner_premium_set`, filter `tier` on the partner list.
+- `sponsors`: `sponsor.card` gains an optional `partner`. `twitch-bot`: topic `sponsor.command` `{ sponsorId, name }` (`sponsorCommand.mjs`).
+- `sponsor-ticker`: `premium.mjs`, element `premium`, routes `premium` and `premium/data`.
+- Details: `docs/changelog-parts/partnerships-premium.md`, `partnerships-premium-rights.md`, `sponsors-bot-command-topic.md`, `sponsor-ticker-premium.md`.
+- `catalogue/index.json` (81 modules) and `catalogue/beta-index.json` are pinned on `v1.133.0`. `shop`, `shop-settle-invoice` and `shop-settle-paylink` stay in `catalogue/unpublished.json`; `payment-sumup` and `payment-mollie` stay in beta.
+
 ## 1.132.0 — 2026-12-21
 
 *In short: the assistant can put a contact card in categories and find a person by account, and a few texts in Audience, Stream story and the Twitch bot no longer say "this tab". Nothing changes in what the assistant can do on a site that gives it no access to Contacts.*
