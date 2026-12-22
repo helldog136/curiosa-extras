@@ -489,3 +489,12 @@ test("takeover with two instances: a card that is the only one of its name on th
   assert.equal(await cardRow(two, "f1"), undefined);
   assert.doesNotMatch(find(await panel(two), "markdown").map((x) => x.text).join("\n"), /Etoile Nord/);
 });
+
+test("sponsor.card: `taken` marks the card a premium partner was taken over onto, even when the card is not premium any more; a card never taken over has none", async () => {
+  const ctx = setup({ entries: [card("e1", "Etoile Nord"), card("e2", "lune_douce")], topics: { "partnership.partner": [partner("p1", "Etoile Nord")] } });
+  assert.equal((await cards(ctx)).some((c) => "taken" in c), false, "nothing before the takeover");
+  await run(ctx);
+  await toggle(ctx, "e1", false);
+  const out = await cards(ctx);
+  assert.deepEqual([out.find((c) => c.id === "e1").taken, out.find((c) => c.id === "e1").tier, out.find((c) => c.id === "e2").taken], [true, undefined, undefined]);
+});

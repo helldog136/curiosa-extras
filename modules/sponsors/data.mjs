@@ -192,6 +192,10 @@ const allCards = async (ctx) => { try { return await ctx.api.topics.collect("spo
 export async function takenOver(ctx) {
   return new Set((await ctx.api.store.list(TAKEOVER, { limit: LIST_MAX })).map((r) => r.data?.partnerId).filter((x) => typeof x === "string"));
 }
+/** The ids of the cards a premium partner was taken over onto (the takeover is done for them, whatever their level is now). */
+export async function takenCards(ctx) {
+  return new Set((await ctx.api.store.list(TAKEOVER, { limit: LIST_MAX })).map((r) => r.data?.entryId).filter((x) => typeof x === "string"));
+}
 /** The premium partners nobody could be matched to a card for, for the admin. Pure read. */
 export async function pendingPartners(ctx) {
   const [partners, pub, done, all] = await Promise.all([partnersOf(ctx), published(ctx), takenOver(ctx), allCards(ctx)]);
