@@ -25,10 +25,10 @@ const data = async (ctx, q = "") => (await tk.routes["premium/data"](new Request
 
 /* ───────────── manifest: what is consumed (exact), the element, the settings, the tool ───────────── */
 
-test("manifest: 1.9.0, valid, no new core needed, the three topics read with their exact schemas", () => {
+test("manifest: 1.9.1, valid, no new core needed, the three topics read with their exact schemas", () => {
   const r = parseManifest(manifest);
   assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.deepEqual([manifest.version, manifest.minCore], ["1.9.0", "0.57.0"]);
+  assert.deepEqual([manifest.version, manifest.minCore], ["1.9.1", "0.57.0"]);
   const schema = (t) => manifest.consumes.find((c) => c.topic === t)?.schema?.map((f) => `${f.key}:${f.type}${f.required ? "!" : ""}`);
   assert.deepEqual(schema("partnership.partner"), ["id:string!", "title:string!", "tier:string!", "logo:string", "hook:string", "command:string", "share:number"]);
   assert.deepEqual(schema("sponsor.command"), ["sponsorId:string!", "name:string!"]);
