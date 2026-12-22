@@ -154,22 +154,32 @@ export function saveOnScreen(ctx, entryId, { hook, command, split }) {
 // nothing is copied and the partner is reported in the admin. A card that already has a row is never overwritten.
 const fold = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 
-/** What the takeover would do: `{ copy: [{ partner, entry }], pending: [partner] }`. Pure. `done` = ids of the partners already taken over. */
-export function planTakeover(partners, entries, done) {
+/**
+ * What the takeover would do: `{ copy: [{ partner, entry }], pending: [partner] }`. Pure. `done` = ids of the partners already taken over.
+ * `entries` = the published cards of THIS instance; `all` = the published cards of EVERY sponsors instance of the site (`{ id, name, partner }`, own cards included):
+ * the match must be unique on the whole site, so two instances that hold a card of the same name never both take the partner over. Only the instance that owns the matched card copies it;
+ * a partner matched to a card of another instance is neither copied nor reported here (that instance does it).
+ */
+export function planTakeover(partners, entries, done, all) {
+  const own = new Set(entries.map((e) => e.id));
+  const cards = new Map(entries.map((e) => [e.id, { id: e.id, name: e.title, partner: e.fields?.partner }]));
+  for (const c of Array.isArray(all) ? all : []) if (c && typeof c.id === "string" && !cards.has(c.id)) cards.set(c.id, { id: c.id, name: c.name, partner: c.partner });
+  const pool = [...cards.values()];
   const todo = partners.filter((p) => p && p.tier === "premium" && typeof p.id === "string" && !done.has(p.id));
   const match = new Map();
   for (const p of todo) {
-    const byLink = entries.filter((e) => e.fields?.partner === p.id);
+    const byLink = pool.filter((c) => c.partner === p.id);
     const name = fold(p.title);
-    const found = byLink.length ? byLink : name ? entries.filter((e) => fold(e.title) === name) : [];
+    const found = byLink.length ? byLink : name ? pool.filter((c) => fold(c.name) === name) : [];
     match.set(p.id, found.length === 1 ? found[0] : null);
   }
   const claims = new Map();
-  for (const e of match.values()) if (e) claims.set(e.id, (claims.get(e.id) ?? 0) + 1);
+  for (const c of match.values()) if (c) claims.set(c.id, (claims.get(c.id) ?? 0) + 1);
   const copy = [], pending = [];
   for (const p of todo) {
-    const e = match.get(p.id);
-    if (e && claims.get(e.id) === 1) copy.push({ partner: p, entry: e }); else pending.push(p);
+    const c = match.get(p.id);
+    if (!c || claims.get(c.id) !== 1) pending.push(p);
+    else if (own.has(c.id)) copy.push({ partner: p, entry: entries.find((e) => e.id === c.id) });
   }
   return { copy, pending };
 }
@@ -177,20 +187,22 @@ export function planTakeover(partners, entries, done) {
 const partnersOf = async (ctx) => {
   try { return await ctx.api.topics.collect("partnership.partner", { limit: 200 }); } catch { return []; }
 };
+/** The published cards of every sponsors instance (the topic of the cards), for the unique match across instances. Never throws. */
+const allCards = async (ctx) => { try { return await ctx.api.topics.collect("sponsor.card", { limit: 500 }); } catch { return []; } };
 export async function takenOver(ctx) {
   return new Set((await ctx.api.store.list(TAKEOVER, { limit: LIST_MAX })).map((r) => r.data?.partnerId).filter((x) => typeof x === "string"));
 }
 /** The premium partners nobody could be matched to a card for, for the admin. Pure read. */
 export async function pendingPartners(ctx) {
-  const [partners, pub, done] = await Promise.all([partnersOf(ctx), published(ctx), takenOver(ctx)]);
-  return planTakeover(partners, pub, done).pending;
+  const [partners, pub, done, all] = await Promise.all([partnersOf(ctx), published(ctx), takenOver(ctx), allCards(ctx)]);
+  return planTakeover(partners, pub, done, all).pending;
 }
 
 /** Runs the takeover (idempotent: a partner already taken over is skipped, an existing row is kept) and brings the shares back to 100. */
 export function takeOver(ctx) {
   return serial(async () => {
-    const [partners, pub, done] = await Promise.all([partnersOf(ctx), published(ctx), takenOver(ctx)]);
-    const { copy, pending } = planTakeover(partners, pub, done);
+    const [partners, pub, done, all] = await Promise.all([partnersOf(ctx), published(ctx), takenOver(ctx), allCards(ctx)]);
+    const { copy, pending } = planTakeover(partners, pub, done, all);
     const rowList = await rows(ctx);
     for (const { partner, entry } of copy) {
       if (!rowList.some((r) => r.data.entryId === entry.id)) {

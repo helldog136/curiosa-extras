@@ -468,3 +468,24 @@ test("takeover: without the Partnerships module (no topic) nothing happens, and 
   assert.equal((await ctx.api.store.list("cards")).length, 0);
   assert.equal(find(await panel(ctx), "links").length, 0);
 });
+
+// ── Two sponsors instances: one takeover per partner for the whole site (C-443-1) ──────────────
+const topicCard = (c) => ({ id: c.id, name: c.title, partner: c.fields?.partner });
+test("takeover with two instances: two cards of the same name on the site copy nothing in either instance, and both report the partner", async () => {
+  const a = card("e1", "Etoile Nord"), b = card("f1", "Etoile Nord");
+  const topics = { "partnership.partner": [partner("p1", "Etoile Nord")], "sponsor.card": [topicCard(a), topicCard(b)] };
+  const one = setup({ key: "sponsors", entries: [a], topics }), two = setup({ key: "sponsors-2", entries: [b], topics });
+  await run(one); await run(two);
+  assert.equal(await cardRow(one, "e1"), undefined);
+  assert.equal(await cardRow(two, "f1"), undefined);
+  for (const ctx of [one, two]) assert.match(find(await panel(ctx), "markdown").map((x) => x.text).join("\n"), /Etoile Nord/);
+});
+test("takeover with two instances: a card that is the only one of its name on the site is taken over by ITS instance only, the other instance copies and reports nothing", async () => {
+  const a = card("e1", "Etoile Nord"), b = card("f1", "lune_douce");
+  const topics = { "partnership.partner": [partner("p1", "Etoile Nord")], "sponsor.card": [topicCard(a), topicCard(b)] };
+  const one = setup({ key: "sponsors", entries: [a], topics }), two = setup({ key: "sponsors-2", entries: [b], topics });
+  await run(two); await run(one); await run(two); await run(one);
+  assert.equal((await cardRow(one, "e1")).tier, "premium");
+  assert.equal(await cardRow(two, "f1"), undefined);
+  assert.doesNotMatch(find(await panel(two), "markdown").map((x) => x.text).join("\n"), /Etoile Nord/);
+});
