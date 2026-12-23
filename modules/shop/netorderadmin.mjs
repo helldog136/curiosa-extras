@@ -1,14 +1,15 @@
-// Shop (beta): the NETWORK ORDERS screen, a section « Orders between shops » of the main page, under the customer orders (the module has its three tabs already:
-// kit tabs.reasonable). Only for the right `network.orders`, and only once there is a network order: for the others nothing is drawn. The rules are in netorder.mjs.
+// Shop (beta): the NETWORK ORDERS screens. TWO tables, one per schema (R30, T-088 T4-3): the section « Orders placed with workshops » of the main page, under the customer
+// orders (the shop that sells), and the table « Orders to make » of the tab Workshop (the workshop; `ordersToMake`, in netorderadmin.workshop.mjs). Only for the right
+// `network.orders`, and only once there is a network order to show: for the others nothing is drawn. The rules are in netorder.mjs.
 // « To do by you » (`todoBlocks`, at the top of the main page, N8): what THIS shop must do now, one line and one button each, each fact once: the refunds after a
 // refusal (a warning with what happened, the workshop's idea and the way to the existing refund window: nothing is refunded by itself), the designs to answer
 // (the workshop) and the designs sent back (the shop that sells: a change asked, a refusal), the orders to accept or to ship, the messages to answer.
 // What the section shows, top to bottom:
 //  - its heading;
-//  - ONE table of the network orders, both ways (R30): what, which shop, a state pill; the direction column only while both directions are in the list (R14). Live
-//    search, a filter on the state, 50 a page. « Open » opens the window of the row: on the workshop, accept (one click: the design was validated before the sale),
-//    « Shipped » (tracking), « Delivered », or keep the details for a dispute. On the shop that sells, the payment page while a payment is due, otherwise the
-//    customer order's own window (where it is followed). The menu: refuse (a window with a reason and at least one idea), and the visual.
+//  - ONE table of the orders this shop placed with workshops: what, which shop, a state pill. Live search, a filter on the state, 50 a page. ONE button, « Linked
+//    order »: the payment page while a payment is due, otherwise the customer order's own window (where it is followed). When orders wait to be made, one line says how
+//    many and leads to the tab Workshop (R25), where « Open » is accept (one click: the design was validated before the sale), « Shipped » (tracking), « Delivered »,
+//    or keeping the details for a dispute; the menu: refuse (a window with a reason and at least one idea), and the visual.
 // Never on a screen: a quote, a key, a token, the other shop's routes. The other shop's text (name, ideas, tracking) goes through the core's escaping or is cleaned here.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const L = await import(`./lib.mjs${v}`);
