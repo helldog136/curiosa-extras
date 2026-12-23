@@ -162,9 +162,9 @@ export default {
       if (a) return { text: t("articlePublished"), badge: "ok", href: articleHref(a), title: a.title };
       return p.data.status === "publie" ? { text: t("articleMissing"), badge: "warn" } : "";
     };
-    // The premium column: a written pill (form + word) for the premium files only, which leads to the Sponsoring page (or to its creation); nothing on the others (R14, R37).
+    // The premium column: a written pill (form + word) for the premium files only, (the link to the Sponsoring page is on the partner page: the core draws no link on a pill); nothing on the others (R14, R37).
     const hasPremium = sorted.some(premiumOf);
-    const premiumCell = (p) => (premiumOf(p) ? { text: t("premium"), badge: "accent", href: sponsorHref(p), title: t(cardOf(p) ? "sponsorOpen" : "sponsorCreate") } : "");
+    const premiumCell = (p) => (premiumOf(p) ? { text: t("premium"), badge: "accent" } : "");
     const premiumAt = 2; // column index, after the brand and the status
     blocks.push(
       ...notices,

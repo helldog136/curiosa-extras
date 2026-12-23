@@ -208,34 +208,35 @@ test("2.9.0 table: a file is premium by itself OR when its linked Sponsoring pag
   assert.equal((await tableOf(own)).rows[0][2].text, "Premium", "the page does not stand for the file yet: the file's own level counts");
 });
 
-test("2.9.0 link: the pill and the partner page lead to the Sponsoring page, or to its creation when the file has none (R25, R30)", async () => {
+test("2.9.0 link: the partner page leads to the Sponsoring page, or to its creation when the file has none; the pill is a pill, without a link of its own (R25, R30)", async () => {
   const ctx = setup();
   const [a, b] = [await add(ctx, "etoile_nord"), await add(ctx, "lune_douce")];
   await toggle(ctx, b, true);
   withCards(ctx, [SPONSOR_CARD("e1", a, "premium")]);
   const t = await tableOf(ctx);
   const cell = (brand) => t.rows.find((r) => r[0] === brand)[2];
-  assert.deepEqual([cell("etoile_nord").href, cell("etoile_nord").title], ["/admin/entries/e1", "Open the Sponsoring page →"]);
-  assert.deepEqual([cell("lune_douce").href, cell("lune_douce").title], ["/admin/entries/new?c=sponsoring", "Create the Sponsoring page →"], "premium on the file, no page yet");
+  assert.deepEqual([cell("etoile_nord").text, cell("etoile_nord").href, cell("etoile_nord").title], ["Premium", undefined, undefined], "a pill: the core draws no link on it");
+  assert.equal(cell("lune_douce").text, "Premium", "premium on the file, no page yet");
   const links = (blocks) => find(blocks, "links").flatMap((l) => l.items).map((i) => [i.label, i.href]);
   assert.deepEqual(links(await panel(ctx, { partner: a })).filter((x) => /Sponsoring/.test(x[0])), [["Open the Sponsoring page →", "/admin/entries/e1"]]);
   assert.deepEqual(links(await panel(ctx, { partner: b })).filter((x) => /Sponsoring/.test(x[0])), [["Create the Sponsoring page →", "/admin/entries/new?c=sponsoring"]]);
   const fr = withCards(setup({ locale: "fr" }), []);
   assert.deepEqual(links(await panel(fr, { partner: await add(fr, "Camille") })).filter((x) => /Sponsoring/.test(x[0])), [["Créer la fiche Sponsoring →", "/admin/entries/new?c=sponsoring"]]);
-  // Without the Sponsors module: no link to invent, the pill stays.
+  // Without the Sponsors module: no link to invent on the partner page, the pill stays.
   const alone = withCards(setup(), [], []);
   const id = await add(alone, "etoile_nord"); await toggle(alone, id, true);
-  assert.equal((await tableOf(alone)).rows[0][2].href, undefined);
+  assert.equal((await tableOf(alone)).rows[0][2].text, "Premium");
+  assert.deepEqual(links(await panel(alone, { partner: id })).filter((x) => /Sponsoring/.test(x[0])), []);
 });
 
-test("2.9.0 a page taken over by name has no link field: the pill and the button still find it; two pages of that name find none", async () => {
+test("2.9.0 a page taken over by name has no link field: the pill shows and the button finds it; two pages of that name find none", async () => {
   const ctx = setup();
   const a = await add(ctx, "Etoile Nord");
   await toggle(ctx, a, true);
   const named = { id: "e7", name: "  ÉTOILE   nord ", tier: "premium", share: 100 };
   withCards(ctx, [named]);
   const cell = (await tableOf(ctx)).rows[0][2];
-  assert.deepEqual([cell.text, cell.href, cell.title], ["Premium", "/admin/entries/e7", "Open the Sponsoring page →"]);
+  assert.equal(cell.text, "Premium");
   const links = (blocks) => find(blocks, "links").flatMap((l) => l.items).map((i) => [i.label, i.href]).filter((x) => /Sponsoring/.test(x[0]));
   assert.deepEqual(links(await panel(ctx, { partner: a })), [["Open the Sponsoring page →", "/admin/entries/e7"]]);
   // A non premium page found by name: the file is not premium through it, and the button says Open.
@@ -245,7 +246,7 @@ test("2.9.0 a page taken over by name has no link field: the pill and the button
   assert.deepEqual(links(await panel(quiet, { partner: b })), [["Open the Sponsoring page →", "/admin/entries/e8"]]);
   // Two pages of the same name: unique match fails, so "Create".
   withCards(ctx, [named, { id: "e9", name: "Etoile Nord" }]);
-  assert.equal((await tableOf(ctx)).rows[0][2].href, "/admin/entries/new?c=sponsoring");
+  assert.deepEqual(links(await panel(ctx, { partner: a })), [["Create the Sponsoring page →", "/admin/entries/new?c=sponsoring"]]);
 });
 
 test("2.9.0 the same page for every role: the pill and the link need no right, the data stays protected by premium.edit", async () => {
