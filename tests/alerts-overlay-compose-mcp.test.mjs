@@ -160,8 +160,8 @@ test("render kit, copy, remove: a page for the assistant's browser on the site's
   assert.equal((await tools.composition_remove(ctx, { place: "event:raid", src: PIC2 })).removed, false);
 });
 
-test("a core without preview support: clear words, nothing breaks", async () => {
-  if (!PREVIEW) return;
+test("a core without preview support: clear words, nothing breaks", async (t) => {
+  if (!PREVIEW) return t.skip("the core under test has no preview");
   const ctx = fakeCtx({ key: "old2", locale: "en", messages: en, permissions: manifest.permissions });
   const { features, ...kit } = ctx.overlay;
   ctx.overlay = { ...kit, features: ["video"] };
