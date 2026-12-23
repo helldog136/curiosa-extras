@@ -96,23 +96,17 @@ test("saving a code: bounds are checked, a code exists once whatever its case, 1
   assert.deepEqual(await err({ minOrderCents: -5 }), { minOrderCents: "minOrder" });
 });
 
-test("a code with limited uses is refused until the site says it runs on one server; a code with no limit never needs it", async () => {
+test("a code with limited uses is accepted, turned on and applied without any one-server setting; the refusal reason \"single_server\" is gone", async () => {
   const ctx = mk({ settings: {} });
-  const limited = [{ maxUses: 10 }, { perPerson: true }];
-  for (const over of limited) assert.deepEqual((await Promo.savePromo(ctx, null, { code: "LIMITED1", kind: "percent", valueBp: 1000, ...over })).errors, { enabled: "single_server" });
-  assert.ok((await Promo.savePromo(ctx, null, { code: "FREE10", kind: "percent", valueBp: 1000 })).ok, "no limit: always allowed");
-  const off = await Promo.savePromo(ctx, null, { code: "LIMITED1", kind: "percent", valueBp: 1000, maxUses: 10, enabled: false });
+  for (const [i, over] of [{ maxUses: 10 }, { perPerson: true }].entries()) assert.equal((await Promo.savePromo(ctx, null, { code: `LIMITED${i}`, kind: "percent", valueBp: 1000, ...over })).ok, true);
+  const off = await Promo.savePromo(ctx, null, { code: "LIMITED9", kind: "percent", valueBp: 1000, maxUses: 10, enabled: false });
   assert.ok(off.ok, "it can be written turned off");
-  assert.deepEqual(await Promo.setEnabled(ctx, off.id, true), { ok: false, reason: "single_server" });
-  assert.match(Promo.refusalMessage(ctx, "single_server"), /needs the setting “This site runs on one server”/);
-  const on = mk({ settings: { singleServer: true }, store: ctx.api.store });
-  assert.deepEqual(await Promo.setEnabled(on, off.id, true), { ok: true });
-  // The setting turned off afterwards: the code is not applied (the same one answer), and the journal says why.
+  assert.deepEqual(await Promo.setEnabled(ctx, off.id, true), { ok: true });
   const token = await cartWith(ctx, [{ product: await product(ctx), qty: 1 }]);
-  const r = await C.applyPromo(ctx, token, "limited1", { ip: "ip1" });
-  assert.deepEqual([r.ok, r.reason, r.detail], [false, "promo", "single_server"]);
-  assert.ok(logged(ctx).includes("shop.promo.oneserver"));
-  assert.equal((await C.applyPromo(ctx, token, "free10", { ip: "ip1" })).ok, true);
+  const r = await C.applyPromo(ctx, token, "limited9", { ip: "ip1" });
+  assert.equal(r.ok, true, "applied with the setting off");
+  assert.equal(logged(ctx).includes("shop.promo.oneserver"), false);
+  assert.equal(Promo.refusalMessage, undefined, "no sentence about a server is left in the engine");
 });
 
 test("the setting is a simple yes/no, off by default, in both languages, and no tool for an AI assistant is declared", () => {

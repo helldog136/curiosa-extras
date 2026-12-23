@@ -108,7 +108,7 @@ test("the list: what tells the codes apart, a switch with no state word, the exc
   const fr20 = ft.rows.find((r) => cellText(r[0]) === "SUMMER20");
   assert.equal(spaces(cellText(fr20[1])), "−20 %"); assert.equal(fr20[4].switch.note, "En pause"); assert.match(spaces(fr20[2]), /^1.24 déc\. 2026$/);
 });
-test("the status says used up and not started, and a limited code says it is not applied when the site is not declared to run on one server", async () => {
+test("the status says used up and not started; a limited code is applied whatever the one-server setting says", async () => {
   const ctx = mk();
   assert.ok((await save(ctx, { code: "ONE", maxUses: "1" })).ok);
   assert.ok((await save(ctx, { code: "TWO", perPerson: "on" })).ok);
@@ -118,7 +118,7 @@ test("the status says used up and not started, and a limited code says it is not
   const status = async (c) => Object.fromEntries(tableOf(await panel(c)).rows.map((r) => [cellText(r[0]), r[4].switch.note]));
   assert.deepEqual(await status(ctx), { ONE: "Used up", TWO: undefined, LATER: "Upcoming" });
   const off = mk({ store: ctx.api.store, settings: {} });
-  assert.deepEqual(await status(off), { ONE: "Used up", TWO: "Not applied", LATER: "Upcoming" }, "the setting is turned off afterwards: the code that needs it says it is not applied");
+  assert.deepEqual(await status(off), { ONE: "Used up", TWO: undefined, LATER: "Upcoming" }, "the setting is off: a limited code is applied all the same (its count is kept by compare-and-set)");
 });
 
 // ── The window ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -223,32 +223,20 @@ test("a code at 100 % needs the box ticked in the window, and the box is the fie
   assert.match(en.promoConfirmFullHelp, /total of 0 is refused at the checkout/, "the box says what a total of 0 does");
   assert.match(fr.promoConfirmFullHelp, /refusé à la caisse/);
 });
-test("a limited code needs the one-server setting: the refusal is under the limit field and says where to turn it on; the banner offers the setting", async () => {
+test("a limited code needs no setting: no refusal, no banner, no help about a server, whatever the one-server setting says", async () => {
   const off = mk({ settings: {} });
-  const r1 = await save(off, { maxUses: "5" });
-  assert.deepEqual(r1.errors, { maxUses: "Turn on the setting “This site runs on one server” in the Settings tab, or remove this limit." });
-  const r2 = await save(off, { perPerson: "on" });
-  assert.deepEqual(Object.keys(r2.errors), ["perPerson"]);
-  assert.equal(rowsOf(off).length, 0);
-  assert.ok((await save(off, { code: "OPEN" })).ok, "a code with no limit works everywhere");
+  assert.ok((await save(off, { code: "FIVE", maxUses: "5" })).ok);
+  assert.ok((await save(off, { code: "PERSON", perPerson: "on" })).ok);
+  assert.equal(rowsOf(off).length, 2);
   const f = formOf(await panel(off, { tab: "promos", promo: "new" }));
-  assert.equal(f.fields.find((x) => x.name === "maxUses").help, "Needs “This site runs on one server”, which is off.", "the state is shown, not an instruction that may not apply");
-  assert.match(f.fields.find((x) => x.name === "perPerson").help, /^Needs “This site runs on one server”, which is off\. Counted by e-mail address/);
-  assert.equal(inTab(await panel(off)).some((b) => b.type === "banner"), false, "no banner while no code is limited");
-  const on = mk({ store: off.api.store });
-  assert.ok((await save(on, { code: "FIVE", maxUses: "5" })).ok);
-  assert.equal(formOf(await panel(on, { tab: "promos", promo: "new" })).fields.find((x) => x.name === "maxUses").help, "Empty: unlimited.");
-  assert.equal(inTab(await panel(on)).some((b) => b.type === "banner"), false, "the setting is on: nothing to say");
-  const back = mk({ store: off.api.store, settings: {} });
-  const banner = inTab(await panel(back)).find((b) => b.type === "banner");
-  assert.deepEqual([banner.text, banner.href, banner.tone], ["Codes with limited uses are not applied: the setting “This site runs on one server” is off.", "?tab=settings", "warning"]);
-  const noSetup = mk({ store: off.api.store, settings: {}, rights: ["manage"] });
-  assert.equal(inTab(await panel(noSetup)).some((b) => b.type === "banner"), false, "the person who cannot open the setting is not sent to it");
-  const fid = (await Promo.findPromo(on, "FIVE")).id;
-  assert.deepEqual(await def.adminActions.setPromoEnabled.run(back, { id: fid, enabled: "0" }), { ok: "Saved." });
-  assert.deepEqual(await def.adminActions.setPromoEnabled.run(back, { id: fid, enabled: "1" }), { error: en.promoErrOneServer }, "turning it on again is refused with the same words");
-  assert.deepEqual(await def.adminActions.setPromoEnabled.run(on, { id: fid, enabled: "1" }), { ok: "Saved." });
-  assert.deepEqual(await def.adminActions.setPromoEnabled.run(on, { id: "nope1", enabled: "1" }), { error: "Not found." });
+  assert.equal(f.fields.find((x) => x.name === "maxUses").help, "Empty: unlimited.");
+  assert.doesNotMatch(f.fields.find((x) => x.name === "perPerson").help, /one server/);
+  assert.equal(inTab(await panel(off)).some((b) => b.type === "banner"), false, "limited codes, setting off: nothing to say");
+  const fid = (await Promo.findPromo(off, "FIVE")).id;
+  assert.deepEqual(await def.adminActions.setPromoEnabled.run(off, { id: fid, enabled: "0" }), { ok: "Saved." });
+  assert.deepEqual(await def.adminActions.setPromoEnabled.run(off, { id: fid, enabled: "1" }), { ok: "Saved." }, "turning a limited code on is never refused for a server");
+  assert.deepEqual(await def.adminActions.setPromoEnabled.run(off, { id: "nope1", enabled: "1" }), { error: "Not found." });
+  for (const k of ["promoErrOneServer", "promoOneServerBanner", "promoNeedsServerHelp", "promoNeedsOneServer", "promoStatus_off_server"]) assert.equal(k in en || k in fr, false, `${k} is gone from both languages`);
 });
 test("the one-use-per-person help says what it does not do and how long the count lasts, in a bubble, in both languages", () => {
   assert.match(en.promoPerPersonHelp, /not fraud protection/); assert.match(en.promoPerPersonHelp, /alias of the same mailbox/); assert.match(en.promoPerPersonHelp, /until the order's customer data is erased/);
@@ -381,7 +369,7 @@ test("the texts of the screen: same variables in both languages, no word the per
     assert.deepEqual([...forbiddenWords(en[k]), ...toneProblems(en[k], "en")], [], k);
     assert.deepEqual([...forbiddenWords(fr[k]), ...toneProblems(fr[k], "fr")], [], k);
   }
-  assert.ok(Object.keys(en).filter((k) => /^promoErr/.test(k)).every((k) => /for example|By example/i.test(en[k]) || k === "promoErrOneServer"), "an example in every error that asks for a value");
+  assert.ok(Object.keys(en).filter((k) => /^promoErr/.test(k)).every((k) => /for example|By example/i.test(en[k])), "an example in every error that asks for a value");
 });
 test("README: the screen is described, the one-server setting is in one plain sentence with the multi-process limit, and the old to-do about the privacy text is gone", () => {
   const readme = fs.readFileSync(`${DIR}/README.md`, "utf8");
