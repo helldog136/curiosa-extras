@@ -11,16 +11,11 @@ export async function providerInfo(ctx) {
   return r.ok && r.value && typeof r.value === "object" ? r.value : null;
 }
 
-/** Interroge TOUTES les instances du service (cœur 0.1.14+), sinon (vieux cœur : pas de `callAll`) l'unique réponse de `call`. → [{ instance, name, value }] des réponses valides. */
+/** Interroge TOUTES les instances du service. → [{ instance, name, value }] des réponses valides. */
 export async function askAll(ctx, method, args, service = SERVICE) {
-  const svc = ctx.api.services;
-  if (typeof svc.callAll === "function") {
-    try {
-      return (await svc.callAll(service, method, args)).filter((r) => r.ok && r.value && typeof r.value === "object").map((r) => ({ instance: r.instance, name: r.name, value: r.value }));
-    } catch { return []; }
-  }
-  const r = await svc.call(service, method, args);
-  return r.ok && r.value && typeof r.value === "object" ? [{ instance: "", name: undefined, value: r.value }] : [];
+  try {
+    return (await ctx.api.services.callAll(service, method, args)).filter((r) => r.ok && r.value && typeof r.value === "object").map((r) => ({ instance: r.instance, name: r.name, value: r.value }));
+  } catch { return []; }
 }
 
 /** Réglage facultatif « Chaînes à annoncer » : liste de chaînes séparées par des virgules ou espaces ; vide = toutes. */

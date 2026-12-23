@@ -21,16 +21,11 @@ async function channelOfInstance(ctx, id) {
   return r?.ok && r.value && typeof r.value === "object" ? loginOf(r.value.channel) : null;
 }
 async function allChannels(ctx) {
-  if (typeof ctx.api.services.callAll !== "function") return [];
   const answers = await within(ctx.api.services.callAll(LIVE, "channel", {}), timing.callMs, []);
   return (Array.isArray(answers) ? answers : []).filter((r) => r?.ok && r.value).map((r) => ({ channel: loginOf(r.value.channel), ready: r.value.ready === true })).filter((x) => x.channel);
 }
 /** The answer of the Twitch connector to `method(args)`, or null (absent, mute, failing). Bounded, never throws. */
 export async function firstAnswer(ctx, method, args, ms = timing.callMs) {
-  if (typeof ctx.api.services.callAll !== "function") {
-    const r = await within(ctx.api.services.call(API, method, args), ms, null);
-    return r?.ok && r.value && typeof r.value === "object" && r.value.ok !== false ? r.value : null;
-  }
   const answers = await within(ctx.api.services.callAll(API, method, args), ms, null);
   const r = (Array.isArray(answers) ? answers : []).find((x) => x?.ok && x.value && typeof x.value === "object" && x.value.ok !== false && x.value.error !== "other_channel");
   return r ? r.value : null;

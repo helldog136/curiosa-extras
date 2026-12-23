@@ -114,7 +114,6 @@ const ytEnabled = (ctx) => ctx.setting("youtubeLive") === true;
  */
 async function youtubeLives(ctx, now, { force = false, minutes = YT.defaultMinutes } = {}) {
   try {
-    if (typeof ctx.api.services?.callAll !== "function") return [];
     const doc = (await ctx.api.store.list("yt", { limit: 1 }))[0];
     const age = doc ? now - Number(doc.data?.at) : Infinity;
     if (age >= 0 && age < (force ? YT.forceMs : minutes * 60_000)) return Array.isArray(doc.data.lives) ? doc.data.lives : [];
