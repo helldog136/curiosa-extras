@@ -37,8 +37,8 @@ export function fakeDirectory({ versions = 1 } = {}) {
       dir.calls.push({ url: req.url, method: req.method ?? "GET", body: req.body });
       if (dir.down) return { ok: false, error: "unreachable" };
       const u = new URL(req.url);
-      if (u.pathname === "/policy") { const since = Number(u.searchParams.get("since")); return { ok: true, status: 200, json: { versions: (dir.served ?? dir.signed()).filter((s) => s.doc.version > since) } }; }
-      if (u.pathname === "/statement") return { ok: true, status: 200, json: { ok: true } };
+      if (u.pathname === "/policy") { const since = Number(u.searchParams.get("since")); return { ok: true, status: 202, json: { versions: (dir.served ?? dir.signed()).filter((s) => s.doc.version > since) } }; }
+      if (u.pathname === "/statement") return { ok: true, status: 202, json: { ok: true } };
       return { ok: true, status: 404, json: {} };
     },
   };
@@ -74,10 +74,10 @@ export async function pairingOf(ctx, role, { id, createdAt = at("2031-01-10T10:0
   return data;
 }
 export function quote(role, over = {}) {
-  return { quoteId: "quote-00000000001", client: SHOP_PAIRING, workshop: WORKSHOP_PAIRING, productId: "prod1", variantId: "var1", unitCents: 3000, currency: "EUR", shipFrom: "", shipCents: { home: 500, europe: 800, world: null }, vatStatus: "notCharged", termsVersion: 1, issuedAt: T0, validUntil: T0 + 30 * DAY, ...over };
+  return { quoteId: "quote-00000000001", client: SHOP_PAIRING, workshop: WORKSHOP_PAIRING, productId: "prod1", variantId: "var1", unitCents: 3333, currency: "EUR", shipFrom: "", shipCents: { home: 500, europe: 800, world: null }, vatStatus: "notCharged", termsVersion: 1, issuedAt: T0, validUntil: T0 + 30 * DAY, ...over };
 }
 /** A network order of one side, shipped at `shipped` (an ISO instant). Customer details are given on purpose so the tests can look for them in what is kept. */
-export function netOrder(role, { id = "netorder-0000001", shipped = "2031-01-15T10:00:00Z", state = "shipped", qty = 2, unitCents = 3000, quoteId = "quote-00000000001" } = {}) {
+export function netOrder(role, { id = "netorder-0000001", shipped = "2031-01-15T10:00:00Z", state = "shipped", qty = 2, unitCents = 3333, quoteId = "quote-00000000001" } = {}) {
   const q = quote(role, { unitCents, quoteId });
   return { id, role: role === "workshop" ? "workshop" : "client", pairing: role === "workshop" ? WORKSHOP_PAIRING : SHOP_PAIRING, productId: q.productId, variantId: q.variantId, quoteId: q.quoteId, quote: q, qty, state,
     delivery: { name: "Camille Dupont-Exemple", address: "1 rue de l'Exemple, 1000 Bruxelles", country: "BE" }, stamps: { requested: at(shipped) - DAY, shipped: at(shipped) } };

@@ -124,7 +124,7 @@ test("a line is made once per shipped order of an introduced pairing; never for 
   assert.deepEqual(await Lines.recordShipped(w.ctx, x, NOW + 5), { ok: true, created: false }, "the same order again: the same single line");
   const lines = await dump(w.ctx, "feeLines");
   assert.equal(lines.length, 1);
-  assert.equal(lines[0].baseCents, 6000, "unit price × quantity, shipping not counted");
+  assert.equal(lines[0].baseCents, 6666, "unit price × quantity, shipping not counted");
   assert.equal(lines[0].month, "2031-01");
   assert.equal(lines[0].id, Lines.lineIdOf(x.id));
   assert.match(lines[0].id, /^[0-9a-f]{64}$/);
@@ -152,7 +152,7 @@ test("the workshop side: the quote must still match the digest kept when it was 
   await keepQuote(w.ctx, x);
   assert.deepEqual(await Lines.recordShipped(w.ctx, x, NOW), { ok: true, created: true });
   const tampered = netOrder("workshop", { id: "netorder-0000002", unitCents: 1, quoteId: "quote-00000000002" });
-  await keepQuote(w.ctx, { ...tampered, quote: { ...tampered.quote, unitCents: 3000 } });
+  await keepQuote(w.ctx, { ...tampered, quote: { ...tampered.quote, unitCents: 3333 } });
   assert.equal((await Lines.recordShipped(w.ctx, tampered, NOW)).reason, "quote", "a price edited after the quote was issued");
   assert.equal((await dump(w.ctx, "feeLines")).length, 1);
 });

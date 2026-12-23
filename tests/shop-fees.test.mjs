@@ -1,5 +1,5 @@
 // Shop (beta): the calculation and the signed rule of the directory (feetime.mjs, feepolicy.mjs, fees.mjs). Pure tests with FIXED VECTORS.
-// Every figure below is INVENTED, arbitrary and meant to look so (rates 4321, 2468, 1357, 1111, 2500; thresholds 98765, 135790, 150000, 120000; currency "EUR"): none of them is, or is
+// Every figure below is INVENTED, arbitrary and meant to look so (rates 4321, 2468, 1357, 1111, 2500; thresholds 98765, 135790, 154321, 117531; currency "EUR"): none of them is, or is
 // near, a figure of any real rule, and the code under test holds none. Dates are made up as well. The same table must give the same result in the central service.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -151,7 +151,7 @@ test("vector: above the threshold, the rate applies only to the part that goes o
   assert.deepEqual(r.lines.map((l) => l.taxableCents), [0, 21_235], "90000 is under 98765; of the next 30000, 21235 goes over");
   assert.deepEqual(fees(r), [0, 9176], "21235 × 4321 ÷ 10000 = 9175.9... → 9176");
   assert.equal(r.totalCents, 9176);
-  assert.equal(r.baseCents, 120_000);
+  assert.equal(r.baseCents, 90_000 + 30_000);
   // one big order
   assert.deepEqual(fees(month(docs, [order("big", "2031-03-02T10:00:00Z", 108_765)], "2031-03")), [4321], "10000 over × 4321 ÷ 10000");
   // what the directory's other shops already used of the month comes first
@@ -187,7 +187,7 @@ test("vector: two periods that overlap — the most favourable to the workshop w
     period("a", "2031-03-10", "2031-03-20", { rateBp: 2468 }),
     period("b", "2031-03-15", "2031-03-25", { rateBp: 1357 }),
     period("c", "2031-03-05", "2031-03-06", { thresholdCents: 135_790 }),
-    period("d", "2031-03-01", "2031-03-31", { thresholdCents: 120_000 }),
+    period("d", "2031-03-01", "2031-03-31", { thresholdCents: 117_531 }),
   ];
   const docs = chain([{ issuedAt: T0, over: { periods } }]);
   const rate = (iso) => F.ruleFor({ held: docs, accepted: ACCEPT, workshop: WORKSHOP, shippedAt: at(iso) }).rateBp;
@@ -207,15 +207,15 @@ test("vector: two periods that overlap — the most favourable to the workshop w
 });
 
 test("vector: the scope « new » reaches a workshop only in its first months (the month it registered counts as the first)", () => {
-  const periods = [period("n", "2031-01-01", "2031-12-31", { rateBp: 1111, thresholdCents: 150_000, scope: { kind: "new", months: 2 } })];
+  const periods = [period("n", "2031-01-01", "2031-12-31", { rateBp: 1111, thresholdCents: 154_321, scope: { kind: "new", months: 2 } })];
   const docs = chain([{ issuedAt: T0, over: { periods } }]);
   const joined = at("2031-02-20T12:00:00Z");
   const run = (m, iso, o = {}) => F.computeMonth({ held: docs, accepted: ACCEPT, workshop: WORKSHOP, joinedAt: joined, month: m, orders: [order("x", iso, 160_000)], ...o });
   assert.equal(run("2031-01", "2031-01-10T10:00:00Z").thresholdCents, 98765, "before it registered: not new");
-  assert.equal(run("2031-02", "2031-02-25T10:00:00Z").thresholdCents, 150_000, "first month");
-  assert.equal(run("2031-03", "2031-03-10T10:00:00Z").thresholdCents, 150_000, "second month");
+  assert.equal(run("2031-02", "2031-02-25T10:00:00Z").thresholdCents, 154_321, "first month");
+  assert.equal(run("2031-03", "2031-03-10T10:00:00Z").thresholdCents, 154_321, "second month");
   assert.equal(run("2031-04", "2031-04-10T10:00:00Z").thresholdCents, 98765, "third month: no longer new");
-  assert.deepEqual(fees(run("2031-03", "2031-03-10T10:00:00Z")), [Math.round(10_000 * 0.1111)]);
+  assert.deepEqual(fees(run("2031-03", "2031-03-10T10:00:00Z")), [F.roundedShare(160_000 - 154_321, 1111)]);
   assert.deepEqual(fees(run("2031-04", "2031-04-10T10:00:00Z")), [Math.round(61_235 * 0.4321)]);
   assert.equal(run("2031-03", "2031-03-10T10:00:00Z", { joinedAt: null }).thresholdCents, 98765, "unknown registration: never new");
   // « one workshop »
@@ -226,10 +226,10 @@ test("vector: the scope « new » reaches a workshop only in its first months (t
 });
 
 test("vector: a period that straddles two months counts in both", () => {
-  const docs = chain([{ issuedAt: T0, over: { periods: [period("s", "2031-03-25", "2031-04-05", { rateBp: 2468, thresholdCents: 150_000 })] } }]);
+  const docs = chain([{ issuedAt: T0, over: { periods: [period("s", "2031-03-25", "2031-04-05", { rateBp: 2468, thresholdCents: 154_321 })] } }]);
   assert.equal(month(docs, [], "2031-02").thresholdCents, 98765);
-  assert.equal(month(docs, [], "2031-03").thresholdCents, 150_000);
-  assert.equal(month(docs, [], "2031-04").thresholdCents, 150_000);
+  assert.equal(month(docs, [], "2031-03").thresholdCents, 154_321);
+  assert.equal(month(docs, [], "2031-04").thresholdCents, 154_321);
   assert.equal(month(docs, [], "2031-05").thresholdCents, 98765);
   const rate = (iso) => F.ruleFor({ held: docs, accepted: ACCEPT, workshop: WORKSHOP, shippedAt: at(iso) }).rateBp;
   assert.deepEqual([rate("2031-03-24T10:00:00Z"), rate("2031-03-25T10:00:00Z"), rate("2031-04-05T10:00:00Z"), rate("2031-04-06T10:00:00Z")], [4321, 2468, 2468, 4321]);
@@ -250,20 +250,20 @@ test("vector: midnight in Brussels, clock changes and the 31st of December decid
   assert.deepEqual([r("2031-03-29T22:59:59Z"), r("2031-03-29T23:00:00Z"), r("2031-03-30T00:59:59Z"), r("2031-03-30T01:00:00Z"), r("2031-03-30T21:59:59Z"), r("2031-03-30T22:00:00Z")], [4321, 2468, 2468, 2468, 2468, 4321]);
   assert.deepEqual([r("2031-10-25T21:59:59Z"), r("2031-10-25T22:00:00Z"), r("2031-10-26T00:59:59Z"), r("2031-10-26T01:00:00Z"), r("2031-10-26T22:59:59Z"), r("2031-10-26T23:00:00Z")], [4321, 1357, 1357, 1357, 1357, 4321]);
   // 31 December: a period of the last day, and a month that closes at 22:59:59.999 UTC
-  const ye = chain([{ issuedAt: T0, over: { periods: [period("y", "2031-12-31", "2032-01-01", { rateBp: 2468, thresholdCents: 150_000 })] } }]);
+  const ye = chain([{ issuedAt: T0, over: { periods: [period("y", "2031-12-31", "2032-01-01", { rateBp: 2468, thresholdCents: 154_321 })] } }]);
   const yr = (iso) => F.ruleFor({ held: ye, accepted: ACCEPT, workshop: WORKSHOP, shippedAt: at(iso) });
   assert.equal(yr("2031-12-31T22:59:59.999Z").month, "2031-12");
   assert.equal(yr("2031-12-31T22:59:59.999Z").rateBp, 2468);
   assert.equal(yr("2031-12-31T23:00:00.000Z").month, "2032-01");
   assert.equal(yr("2031-12-31T23:00:00.000Z").rateBp, 2468);
   assert.equal(yr("2032-01-01T23:00:00.000Z").rateBp, 4321);
-  assert.equal(F.computeMonth({ held: ye, accepted: ACCEPT, workshop: WORKSHOP, month: "2031-12", orders: [] }).thresholdCents, 150_000);
-  assert.equal(F.computeMonth({ held: ye, accepted: ACCEPT, workshop: WORKSHOP, month: "2032-01", orders: [] }).thresholdCents, 150_000);
+  assert.equal(F.computeMonth({ held: ye, accepted: ACCEPT, workshop: WORKSHOP, month: "2031-12", orders: [] }).thresholdCents, 154_321);
+  assert.equal(F.computeMonth({ held: ye, accepted: ACCEPT, workshop: WORKSHOP, month: "2032-01", orders: [] }).thresholdCents, 154_321);
 });
 
 test("vector: the version in force at shipping decides; a later version never reaches back; the accepted figures are the bounds", () => {
   const v1 = doc(1, at("2031-03-01T00:00:00Z"), null);
-  const v2 = doc(2, at("2031-03-15T12:00:00Z"), P.fingerprintOf(v1), { base: { rateBp: 2468, thresholdCents: 120_000 } });
+  const v2 = doc(2, at("2031-03-15T12:00:00Z"), P.fingerprintOf(v1), { base: { rateBp: 2468, thresholdCents: 117_531 } });
   const v3 = doc(3, at("2031-03-20T12:00:00Z"), P.fingerprintOf(v2), { base: { rateBp: 9000, thresholdCents: 1000 } });   // much harder than accepted
   const docs = [v1, v2, v3];
   const rate = (iso) => F.ruleFor({ held: docs, accepted: ACCEPT, workshop: WORKSHOP, shippedAt: at(iso) });
@@ -274,7 +274,7 @@ test("vector: the version in force at shipping decides; a later version never re
   assert.equal(rate("2031-03-25T10:00:00Z").rateBp, 4321, "a harder one never goes beyond what was accepted");
   assert.equal(rate("2031-03-25T10:00:00Z").version, 3);
   // the month's threshold: the highest of any version in force a day of the month, never below the accepted one
-  assert.equal(month(docs, [], "2031-03").thresholdCents, 120_000);
+  assert.equal(month(docs, [], "2031-03").thresholdCents, 117_531);
   assert.equal(month([v1, v3].map((d, i) => (i === 1 ? { ...d, version: 2, previous: P.fingerprintOf(v1) } : d)), [], "2031-04").thresholdCents, 98765, "a lower threshold is never below the accepted one");
   assert.equal(rate("2031-02-28T10:00:00Z").reason, "no_rule", "before the first version");
 });
