@@ -120,7 +120,7 @@ export async function rememberTypedChannel(ctx) {
     const raw = text(ctx.setting("channel"));
     const login = loginOf(raw);
     if (!raw || !login) return;
-    const providers = typeof ctx.api.services.providers === "function" ? await within(ctx.api.services.providers(LIVE), timing.callMs, []) : [];
+    const providers = await within(ctx.api.services.providers(LIVE), timing.callMs, []);
     const list = (Array.isArray(providers) ? providers : []).slice(0, MAX_PROVIDERS);
     if (list.some((p) => p?.id === raw)) return;   // déjà un choix (migration rejouée après coup) : rien à noter
     const deadline = Date.now() + timing.migrationMs;

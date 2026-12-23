@@ -21,7 +21,7 @@ export const withTimeout = (promise, ms, fallback) => new Promise((resolve) => {
 });
 
 async function providersOf(ctx) {
-  try { return typeof ctx.api.services.providers === "function" ? (await ctx.api.services.providers(SERVICE)).slice(0, LIMITS.panels) : []; } catch { return []; }
+  try { return (await ctx.api.services.providers(SERVICE)).slice(0, LIMITS.panels); } catch { return []; }
 }
 
 /** Les panneaux des modules branchés : décrits, ramenés à une forme sûre. Un module qui ne répond pas dans les 3 secondes est simplement absent. */

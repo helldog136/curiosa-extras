@@ -61,7 +61,7 @@ const coreRawg = (ctx) => (ctx.api?.rawg && typeof ctx.api.rawg.cover === "funct
  * un site dont le cœur garde encore la clé ne perd donc aucune jaquette entre deux mises à jour.
  */
 const viaModule = async (ctx, method, args) => {
-  try { return (await ctx.api?.services?.call?.("game.cover", method, args)) ?? null; } catch { return null; }
+  try { return (await ctx.api.services.call("game.cover", method, args)) ?? null; } catch { return null; }
 };
 
 /** Une clé RAWG est-elle réglée sur le site ? Ne lève jamais. */

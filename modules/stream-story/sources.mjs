@@ -23,7 +23,7 @@ export function within(p, ms, fallback) {
  * Les jaquettes viennent du module « Jaquettes de jeux » (service `game.cover`, besoin facultatif). À défaut du module, ou quand il n'a pas (encore) de clé, on retombe sur l'ancienne
  * interface du cœur (`ctx.api.rawg`, permission `rawg`, cale à retirer en 0.3.0) : un site dont le cœur garde encore la clé ne perd aucune jaquette entre deux mises à jour.
  */
-const viaModule = (ctx, method, args) => Promise.resolve().then(() => ctx.api?.services?.call?.("game.cover", method, args)).then((r) => r ?? null, () => null);
+const viaModule = (ctx, method, args) => Promise.resolve().then(() => ctx.api.services.call("game.cover", method, args)).then((r) => r ?? null, () => null);
 /** L'adresse du site (pour reconnaître une image gardée par lui) ; "" si inconnue. */
 const siteOf = (ctx) => String(ctx.api?.siteUrl ?? "");
 /** Une clé RAWG est-elle réglée sur le site ? Ne lève jamais. */
@@ -133,7 +133,7 @@ export async function loadEvents(ctx, { zone = "", now = Date.now(), force = fal
   const locale = ctx.locale === "en" ? "en" : "fr";
   const work = Promise.resolve().then(async () => {
     let providers = [];
-    try { providers = await within(Promise.resolve().then(() => (typeof ctx.api.services?.providers === "function" ? ctx.api.services.providers(E.SERVICE) : [])), timing.providersMs, []); } catch { providers = []; }
+    try { providers = await within(Promise.resolve().then(() => ctx.api.services.providers(E.SERVICE)), timing.providersMs, []); } catch { providers = []; }
     providers = (Array.isArray(providers) ? providers : []).filter((p) => p && typeof p.id === "string").slice(0, E.LIMITS.sources);
     const answers = await Promise.all([readCalendar(ctx, { zone, now }), ...providers.map((p) => readProvider(ctx, p, { zone, now, locale }))]);
     const events = E.aggregate(answers.map((a) => a.events), now);

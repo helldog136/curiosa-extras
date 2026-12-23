@@ -69,7 +69,7 @@ const STATUS = { found: "found", none: "none", "no-key": "no_key", refused: "den
  * interface du cœur (`ctx.api.rawg`, permission `rawg`, cale à retirer en 0.3.0) : un site dont le cœur garde encore la clé ne perd aucune jaquette entre deux mises à jour.
  */
 const viaModule = async (ctx, method, args) => {
-  try { return (await ctx.api?.services?.call?.("game.cover", method, args)) ?? null; } catch { return null; }
+  try { return (await ctx.api.services.call("game.cover", method, args)) ?? null; } catch { return null; }
 };
 
 /** Une clé RAWG est-elle réglée sur le site ? Ne lève jamais. */
@@ -538,7 +538,7 @@ async function photoResponse(request, ctx) {
 async function discordAdminBlocks(ctx) {
   if (!Discord.discordOn(ctx)) return [];
   const t = ctx.t, blocks = [{ type: "heading", text: t("adminDiscord") }];
-  const providers = await Promise.resolve(ctx.api.services.providers?.(Discord.SERVICE)).catch(() => []);
+  const providers = await Promise.resolve(ctx.api.services.providers(Discord.SERVICE)).catch(() => []);
   if (!Array.isArray(providers) || !providers.length) return [...blocks, { type: "markdown", text: t("adminDiscordNone") }, { type: "suggestInstall", service: Discord.SERVICE, reason: t("adminDiscordSuggest") }];
   if (!Discord.channelOf(ctx)) return [...blocks, { type: "markdown", text: t("adminDiscordNoChannel") }];
   const last = await Discord.lastResult(ctx);

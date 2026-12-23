@@ -28,10 +28,8 @@ async function status(ctx, m, now) {
   let value = null;
   try {
     // Participation n'est pas installée (besoin facultatif) : aucun appel de service, seulement la question « qui l'offre ? » (locale, sans effet), gardée 10 s comme le reste.
-    if (typeof ctx.api.services.providers === "function") {
-      const who = await bounded(Promise.resolve(ctx.api.services.providers(SERVICE)), DRAW_LIMITS.callMs, null);
-      if (Array.isArray(who) && who.length === 0) { m.status = null; return null; }
-    }
+    const who = await bounded(Promise.resolve(ctx.api.services.providers(SERVICE)), DRAW_LIMITS.callMs, null);
+    if (Array.isArray(who) && who.length === 0) { m.status = null; return null; }
     const r = await bounded(Promise.resolve(ctx.api.services.call(SERVICE, "status", {})), DRAW_LIMITS.callMs, null);
     const x = r?.ok ? r.value : null;
     // `keyword` : « !mot » (minuscules) ou « » (tirage sans chat : le bot n'envoie rien).

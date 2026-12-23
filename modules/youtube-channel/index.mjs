@@ -53,8 +53,7 @@ async function youtube(ctx, method, args) {
 }
 async function hasProvider(ctx) {
   try {
-    if (typeof ctx.api.services.providers === "function") return (await ctx.api.services.providers(API)).length > 0;
-    return await ctx.api.services.available(API);
+    return (await ctx.api.services.providers(API)).length > 0;
   } catch { return false; }
 }
 

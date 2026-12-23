@@ -175,7 +175,6 @@ const measureInvite = (ctx, t) => t.code ? lookup(t.code, async () => {
 
 /** A call to the optional service `discord.api`: { ok: true, value } with the connector's own answer, or { ok: false, reason } (never throws, never waits long). */
 async function viaService(ctx, method) {
-  if (typeof ctx.api?.services?.call !== "function") return { ok: false, why: "unavailable" };
   const r = await within(Promise.resolve().then(() => ctx.api.services.call(SERVICE, method, {})), limit(ctx, timing.botMs), () => ({ ok: false, why: "timeout" }));
   if (!r?.ok) return { ok: false, why: r?.reason === "unavailable" || r?.reason === "undeclared" || r?.reason === "no_method" ? "unavailable" : r?.reason ?? "failed" };
   const v = r.value;
