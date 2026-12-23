@@ -313,10 +313,11 @@ const bySlug = async (ctx, slug) => (slug ? pollOf(await byKey(ctx, POLLS, slug,
 const isoOf = (ms) => new Date(ms).toISOString();
 
 /** La configuration des manches (une seule par site). Créée au premier besoin avec des valeurs qui marchent tout de suite. */
+const seriesDefaults = (ctx) => ({ k: SERIES_KEY, status: "idle", question: ctx.t("roundQuestion"), choices: [ctx.t("roundChoice1"), ctx.t("roundChoice2"), ctx.t("roundChoice3")], minutes: ROUND.defaultMinutes, runId: null, n: 0, current: null, startedAt: null, stoppedAt: null, lastDecision: null });
 async function ensureSeries(ctx) {
   const found = await getSeries(ctx);
   if (found) return found;
-  const data = { k: SERIES_KEY, status: "idle", question: ctx.t("roundQuestion"), choices: [ctx.t("roundChoice1"), ctx.t("roundChoice2"), ctx.t("roundChoice3")], minutes: ROUND.defaultMinutes, runId: null, n: 0, current: null, startedAt: null, stoppedAt: null, lastDecision: null };
+  const data = seriesDefaults(ctx);
   const id = await ctx.api.store.add(META, data, { key: SERIES_KEY });
   const first = await byKey(ctx, META, SERIES_KEY, "k");
   if (first && first.id !== id) { await ctx.api.store.remove(id); return { id: first.id, ...first.data }; }
@@ -1688,7 +1689,7 @@ export default {
     async rounds_status(ctx) {
       const now = Date.now();
       await advance(ctx, now);
-      const series = await ensureSeries(ctx);
+      const series = (await getSeries(ctx)) ?? seriesDefaults(ctx);   // a read never creates the row
       const cur = series.status === "running" ? await bySlug(ctx, series.current) : null;
       return {
         running: series.status === "running", question: series.question, choices: series.choices, minutes: series.minutes,
