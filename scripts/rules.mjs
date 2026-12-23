@@ -207,3 +207,87 @@ export function entryTexts(manifest, locales = {}) {
   const i18n = Object.fromEntries(langs.map((l) => [l, { ...(name.by[l] ? { name: name.by[l] } : {}), ...(description.by[l] ? { description: description.by[l] } : {}) }]));
   return { name: name.plain, description: description.plain, ...(langs.length ? { i18n } : {}) };
 }
+
+/* ───────────────────────── Dead compatibility guards ───────────────────────── */
+
+/**
+ * First core version that has each member of the module context (`ctx`). Source: `git log -S` on the core's `types.ts` / `api.ts` / `context.ts`,
+ * then the first `v*` tag that contains the declaration (checked against the tags of the core repository, not its changelog).
+ * A module whose `minCore` is at or above the version here cannot load on a core without the member: a guard on it is dead code.
+ */
+export const CTX_MEMBER_SINCE = {
+  "ctx.t": "0.1.1",
+  "ctx.setting": "0.1.1",
+  "ctx.can": "0.2.0",
+  "ctx.resolveChoice": "0.2.0",
+  "ctx.legacy.get": "0.2.0",
+  "ctx.api.services.call": "0.1.1",
+  "ctx.api.services.callAll": "0.1.14",
+  "ctx.api.services.providers": "0.2.0",
+  "ctx.api.store.generation": "0.2.0",
+  "ctx.api.store.getByKey": "0.2.0",
+  "ctx.api.store.listByKey": "0.2.0",
+  "ctx.api.store.addMany": "0.2.0",
+  "ctx.api.store.page": "0.2.0",
+  "ctx.api.net.request": "0.2.0",
+  "ctx.api.net.budgetMs": "0.2.0",
+  "ctx.api.topics.collect": "0.1.1",
+  "ctx.api.mail.configured": "0.1.1",
+  "ctx.api.brand": "0.1.1",
+  "ctx.api.entries.list": "0.1.1",
+  "ctx.api.instances.list": "0.1.1",
+  "ctx.api.rawg.cover": "0.1.10",
+  "ctx.api.seo.jsonLd": "0.1.16",
+  "ctx.api.visitor.fingerprint": "0.2.6",
+  "ctx.api.files.claim": "0.2.13",
+  "ctx.api.adminTheme": "0.6.7",
+  "ctx.overlay.checkComposition": "0.19.0",
+  "ctx.overlay.composeScript": "0.19.0",
+  "ctx.overlay.animateScript": "0.30.0",
+  "ctx.search.matches": "0.38.0",
+};
+
+/** Members whose last name is unmistakable: any receiver counts (`store.addMany`, `st.generation`, `svc.callAll`). The others need the namespace before the name. */
+const DISTINCT_MEMBERS = new Set(["callAll", "providers", "generation", "getByKey", "listByKey", "addMany", "resolveChoice", "budgetMs", "fingerprint", "adminTheme", "checkComposition", "composeScript", "animateScript"]);
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const NS = String.raw`(?:[\w$]+\s*\??\.\s*)`;   // one receiver step: `ctx.`, `api?.`
+const guardRegexes = Object.entries(CTX_MEMBER_SINCE).map(([member, since]) => {
+  const parts = member.split(".");
+  const name = parts[parts.length - 1];
+  const path = DISTINCT_MEMBERS.has(name) ? `${NS}+${escapeRe(name)}` : `${NS}*${escapeRe(parts[parts.length - 2])}\\s*\\??\\.\\s*${escapeRe(name)}`;
+  const ref = `\\b${path}(?![\\w$])`;
+  return {
+    member, since,
+    forms: [
+      new RegExp(`typeof\\s+${ref}\\s*[=!]==?\\s*["']function["']`),   // typeof ctx.can === "function"
+      new RegExp(`${ref}\\s*\\?\\.\\s*\\(`),             // ctx.can?.(x)
+      new RegExp(`${ref}\\s*(?:&&|\\|\\||\\?(?![.?]))`), // ctx.can && …, ctx.can ? …
+      new RegExp(`!\\s*${ref}(?!\\s*[(.])`),             // !ctx.can
+    ],
+  };
+});
+
+/** `0.2.0` against `0.10.1`: negative, zero or positive, numerically. A missing or malformed version counts as 0.0.0 (no minimum). */
+export const compareCoreVersions = (a, b) => {
+  const n = (v) => String(v ?? "").replace(/^v/, "").split(".").map((x) => Number.parseInt(x, 10) || 0);
+  const x = n(a), y = n(b);
+  return (x[0] ?? 0) - (y[0] ?? 0) || (x[1] ?? 0) - (y[1] ?? 0) || (x[2] ?? 0) - (y[2] ?? 0);
+};
+
+/**
+ * Guards on context members that the module's own `minCore` already guarantees: [{ line, member, since, text }].
+ * `source` : the text of one module file ; `minCore` : the manifest's `minCore` (absent = no guarantee, nothing is dead).
+ */
+export function deadCompatGuards(source, minCore) {
+  if (!minCore) return [];
+  const found = [];
+  String(source).split("\n").forEach((text, i) => {
+    const code = text.replace(/\/\/.*$/, "");   // a comment that names a member is not a guard
+    for (const g of guardRegexes) {
+      if (compareCoreVersions(minCore, g.since) < 0) continue;
+      if (g.forms.some((re) => re.test(code))) found.push({ line: i + 1, member: g.member, since: g.since, text: text.trim() });
+    }
+  });
+  return found;
+}
