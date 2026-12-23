@@ -669,7 +669,6 @@
   "gauge_session_label_subs": "Subs of the live",
   "gauge_session_label_bits": "Bits of the live",
   "gauge_session_label_follows": "Follows of the live",
-  "gauge_update_core": "Update Curiosa to show this element",
   "q_col": "Alerts waiting",
   "q_clear_confirm": "Empty the queue? The {n} alerts still waiting are dropped and never shown.",
   "conn_title": "Twitch listening",

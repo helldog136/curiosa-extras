@@ -206,7 +206,7 @@ export async function changeType(ctx, id, ch) {
     } else if (url !== cur.image) {
       // The picture must be one the site holds: uploaded by this person a moment ago, then KEPT by this module (and the previous one is let go).
       if (!tw.IMAGE_RE.test(url)) return { errors: { image: ctx.t("tw_err_image") } };
-      const claim = typeof ctx.api.files?.claim === "function" ? await ctx.api.files.claim(url) : { ok: false };
+      const claim = await ctx.api.files.claim(url);
       if (!claim.ok) return { errors: { image: ctx.t("tw_err_image") } };
       if (cur.image) released.push(cur.image);
       next.image = url;
@@ -220,7 +220,7 @@ export async function changeType(ctx, id, ch) {
     } else if (url !== cur.audio) {
       // The sound must be one the site holds: uploaded by this person a moment ago, then KEPT by this module (and the previous one is let go).
       if (!tw.AUDIO_RE.test(url)) return { errors: { audio: ctx.t("tw_err_audio") } };
-      const claim = typeof ctx.api.files?.claim === "function" ? await ctx.api.files.claim(url) : { ok: false };
+      const claim = await ctx.api.files.claim(url);
       if (!claim.ok) return { errors: { audio: ctx.t("tw_err_audio") } };
       if (cur.audio) released.push(cur.audio);
       next.audio = url;

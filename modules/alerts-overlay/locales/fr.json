@@ -669,7 +669,6 @@
   "gauge_session_label_subs": "Subs du live",
   "gauge_session_label_bits": "Bits du live",
   "gauge_session_label_follows": "Follows du live",
-  "gauge_update_core": "Mettez Curiosa à jour pour afficher cet élément",
   "q_col": "Alertes en attente",
   "q_clear_confirm": "Vider la file ? Les {n} alertes en attente sont abandonnées et ne seront jamais affichées.",
   "conn_title": "Écoute de Twitch",
