@@ -45,9 +45,7 @@ async function remembered(ctx, name, read, keepMs = timing.keepMs) {
 }
 
 const callAll = async (ctx, service, method, args) => {
-  const svc = ctx.api.services;
-  if (!svc || typeof svc.callAll !== "function") return [];
-  try { const r = await svc.callAll(service, method, args); return Array.isArray(r) ? r.slice(0, 10) : []; } catch { return []; }
+  try { const r = await ctx.api.services.callAll(service, method, args); return Array.isArray(r) ? r.slice(0, 10) : []; } catch { return []; }
 };
 
 // ── Le prochain événement (service facultatif `event.source`) ───────────────────────────────────────────────────────

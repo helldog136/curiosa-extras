@@ -221,8 +221,6 @@ test("service fix : réservé à une personne qui a le droit « fix » ; choisir
   const c = makeCtx();
   const noRight = makeCtx(); noRight.can = () => false;
   assert.deepEqual(await svc.fix(noRight, { title: "Hades", none: true }), { ok: false, error: "denied" });
-  const bare = makeCtx(); delete bare.can;
-  assert.deepEqual(await svc.fix(bare, { title: "Hades", none: true }), { ok: false, error: "denied" });
   assert.deepEqual(await svc.fix(c, { title: "Hades", rawgId: 22 }), { ok: true, choice: "game", title: "Hades" });
   assert.equal((await svc.cover(c, "Hades")).id, 22);
   assert.deepEqual(await svc.fix(c, { title: "Hades", forget: true }), { ok: true, forgotten: true });

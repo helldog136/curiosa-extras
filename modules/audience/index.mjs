@@ -25,8 +25,8 @@ const { HOUR } = K;
 const SERVICE_VERSION = 1;
 const SCOPE_RE = /^[a-z0-9][a-z0-9:._-]{0,39}$/;
 
-const can = (ctx, right) => (typeof ctx.can === "function" ? !!ctx.can(right) : true);   // l'action elle-même est déjà protégée par le cœur : ici on ne fait que cacher ce qu'on ne peut pas utiliser
-const strict = (ctx, right) => typeof ctx.can === "function" && !!ctx.can(right);        // service appelé par un autre module : jamais de droit d'office
+const can = (ctx, right) => !!ctx.can(right);   // l'action elle-même est déjà protégée par le cœur : ici on ne fait que cacher ce qu'on ne peut pas utiliser
+const strict = (ctx, right) => !!ctx.can(right);        // service appelé par un autre module : jamais de droit d'office
 const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
 const notAllowed = (allow) => new Response("Method not allowed", { status: 405, headers: { Allow: allow } });
 const KEEP = (e) => { console.error("[audience]", e?.message ?? "error"); };

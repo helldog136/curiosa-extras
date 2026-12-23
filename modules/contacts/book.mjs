@@ -22,7 +22,7 @@ export const httpsUrl = (v) => typeof v === "string" && v.length <= 500 && /^htt
 const clampLimit = (v, max, def) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) && n >= 1 ? Math.min(max, n) : def; };
 const today = () => new Date().toISOString().slice(0, 10);
 const newAccountId = () => `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-export const can = (ctx, right) => { try { return typeof ctx.can === "function" && ctx.can(right) === true; } catch { return false; } };
+export const can = (ctx, right) => { try { return ctx.can(right) === true; } catch { return false; } };
 
 // ── Vues ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 export const accountView = (a) => ({ id: a.id, network: a.network, handle: a.handle, url: a.url ?? null, ...(a.displayName ? { displayName: a.displayName } : {}), ...(a.avatar ? { avatar: a.avatar } : {}), ...(Number.isInteger(a.followers) ? { followers: a.followers } : {}), ...(a.profileAt ? { profileAt: a.profileAt } : {}) });

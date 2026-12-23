@@ -8,7 +8,7 @@ const B = await import(`./book.mjs${v}`);
 const M = await import(`./mailer.mjs${v}`);
 const { STATUSES, ACTIVE, FINISHED, MODES, NEXT, LIMITS, clean, idOk, dayOk, newToken, hashToken, tokenKey, pathPrefix, fmtDay } = L;
 
-const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
+const can = (ctx, right) => ctx.can(right) === true;
 const one = (x) => (typeof x === "string" ? x : Array.isArray(x) ? String(x[0] ?? "") : "");
 const day = (d) => d.toISOString().slice(0, 10);
 const stamp = (d) => `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 16)}`;

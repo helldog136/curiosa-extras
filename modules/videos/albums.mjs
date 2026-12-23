@@ -12,7 +12,6 @@ export const resetAlbums = () => memo.clear();
 const within = (p, ms) => { let t; return Promise.race([p, new Promise((r) => { t = setTimeout(() => r({ ok: false, reason: "slow" }), ms); t.unref?.(); })]).finally(() => clearTimeout(t)); };
 
 async function call(ctx, method, args) {
-  if (typeof ctx.api?.services?.call !== "function") return { ok: false, reason: "unavailable" };
   try { return await within(Promise.resolve(ctx.api.services.call(SERVICE, method, args)), timing.waitMs); } catch { return { ok: false, reason: "failed" }; }
 }
 const absent = (r) => r.reason === "unavailable" || r.reason === "undeclared" || r.reason === "no_method";

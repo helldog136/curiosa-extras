@@ -31,7 +31,7 @@ export async function load(ctx) {
 export function get(ctx, key) {
   const o = cache.get(ctx.instance.key) ?? {};
   if (o[key] !== undefined) return o[key];
-  const s = typeof ctx.setting === "function" ? ctx.setting(key) : undefined;
+  const s = ctx.setting(key);
   return s !== undefined && s !== null ? s : DEFAULTS[key];
 }
 export const values = (ctx) => Object.fromEntries(KEYS.map((k) => [k, get(ctx, k)]));

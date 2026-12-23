@@ -53,13 +53,13 @@ test("admin: a partner that is not premium is unchanged for the Editors (name an
   const id = await add(base, "etoile_nord", { logo: "/uploads/a.png" });
   assert.ok((await edit(base, { id, brand: "lune_douce", logo: "/uploads/b.png" })).ok);
   assert.deepEqual([(await rowOf(base, id)).brand, (await rowOf(base, id)).logo], ["lune_douce", "/uploads/b.png"]);
-  assert.ok((await edit(setup(undefined, base), { id, brand: "Camille" })).ok, "an old core without ctx.can: not premium, so nothing is held back");
+  assert.ok((await edit(setup(() => false, base), { id, brand: "Camille" })).ok, "no right at all: not premium, so nothing is held back");
 });
 
-test("admin: without ctx.can (old core) a premium name or logo cannot change", async () => {
+test("admin: without any right (ctx.can answers false, as outside the administration) a premium name or logo cannot change", async () => {
   const base = setup(ADMIN);
   const id = await add(base, "etoile_nord", { tier: "premium", share: 100 });
-  const r = await edit(setup(undefined, base), { id, brand: "lune_douce" });
+  const r = await edit(setup(() => false, base), { id, brand: "lune_douce" });
   assert.ok(r.errors?.brand);
   assert.equal((await rowOf(base, id)).brand, "etoile_nord");
 });

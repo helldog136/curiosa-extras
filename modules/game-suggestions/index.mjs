@@ -53,7 +53,6 @@ function limited(bucket, max, windowMs, now = Date.now()) {
 }
 
 const SVC_STATUS = { found: "found", none: "none", "no-key": "no_key", refused: "denied", unreachable: "down" };   // statuts du service → ceux de ce module
-const coreRawg = (ctx) => (ctx.api?.rawg && typeof ctx.api.rawg.cover === "function" ? ctx.api.rawg : null);
 
 /**
  * Le service de jaquettes est le module « Jaquettes de jeux » (service `game.cover`, besoin facultatif). Rend `null` quand il n'est pas là, sinon `{ ok, value | reason }`.
@@ -61,16 +60,14 @@ const coreRawg = (ctx) => (ctx.api?.rawg && typeof ctx.api.rawg.cover === "funct
  * un site dont le cœur garde encore la clé ne perd donc aucune jaquette entre deux mises à jour.
  */
 const viaModule = async (ctx, method, args) => {
-  try { return (await ctx.api?.services?.call?.("game.cover", method, args)) ?? null; } catch { return null; }
+  try { return (await ctx.api.services.call("game.cover", method, args)) ?? null; } catch { return null; }
 };
 
 /** Une clé RAWG est-elle réglée sur le site ? Ne lève jamais. */
 export async function hasKey(ctx) {
   const m = await viaModule(ctx, "status", {});
   if (m?.ok && m.value?.configured === true) return true;
-  const svc = coreRawg(ctx);
-  if (!svc) return false;
-  try { return !!(await svc.configured()); } catch { return false; }
+  try { return !!(await ctx.api.rawg.configured()); } catch { return false; }
 }
 
 /** Cherche une jaquette (statuts du service traduits : found · none · no_key · denied · down). Jamais d'exception. */
@@ -80,9 +77,7 @@ export async function coverFor(ctx, title) {
   if (m?.ok && m.value && m.value.status !== "no-key") r = m.value;                       // le module a répondu
   else if (m && !m.ok && m.reason === "failed") return { status: "down", url: null };    // le module est en panne : pas de repli, il garde la clé
   else {
-    const svc = coreRawg(ctx);
-    if (!svc) return { status: "no_key", url: null };
-    try { r = await svc.cover(title); } catch { return { status: "down", url: null }; }
+    try { r = await ctx.api.rawg.cover(title); } catch { return { status: "down", url: null }; }
   }
   const status = SVC_STATUS[r?.status] ?? "down";
   const url = status === "found" ? safeHttps(r.url) : null;
@@ -94,7 +89,7 @@ export async function coverFor(ctx, title) {
 /** Où saisir la clé : l'écran du module « Jaquettes de jeux » s'il est installé, sinon une proposition de l'installer (jamais installé sans un clic du propriétaire). */
 async function keySetupBlocks(ctx) {
   let path = "";
-  try { path = (await ctx.api?.instances?.list?.({ module: "game-covers" }))?.[0]?.adminPath ?? ""; } catch { path = ""; }
+  try { path = (await ctx.api.instances.list({ module: "game-covers" }))?.[0]?.adminPath ?? ""; } catch { path = ""; }
   return path
     ? [{ type: "banner", tone: "warning", text: ctx.t("rawgBanner") }, { type: "markdown", text: `[${ctx.t("rawgOpenSettings")}](${path})` }]
     : [{ type: "banner", tone: "warning", text: ctx.t("rawgBanner") }, { type: "suggestInstall", service: "game.cover", reason: ctx.t("rawgSuggestReason") }];

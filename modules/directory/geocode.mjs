@@ -10,7 +10,6 @@ export const HOST = "https://geocoding-api.open-meteo.com/v1/search";
 export async function lookupCity(ctx, city) {
   const name = clean(city, 80);
   if (!name) return { ok: false, why: "invalid" };
-  if (typeof ctx.api?.net?.request !== "function") return { ok: false, why: "down" };
   const url = `${HOST}?name=${encodeURIComponent(name)}&count=1&format=json&language=${encodeURIComponent(/^[a-z]{2}$/.test(ctx.locale) ? ctx.locale : "en")}`;
   const r = await ctx.api.net.request({ url, timeoutMs: 6000, maxBytes: 100_000, priority: "interactive" });
   if (!r?.ok || r.status !== 200) return { ok: false, why: "down" };

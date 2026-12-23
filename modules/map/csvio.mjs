@@ -75,8 +75,7 @@ export async function importCsv(ctx, text, { from = 1, asDraft = true, canPublis
       taken.add(code);
       add.push({ data: { code, name: r.value.name, type: r.value.type, lat: r.value.lat, lng: r.value.lng, address: r.value.address, desc: r.value.desc, hours: r.value.hours, url: r.value.url, status: publish ? "published" : "draft", pos: pos++, by } });
     }
-    if (typeof ctx.api.store.addMany === "function" && add.length) await ctx.api.store.addMany(C.places, add);
-    else for (const a of add) await ctx.api.store.add(C.places, a.data);
+    if (add.length) await ctx.api.store.addMany(C.places, add);
     invalidate(ctx);
     const to = start - 1 + slice.length;
     const report = { kind: "report", at: new Date().toISOString(), added: add.length, duplicates, failed, problems, total: data.length, from: start, to, remaining: Math.max(0, data.length - to), full, published: publish };

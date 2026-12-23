@@ -8,7 +8,7 @@ const { idOk } = L;
 
 const EXPORT_MAX = 200;   // commandes détaillées dans un export (la réponse reste très en dessous de 1 Mo)
 const holders = async (ctx, contactId) => (await D.listOrders(ctx)).filter((o) => o.contactId === contactId);
-const label = (ctx) => { const s = typeof ctx.t === "function" ? ctx.t("privacyLabel") : ""; return s && s !== "privacyLabel" ? s : "Commissions"; };
+const label = (ctx) => { const s = ctx.t("privacyLabel"); return s && s !== "privacyLabel" ? s : "Commissions"; };
 
 export default {
   async export(ctx, args) {

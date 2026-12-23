@@ -19,16 +19,14 @@ const okShape = (method, v) => {
  * `module` = la clé de l'instance fournisseuse (identifiant stable), `name` = son nom lisible (pour la phrase « … n'a pas répondu »).
  */
 export async function callSubjects(ctx, method, args) {
-  const services = ctx.api?.services;
-  if (!services || typeof services.providers !== "function") return [];
   let providers = [];
-  try { providers = await within(services.providers(SUBJECT), privacyMs(ctx), "providers"); } catch { return []; }
+  try { providers = await within(ctx.api.services.providers(SUBJECT), privacyMs(ctx), "providers"); } catch { return []; }
   if (!Array.isArray(providers)) return [];
   const ms = privacyMs(ctx);
   return Promise.all(providers.slice(0, 50).map(async (p) => {
     const module = String(p?.key ?? p?.id ?? "?"), name = String(p?.name ?? module);
     try {
-      const r = await within(services.call(SUBJECT, method, args, { provider: p.id }), ms, "privacy.subject");
+      const r = await within(ctx.api.services.call(SUBJECT, method, args, { provider: p.id }), ms, "privacy.subject");
       return r?.ok && okShape(method, r.value) ? { module, name, ok: true, value: r.value } : { module, name, ok: false };
     } catch (e) {
       return { module, name, ok: false, ...(e?.code === "busy" ? { timeout: true } : {}) };

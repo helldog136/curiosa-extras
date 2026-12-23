@@ -194,7 +194,7 @@ export default {
   // Les références à des fiches de Contacts : Contacts demande à Story ce qu'elle sait d'une personne (export), de l'oublier (erase) ou de suivre une fusion (remap). Jamais d'exception.
   services: {
     "privacy.subject": {
-      async export(ctx, args) { try { const r = await data.referencesOf(ctx, args?.contactId); return { label: String(ctx.t?.("privacy_label") ?? "Story").slice(0, 100) || "Story", data: { models: r.models, preparations: r.preps } }; } catch { return { label: "Story", data: { models: [], preparations: 0 } }; } },
+      async export(ctx, args) { try { const r = await data.referencesOf(ctx, args?.contactId); return { label: String(ctx.t("privacy_label") ?? "Story").slice(0, 100) || "Story", data: { models: r.models, preparations: r.preps } }; } catch { return { label: "Story", data: { models: [], preparations: 0 } }; } },
       async erase(ctx, args) { try { return { removed: await data.eraseReferences(ctx, args?.contactId) }; } catch { return { removed: 0 }; } },
       async remap(ctx, args) { try { return { updated: await data.remapReferences(ctx, args?.from, args?.to) }; } catch { return { updated: 0 }; } },
     },

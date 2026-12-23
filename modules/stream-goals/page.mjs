@@ -21,7 +21,6 @@ export function elementPage(ctx, el, query) {
   pass.set("lang", ctx.locale);
   const url = `/m/${ctx.instance.key}/state/${el}?${pass.toString()}`;
   const head = `<!doctype html><html data-ov-region="element" lang="${esc(ctx.locale)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;background:transparent;overflow:hidden}#st{position:absolute;inset:0;visibility:hidden}</style></head>`;
-  if (typeof ctx.overlay?.animateScript !== "function") return `${head}<body><div data-ov-part="text" style="font:600 24px system-ui,sans-serif;color:#fff">${esc(ctx.t("update_core"))}</div></body></html>`;
   const cfg = JSON.stringify({ url }).replace(/</g, "\\u003c");
   return `${head}<body><div id="st" data-ov-part="panel"></div><script type="application/json" id="cfg">${cfg}</script><script>${ctx.overlay.animateScript()}</script><script>${SCRIPT}</script></body></html>`;
 }

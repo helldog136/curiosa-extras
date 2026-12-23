@@ -26,7 +26,7 @@ export const breakerOf = (source) => (source === "rawg" ? rawg.breakerInfo() : b
 
 const shortText = (v, max) => (typeof v === "string" ? v.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
 const within = (p, ms) => { let t; return Promise.race([Promise.resolve(p), new Promise((r) => { t = setTimeout(() => r(null), ms); t.unref?.(); })]).finally(() => clearTimeout(t)); };
-const flag = (ctx, key) => { try { const v = ctx.setting?.(key); return !(v === false || v === "false" || v === 0 || v === "0" || v === "off"); } catch { return true; } };
+const flag = (ctx, key) => { try { const v = ctx.setting(key); return !(v === false || v === "false" || v === 0 || v === "0" || v === "off"); } catch { return true; } };
 
 // ── Twitch (par le Connecteur) ───────────────────────────────────────────────────────────────────────────────────────────
 /** Lecture d'une catégorie Twitch : { id, name, box_art_url }. Une jaquette absente ou d'un autre hôte écarte le candidat. */

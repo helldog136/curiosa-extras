@@ -34,7 +34,7 @@ export function cleanFromBot(raw) {
 export async function fromBot(ctx, now = Date.now()) {
   const st = of(ctx);
   if (now - st.at < FROM_BOT.ttlMs || now - st.failAt < FROM_BOT.retryMs) return st.items;
-  const raw = await within(ctx.api.topics?.collect?.(TOPIC, { limit: FROM_BOT.max }), FROM_BOT.waitMs, null);
+  const raw = await within(ctx.api.topics.collect(TOPIC, { limit: FROM_BOT.max }), FROM_BOT.waitMs, null);
   if (!Array.isArray(raw)) { st.failAt = now; return st.items; }
   st.items = cleanFromBot(raw);
   st.at = now;

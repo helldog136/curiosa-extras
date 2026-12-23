@@ -62,14 +62,14 @@ async function placeOfCaller(ctx, input) {
   const outside = decl.files.filter((src) => !lib.has(src));
   if (outside.length) return { ok: false, code: "file", files: outside };
   let value = {};
-  if (input?.compositions && typeof input.compositions === "object" && cp.available(ctx)) {
+  if (input?.compositions && typeof input.compositions === "object") {
     const c = cp.check(ctx, input.compositions, { files: decl.files, variables: decl.variables });
     if (!c.ok) return { ok: false, code: "compose", errors: c.errors };
     value = c.value;
   }
   if (input?.check === true) return { ok: true, placed: Object.values(value).filter(Boolean).length };
   await cp.declarePlace(ctx, decl);
-  if (input?.compositions && typeof input.compositions === "object" && cp.available(ctx)) await cp.save(ctx, decl.place, value, { files: decl.files });
+  if (input?.compositions && typeof input.compositions === "object") await cp.save(ctx, decl.place, value, { files: decl.files });
   return { ok: true, placed: Object.keys(await cp.forPlace(ctx, decl.place)).length };
 }
 /** Sounds: small synthesised notes (the page makes them, nothing is loaded). [frequency Hz, start s, length s]. Played only when the person switched sounds on. */
@@ -646,8 +646,7 @@ ${ov ? `        var cur="now",gap=c.feedMs;function poll(){fetch(c.feedUrl+"?aft
       // version 3 (1.16.0): the text placed on the files of a caller's command ("Place the text" in the bot's window). `show` takes `place`, `vars`, `text`.
       // `place` → { compositions: { [src]: composition } }; `prefix` (the caller's instance key) → { places: { "<kind>:<id>": { [src]: composition } } }, one read for a whole window
       compositions: async (ctx, input) => {
-        const out = { compose: cp.available(ctx), video: cp.videoReady(ctx) };
-        if (!cp.available(ctx)) return { ...out, compositions: {}, places: {} };
+        const out = { compose: true, video: cp.videoReady(ctx) };
         const prefix = String(input?.prefix ?? "");
         if (/^[a-z0-9-]{1,40}$/.test(prefix)) {
           const places = {};

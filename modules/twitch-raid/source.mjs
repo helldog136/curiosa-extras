@@ -222,7 +222,6 @@ export function targets(ctx) {
 /** L'adresse de la page de Contacts (filtrée sur la catégorie quand on la connaît), ou null. Bornée, sans lever. */
 export async function contactsAdminPath(ctx, categoryId) {
   try {
-    if (typeof ctx.api.services.providers !== "function") return null;
     const list = await within(Promise.resolve().then(() => ctx.api.services.providers(BOOK)).catch(() => []), timing.callMs, []);
     const p = (Array.isArray(list) ? list : []).find((x) => x?.master) ?? (Array.isArray(list) ? list[0] : null);
     if (!p || !isId(p.id) || !/^[A-Za-z0-9_.-]+$/.test(p.id)) return null;

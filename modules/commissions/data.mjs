@@ -96,9 +96,7 @@ export async function findByToken(ctx, token) {
   if (!isToken(token)) return null;
   try {
     const hash = hashToken(token);
-    let row = null;
-    if (typeof ctx.api.store.getByKey === "function") row = await ctx.api.store.getByKey(ORDERS, tokenKey(hash));
-    else row = (await ctx.api.store.list(ORDERS, { limit: LIMITS.orders })).find((r) => sameHash(r?.data?.tokenHash, hash)) ?? null;
+    const row = await ctx.api.store.getByKey(ORDERS, tokenKey(hash));
     if (!row) return null;
     const order = normOrder(row);
     return sameHash(order.tokenHash, hash) ? order : null;
@@ -112,7 +110,7 @@ export function bust(ctx) { cache.delete(ctx.instance.key); }
 export async function stats(ctx, { now = Date.now() } = {}) {
   const hit = cache.get(ctx.instance.key);
   let generation = 0;
-  try { generation = typeof ctx.api.store.generation === "function" ? Number(await ctx.api.store.generation()) || 0 : 0; } catch { generation = 0; }   // une restauration de sauvegarde change ce nombre : on relit
+  try { generation = Number(await ctx.api.store.generation()) || 0; } catch { generation = 0; }   // une restauration de sauvegarde change ce nombre : on relit
   if (hit && hit.generation === generation && now - hit.at < TTL) return hit.value;
   const orders = await listOrders(ctx);
   const byStatus = Object.fromEntries(STATUSES.map((s) => [s, 0]));

@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-import { fakeCtx } from "./helpers/fakeCtx.mjs";
+import { fakeCtx as baseCtx } from "./helpers/fakeCtx.mjs";
+// The real context always has `can` (false outside the administration); the kit's fake has none, so each test file says what an unspecified context answers.
+const fakeCtx = (options) => Object.assign(baseCtx(options), { can: () => true });
 import { pollsStore } from "./helpers/pollsStore.mjs";
 import { parseManifest } from "@/core/modules/manifest";
 

@@ -14,7 +14,7 @@ const F = await import(`./formsUi.mjs${v}`);
 
 const { esc } = K;
 const tab = (blocks) => blocks.map((b) => ({ ...b, tab: "timers" }));
-const can = (ctx) => typeof ctx.can === "function" && ctx.can("timers.manage") === true;
+const can = (ctx) => ctx.can("timers.manage") === true;
 const run = (fn) => ({ right: "timers.manage", run: fn });
 const DEFAULT_LINES = 5;
 const TAB = "?tab=timers";

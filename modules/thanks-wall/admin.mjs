@@ -11,7 +11,7 @@ const View = await import(`./view.mjs${v}`);
 const { LIMITS, clean, fold, idOk } = P;
 
 export const RIGHT = "messages.edit";
-const can = (ctx) => typeof ctx.can === "function" && ctx.can(RIGHT) === true;
+const can = (ctx) => ctx.can(RIGHT) === true;
 const str = (x) => (typeof x === "string" ? x : Array.isArray(x) && typeof x[0] === "string" ? x[0] : "");
 const publicPath = (ctx) => (ctx.instance.basePath ? `/${String(ctx.instance.basePath).replace(/^\/+|\/+$/g, "")}` : "/");
 const enc = (s) => encodeURIComponent(s);

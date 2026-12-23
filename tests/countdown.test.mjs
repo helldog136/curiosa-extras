@@ -23,10 +23,10 @@ const doc = (o = {}) => ({ uid: `00000000-0000-4000-8000-${String(++seq).padStar
 const inMs = (ms, o = {}) => { const d = new Date(Date.now() + ms); return doc({ date: d.toISOString().slice(0, 10), time: d.toISOString().slice(11, 16), tz: "UTC", ...o }); };
 const MIN = 60_000, HOUR = 3_600_000, DAY = 86_400_000;
 
-const ctxFor = (rows = [], o = {}) => fakeCtx({
+const ctxFor = (rows = [], o = {}) => Object.assign(fakeCtx({
   key: `cd${++seq}`, basePath: "countdown", moduleId: "countdown", name: "Compte à rebours", locale: "fr", defaultLocale: "fr", locales: ["fr", "en"],
   messages: FR, siteUrl: "https://example.test", settings: { keep: "1d", timezone: "Europe/Paris", showSeconds: true, overlayEndMinutes: 5 }, rows: { events: rows }, ...o,
-});
+}), { can: () => true });   // an admin view: the real context answers false outside the administration
 const stored = (ctx) => ctx.dumpStore().filter((r) => r.collection === "events").map((r) => ({ id: r.id, ...r.data }));
 const html = (blocks) => blocks.filter((b) => b.type === "html").map((b) => b.html).join("\n");
 

@@ -89,9 +89,6 @@ test("rights: the Editors are refused by every action (the actions of an editor 
   assert.deepEqual(await cardRow(admin, "e1"), { entryId: "e1", tier: "premium", share: 100, hook: "Hello", command: "!etoile" });
   const custom = setup({ can: ONLY_PREMIUM, entries: [card("e1", "Etoile Nord")] });
   assert.equal((await toggle(custom, "e1", true)).ok, "Marked as premium.", "a custom role holding only this right may use it");
-  const old = setup({ entries: [card("e1", "Etoile Nord")] });
-  delete old.can;
-  assert.ok((await toggle(old, "e1", true)).error, "an old core without ctx.can: refused");
 });
 
 test("rights: the title and the picture of a card are not touched by anything here; the actions only know their own collection", async () => {

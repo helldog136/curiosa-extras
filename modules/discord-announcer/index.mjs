@@ -114,7 +114,6 @@ const ytEnabled = (ctx) => ctx.setting("youtubeLive") === true;
  */
 async function youtubeLives(ctx, now, { force = false, minutes = YT.defaultMinutes } = {}) {
   try {
-    if (typeof ctx.api.services?.callAll !== "function") return [];
     const doc = (await ctx.api.store.list("yt", { limit: 1 }))[0];
     const age = doc ? now - Number(doc.data?.at) : Infinity;
     if (age >= 0 && age < (force ? YT.forceMs : minutes * 60_000)) return Array.isArray(doc.data.lives) ? doc.data.lives : [];
@@ -230,7 +229,7 @@ export default {
     let yt = false;
     // YouTube : mentionné dans le résumé seulement si la Chaîne YouTube est installée ET que le réglage est coché.
     try {
-      const providers = typeof ctx.api.services?.providers === "function" ? await ctx.api.services.providers(YT_SERVICE) : [];
+      const providers = await ctx.api.services.providers(YT_SERVICE);
       yt = Array.isArray(providers) && providers.length > 0 && ytEnabled(ctx);
     } catch { /* l'information est un plus */ }
     const title = ctx.t("adminTitle");

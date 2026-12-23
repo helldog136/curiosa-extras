@@ -79,7 +79,7 @@ const collect = async (ctx, topic, limit) => { try { const a = await within(ctx.
 const rows = async (ctx) => (await ctx.api.store.list(COL, { limit: 400 })).map((r) => ({ id: r.id, ...rec(r.data) }));
 const write = (ctx, doc) => { const { id, ...data } = doc; return ctx.api.store.update(id, data, { key: doc.rid }); };
 /** Cet échange est-il déjà noté ? (index par clé quand le cœur l'offre, sinon lecture bornée.) */
-const known = async (ctx, rid) => (typeof ctx.api.store.getByKey === "function" ? !!(await ctx.api.store.getByKey(COL, rid)) : (await rows(ctx)).some((r) => r.rid === rid));
+const known = async (ctx, rid) => !!(await ctx.api.store.getByKey(COL, rid));
 const PENDING = new Set(["new", "waiting", "settle"]);
 
 /** Le journal pour l'administration : les 50 derniers échanges (et ceux en attente) ; ce qui dépasse est supprimé ici, à la lecture. */

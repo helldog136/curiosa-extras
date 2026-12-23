@@ -79,7 +79,7 @@ export default ({
         // YouTube : la réponse est celle que les visiteurs voient (gardée quelques minutes) ; ouvrir cette page ne coûte donc presque rien.
         const yt = await youtubeLives(ctx);
         // Une source « absente » = aucun fournisseur du tout (un fournisseur présent mais muet ou en panne n'est pas absent).
-        const hasProvider = async (service) => { try { const l = typeof ctx.api.services?.providers === "function" ? await ctx.api.services.providers(service) : []; return Array.isArray(l) && l.length > 0; } catch { return false; } };
+        const hasProvider = async (service) => { try { const l = await ctx.api.services.providers(service); return Array.isArray(l) && l.length > 0; } catch { return false; } };
         const blocks = [];
         if (twitchGap === null && yt.state === "none" && !(await hasProvider("twitch.live")) && !(await hasProvider("youtube.live"))) {
             return [{ type: "connection", id: "sources", title: t("sourcesTitle"), state: "notConfigured", reason: t("needSource"),

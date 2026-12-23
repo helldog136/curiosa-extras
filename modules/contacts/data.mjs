@@ -80,9 +80,7 @@ function stateOf(ctx) {
 export function forgetIndex(ctx) { const s = stateOf(ctx); s.idx = null; s.build = null; }
 
 async function generationOf(ctx) {
-  const st = ctx.api.store;
-  if (typeof st.generation !== "function") return 0;
-  try { const g = await within(st.generation(), limit(ctx, "storeCallMs"), "generation"); return Number.isSafeInteger(g) ? g : 0; } catch { return -1; }
+  try { const g = await within(ctx.api.store.generation(), limit(ctx, "storeCallMs"), "generation"); return Number.isSafeInteger(g) ? g : 0; } catch { return -1; }
 }
 
 // ── Entrées de l'index ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -250,33 +248,9 @@ export async function withLock(ctx, fn) {
   }
 }
 
-// ── Lecture par clé (cœur 0.2.0). Repli pour un stockage sans clés (faux contexte d'un kit de test plus ancien) : la clé se déduit des données,
-//    au prix d'un parcours (jamais utilisé avec le vrai cœur 0.2.x). ──────────────────────────────────────────────────────────────────────────
-const KEY_OF = { contacts: (d) => (d?.email ? emailKey(d.email) : null), orgs: (d) => (d?.email ? emailKey(d.email) : null), notes: (d) => (idOk(d?.contactId) ? d.contactId : null), moved: (d) => (idOk(d?.from) ? d.from : null), meta: (d) => (typeof d?.k === "string" ? d.k : null) };
-const keyed = (ctx) => typeof ctx.api.store.getByKey === "function" && typeof ctx.api.store.listByKey === "function";
-export async function getByKey(ctx, collection, key) {
-  if (keyed(ctx)) return ctx.api.store.getByKey(collection, key);
-  let cursor = null, pages = 0;
-  do {
-    const p = await ctx.api.store.page(collection, { limit: 1000, order: "asc", cursor });
-    const hit = (p.items ?? []).find((r) => KEY_OF[collection]?.(r.data) === key);
-    if (hit) return { ...hit, key };
-    cursor = p.next ?? null;
-  } while (cursor && ++pages < 200);
-  return null;
-}
-export async function listByKey(ctx, collection, key, { limit = 100, cursor = null } = {}) {
-  if (keyed(ctx)) return ctx.api.store.listByKey(collection, key, { limit, cursor });
-  const all = [];
-  let c = null, pages = 0;
-  do {
-    const p = await ctx.api.store.page(collection, { limit: 1000, order: "desc", cursor: c });
-    for (const r of p.items ?? []) if (KEY_OF[collection]?.(r.data) === key) all.push({ ...r, key });
-    c = p.next ?? null;
-  } while (c && ++pages < 200);
-  const from = Math.max(0, Number(cursor) || 0);
-  return { items: all.slice(from, from + limit), next: from + limit < all.length ? String(from + limit) : null };
-}
+// ── Lecture par clé (cœur 0.2.0) : l'index de clés du stockage. ───────────────────────────────────────────────────────────
+export const getByKey = (ctx, collection, key) => ctx.api.store.getByKey(collection, key);
+export const listByKey = (ctx, collection, key, { limit = 100, cursor = null } = {}) => ctx.api.store.listByKey(collection, key, { limit, cursor });
 
 // ── Lecture d'une fiche, de ses notes ───────────────────────────────────────────────────────────────────────────────────────────────────────
 export async function readContact(ctx, id) {

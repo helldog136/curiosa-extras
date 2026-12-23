@@ -196,14 +196,11 @@ test("deletion : an empty answer (older core, nothing readable) or a cut list ne
   assert.equal((await linkedCards(ctx)).filter((c) => ["acc_nord", "acc_douce"].includes(c.data.account.id)).length, 2);
 });
 
-test("older core : the topic does not exist (empty answer) or ctx.api.topics is missing or the read fails: nothing is written, nothing breaks", async () => {
+test("the topic does not exist (empty answer) or the read fails: nothing is written, nothing breaks", async () => {
   const empty = makeCtx({ permissions: PERMISSIONS, topics: {} });
   assert.deepEqual(await sync(empty), { state: "unsupported" });
   assert.equal((await all(empty)).length, 0);
   assert.equal(writesOf(empty), 0);
-  const noTopics = makeCtx({ permissions: PERMISSIONS });
-  delete noTopics.api.topics;
-  assert.deepEqual(await sync(noTopics), { state: "unsupported" });
   const failing = makeCtx({ permissions: PERMISSIONS, topics: { "core.user": () => { throw new Error("core fell"); } } });
   assert.deepEqual(await sync(failing), { state: "error" });
   assert.equal(writesOf(failing), 0);

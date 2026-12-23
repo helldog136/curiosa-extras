@@ -33,12 +33,11 @@ export const SAVED_MS = 60_000;
 
 /**
  * The five values in force, as `settingsOf` fields: a value saved by an older version if there is one (bounded as before), else the fixed value.
- * Kept in the memory of the instance (`memoryOf`, cleared by `resetMemory`). Without `ctx.legacy` (older core) or if a read fails: the fixed values. Never throws.
+ * Kept in the memory of the instance (`memoryOf`, cleared by `resetMemory`). If a read fails: the fixed values. Never throws.
  */
 export async function limitsOf(ctx) {
   const m = memoryOf(ctx), now = Date.now();
   if (m.limits && now - m.limits.at < SAVED_MS) return m.limits.values;
-  if (typeof ctx.legacy?.get !== "function") return { ...FIXED_FIELDS };
   try {
     const raw = await Promise.all(LEGACY_KEYS.map((k) => ctx.legacy.get(k)));
     const values = { ...FIXED_FIELDS };

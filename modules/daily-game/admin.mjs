@@ -10,7 +10,7 @@ const PK = await import(`./packs.mjs${q}`);
 const V = await import(`./view.mjs${q}`);
 const { clean, LIMITS, LEVELS, esc, fold, longDay, shortDay, weekKey, languageName } = L;
 
-const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
+const can = (ctx, right) => ctx.can(right) === true;
 const here = (ctx) => `/admin/instances/${ctx.instance.id}`;
 const TOOLS = "tools";
 
@@ -389,8 +389,7 @@ function packQuestions(ctx, pack, have, startPos) {
 
 async function addMany(ctx, rows) {
   D.invalidate(ctx);
-  if (typeof ctx.api.store.addMany === "function") { await ctx.api.store.addMany(D.C.q, rows); return; }
-  for (const r of rows) await ctx.api.store.add(D.C.q, r.data);
+  await ctx.api.store.addMany(D.C.q, rows);
 }
 
 async function activate(ctx, packId) {

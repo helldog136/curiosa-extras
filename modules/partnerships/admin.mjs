@@ -3,8 +3,8 @@ const v = new URL(import.meta.url).search; // the module version propagates to t
 const { STATUSES, CLOSED, DAY, fail, clip, today, validDate, safeUrl, cleanPartner, parseCsv, importPartners, all, lastActivity, followUpDue, fmt, deletePartnerRecord, deletionPreview, loadArticles, pairArticles, isPremium, premiumLocked } = await import(`./data.mjs${v}`);
 const { CONTACTS, MAX_LINKS, ID_MAX, esc, idOk, linksOf, person, book, bookAvailable, resolveLinks, healLinks, setLinks } = await import(`./contacts-link.mjs${v}`);
 
-/** `ctx.can` does not exist on an old core (and stays false outside the administration): its absence counts as a refusal. */
-const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
+/** `ctx.can` stays false outside the administration: only an explicit `true` counts as a right. */
+const can = (ctx, right) => ctx.can(right) === true;
 const PREMIUM_RIGHT = "premium.edit";
 
 export default {

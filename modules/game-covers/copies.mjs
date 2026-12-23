@@ -33,7 +33,7 @@ const sumOf = (bytes) => createHash("sha256").update(bytes).digest("hex").slice(
 
 /** L'âge de rafraîchissement réglé (en millisecondes). */
 export function refreshMs(ctx) {
-  let v; try { v = Number(ctx.setting?.("refreshDays")); } catch { v = NaN; }
+  let v; try { v = Number(ctx.setting("refreshDays")); } catch { v = NaN; }
   const days = Number.isFinite(v) && v >= 1 ? Math.min(Math.floor(v), 365) : REFRESH_DEFAULT_DAYS;
   return days * DAY;
 }
@@ -41,7 +41,7 @@ export function refreshMs(ctx) {
 export const keepMs = (ctx, src) => (src === "twitch" ? Math.min(TWITCH_KEEP_MS, refreshMs(ctx)) : refreshMs(ctx));
 /** Le réglage « Si la copie échoue, montrer l'image de la source » : NON par défaut (aucune ressource tierce chez le public). */
 export function remoteFallbackOn(ctx) {
-  let v; try { v = ctx.setting?.("remoteFallback"); } catch { v = undefined; }
+  let v; try { v = ctx.setting("remoteFallback"); } catch { v = undefined; }
   return v === true || v === "true" || v === 1 || v === "1" || v === "on";
 }
 

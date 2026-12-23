@@ -37,7 +37,7 @@ const langOf = (ctx, order) => (order.lang && (ctx.locales ?? []).includes(order
 /** Le site peut-il envoyer des e-mails, et l'équipe l'a-t-elle voulu ? */
 export async function enabled(ctx) {
   if (ctx.setting("clientMails") === false) return false;
-  try { return !!(await ctx.api.mail?.configured?.()); } catch { return false; }
+  try { return !!(await ctx.api.mail.configured()); } catch { return false; }
 }
 const siteName = async (ctx) => { try { return String((await ctx.api.site?.(ctx.defaultLocale))?.name ?? "").slice(0, 80) || "Site"; } catch { return "Site"; } };
 
@@ -81,7 +81,7 @@ export async function statusChanged(ctx, order, status, address) {
 /** Un mot à l'équipe quand une demande arrive : au plus un par heure (le cœur plafonne aussi les envois), jamais le texte de la demande. */
 export async function tellTeam(ctx, order, queue, writeQueue) {
   if (ctx.setting("notify") === false) return { ok: false, reason: "skipped" };
-  try { if (!(await ctx.api.mail?.configured?.())) return { ok: false, reason: "skipped" }; } catch { return { ok: false, reason: "skipped" }; }
+  try { if (!(await ctx.api.mail.configured())) return { ok: false, reason: "skipped" }; } catch { return { ok: false, reason: "skipped" }; }
   const now = Date.now();
   if (now - queue.lastOwnerMailAt < LIMITS.ownerMailEveryMs) return { ok: false, reason: "skipped" };
   await writeQueue(ctx, { lastOwnerMailAt: now });

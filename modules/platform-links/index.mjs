@@ -177,7 +177,7 @@ const fieldErrors = (ctx, r, platformId) => ({
 const general = (ctx, code) => ctx.t(code === "limit" ? "err_limit" : "err_notfound", { max: MAX_LINKS });
 
 const shortUrl = (url) => { try { const u = new URL(url); const s = `${u.hostname.replace(/^www\./, "")}${u.pathname === "/" ? "" : u.pathname}`; return s.length > 38 ? `${s.slice(0, 37)}…` : s; } catch { return ""; } };
-const can = (ctx) => typeof ctx.can === "function" && ctx.can(RIGHT);
+const can = (ctx) => ctx.can(RIGHT);
 
 async function panel(ctx, { query }) {
   const links = await readLinks(ctx);

@@ -25,7 +25,7 @@ export function drop(ctx) {
 }
 
 async function generation(ctx) {
-  try { return typeof ctx.api.store.generation === "function" ? await ctx.api.store.generation() : 0; } catch { return 0; }
+  try { return await ctx.api.store.generation(); } catch { return 0; }
 }
 
 async function readAll(ctx, collection, max) {
@@ -80,10 +80,7 @@ export function locked(ctx, fn) {
 
 /** Ajoute plusieurs documents d'un coup (une seule opération) quand le stockage le sait, un par un sinon. Renvoie les identifiants. */
 export async function addMany(ctx, collection, docs) {
-  if (typeof ctx.api.store.addMany === "function") return ctx.api.store.addMany(collection, docs.map((data) => ({ data })));
-  const ids = [];
-  for (const data of docs) ids.push(await ctx.api.store.add(collection, data));
-  return ids;
+  return ctx.api.store.addMany(collection, docs.map((data) => ({ data })));
 }
 
 /** Une ligne du stockage, lue pour une collection précise (un identifiant d'une autre collection de l'instance est refusé). */
@@ -120,7 +117,7 @@ export const saveReport = (ctx, report) => patchMeta(ctx, { report });
 const hits = new Map();
 /** Qui est le visiteur, sans garder son adresse : l'empreinte salée du cœur (changée chaque jour), propre à ce module. */
 export function visitor(request, ctx, scope) {
-  try { if (typeof ctx.api.visitor?.fingerprint === "function") return String(ctx.api.visitor.fingerprint(request, scope)); } catch { /* repli ci-dessous */ }
+  try { return String(ctx.api.visitor.fingerprint(request, scope)); } catch { /* repli ci-dessous */ }
   return "shared";
 }
 /** Compte un passage et dit si le visiteur dépasse `max` passages dans la fenêtre. */

@@ -18,6 +18,7 @@ const NOW = "2026-10-22T10:00:00Z";
 let seq = 0;
 const ctxFor = (settings = {}, opts = {}) => {
   const ctx = fakeCtx({ key: `cp${++seq}`, moduleId: "content-planner", basePath: null, locale: opts.locale ?? "fr", messages: readJson(`locales/${opts.locale ?? "fr"}.json`), settings, permissions: manifest.permissions, ...opts });
+  ctx.can = () => true;   // an admin view: the real context answers false outside the administration
   ctx.__plannerNow = NOW;
   return ctx;
 };

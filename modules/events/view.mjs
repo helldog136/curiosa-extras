@@ -402,7 +402,7 @@ export function structured(ctx, ev, siteName = "") {
   if (image) doc.image = [image];
   if (ev.speakers.length) doc.performer = ev.speakers.slice(0, 20).map((s) => ({ "@type": "Person", name: s.name }));
   if (siteName) doc.organizer = { "@type": "Organization", name: siteName };
-  const tag = ctx.api?.seo?.jsonLd ? ctx.api.seo.jsonLd(JSON.parse(JSON.stringify(doc))) : null;
+  const tag = ctx.api.seo.jsonLd(JSON.parse(JSON.stringify(doc)));
   return tag?.jsonLd ? `<script type="application/ld+json">${X.safeJson(tag.jsonLd)}</script>` : "";
 }
 

@@ -16,7 +16,7 @@ export const BOT_TAB = "?tab=rewards";
 export const TEST_FOLLOW_MS = 60_000;
 
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
+const can = (ctx, right) => ctx.can(right) === true;
 
 /** « il y a 3 min » — sans fuseau horaire à deviner. */
 export function ago(ctx, ms, now = Date.now()) {

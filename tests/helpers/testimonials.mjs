@@ -16,7 +16,7 @@ let seq = 0;
 /** Un contexte par test (chaque clé d'instance a ses propres compteurs de débit). `rights` : ce que `ctx.can` accorde. */
 export function ctxFor({ settings = {}, locale = "en", rights = null, ...opts } = {}) {
   const ctx = fakeCtx({ key: `tm${++seq}`, basePath: "avis", moduleId: "testimonials", locale, defaultLocale: "fr", locales: ["fr", "en"], messages: messages[locale], settings, ...opts });
-  if (rights) ctx.can = (right) => rights === "all" || rights.includes(right);
+  ctx.can = (right) => rights === "all" || (Array.isArray(rights) && rights.includes(right));   // like the real context: false without a right
   return ctx;
 }
 

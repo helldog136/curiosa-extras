@@ -24,7 +24,6 @@ function within(p, ms, fallback) {
 
 /** La résolution du réglage par le cœur (`chosen`, `only`, `none`, `ambiguous`, `missing`, `unverified`). */
 async function choice(ctx) {
-  if (typeof ctx.resolveChoice !== "function") return { status: "unverified" };
   const r = await within(ctx.resolveChoice("channel"), timing.choiceMs, null);
   return r && typeof r === "object" && typeof r.status === "string" ? r : { status: "unverified" };
 }
@@ -38,7 +37,6 @@ async function channelOfInstance(ctx, id) {
 
 /** Les chaînes de toutes les instances de Ma Chaîne Twitch, dans l'ordre de création : [{ channel, ready }]. */
 async function allChannels(ctx) {
-  if (typeof ctx.api.services.callAll !== "function") return [];
   const answers = await within(ctx.api.services.callAll(LIVE, "channel", {}), timing.callMs, []);
   return (Array.isArray(answers) ? answers : []).filter((r) => r?.ok && r.value).map((r) => ({ channel: loginOf(r.value.channel), ready: r.value.ready === true })).filter((x) => x.channel);
 }
@@ -51,10 +49,6 @@ export const firstAccount = (ctx, args, ms = timing.callMs) => firstAnswer(ctx, 
 
 /** La réponse (un objet) du Connecteur Twitch à `method(args)`, ou null. Bornée à `ms`, ne lève jamais. */
 async function firstAnswer(ctx, method, args, ms) {
-  if (typeof ctx.api.services.callAll !== "function") {
-    const r = await within(ctx.api.services.call(API, method, args), ms, null);
-    return r?.ok && r.value && typeof r.value === "object" && r.value.ok !== false ? r.value : null;
-  }
   const answers = await within(ctx.api.services.callAll(API, method, args), ms, null);
   const r = (Array.isArray(answers) ? answers : []).find((x) => x?.ok && x.value && typeof x.value === "object" && x.value.ok !== false && x.value.error !== "other_channel");
   return r ? r.value : null;
@@ -65,11 +59,9 @@ async function connectorChannels(ctx) {
   const out = new Set();
   const first = await firstAccount(ctx, {}, timing.callMs);
   if (first && loginOf(first.channel)) out.add(loginOf(first.channel));
-  if (typeof ctx.api.services.callAll === "function") {
-    const answers = await within(ctx.api.services.callAll(API, "connections", {}), timing.callMs, null);
-    const list = (Array.isArray(answers) ? answers : []).find((x) => x?.ok && Array.isArray(x.value))?.value ?? [];
-    for (const c of list.slice(0, 100)) if (loginOf(c?.channel)) out.add(loginOf(c.channel));
-  }
+  const answers = await within(ctx.api.services.callAll(API, "connections", {}), timing.callMs, null);
+  const list = (Array.isArray(answers) ? answers : []).find((x) => x?.ok && Array.isArray(x.value))?.value ?? [];
+  for (const c of list.slice(0, 100)) if (loginOf(c?.channel)) out.add(loginOf(c.channel));
   return out;
 }
 
@@ -128,7 +120,7 @@ export async function rememberTypedChannel(ctx) {
     const raw = text(ctx.setting("channel"));
     const login = loginOf(raw);
     if (!raw || !login) return;
-    const providers = typeof ctx.api.services.providers === "function" ? await within(ctx.api.services.providers(LIVE), timing.callMs, []) : [];
+    const providers = await within(ctx.api.services.providers(LIVE), timing.callMs, []);
     const list = (Array.isArray(providers) ? providers : []).slice(0, MAX_PROVIDERS);
     if (list.some((p) => p?.id === raw)) return;   // déjà un choix (migration rejouée après coup) : rien à noter
     const deadline = Date.now() + timing.migrationMs;

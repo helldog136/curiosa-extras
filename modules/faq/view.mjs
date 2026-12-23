@@ -150,7 +150,7 @@ export function markupHtml(ctx, view) {
   const flat = view.groups.flatMap((g) => g.items);
   const { doc, count, omitted } = faqMarkup(flat, ctx.locale);
   if (!doc) return { html: "", count, omitted };
-  const tag = ctx.api?.seo?.jsonLd ? ctx.api.seo.jsonLd(doc) : null; // le cœur borne la taille et refuse ce qui est inutilisable
+  const tag = ctx.api.seo.jsonLd(doc); // le cœur borne la taille et refuse ce qui est inutilisable
   if (!tag?.jsonLd) return { html: "", count: 0, omitted: flat.length };
   return { html: `<script type="application/ld+json">${safeJson(tag.jsonLd)}</script>`, count, omitted };
 }

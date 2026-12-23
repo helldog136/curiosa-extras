@@ -15,11 +15,9 @@ const cache = (globalThis.__curiosaAlertsCompose ??= new Map());   // overlay ke
 const TTL = 10_000;
 export const resetComposeCache = () => cache.clear();
 
-/** Whether the core of the site can check and draw compositions. */
-export const available = (ctx) => typeof ctx?.overlay?.composeScript === "function" && typeof ctx.overlay.checkComposition === "function";
 export const keyOf = (place, src) => `${place}|${src}`;
 /** (1.14.0) Whether the core also places text on VIDEOS (core 0.21.0: how they play, their sound, the alert as long as the video). */
-export const videoReady = (ctx) => available(ctx) && Array.isArray(ctx.overlay.features) && ctx.overlay.features.includes("video");
+export const videoReady = (ctx) => Array.isArray(ctx.overlay.features) && ctx.overlay.features.includes("video");
 
 async function rowsOf(ctx, now = Date.now()) {
   const k = ctx.instance.key, c = cache.get(k);
@@ -35,7 +33,7 @@ async function rowsOf(ctx, now = Date.now()) {
   return rows;
 }
 /** Whether this overlay holds at least one composition (the page then carries the engine; otherwise it is byte for byte the page of before). */
-export async function hasAny(ctx) { return available(ctx) && (await rowsOf(ctx)).size > 0; }
+export async function hasAny(ctx) { return (await rowsOf(ctx)).size > 0; }
 
 /** (1.15.0) The rows of a place (with `updatedAt` and `by`), for the assistant tools. */
 export async function rowsFor(ctx, place) { return [...(await rowsOf(ctx)).values()].filter((r) => r.place === place); }
@@ -87,7 +85,6 @@ export async function save(ctx, place, value, { files, by = "person", now = Date
 
 /** How the engine fills a composition for an alert: `(place, src, message, vars)` → the resolved composition, or null (no text placed on that file). */
 export function composerOf(ctx, byKey) {
-  if (!available(ctx)) return null;
   return (place, src, message, vars) => {
     const c = byKey.get(keyOf(place, src));
     if (!c) return null;
@@ -97,7 +94,6 @@ export function composerOf(ctx, byKey) {
 /** All compositions of the overlay as a Map key → composition (for the engine). */
 export async function allByKey(ctx) {
   const out = new Map();
-  if (!available(ctx)) return out;
   for (const [k, r] of await rowsOf(ctx)) out.set(k, r.composition);
   return out;
 }

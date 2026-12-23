@@ -127,7 +127,7 @@ export async function page(ctx, segments) {
 const hits = new Map();   // empreinte du visiteur → heures de ses demandes récentes (en mémoire, jamais l'adresse en clair)
 function allowed(ctx, request) {
   let who = "";
-  try { who = String(ctx.api.visitor?.fingerprint?.(request, "members") ?? ""); } catch { who = ""; }
+  try { who = String(ctx.api.visitor.fingerprint(request, "members") ?? ""); } catch { who = ""; }
   if (!who) return true;   // pas d'empreinte (cœur ancien) : le cache de 30 s protège déjà Twitch et Contacts
   const now = Date.now(), recent = (hits.get(who) ?? []).filter((t) => now - t < 60_000);
   if (recent.length >= limits.perMinute) { hits.set(who, recent); return false; }

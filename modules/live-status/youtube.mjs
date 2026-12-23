@@ -46,7 +46,6 @@ export function readAnswers(answers) {
 
 async function ask(ctx) {
   try {
-    if (typeof ctx.api.services?.callAll !== "function") return { state: "none", lives: [], gap: null };
     const answers = await askAll(ctx, "current", {}, SERVICE);
     return answers.length ? readAnswers(answers) : { state: "none", lives: [], gap: null };
   } catch { return { state: "unknown", lives: [], gap: "network" }; }

@@ -12,7 +12,7 @@ const A = await import(`./albums.mjs${v}`);
 const { LIMITS, clean } = P;
 
 export const RIGHT_EDIT = "edit", RIGHT_PUBLISH = "publish";
-const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
+const can = (ctx, right) => ctx.can(right) === true;
 const here = (ctx) => `/admin/instances/${ctx.instance.id}`;
 const str = (x) => (typeof x === "string" ? x : Array.isArray(x) && typeof x[0] === "string" ? x[0] : "");
 const enc = encodeURIComponent;

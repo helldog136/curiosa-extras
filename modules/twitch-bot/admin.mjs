@@ -138,7 +138,7 @@ async function shareConnection(ctx, info, state) {
  */
 async function overlayHint(ctx) {
   let list;
-  try { list = await ctx.api?.instances?.list?.({ module: "chat-overlay" }); } catch { return []; }
+  try { list = await ctx.api.instances.list({ module: "chat-overlay" }); } catch { return []; }
   if (!Array.isArray(list) || list.some((i) => i?.module === "chat-overlay")) return [];
   return [{ type: "markdown", text: ctx.t("overlay_hint", { href: "/admin/extensions/add/details?id=chat-overlay" }) }];
 }
@@ -255,7 +255,7 @@ const WORD_FIELD = { words_empty: "words", words_many: "words", word_bad: "words
 /** The errors of a word go under their field (R22). */
 const wordFailed = (ctx, r) => { const f = WORD_FIELD[r.code] ?? (r.code.startsWith("text_") ? "text" : r.code === "delay" ? r.field : r.code.startsWith("media_") ? r.field : null); return f ? { errors: { [f]: saveError(ctx, r) } } : { error: saveError(ctx, r) }; };
 const failed = (ctx, r) => (FIELD_OF[r.code] ? { errors: { [FIELD_OF[r.code]]: saveError(ctx, r) } } : r.code?.startsWith("media_") && r.field === "mediaFiles" ? { errors: { mediaFiles: saveError(ctx, r) } } : { error: saveError(ctx, r) });
-const can = (ctx) => typeof ctx.can === "function" && ctx.can("timers.manage") === true;
+const can = (ctx) => ctx.can("timers.manage") === true;
 /**
  * Les champs « Répéter automatiquement » du formulaire (interrupteur, durée en secondes, minimum de lignes) → { repeat } ou { bad }. Rien n'est envoyé quand le formulaire n'a pas ces champs
  * (la fiche d'un partenaire) ; une commande sans répétition et un interrupteur éteint : rien ne change. Éteint sur une commande qui se répète : elle est mise en pause (ses réglages restent).

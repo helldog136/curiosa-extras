@@ -11,7 +11,7 @@ const LIST_MAX = 1000;
 export const fail = (message) => Object.assign(new Error(message), { expose: true });
 
 /** `ctx.can` does not exist on an old core (and stays false outside the administration): its absence counts as a refusal. */
-export const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
+export const can = (ctx, right) => ctx.can(right) === true;
 export const PREMIUM_RIGHT = "premium.edit";
 
 /** The hook: one line, 45 characters at most. `{ value }` or `{ error }` (the key of the message; nothing is cut silently). */

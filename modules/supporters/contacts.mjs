@@ -39,7 +39,7 @@ export async function call(ctx, method, args, { service = SERVICE, ms = timing.c
  */
 export async function categoryOf(ctx, key, defaultNames = []) {
   if (!(await hasBook(ctx))) return { state: "absent" };
-  const r = typeof ctx.resolveChoice === "function" ? await within(ctx.resolveChoice(key), 3500, { status: "unverified" }) : { status: "unverified" };
+  const r = await within(ctx.resolveChoice(key), 3500, { status: "unverified" });
   const res = r && typeof r === "object" ? r : { status: "unverified" };
   if (res.status === "chosen" && idOk(res.id)) return { state: "ok", id: res.id, label: clean(res.label, 100) };
   if (res.status === "unverified") return { state: "unverified" };

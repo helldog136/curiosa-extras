@@ -267,15 +267,13 @@ test("assistant tools: reading, setting a value, pausing, adding time (bounded)"
   assert.equal((await def.mcp.goal_test(ctx, { gauge: "subathon" })).gauge, "subathon");
 });
 
-test("element page: the core's engine and the state address with the secret; an older core shows a sentence; CSP has no outside address", async () => {
+test("element page: the core's engine and the state address with the secret; CSP has no outside address", async () => {
   const { ctx } = world();
   const r = await def.overlayElements.goal(ctx, { lang: "fr" });
   assert.match(r.url, /^\/m\/sg\d+\/element\/goal\?k=[\w-]{16,}&lang=fr$/);
   const html = P.elementPage(ctx, "goal", new URL(`https://example.test${r.url}`).searchParams);
   assert.ok(html.includes("CuriosaAnimate"));
   assert.ok(html.includes(`/state/goal?k=`));
-  const old = P.elementPage({ ...ctx, overlay: undefined, t: (k) => k, locale: "en", instance: ctx.instance }, "goal", new URLSearchParams());
-  assert.ok(old.includes("update_core") && !old.includes("<script>"));
   assert.ok(!/https?:\/\//.test(P.CSP));
 });
 

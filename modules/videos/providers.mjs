@@ -73,7 +73,7 @@ export const timing = { oembedMs: 5000, fetchMs: 4000 };
 export async function lookup(ctx, providerName, id) {
   const p = Object.hasOwn(PROVIDERS, providerName) ? PROVIDERS[providerName] : null;
   const url = p?.oembedUrl(id);
-  if (!url || typeof ctx.api?.net?.request !== "function") return { state: "down" };
+  if (!url) return { state: "down" };
   let r;
   try { r = await ctx.api.net.request({ url, timeoutMs: timing.oembedMs, maxBytes: 64 * 1024, priority: "interactive" }); } catch { return { state: "down" }; }
   if (!r || r.ok !== true) return { state: "down" };
