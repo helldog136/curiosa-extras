@@ -12,7 +12,7 @@ async function holders(ctx, contactId) {
   const rows = await readAll(ctx, "partners");
   return rows.filter((p) => p.data && p.data.brand !== undefined && linksOf(p).includes(contactId));
 }
-const text = (ctx, k, fallback) => { const s = typeof ctx.t === "function" ? ctx.t(k) : k; return s && s !== k ? s : fallback; };
+const text = (ctx, k, fallback) => { const s = ctx.t(k); return s && s !== k ? s : fallback; };
 
 export default {
   /** Ce que le module sait de cette personne : les fiches partenaires auxquelles elle est liée. */

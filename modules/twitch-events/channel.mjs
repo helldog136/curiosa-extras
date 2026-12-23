@@ -12,7 +12,6 @@ function within(p, ms, fallback) {
   return Promise.race([Promise.resolve().then(() => p).catch(() => fallback), new Promise((r) => { t = setTimeout(() => r(fallback), ms); t.unref?.(); })]).finally(() => clearTimeout(t));
 }
 async function choice(ctx) {
-  if (typeof ctx.resolveChoice !== "function") return { status: "unverified" };
   const r = await within(ctx.resolveChoice("channel"), timing.choiceMs, null);
   return r && typeof r === "object" && typeof r.status === "string" ? r : { status: "unverified" };
 }

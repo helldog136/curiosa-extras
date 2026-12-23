@@ -31,7 +31,7 @@ export const LIMITS = { slots: 60, lines: 5, description: 3800, title: 80, game:
 
 const SNOWFLAKE = /^\d{15,25}$/;
 const truthy = (v) => v === true || v === "true" || v === 1 || v === "1" || v === "on";
-const setting = (ctx, k) => { try { return ctx.setting?.(k); } catch { return undefined; } };
+const setting = (ctx, k) => { try { return ctx.setting(k); } catch { return undefined; } };
 
 export const discordOn = (ctx) => truthy(setting(ctx, "discordPost"));
 export const eventsOn = (ctx) => truthy(setting(ctx, "discordEvents"));

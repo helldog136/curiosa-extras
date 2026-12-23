@@ -54,7 +54,7 @@ async function hasBook(ctx) {
 
 /** La catégorie « Ne pas montrer » : { state: "ok", id: string|null } ou { state: "unverified" } (Contacts n'a pas pu le dire : on ne montre alors rien de nouveau). */
 export async function hideCategory(ctx) {
-  const raw = clean(ctx.setting?.("hide"), 120);
+  const raw = clean(ctx.setting("hide"), 120);
   if (raw) {
     const r = await call(ctx, "categoriesResolve", { ids: [raw] });
     if (!r.ok) return { state: "unverified" };
@@ -74,7 +74,7 @@ export const isShowable = (card, hideId) => !!card && card.status === "active" &
 
 const cache = new Map();   // « instance|pseudo » -> { at, v: { state: "shown" | "hidden" | "unknown", name? } }
 export const resetPartners = () => cache.clear();
-const keyOf = (ctx, login) => `${ctx.instance?.id ?? ctx.instance?.key ?? ""}|${String(ctx.setting?.("hide") ?? "")}|${login}`;
+const keyOf = (ctx, login) => `${ctx.instance?.id ?? ctx.instance?.key ?? ""}|${String(ctx.setting("hide") ?? "")}|${login}`;
 
 /**
  * Where the photo of THIS pseudo comes from. The photo Contacts shows for the card (hand-picked, or the best known account) comes first, as the owner sees it in Contacts; when it cannot be

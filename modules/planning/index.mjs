@@ -504,7 +504,7 @@ export function seedKeyOf(url) {
 async function carryOverCalendar(ctx) {
   const url = String((await ctx.legacy?.get("icsUrl")) ?? "").trim();
   if (!url) return;
-  const tr = (k, fallback) => { const v = ctx.t?.(k); return typeof v === "string" && v && v !== k ? v : fallback; };
+  const tr = (k, fallback) => { const v = ctx.t(k); return typeof v === "string" && v && v !== k ? v : fallback; };
   const chosen = String(ctx.setting("timezone") ?? "").trim();
   await ctx.seedInstance("calendar-ical", {
     nickname: tr("seedNickname", "Agenda en ligne"),

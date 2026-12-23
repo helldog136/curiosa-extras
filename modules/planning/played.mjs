@@ -10,7 +10,7 @@ export const LIMITS = { games: 20, title: 100, memory: 500 };
 
 /** Le réglage : non sauf un « oui » explicite (jamais activé sans que la personne l'ait choisi). */
 export function playedOn(ctx) {
-  let v; try { v = ctx.setting?.("addPlayedGames"); } catch { v = undefined; }
+  let v; try { v = ctx.setting("addPlayedGames"); } catch { v = undefined; }
   return v === true || v === "true" || v === 1 || v === "1" || v === "on";
 }
 

@@ -76,7 +76,7 @@ export const routePath = (ctx, id) => `/m/${ctx.instance.key}/photo/${id}`;
 
 /** The setting "Show partner photos": yes unless an explicit "no". */
 export function photosOn(ctx) {
-  let v; try { v = ctx.setting?.("showPartnerPhotos"); } catch { v = undefined; }
+  let v; try { v = ctx.setting("showPartnerPhotos"); } catch { v = undefined; }
   return !(v === false || v === "false" || v === 0 || v === "0" || v === "off");
 }
 

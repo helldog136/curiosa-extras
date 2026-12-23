@@ -92,7 +92,7 @@ const remember = (map, k, val, max) => { map.delete(k); map.set(k, val); while (
 
 /** Le planning : les streams des agendas installés (sujet `planning.slot`). Un agenda muet est une source « en panne », pas une erreur. */
 async function readCalendar(ctx, { zone, now }) {
-  const label = String(ctx.t?.("src_calendar") ?? "") || "Planning";
+  const label = String(ctx.t("src_calendar") ?? "") || "Planning";
   const source = { ...CALENDAR, label };
   const FAILED = Symbol("failed");
   const read = Promise.resolve().then(() => ctx.api.topics.collect("planning.slot", { limit: 100, from: new Date(now - 6 * HOUR), to: new Date(now + HORIZON) }));
@@ -147,7 +147,7 @@ export async function loadEvents(ctx, { zone = "", now = Date.now(), force = fal
     sources.sort((a, b) => E.sourceRank(a.kind) - E.sourceRank(b.kind) || a.label.localeCompare(b.label));
     return { events, sources, at: now, zone };
   });
-  const bounded = within(work, timing.eventsMs, null).then((value) => value ?? { events: [], sources: [{ kind: "calendar", label: String(ctx.t?.("src_calendar") ?? "") || "Planning", state: "down", message: "", note: "", count: 0 }], at: now, zone, late: true });
+  const bounded = within(work, timing.eventsMs, null).then((value) => value ?? { events: [], sources: [{ kind: "calendar", label: String(ctx.t("src_calendar") ?? "") || "Planning", state: "down", message: "", note: "", count: 0 }], at: now, zone, late: true });
   state.inflight.set(k, bounded);
   try {
     const value = await bounded;

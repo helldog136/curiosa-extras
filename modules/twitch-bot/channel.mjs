@@ -24,7 +24,6 @@ function within(p, ms, fallback) {
 
 /** La résolution du réglage par le cœur (`chosen`, `only`, `none`, `ambiguous`, `missing`, `unverified`). */
 async function choice(ctx) {
-  if (typeof ctx.resolveChoice !== "function") return { status: "unverified" };
   const r = await within(ctx.resolveChoice("channel"), timing.choiceMs, null);
   return r && typeof r === "object" && typeof r.status === "string" ? r : { status: "unverified" };
 }

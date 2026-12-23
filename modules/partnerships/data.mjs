@@ -254,7 +254,7 @@ const fold = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g,
 
 /** `{ key, items }` (published articles, newest first) when the articles module exists on this site, else `null` (no article column then). Never throws. */
 export async function loadArticles(ctx) {
-  const key = clip(ctx.setting?.("articlesKey"), 60) || ARTICLES_KEY;
+  const key = clip(ctx.setting("articlesKey"), 60) || ARTICLES_KEY;
   try {
     if (typeof ctx.api.entries?.list !== "function") return null;
     const known = typeof ctx.api.instances?.list === "function" ? (await ctx.api.instances.list()).some((i) => i.key === key) : undefined;
