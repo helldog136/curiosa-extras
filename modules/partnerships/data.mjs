@@ -199,7 +199,6 @@ export async function all(ctx, collection) {
 /** A whole collection, read by pages (never in one block): oldest first, 20,000 rows at most. */
 export async function readAll(ctx, collection, cap = 20_000) {
   const out = [];
-  if (typeof ctx.api.store.page !== "function") return (await ctx.api.store.list(collection, { limit: 1000 })).slice().reverse();
   let cursor;
   do {
     const r = await ctx.api.store.page(collection, { limit: 1000, order: "asc", cursor });

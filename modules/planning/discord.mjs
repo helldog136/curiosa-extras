@@ -141,11 +141,9 @@ export function eventsText(changes, { t }) {
 /** The one document `state`. A second one (two passes that raced before this guard existed) is removed, the newest kept. */
 const doc = async (ctx) => {
   try {
-    if (typeof ctx.api.store.listByKey === "function") {
-      const rows = (await ctx.api.store.listByKey(COLLECTION, "state", { limit: 20 }))?.items ?? [];   // newest first
-      for (const extra of rows.slice(1)) { try { await ctx.api.store.remove(extra.id); } catch { /* next pass */ } }
-      if (rows.length) return rows[0];
-    }
+    const rows = (await ctx.api.store.listByKey(COLLECTION, "state", { limit: 20 }))?.items ?? [];   // newest first
+    for (const extra of rows.slice(1)) { try { await ctx.api.store.remove(extra.id); } catch { /* next pass */ } }
+    if (rows.length) return rows[0];
     return (await ctx.api.store.getByKey(COLLECTION, "state")) ?? null;
   } catch { return null; }
 };

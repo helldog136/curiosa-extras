@@ -91,7 +91,7 @@ export async function stage(ctx, text, { locale = "en" } = {}) {
     if (chunk.length && (force || chunk.length >= CHUNK)) { pending.push({ data: { job: id, seq: seq++, rows: chunk }, key: id }); chunk = []; }
     if (pending.length >= (force ? 1 : 5)) {
       const list = pending; pending = [];
-      if (typeof store.addMany === "function") await store.addMany("importRows", list); else for (const r of list) await store.add("importRows", r.data, { key: r.key });
+      await store.addMany("importRows", list);
     }
   };
   try {

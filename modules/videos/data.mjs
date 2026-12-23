@@ -101,7 +101,7 @@ function normSeries(row) {
 /** Tout ce qu'il faut pour afficher : vidéos (la plus récente d'abord), catégories et séries (dans leur ordre). */
 export async function snapshot(ctx, { fresh = false } = {}) {
   const s = st(ctx);
-  const gen = typeof ctx.api.store.generation === "function" ? await ctx.api.store.generation().catch(() => null) : null;
+  const gen = await ctx.api.store.generation().catch(() => null);
   if (!fresh && s.snap && Date.now() - s.at < timing.ttlMs && s.gen === gen) return s.snap;
   if (!fresh && s.loading) return s.loading;
   const load = (async () => {
@@ -157,10 +157,7 @@ export function findPublic(snap, { cat = 0, words = [], cursor = null, limit = L
 // ── Miniatures et transcriptions (lignes à clé) ────────────────────────────────────────────────────────────────────
 
 async function rowByKey(ctx, collection, key) {
-  const store = ctx.api.store;
-  if (typeof store.getByKey === "function") return store.getByKey(collection, key);
-  const all = await store.list(collection, { limit: 10000 }); // faux contexte de test seulement : le vrai stockage a un index
-  return all.find((r) => r.data?.key === key) ?? null;
+  return ctx.api.store.getByKey(collection, key);
 }
 
 export async function getText(ctx, n) {

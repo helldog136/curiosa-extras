@@ -389,8 +389,7 @@ function packQuestions(ctx, pack, have, startPos) {
 
 async function addMany(ctx, rows) {
   D.invalidate(ctx);
-  if (typeof ctx.api.store.addMany === "function") { await ctx.api.store.addMany(D.C.q, rows); return; }
-  for (const r of rows) await ctx.api.store.add(D.C.q, r.data);
+  await ctx.api.store.addMany(D.C.q, rows);
 }
 
 async function activate(ctx, packId) {

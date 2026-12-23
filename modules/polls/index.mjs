@@ -77,9 +77,7 @@ const sameSecret = (a, b) => { const x = Buffer.from(String(a ?? "")), y = Buffe
 
 /** Lecture par clé (index du cœur). Repli pour le faux stockage du kit de test, qui n'a pas de clés : parcours borné, jamais utilisé avec le vrai cœur. */
 async function byKey(ctx, collection, key, field) {
-  if (typeof ctx.api.store.getByKey === "function") return ctx.api.store.getByKey(collection, key);
-  const rows = await ctx.api.store.list(collection, { limit: 1000 });
-  return rows.filter((r) => r.data?.[field] === key).pop() ?? null;   // le plus ancien, comme getByKey
+  return ctx.api.store.getByKey(collection, key);
 }
 
 const pollOf = (r, kind = "live") => (r ? { ...r.data, id: r.id, archived: kind === "archive" || !!r.data?.archivedAt } : null);
