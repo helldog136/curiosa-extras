@@ -18,7 +18,7 @@ const tooMany = () => new Response("Too many requests", { status: 429, headers: 
 // A page cannot hammer the site: a bounded count per visitor (an opaque fingerprint from the core, never the address) and per minute.
 const hits = new Map();
 function limited(request, ctx, bucket, max, now = Date.now()) {
-  const who = typeof ctx.api.visitor?.fingerprint === "function" ? ctx.api.visitor.fingerprint(request, bucket) : "all";
+  const who = ctx.api.visitor.fingerprint(request, bucket);
   const key = `${ctx.instance.key}|${bucket}|${who}`;
   const recent = (hits.get(key) ?? []).filter((t) => now - t < 60_000);
   recent.push(now);

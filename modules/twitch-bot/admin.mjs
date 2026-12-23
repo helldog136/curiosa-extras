@@ -138,7 +138,7 @@ async function shareConnection(ctx, info, state) {
  */
 async function overlayHint(ctx) {
   let list;
-  try { list = await ctx.api?.instances?.list?.({ module: "chat-overlay" }); } catch { return []; }
+  try { list = await ctx.api.instances.list({ module: "chat-overlay" }); } catch { return []; }
   if (!Array.isArray(list) || list.some((i) => i?.module === "chat-overlay")) return [];
   return [{ type: "markdown", text: ctx.t("overlay_hint", { href: "/admin/extensions/add/details?id=chat-overlay" }) }];
 }

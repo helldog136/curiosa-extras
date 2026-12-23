@@ -39,7 +39,7 @@ function within(p, ms, fallback) {
 }
 /** Délai d'une étape : `ms`, ou moins si la page publique n'a plus que ce temps-là (on garde 300 ms pour afficher le repli). */
 function limit(ctx, ms) {
-  const b = typeof ctx.api?.net?.budgetMs === "function" ? ctx.api.net.budgetMs() : null;
+  const b = ctx.api.net.budgetMs();
   return typeof b === "number" && b > 0 ? Math.max(100, Math.min(ms, b - 300)) : ms;
 }
 function remember(map, k, v) { map.delete(k); map.set(k, v); while (map.size > CACHE_MAX) map.delete(map.keys().next().value); }

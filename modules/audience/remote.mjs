@@ -427,7 +427,7 @@ export function remoteHtml(ctx, key, REMOTE_JS, { dock = false, nonce = "", sche
   const json = JSON.stringify(remoteConfig(ctx, key, { dock })).replace(/</g, "\\u003c");
   // The look of the administration: the dock is dark (OBS is dark) unless asked otherwise; the phone follows the device.
   let theme = null;
-  try { theme = typeof ctx.api?.adminTheme === "function" ? ctx.api.adminTheme({ scheme: scheme ?? (dock ? "dark" : "auto") }) : null; } catch { theme = null; }
+  try { theme = ctx.api.adminTheme({ scheme: scheme ?? (dock ? "dark" : "auto") }); } catch { theme = null; }
   const tokens = typeof theme?.css === "string" ? theme.css.replace(/[<>]/g, "") : "";
   const css = `${FALLBACK_TOKENS}${tokens}\n${DOCK_CSS}`;
   const n = nonce ? ` nonce="${L.esc(nonce)}"` : "";

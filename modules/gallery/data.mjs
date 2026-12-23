@@ -286,7 +286,7 @@ export async function renumber(ctx, rows) {
 
 /** Qui est le visiteur, sans garder son adresse : l'empreinte salée que le cœur calcule sur l'adresse de confiance. */
 export function visitorId(request, ctx, scope) {
-  try { return String(ctx.api?.visitor?.fingerprint?.(request, scope) ?? "local"); } catch { return "local"; }
+  try { return String(ctx.api.visitor.fingerprint(request, scope) ?? "local"); } catch { return "local"; }
 }
 
 const hits = new Map();

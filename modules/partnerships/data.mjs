@@ -255,11 +255,8 @@ const fold = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g,
 export async function loadArticles(ctx) {
   const key = clip(ctx.setting("articlesKey"), 60) || ARTICLES_KEY;
   try {
-    if (typeof ctx.api.entries?.list !== "function") return null;
-    const known = typeof ctx.api.instances?.list === "function" ? (await ctx.api.instances.list()).some((i) => i.key === key) : undefined;
-    if (known === false) return null;
+    if (!(await ctx.api.instances.list()).some((i) => i.key === key)) return null;
     const items = (await ctx.api.entries.list({ instance: key, limit: 200 })).filter((e) => e && typeof e.id === "string" && e.title);
-    if (known === undefined && !items.length) return null;
     return { key, items };
   } catch { return null; }
 }

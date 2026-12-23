@@ -132,13 +132,13 @@ export async function proposeTarget(ctx, { subjectKey = "proposeSubject", body =
   const chosen = safeTarget(ctx.setting("proposeLink"));
   if (chosen) return { href: chosen, external: !chosen.startsWith("/") };
   try {
-    const list = await C.within(Promise.resolve(ctx.api?.instances?.list?.({ module: "contact-form", locale: ctx.locale })), 1000, []);
+    const list = await C.within(Promise.resolve(ctx.api.instances.list({ module: "contact-form", locale: ctx.locale })), 1000, []);
     const form = Array.isArray(list) ? list.find((i) => typeof i?.basePath === "string" && i.basePath !== "") : null;
     if (form) return { href: `/${String(form.basePath).replace(/^\/+|\/+$/g, "")}`, external: false };
   } catch { /* pas de formulaire */ }
   let email = clean(ctx.setting("proposeEmail"), 200);
   if (!EMAIL.test(email)) {
-    try { const b = ctx.api?.brand ? await ctx.api.brand(ctx.locale) : null; email = clean(b?.contactEmail, 200); } catch { email = ""; }
+    try { const b = await ctx.api.brand(ctx.locale); email = clean(b?.contactEmail, 200); } catch { email = ""; }
   }
   if (!EMAIL.test(email)) return null;
   return { href: `mailto:${email}?subject=${encodeURIComponent(ctx.t(subjectKey))}${body ? `&body=${encodeURIComponent(body)}` : ""}`, external: true };
@@ -360,7 +360,6 @@ async function personPage(ctx, route, st) {
 
 /** Les données structurées Person / Organization d'une fiche (facultatif, réglage « données structurées »). Seulement ce qui est affiché sur la page. */
 export function personMarkup(ctx, e, { role, bio, url, photo }) {
-  if (!ctx.api?.seo?.jsonLd) return null;
   const doc = {
     "@type": e.kind === "org" ? "Organization" : "Person", name: e.name, ...(url ? { url } : {}), ...(photo ? { image: photo } : {}),
     ...(role && e.kind !== "org" ? { jobTitle: role } : {}), ...(bio ? { description: bio } : {}),

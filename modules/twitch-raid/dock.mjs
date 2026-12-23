@@ -246,7 +246,7 @@ export const wantsScheme = (url) => { try { const s = new URL(url).searchParams.
 /** The tokens of the page (fallback first, then the core's theme). A failing or missing theme never blocks the dock. */
 export function themeCss(ctx, scheme) {
   let theme = null;
-  try { theme = typeof ctx.api?.adminTheme === "function" ? ctx.api.adminTheme({ scheme: scheme ?? "dark" }) : null; } catch { theme = null; }
+  try { theme = ctx.api.adminTheme({ scheme: scheme ?? "dark" }); } catch { theme = null; }
   const tokens = typeof theme?.css === "string" ? theme.css.replace(/[<>]/g, "") : "";   // the theme text can never close the <style>
   return FALLBACK_TOKENS + tokens;
 }

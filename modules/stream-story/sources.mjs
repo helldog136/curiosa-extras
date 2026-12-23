@@ -37,9 +37,7 @@ async function coverRaw(ctx, name) {
   const m = await viaModule(ctx, "cover", { title: name });
   if (m?.ok && m.value && typeof m.value === "object" && m.value.status !== "no-key") return m.value;
   if (m && !m.ok && m.reason === "failed") return { status: "unreachable", url: null };   // le module est en panne : il garde la clé, pas de repli
-  const svc = ctx.api?.rawg;
-  if (!svc || typeof svc.cover !== "function") return { status: "no-key", url: null };
-  return svc.cover(name);
+  return ctx.api.rawg.cover(name);
 }
 
 /**

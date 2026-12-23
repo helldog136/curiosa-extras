@@ -233,7 +233,7 @@ function galleryMarkup(ctx, a, items) {
   const abs = (p, kind) => (p.full ? `${site}${cleanUpload(kind === "thumb" ? p.thumb || p.full : p.full)}` : (kind === "thumb" && p.turl) || p.url);
   const images = items.slice(0, 50).map((p, i) => ({ "@type": "ImageObject", contentUrl: abs(p, "full"), thumbnailUrl: abs(p, "thumb"), name: plainText(p.caption || altOf(ctx, a, p, i + 1), 150), ...(p.alt ? { description: plainText(p.alt, 300) } : {}) }));
   const doc = { "@type": "ImageGallery", name: a.title, ...(a.desc ? { description: plainText(a.desc, 300) } : {}), ...(a.date ? { dateCreated: a.date } : {}), url: `${site}${albumHref(ctx, a, false) ?? ""}`, image: images };
-  const tag = ctx.api?.seo?.jsonLd ? ctx.api.seo.jsonLd(doc) : null;
+  const tag = ctx.api.seo.jsonLd(doc);
   return tag?.jsonLd ? `<script type="application/ld+json">${safeJson(tag.jsonLd)}</script>` : "";
 }
 

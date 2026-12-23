@@ -108,7 +108,7 @@ function within(p, ms, fallback) {
 }
 /** Delay of a step: `ms`, or less when the public page has no more time than that (300 ms are kept to show the fallback). */
 function limit(ctx, ms) {
-  const b = typeof ctx.api?.net?.budgetMs === "function" ? ctx.api.net.budgetMs() : null;
+  const b = ctx.api.net.budgetMs();
   return typeof b === "number" && b > 0 ? Math.max(100, Math.min(ms, b - 300)) : ms;
 }
 

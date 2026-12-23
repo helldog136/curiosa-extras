@@ -86,9 +86,7 @@ export async function coverFor(ctx, title) {
   if (m?.ok && m.value && m.value.status !== "no-key") r = m.value;                       // le module a répondu
   else if (m && !m.ok && m.reason === "failed") return { status: "down", url: null };    // le module est en panne : pas de repli, il garde la clé
   else {
-    const svc = ctx.api?.rawg;
-    if (!svc || typeof svc.cover !== "function") return { status: "no_key", url: null };   // ni module ni ancienne interface : comme « pas de clé »
-    try { r = await svc.cover(title); } catch { return { status: "down", url: null }; }
+    try { r = await ctx.api.rawg.cover(title); } catch { return { status: "down", url: null }; }
   }
   const url = typeof r?.url === "string" && /^https:\/\//.test(r.url) ? r.url : null;
   const status = STATUS[r?.status] ?? "down";
@@ -100,7 +98,7 @@ export async function coverFor(ctx, title) {
 /** Où régler la clé : l'écran du module « Jaquettes de jeux » s'il est installé, sinon une proposition de l'installer (jamais installé sans un clic du propriétaire). */
 async function keySetupBlocks(ctx) {
   let path = "";
-  try { path = (await ctx.api?.instances?.list?.({ module: "game-covers" }))?.[0]?.adminPath ?? ""; } catch { path = ""; }
+  try { path = (await ctx.api.instances.list({ module: "game-covers" }))?.[0]?.adminPath ?? ""; } catch { path = ""; }
   return path
     ? [{ type: "markdown", text: ctx.t("coversNoKey", { link: path }) }]
     : [{ type: "markdown", text: ctx.t("coversNoKeyNoModule") }, { type: "suggestInstall", service: "game.cover", reason: ctx.t("coversSuggestReason") }];
@@ -261,7 +259,7 @@ const wrapCards = (inner) => `<div class="cpl"><style>${CARD_CSS}</style>${inner
 const logoUrl = (v) => (typeof v === "string" && /^(https:\/\/[^\s"'<>]+|\/(?!\/)[^\s"'<>]*)$/.test(v.trim()) ? v.trim() : null);
 export async function brandVisual(ctx) {
   let b = null;
-  try { b = typeof ctx.api?.brand === "function" ? await ctx.api.brand(ctx.locale) : null; } catch { b = null; }
+  try { b = await ctx.api.brand(ctx.locale); } catch { b = null; }
   const logos = Array.isArray(b?.logos) ? b.logos : [];
   const of = (kind) => logoUrl(logos.find((l) => l?.kind === kind)?.src);
   const light = of("squareDark") ?? of("wideDark");
@@ -412,7 +410,7 @@ async function partnersAdminBlocks(ctx, info) {
   }
   if (info.book === "busy") blocks.push({ type: "markdown", text: t("adminWithBusy") });
   let contacts = "";
-  try { contacts = (await ctx.api?.instances?.list?.({ module: "contacts" }))?.[0]?.adminPath ?? ""; } catch { contacts = ""; }
+  try { contacts = (await ctx.api.instances.list({ module: "contacts" }))?.[0]?.adminPath ?? ""; } catch { contacts = ""; }
   const lines = [...info.states].slice(0, 30).map(([login, state]) => {
     const who = `**${escMd(login)}**`;
     if (state === "shown") return `- ${who} : ${t("adminWithShown", { name: escMd(info.names.get(login) ?? "") })}${photoLine(ctx, info.photos?.get(login))}`;

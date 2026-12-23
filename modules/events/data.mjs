@@ -117,7 +117,7 @@ export const saveReport = (ctx, report) => patchMeta(ctx, { report });
 const hits = new Map();
 /** Qui est le visiteur, sans garder son adresse : l'empreinte salée du cœur (changée chaque jour), propre à ce module. */
 export function visitor(request, ctx, scope) {
-  try { if (typeof ctx.api.visitor?.fingerprint === "function") return String(ctx.api.visitor.fingerprint(request, scope)); } catch { /* repli ci-dessous */ }
+  try { return String(ctx.api.visitor.fingerprint(request, scope)); } catch { /* repli ci-dessous */ }
   return "shared";
 }
 /** Compte un passage et dit si le visiteur dépasse `max` passages dans la fenêtre. */

@@ -243,9 +243,9 @@ function shareLinks(ctx, x, url) {
     + `</div>`;
 }
 
-/** Les données structurées VideoObject (même texte que celui de la page). Vide si le cœur ne peut pas les faire. */
+/** Les données structurées VideoObject (même texte que celui de la page). Vide si le cœur refuse les données. */
 function videoMarkup(ctx, x, url, cfg) {
-  if (!cfg.structured || typeof ctx.api?.seo?.jsonLd !== "function") return "";
+  if (!cfg.structured) return "";
   const p = R.providerOf(x);
   const doc = { "@type": "VideoObject", name: x.title, description: x.desc ? P.clean(x.desc, 500) : x.title, uploadDate: x.date, url };
   const img = imgSrc(ctx, x, cfg);
