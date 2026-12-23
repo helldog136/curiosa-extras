@@ -17,7 +17,7 @@ const cut = (x, n) => { const s = String(x ?? ""); return s.length > n ? `${s.sl
 /** Tous les blocs de cet écran vont dans l'onglet « Récompenses » (cœur 0.2.5). */
 const tab = (blocks) => blocks.map((b) => ({ ...b, tab: "rewards" }));
 const TAB = "?tab=rewards";
-const can = (ctx) => typeof ctx.can === "function" && ctx.can("rewards.manage") === true;
+const can = (ctx) => ctx.can("rewards.manage") === true;
 
 /** Une erreur de création / modification en phrases : { errors: { champ: texte } } ou { error: texte }. */
 export function failure(ctx, r) {

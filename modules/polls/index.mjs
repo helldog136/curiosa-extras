@@ -85,7 +85,7 @@ async function byKey(ctx, collection, key, field) {
 const pollOf = (r, kind = "live") => (r ? { ...r.data, id: r.id, archived: kind === "archive" || !!r.data?.archivedAt } : null);
 /** Les manches en cours ne sont pas des sondages « à lister » : elles vivent sur la page « en cours » et à l'écran. */
 const listed = (p) => !p.round;
-const can = (ctx, right) => (typeof ctx.can === "function" ? !!ctx.can(right) : true);   // le cœur refuse déjà l'action elle-même : ici, on ne fait que cacher ce qu'on ne peut pas utiliser
+const can = (ctx, right) => !!ctx.can(right);   // le cœur refuse déjà l'action elle-même : ici, on ne fait que cacher ce qu'on ne peut pas utiliser
 
 async function livePolls(ctx) {
   return (await ctx.api.store.list(POLLS, { limit: LIMITS.livePolls + 20 })).map((r) => pollOf(r));

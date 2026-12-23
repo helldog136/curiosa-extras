@@ -10,7 +10,7 @@ const AN = await import(new URL(`./admin-anim.mjs${v}`, import.meta.url).href);
 
 export const RIGHTS = { edit: "edit", publish: "publish" };
 /** `ctx.can` does not exist on an old core (and stays false outside the administration): its absence counts as a refusal. */
-export const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
+export const can = (ctx, right) => ctx.can(right) === true;
 const PER_PAGE = 50;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const short = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);

@@ -17,7 +17,7 @@ const Z = await import(`./zones.mjs${q}`);
 
 const RIGHT = "events.edit";
 const PAGE = 25;
-const can = (ctx) => typeof ctx.can === "function" && ctx.can(RIGHT) === true;
+const can = (ctx) => ctx.can(RIGHT) === true;
 const here = (ctx) => `/admin/instances/${ctx.instance.id}`;
 const localesOf = (ctx) => [ctx.defaultLocale, ...ctx.locales.filter((l) => l !== ctx.defaultLocale)].filter((l, i, a) => l && a.indexOf(l) === i);
 const langName = (code, inLocale) => { try { return new Intl.DisplayNames([inLocale], { type: "language" }).of(code) || code; } catch { return code; } };

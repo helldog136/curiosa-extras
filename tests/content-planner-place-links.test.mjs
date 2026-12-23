@@ -13,6 +13,7 @@ const { sectionQuery, scopeBlocks } = await import("@/core/modules/placeScope");
 const KEY = "cp";
 const makeCtx = () => {
   const c = fakeCtx({ key: KEY, moduleId: "content-planner", basePath: null, locale: "en", messages: JSON.parse(fs.readFileSync(`${DIR}/locales/en.json`, "utf8")) });
+  c.can = () => true;   // an admin view: the real context answers false outside the administration
   c.__plannerNow = "2026-10-22T10:00:00Z";
   return c;
 };

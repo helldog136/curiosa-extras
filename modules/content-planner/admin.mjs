@@ -8,7 +8,7 @@ const X = await import(`./documents.mjs${v}`);
 const DA = await import(`./docsAdmin.mjs${v}`);
 const { PLACES, LIMITS, MAX_IDEAS, MAX_STEPS, MAX_NETWORKS } = D;
 
-const canDo = (ctx, right) => (typeof ctx.can === "function" ? ctx.can(right) : true);
+const canDo = (ctx, right) => ctx.can(right);
 const title0 = (ctx, idea) => idea.title || ctx.t("untitled");
 
 // ── The gentle sentences at the top of the page ─────────────────────────────────────────────────────────────────

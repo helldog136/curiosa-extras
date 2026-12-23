@@ -10,7 +10,7 @@ const PK = await import(`./packs.mjs${q}`);
 const V = await import(`./view.mjs${q}`);
 const { clean, LIMITS, LEVELS, esc, fold, longDay, shortDay, weekKey, languageName } = L;
 
-const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
+const can = (ctx, right) => ctx.can(right) === true;
 const here = (ctx) => `/admin/instances/${ctx.instance.id}`;
 const TOOLS = "tools";
 

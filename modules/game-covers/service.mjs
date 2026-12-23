@@ -37,7 +37,7 @@ export const methods = {
 
   /** { title, rawgId } | { title, none: true } | { title, forget: true } → { ok: true, choice } | { ok: false, error }. */
   async fix(ctx, args) {
-    if (typeof ctx.can !== "function" || !ctx.can("fix")) return { ok: false, error: "denied" };
+    if (!ctx.can("fix")) return { ok: false, error: "denied" };
     const a = args && typeof args === "object" ? args : {};
     const who = "service";
     if (a.forget === true) {

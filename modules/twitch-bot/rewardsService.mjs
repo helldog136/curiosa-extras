@@ -20,7 +20,7 @@ export async function status(ctx) {
 
 /** Creates the reward. { ok: true, reward: { id (Twitch), title, cost } } or { ok: false, code, errors? } (errors: { title | cost | prompt: code }). Never throws. */
 export async function create(ctx, input) {
-  if (typeof ctx.can !== "function" || ctx.can("rewards.manage") !== true) return { ok: false, code: "denied" };
+  if (ctx.can("rewards.manage") !== true) return { ok: false, code: "denied" };
   const s = settingsOf(ctx), others = await R.list(ctx);
   const c = R.check({ title: input?.title, cost: input?.cost, cooldown: 0, prompt: input?.prompt ?? "", action: A.ALERT_ACTION, reply: "" }, { s, others, prefix: s.prefix });
   if (!c.ok) {

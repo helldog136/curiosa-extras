@@ -56,7 +56,7 @@ async function placesBlocks(ctx, query) {
     { name: "description", label: ctx.t("fDesc"), kind: "textarea", value: editing?.desc ?? "", help: ctx.t("fDescHelp") },
     { name: "hours", label: ctx.t("fHours"), kind: "textarea", value: editing?.hours ?? "", help: ctx.t("fHoursHelp") },
     { name: "url", label: ctx.t("fUrl"), kind: "url", value: editing?.url ?? "", help: ctx.t("fUrlHelp") },
-    { name: "published", label: ctx.t(ctx.can?.("publish") ? "fPublished" : "fPublishedNo"), kind: "checkbox", value: editing ? (editing.status === "published" ? "on" : "") : "on", help: ctx.t("fPublishedHelp") },
+    { name: "published", label: ctx.t(ctx.can("publish") ? "fPublished" : "fPublishedNo"), kind: "checkbox", value: editing ? (editing.status === "published" ? "on" : "") : "on", help: ctx.t("fPublishedHelp") },
   ];
   blocks.push({ type: "adminForm", action: "savePlace", title: ctx.t(editing ? "formEdit" : "formAdd"), submitLabel: ctx.t(editing ? "save" : "add"), cancelHref: editing ? "?" : undefined, fields });
 
@@ -97,7 +97,7 @@ async function placesBlocks(ctx, query) {
     });
     const pager = pagerLinks(ctx, f, "page", page, pages);
     if (pager) blocks.push(pager);
-    if (drafts > 0 && ctx.can?.("publish")) {
+    if (drafts > 0 && ctx.can("publish")) {
       blocks.push({ type: "adminForm", action: "publishDrafts", title: ctx.t("publishAllTitle"), submitLabel: ctx.t("publishAll", { n: Math.min(drafts, 500) }), fields: [{ name: "scope", kind: "hidden", value: "all" }] });
     }
   }
@@ -234,7 +234,7 @@ export const adminActions = {
     const r = checkPlace(ctx, values, w.types);
     if (!r.ok) return { errors: r.errors, error: undefined };
     const wants = values.published === "on";
-    const can = !!ctx.can?.(PUBLISH);
+    const can = !!ctx.can(PUBLISH);
     if (values.id) {
       const target = w.places.find((p) => p.rowId === String(values.id));
       if (!target) return { error: ctx.t("errMissing") };
@@ -381,7 +381,7 @@ export const adminActions = {
     if (!text.trim()) return { errors: { file: ctx.t("importNothing") } };
     if (text.length > LIMITS.importFile) return { errors: { file: ctx.t("importTooBig") } };
     await ensureSeed(ctx);
-    const r = await importCsv(ctx, text, { from: num(values.from, 1, 1, 100000), asDraft: values.draft === "on", canPublish: !!ctx.can?.(PUBLISH) });
+    const r = await importCsv(ctx, text, { from: num(values.from, 1, 1, 100000), asDraft: values.draft === "on", canPublish: !!ctx.can(PUBLISH) });
     if (!r.ok) return { errors: { [r.field ?? "file"]: r.message } };
     const next = r.remaining > 0 ? `tab=tools&importFrom=${r.to + 1}` : "tab=tools";
     return { ok: ctx.t("importDone", { n: r.added }), redirect: back(next) };
