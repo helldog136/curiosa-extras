@@ -71,7 +71,7 @@ const ROLLOUT = {
   "map": ["1.4.2", { main: "content.map", types: "content.map.types" }],
   "mastodon": ["1.3.1", { main: "networks.accounts", stats: "networks.stats" }],
   "maze-overlay": ["1.3.1", { look: "obs.overlays.maze", motion: "obs.overlays.maze" }],
-  "partnerships": ["2.8.2", { main: "community.partners" }],
+  "partnerships": ["2.9.0", { main: "community.partners" }],
   "patreon": ["1.2.1", { main: "networks.accounts" }],
   "pinterest": ["1.2.1", { main: "networks.accounts" }],
   "planning": ["2.12.2", { main: "calendar.schedule", look: "calendar.schedule.look" }],
@@ -81,7 +81,7 @@ const ROLLOUT = {
   "reddit": ["1.3.1", { main: "networks.accounts", stats: "networks.stats" }],
   "snapchat": ["1.2.1", { main: "networks.accounts" }],
   "soundcloud": ["1.2.1", { main: "networks.accounts" }],
-  "sponsor-ticker": ["1.9.1", { main: "obs.overlays.sponsors", frequency: "obs.overlays.sponsors" }],
+  "sponsor-ticker": ["1.10.0", { main: "obs.overlays.sponsors", frequency: "obs.overlays.sponsors" }],
   "sponsors": ["1.4.0", { sponsors: "community.partners.sponsors" }],
   "spotify": ["1.2.0", { main: "networks.accounts" }],
   "steam": ["1.2.1", { main: "networks.accounts" }],
@@ -296,6 +296,8 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     if (id === "contacts") { delete rest.consumes; rest.permissions = rest.permissions.filter((x) => x !== "topics"); } // 2.8.0: the optional topic core.user (linked cards for the login accounts) and the permission to read it
     if (id === "partnerships") rest.settings = rest.settings.filter((s) => s.key !== "articlesKey"); // 2.6.0: the module that holds the public articles (advanced setting, works with no setup)
     if (id === "partnerships") { rest.mcp = rest.mcp.filter((t) => t.name !== "partner_premium_set").map((t) => (t.name === "partners_list" ? oldRest.mcp.find((o) => o.name === t.name) : t)); delete rest.i18n; delete rest.rights; } // 2.8.0 (T-098): the right premium.edit, the premium tool, the `tier` filter and description of partners_list, and the French text of the new tool
+    if (id === "partnerships") delete rest.consumes; // 2.9.0 (T-134): the optional topic of the Sponsoring pages (the pill "Premium" and the link to the page)
+    if (id === "sponsor-ticker") rest.consumes = rest.consumes.map((c) => (c.topic === "sponsor.card" ? { ...c, schema: c.schema.filter((f) => !["tier", "hook", "command", "share", "taken"].includes(f.key)) } : c.topic === "partnership.partner" ? oldRest.consumes.find((o) => o.topic === c.topic) : c)); // 1.10.0 (T-134): the premium fields of the sponsor cards and the old place named as such
     if (id === "sponsors") { delete rest.tabs; delete rest.rights; delete rest.mcp; delete rest.i18n; delete rest.entryPanels; rest.permissions = rest.permissions.filter((x) => !["admin", "mcp", "storage"].includes(x)); rest.consumes = rest.consumes.filter((c) => c.topic !== "sponsor.card").map((c) => ({ ...c, schema: c.schema.filter((f) => !["tier", "hook", "command", "share"].includes(f.key)) })); } // 1.4.0 (T-134): the premium level of a sponsor card (the "On screen" tab and section, its right, two assistant tools, a store; the premium fields of the partner topic; the cards topic read to match a partner to one card on the whole site)
     if (id === "discord") delete rest.requires; // 1.5.0: the optional service of the Discord bot (member count); a core that does not know the connector ignores it
     if (id === "twitch-bot") { rest.requires = rest.requires.filter((r) => r.service !== "streamerbot.bridge"); rest.consumes = rest.consumes.filter((c) => c.topic !== "streamerbot.result"); rest.provides = rest.provides.filter((p) => !["streamerbot.actions", "chat.message", "chat.remove", "chat.clear", "chat.status", "sponsor.promo", "sponsor.command"].includes(p.topic)); rest.settings = rest.settings.filter((x) => !["chatShare", "sponsorPromo"].includes(x.key)); oldRest.settings = oldRest.settings.filter((x) => x.key !== "onlyWhenLive"); } // 1.25.0: the optional Streamer.bot connector; 1.26.0: the chat feed for other modules (topics and two switches); 1.27.0: the setting "onlyWhenLive" is gone (the bot answers live or not; a stored value is inert)

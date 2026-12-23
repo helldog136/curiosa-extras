@@ -1,11 +1,14 @@
 // The "Premium partners" overlay element (sponsor-ticker 1.9.0): a small constant frame that cycles through the premium partners, one at a time:
 // logo, then tagline, then chat command. Pure rules here (what is shown, in which order, for how long) and the page of the element; index.mjs only wires them.
 //
-// It reads three optional topics, all of them may be missing (the element is then empty and shows nothing):
-//   `partnership.partner` { id, title, logo?, tier, hook?, command?, share? }  premium partners only (tier "premium"); `share` is the whole percent that sets how OFTEN a partner comes round
-//   `sponsor.card`        { id, partner?, logo? }                              links a partner to its sponsor entry (`partner`) and gives a fallback logo
-//   `sponsor.command`     { sponsorId, name }                                  the public chat command of that entry, used when the partner file has none
-// Nothing else of a partner leaves the server: the page receives the name, the logo, the tagline, the command and the share. Never a link, a status or a note.
+// It reads three optional topics, all of them may be missing (the element is then empty and shows nothing). Since 1.10.0 the sponsor card is the source:
+//   `sponsor.card`        { id, name, logo?, tier?, hook?, command?, share?, partner? }  `tier`, `hook`, `command` and `share` come on premium cards only (Sponsors 1.4.0); `share` is the whole percent
+//                         that sets how OFTEN a partner comes round. The card also gives the name and the logo: the logo is always the card's, never a file of Partnerships.
+//   `sponsor.command`     { sponsorId, name }                                            the public chat command of that card (the key is the card id), used when the card has none
+//   `partnership.partner` { id, title, logo?, tier, hook?, command?, share? }            read for one version, only for the premium files that have no sponsor card
+// Cards and files together, never twice: a premium file that has a sponsor card (linked, or the one card of the same name) is replaced by that card once the card is premium or the takeover put the file onto it (then unticking the card removes it); a premium file
+// without a card stays on screen the old way. When both groups are present the shares are scaled to a total of 100.
+// Nothing else leaves the server: the page receives the name, the logo, the tagline, the command and the share. Never a link, a status or a note.
 //
 // Neighbour file: dynamic, versioned import (docs/HOT-UPDATE.md). `nextTurn`, `pagesOf` and `fitStep` are also copied as text into the page (Function.prototype.toString),
 // so each one stays self-contained: no import, no reference to anything outside its body but `weightedPick` and `rotationPick` (the page gets both, see rotation.mjs).
@@ -49,13 +52,71 @@ export function durations(settings = {}, rhythm = "normal") {
 
 /**
  * The premium partners as the element shows them, from what the three topics gave. Never throws, whatever the topics hold.
- * A partner whose `tier` is not "premium" is never taken. The command of the partner file wins; without one, the bot's command of its sponsor entry (the entry whose `partner` is this file).
+ * Sources: the premium sponsor cards, plus the premium partner files that no card stands for (see `supersededIds`); a file with a card is never counted twice. With both groups the shares are scaled to 100.
+ * Each item says where it comes from (`source`: "sponsoring" or "partnerships") and where its command comes from (`commandFrom`: "card", "partner" or "bot").
  */
-export function premiumItems({ partners = [], cards = [], commands = [] } = {}) {
+export function premiumItems(input) {
+  const { partners = [], cards = [], commands = [] } = input && typeof input === "object" ? input : {};
+  const cardList = Array.isArray(cards) ? cards.filter((c) => c && typeof c === "object") : [];
   const byCard = new Map();
   for (const c of Array.isArray(commands) ? commands : []) if (c && typeof c.sponsorId === "string" && !byCard.has(c.sponsorId)) { const n = cleanCommand(c.name); if (n) byCard.set(c.sponsorId, n); }
+  const list = Array.isArray(partners) ? partners : [];
+  const gone = supersededIds(list, cardList);
+  const fromCard = fromCards(cardList, byCard);
+  const fromFile = fromPartners(list.filter((p) => !(p && gone.has(p.id))), cardList, byCard);
+  const taken = new Set(fromCard.map((i) => i.id));
+  const out = [...fromCard, ...fromFile.filter((i) => !taken.has(i.id))].slice(0, LIMITS.partners);
+  return fromCard.length && fromFile.length ? scaleShares(out) : out;
+}
+const fold = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * The premium partner files that a sponsor card stands for (same match as the takeover of the Sponsors module): the card whose `partner` is the file, else the ONE card whose name
+ * (case, accents and spaces ignored) is the file's title. Two cards or none: the file is not replaced and is read as before. A card replaces its file once it is premium or once the file was taken over onto it (`taken`, Sponsors 1.4.0), whatever its level is afterwards: before the takeover has run, the file is still read as before, so the screen never goes blank.
+ */
+function supersededIds(partners, cards) {
+  const pool = cards.filter((c) => typeof c.id === "string" && c.id && typeof c.name === "string");
+  const gone = new Set();
+  for (const p of partners) {
+    if (!p || p.tier !== "premium" || typeof p.id !== "string" || !p.id) continue;
+    const byLink = pool.filter((c) => c.partner === p.id), name = typeof p.title === "string" ? fold(p.title) : "";
+    const found = byLink.length ? byLink : name ? pool.filter((c) => fold(c.name) === name) : [];
+    if (found.length === 1 && (found[0].tier === "premium" || found[0].taken === true)) gone.add(p.id);
+  }
+  return gone;
+}
+
+/** Brings the shares of a mixed list (cards and files together) back to 100, whole numbers, largest remainder. A list without any share, or with only 0 %, is left alone. */
+function scaleShares(items) {
+  const have = items.filter((i) => i.share !== null), sum = have.reduce((n, i) => n + i.share, 0);
+  if (!sum || sum === 100) return items;
+  const raw = have.map((i) => (i.share * 100) / sum), base = raw.map(Math.floor);
+  let left = 100 - base.reduce((n, x) => n + x, 0);
+  raw.map((r, k) => [r - base[k], k]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).forEach(([, k]) => { if (left > 0) { base[k]++; left--; } });
+  const by = new Map(have.map((i, k) => [i.id, base[k]]));
+  return items.map((i) => (by.has(i.id) ? { ...i, share: by.get(i.id) } : i));
+}
+const shareOf = (x) => (Number.isInteger(x) && x >= 0 && x <= 100 ? x : null);
+
+/** The premium sponsor cards: name, logo, tagline, command and share all come from the card (the command of the card's own bot entry when it has none). */
+function fromCards(cards, byCard) {
+  const out = [], seen = new Set();
+  for (const c of cards) {
+    if (c.tier !== "premium" || typeof c.id !== "string" || !c.id || seen.has(c.id)) continue;
+    const name = typeof c.name === "string" ? cleanText(c.name, LIMITS.name) : "";
+    if (!name) continue;
+    seen.add(c.id);
+    const own = typeof c.command === "string" ? cleanCommand(c.command) : "", bot = byCard.get(c.id) ?? null;
+    out.push({ id: c.id, name, logo: safeImage(c.logo), hook: (typeof c.hook === "string" ? cleanText(c.hook, LIMITS.hook) : "") || null, command: own || bot, commandFrom: own ? "card" : bot ? "bot" : null, share: shareOf(c.share), source: "sponsoring" });
+    if (out.length >= LIMITS.partners) break;
+  }
+  return out;
+}
+
+/** The old way, for the premium files that no sponsor card stands for: the premium partner files. The command of the file wins; without one, the bot's command of its sponsor card (the card whose `partner` is this file). */
+function fromPartners(partners, cards, byCard) {
   const byPartner = new Map();
-  for (const c of Array.isArray(cards) ? cards : []) if (c && typeof c.partner === "string" && c.partner) byPartner.set(c.partner, [...(byPartner.get(c.partner) ?? []), c]);
+  for (const c of cards) if (typeof c.partner === "string" && c.partner) byPartner.set(c.partner, [...(byPartner.get(c.partner) ?? []), c]);
   const out = [], seen = new Set();
   for (const p of Array.isArray(partners) ? partners : []) {
     if (!p || p.tier !== "premium" || typeof p.id !== "string" || !p.id || seen.has(p.id)) continue;
@@ -63,14 +124,14 @@ export function premiumItems({ partners = [], cards = [], commands = [] } = {}) 
     if (!name) continue;
     seen.add(p.id);
     const linked = byPartner.get(p.id) ?? [];
-    const share = Number.isInteger(p.share) && p.share >= 0 && p.share <= 100 ? p.share : null;
     out.push({
       id: p.id, name,
       logo: safeImage(p.logo) ?? linked.map((c) => safeImage(c.logo)).find(Boolean) ?? null,
       hook: cleanText(p.hook, LIMITS.hook) || null,
       command: cleanCommand(p.command) || linked.map((c) => byCard.get(String(c.id))).find(Boolean) || null,
       commandFrom: cleanCommand(p.command) ? "partner" : null,
-      share,
+      share: shareOf(p.share),
+      source: "partnerships",
     });
     if (out.length >= LIMITS.partners) break;
   }
@@ -140,10 +201,11 @@ export function carousel(items, { logoOnly = true, d = durations() } = {}) {
   const weights = weightsOf(items), counts = frequency(items, 100);
   const partners = items.map((i) => {
     const pages = pagesOf(i, logoOnly).map((p) => ({ page: p, seconds: Math.round((d[p] + 2 * MOTION_MS) / 100) / 10 }));
-    return { id: i.id, name: i.name, share: i.share, per100Turns: counts[i.id] ?? 0, shown: (counts[i.id] ?? 0) > 0, pages, hasLogo: !!i.logo, hasTagline: !!i.hook, command: i.command, commandFrom: i.commandFrom };
+    return { id: i.id, name: i.name, share: i.share, per100Turns: counts[i.id] ?? 0, shown: (counts[i.id] ?? 0) > 0, pages, hasLogo: !!i.logo, hasTagline: !!i.hook, command: i.command, commandFrom: i.commandFrom, source: i.source ?? null };
   });
   const live = partners.filter((p) => p.shown).length;
-  return { state: !items.length ? "hidden" : live <= 1 ? "single" : "rotating", equal: !weights || new Set(items.map((i) => i.share)).size <= 1, partners };
+  const kinds = new Set(items.map((i) => i.source));
+  return { source: kinds.size > 1 ? "mixed" : items[0]?.source ?? null, state: !items.length ? "hidden" : live <= 1 ? "single" : "rotating", equal: !weights || new Set(items.map((i) => i.share)).size <= 1, partners };
 }
 
 /**

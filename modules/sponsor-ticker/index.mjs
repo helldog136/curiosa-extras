@@ -202,8 +202,8 @@ async function promoNow(ctx, now, items) {
 
 
 // ── Premium partners element (1.9.0, premium.mjs) ──────────────────────────────────────────────────────
-// Three optional topics (a missing module just means nothing to show): the premium partner files (`partnership.partner`), the sponsor entries that point to them (`sponsor.card`.partner)
-// and the chat command of each entry (`sponsor.command`). The page gets only name, logo, tagline, command and share.
+// Three optional topics (a missing module just means nothing to show). Since 1.10.0 the premium sponsor cards (`sponsor.card`: tier, hook, command, share, logo) are the source, with the chat command
+// of each card (`sponsor.command`); the premium partner files (`partnership.partner`) are read only for the premium partners that have no sponsor card. The page gets only name, logo, tagline, command and share.
 const PREMIUM_DEMO = (ctx) => [{ id: "demo", name: ctx.t("premiumDemoName"), logo: null, hook: ctx.t("premiumDemoHook"), command: ctx.t("premiumDemoCommand"), commandFrom: "partner", share: null }];
 async function premiumNow(ctx) {
   const read = (topic) => ctx.api.topics.collect(topic, { limit: 200 }).catch(() => []);

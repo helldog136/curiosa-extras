@@ -32,7 +32,7 @@ const initialOf = (out) => JSON.parse(out.script.match(/bootOverlay\(window,docu
 const get = (url) => new Request(`https://example.test${url}`);
 
 // ── Déclaration ─────────────────────────────────────────────────────────────────────────────────────────────────────
-for (const [name, manifest, def, id, minCore, version] of [["Compte à rebours", cdManifest, cd, "countdown", "0.63.0", "1.5.2"], ["Overlay sponsors", tkManifest, tk, "sponsors", "0.57.0", "1.9.1"]]) {
+for (const [name, manifest, def, id, minCore, version] of [["Compte à rebours", cdManifest, cd, "countdown", "0.63.0", "1.5.2"], ["Overlay sponsors", tkManifest, tk, "sponsors", "0.57.0", "1.10.0"]]) {
   test(`${name} : manifeste valide, minCore ${minCore}, un élément « ${id} » qui garde ses proportions`, () => {
     const r = parseManifest(manifest);
     assert.ok(r.ok, r.ok ? "" : r.error);
