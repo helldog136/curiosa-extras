@@ -371,10 +371,11 @@ test("the texts of the screen: same variables in both languages, no word the per
   }
   assert.ok(Object.keys(en).filter((k) => /^promoErr/.test(k)).every((k) => /for example|By example/i.test(en[k])), "an example in every error that asks for a value");
 });
-test("README: the screen is described, the one-server setting is in one plain sentence with the multi-process limit, and the old to-do about the privacy text is gone", () => {
+test("README: the screen is described, a limited code works with several servers and no setting (with its known limits), and the old to-do about the privacy text is gone", () => {
   const readme = fs.readFileSync(`${DIR}/README.md`, "utf8");
-  assert.match(readme, /Promo codes/); assert.match(readme, /the setting "This site runs on one server" is on \(Settings tab\)\. Several servers on the same data are not tested/);
-  assert.match(readme, /Several servers on the same data are not tested/);
+  assert.match(readme, /Promo codes/); assert.match(readme, /works with any number of servers and no setting/);
+  assert.match(readme, /Known limits: a stop between two writes of one step leaves a hold that ends by itself/);
+  assert.doesNotMatch(readme, /A code with limited uses stays off until the setting/, "the old rule is gone from the README");
   assert.match(readme, /one use per person[^.]*until the order's customer data is erased/i);
   assert.doesNotMatch(readme, /does not yet say that a code limited/, "the privacy text now says it");
   assert.doesNotMatch(readme, /no screen for discount codes/);

@@ -1,6 +1,6 @@
 // Shop (experimental, not published): the DISCOUNT-CODE ENGINE (A6). No screen: the server functions, the public route, and the rules they keep:
 // one answer for every refusal, the limit on failed tries (steps of 1, 3, 5, 8... hours, never permanent), the life of a use (reserved, confirmed, released),
-// the last use of a code taken by two requests at once, no e-mail address kept anywhere, and the refusal to turn on a limited code until the site says it runs on one server.
+// the last use of a code taken by two requests at once, no e-mail address kept anywhere, and a limited code that needs no server setting (tests/shop-multi-server.test.mjs: several servers).
 // Fake clock where it matters: every function takes `now`. All data is invented.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -26,7 +26,7 @@ const Guard = await import("../modules/shop/promoguard.mjs");
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 let n = 0;
-/** A shop with one fake payment module. `settings.singleServer` is true unless said otherwise (the setting a limited code needs). */
+/** A shop with one fake payment module. `settings.singleServer` is true unless said otherwise (the setting the shop network needs; a code never does). */
 function mk({ settings = { singleServer: true }, store, locale = "en" } = {}) {
   const status = new Map();
   const methods = {
