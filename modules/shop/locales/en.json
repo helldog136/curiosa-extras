@@ -994,5 +994,12 @@
   "customErrLong": "Write {max} characters at most, for example Happy birthday.",
   "customErrLine": "Write the text on one line, for example Happy birthday.",
   "customLine": "{label}: {text}",
-  "mailCustomLine": "{title}, {label}: {text}"
+  "mailCustomLine": "{title}, {label}: {text}",
+  "feeTitle": "Directory",
+  "feeChecked": "Rule checked on {date}",
+  "feeStale": "Rule not checked since {date}",
+  "feeCheckAgain": "Check again",
+  "feeRefreshed": "Rule checked",
+  "feeRefreshFailed": "The directory does not answer. Try again later.",
+  "feePreview": "Curiosa share of {rate} on the monthly sales above {threshold}"
 }

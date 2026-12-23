@@ -168,7 +168,7 @@ export async function declare(ctx, month, now = Date.now()) {
   if (!o.ok) return { ok: false, reason: "address" };
   let r;
   try { r = await ctx.api.net.request({ url: `${o.origin}/statement`, method: "POST", timeoutMs: 8000, maxBytes: 4096, retry: 0, body: { statement: i.statement } }); } catch { r = null; }
-  if (!r?.ok || r.status !== 200) return { ok: false, reason: "network" };
+  if (!r?.ok || Math.floor(r.status / 100) !== 2) return { ok: false, reason: "network" };
   const revision = i.statement.revision;
   await S.patch(ctx, "feeStatements", month, (cur) => (cur.revision === revision && !cur.sentAt ? { ...cur, sentAt: now } : null));
   return { ok: true, sent: true };

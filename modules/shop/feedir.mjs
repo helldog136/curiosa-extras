@@ -68,7 +68,7 @@ async function readPolicy(ctx, url, since) {
   const o = Net.checkPeerAddress(url);
   if (!o.ok) return { ok: false, reason: "address" };
   const r = await ctx.api.net.request({ ...REQUEST, url: `${o.origin}/policy?since=${Math.max(0, Math.trunc(since))}` });
-  if (!r?.ok || r.status !== 200 || !isObj(r.json) || !Array.isArray(r.json.versions)) return { ok: false, reason: "network" };
+  if (!r?.ok || Math.floor(r.status / 100) !== 2 || !isObj(r.json) || !Array.isArray(r.json.versions)) return { ok: false, reason: "network" };
   return { ok: true, versions: r.json.versions };
 }
 

@@ -18,6 +18,7 @@ export const T0 = at("2031-01-01T00:00:00Z");
 export const DIRECTORY = "https://annuaire.example.test";
 export const BASE = { rateBp: 4321, thresholdCents: 98765, currency: "EUR", tz: "Europe/Brussels" };
 export const manifest = JSON.parse(fs.readFileSync(new URL("../../modules/shop/module.json", import.meta.url), "utf8"));
+const EN = JSON.parse(fs.readFileSync(new URL("../../modules/shop/locales/en.json", import.meta.url), "utf8"));
 
 /** A fake directory: keys, the chain of rules it serves, a switch for failures. */
 export function fakeDirectory({ versions = 1 } = {}) {
@@ -48,7 +49,7 @@ let n = 0;
 /** A shop context wired to a fake directory. `directory: null` = no directory involved. */
 export function shop(dir, { id = "boutique-lune" } = {}) {
   const key = `fee${++n}`;
-  const ctx = fakeCtx({ key, moduleId: "shop", settings: { singleServer: true }, siteUrl: "https://boutique.example.test", permissions: manifest.permissions, logEvents: manifest.logEvents, net: { request: (r) => (dir ? dir.request(r) : Promise.reject(new Error("no directory: no call expected"))), health: async () => [], budgetMs: () => null } });
+  const ctx = fakeCtx({ key, moduleId: "shop", settings: { singleServer: true }, siteUrl: "https://boutique.example.test", permissions: manifest.permissions, logEvents: manifest.logEvents, messages: EN, net: { request: (r) => (dir ? dir.request(r) : Promise.reject(new Error("no directory: no call expected"))), health: async () => [], budgetMs: () => null } });
   return { ctx, id };
 }
 export async function registered(dir, opts) {

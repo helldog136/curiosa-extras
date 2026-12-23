@@ -98,7 +98,7 @@ test("introductions: signed by the directory, checked against the pinned key, an
   const good = intro(d);
   assert.equal((await Dir.keepIntro(w.ctx, good, NOW)).created, true);
   assert.equal((await Dir.keepIntro(w.ctx, good, NOW)).created, false, "the same one again");
-  assert.equal((await Dir.keepIntro(w.ctx, intro(d, { introId: "intro-0000000000002" }) && { ...good, sig: good.sig.replace(/.$/, "A") }, NOW)).reason, "signature");
+  assert.equal((await Dir.keepIntro(w.ctx, { doc: { ...good.doc, introId: "intro-0000000000008" }, sig: good.sig }, NOW)).reason, "signature", "a changed document under the old signature");
   assert.equal((await Dir.keepIntro(w.ctx, Dir.signIntro({ ...good.doc, introId: "intro-0000000000009" }, Net.generateKeyPair().privateKey), NOW)).reason, "signature");
   // the shop that sells (role client): its pairing with the introduced workshop
   const p = await pairingOf(w.ctx, "client");
