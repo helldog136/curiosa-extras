@@ -328,7 +328,7 @@ test("rights matrix (pages): who sees which tab, section, task and button; the o
     const tasks = Object.fromEntries(MANIFEST.dashboard.tasks.map((t) => [t.id, can(t.right)]));   // the core draws a task only for its right
     return {
       pairingsTab: pairing.length > 0, inviteButton: Boolean(form(pairing, "netInvite")), workshopTab: workshop.some((b) => b.tab === "workshop"),
-      ordersSection: main.some((b) => b.type === "heading" && b.text === EN.netOrdersTitle), messages: main.some((b) => b.type === "heading" && b.text === EN.deskTitle),
+      ordersSection: main.some((b) => b.type === "heading" && b.text === EN.netOrdersTitle), makeSection: main.some((b) => b.type === "heading" && b.text === EN.netMakeTitle && b.tab === "workshop"), designsSection: main.some((b) => b.type === "heading" && b.text === EN.designsTitle && b.tab === "workshop"), messages: main.some((b) => b.type === "heading" && b.text === EN.deskTitle),
       todo: main.some((b) => b.type === "heading" && b.text === EN.netTodoTitle), makeLink: main.some((b) => b.type === "links" && b.items.some((i) => i.href?.startsWith("?make="))),
       tasks,
     };
@@ -336,12 +336,13 @@ test("rights matrix (pages): who sees which tab, section, task and button; the o
   const roles = { owner: person("owner"), admin: person("admin"), editor: person("editor", ["shop:open"]), manage: custom("shop", "manage"), "supplier.manage": custom("shop", "supplier.manage"), "network.pair": custom("shop", "network.pair"), "network.orders": custom("shop", "network.orders") };
   const view = {};
   for (const [name, u] of Object.entries(roles)) view[name] = { S: await see(w.S, ask(u)), C: await see(w.C, ask(u)) };
-  for (const who of ["owner", "admin"]) assert.deepEqual([view[who].S.pairingsTab, view[who].S.inviteButton, view[who].S.workshopTab, view[who].S.ordersSection, view[who].C.makeLink], [true, true, true, true, true], who);
-  assert.deepEqual([view.editor.S.pairingsTab, view.editor.S.workshopTab, view.editor.S.ordersSection, view.editor.S.messages, view.editor.S.todo, view.editor.C.makeLink], [false, false, false, false, false, false], "Editorial sees none of it");
-  assert.deepEqual([view["network.pair"].S.pairingsTab, view["network.pair"].S.workshopTab, view["network.pair"].S.ordersSection], [true, false, false]);
-  assert.deepEqual([view["supplier.manage"].S.pairingsTab, view["supplier.manage"].S.workshopTab, view["supplier.manage"].S.ordersSection], [false, true, false]);
-  assert.deepEqual([view["network.orders"].S.pairingsTab, view["network.orders"].S.workshopTab, view["network.orders"].S.ordersSection, view["network.orders"].S.messages], [false, false, true, true]);
-  assert.deepEqual([view.manage.S.pairingsTab, view.manage.S.ordersSection, view.manage.C.makeLink], [false, false, true], "manage: creates products, sees no order between shops");
+  // T4-3: the workshop's orders and designs are two tables of the tab Workshop; the main page keeps the orders this shop placed with workshops (the client's shop)
+  for (const who of ["owner", "admin"]) assert.deepEqual([view[who].S.pairingsTab, view[who].S.inviteButton, view[who].S.workshopTab, view[who].S.makeSection, view[who].S.designsSection, view[who].S.ordersSection, view[who].C.ordersSection, view[who].C.makeSection, view[who].C.makeLink], [true, true, true, true, true, false, true, false, true], who);
+  assert.deepEqual([view.editor.S.pairingsTab, view.editor.S.workshopTab, view.editor.S.makeSection, view.editor.S.designsSection, view.editor.C.ordersSection, view.editor.S.messages, view.editor.S.todo, view.editor.C.makeLink], [false, false, false, false, false, false, false, false], "Editorial sees none of it");
+  assert.deepEqual([view["network.pair"].S.pairingsTab, view["network.pair"].S.workshopTab, view["network.pair"].S.makeSection], [true, false, false]);
+  assert.deepEqual([view["supplier.manage"].S.pairingsTab, view["supplier.manage"].S.workshopTab, view["supplier.manage"].S.makeSection, view["supplier.manage"].S.designsSection], [false, true, false, false], "the terms and the offer, no customer detail");
+  assert.deepEqual([view["network.orders"].S.pairingsTab, view["network.orders"].S.workshopTab, view["network.orders"].S.makeSection, view["network.orders"].S.designsSection, view["network.orders"].S.messages], [false, true, true, true, true], "T4-3: the tab Workshop opens for this right alone (it was closed before: the tables were on the main page)");
+  assert.deepEqual([view.manage.S.pairingsTab, view.manage.S.makeSection, view.manage.C.ordersSection, view.manage.C.makeLink], [false, false, false, true], "manage: creates products, sees no order between shops");
   for (const [name, v] of Object.entries(view)) {
     for (const t of MANIFEST.dashboard.tasks) assert.equal(v.S.tasks[t.id], roles[name].rights.has(`shop:${t.right}`), `${name} task ${t.id}`);
   }

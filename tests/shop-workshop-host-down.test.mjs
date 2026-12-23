@@ -95,14 +95,14 @@ const SITES = {
   "netcatalog.workshop.mjs": { offerList: ["catalog"], offerRead: ["quote"], quoteCount: ["quote"], shipping: ["quote"], settings: ["quote", "consumeQuote"], signQuote: ["quote"] },
   "netorder.workshop.mjs": { fetchArtwork: ["accept"], settings: ["order", "retention"], offerRead: ["order"], ticket: ["order"], notifyOwner: ["order"], send: ["move", "erase"], flush: ["move", "erase", "retention"], pairingRead: ["production", "accept"], ticketErase: ["erase"] },
   "netdesign.workshop.mjs": { offerRead: ["submit", "answer", "order"], ticket: ["submit"], notifyOwner: ["submit"], send: ["answer"], flush: ["answer"] },
-  "netorderadmin.workshop.mjs": { pairingRead: ["screens"] },
+  "netorderadmin.workshop.mjs": { pairingRead: ["screens"], pairingList: ["screens"] },
   "designadmin.workshop.mjs": { pairingList: ["designScreens"], offerRead: ["designScreens"], ticketRef: ["designScreens"] },
-  "supplieradmin.mjs": { offerRead: ["workshopScreens"], offerWrite: ["workshopScreens"], shopState: ["workshopScreens"] },
+  "supplieradmin.mjs": { offerRead: ["workshopScreens"], offerWrite: ["workshopScreens"], shopState: ["workshopScreens"], pairingList: ["workshopScreens"], offerList: ["workshopScreens"], offerCandidates: ["workshopScreens", "workshopScreens"] },
   "workshop.internal.mjs": {},
 };
 const SCENARIOS = new Set(["catalog", "quote", "consumeQuote", "accept", "order", "retention", "move", "erase", "production", "submit", "answer", "screens", "designScreens", "workshopScreens"]);
 
-test("T4-2 call sites: every place a workshop file calls the host is listed with the test that makes it fail; the methods it never calls are the four said", () => {
+test("T4-2 call sites: every place a workshop file calls the host is listed with the test that makes it fail; the methods it never calls are the three said", () => {
   const used = new Set();
   for (const f of FILES.filter((x) => x !== "workshop.lib.mjs")) {
     const text = fs.readFileSync(path.join(SHOP, f), "utf8");
@@ -111,7 +111,7 @@ test("T4-2 call sites: every place a workshop file calls the host is listed with
     assert.deepEqual(counts, Object.fromEntries(Object.entries(SITES[f]).map(([m, s]) => [m, s.length])), `${f}: the call sites of the host`);
     for (const [m, list] of Object.entries(SITES[f])) { used.add(m); for (const s of list) assert.ok(SCENARIOS.has(s), s); }
   }
-  assert.deepEqual(H.METHODS.filter((m) => !used.has(m)).sort(), ["availability", "exportWorkshopData", "offerCandidates", "stockState"]);
+  assert.deepEqual(H.METHODS.filter((m) => !used.has(m)).sort(), ["availability", "exportWorkshopData", "stockState"]);
   assert.ok(fs.readFileSync(path.join(dir, "netorder.workshop.mjs"), "utf8").includes("./host.mjs"), "the copies read the stand-in host");
 });
 

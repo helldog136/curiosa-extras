@@ -87,6 +87,17 @@ export async function withLock(key, fn) {
 }
 // @end
 
+// @verbatim lib.mjs
+/** A day, written in the language of the page and without a hyphen to break the line: "15/06/2026". Accepts a date, a number or an ISO text. */
+export function dayText(when, lang) {
+  const d = new Date(when);
+  if (Number.isNaN(d.getTime())) return "";
+  try { return new Intl.DateTimeFormat(lang || "en", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }).format(d); } catch { return d.toISOString().slice(0, 10); }
+}
+/** The same day for a table cell: its spaces cannot break, so "15 juin 2026" stays on one line whatever the room left by the other columns. */
+export function dayCellText(when, lang) { return dayText(when, lang).replace(/ /g, "\u00a0"); }
+// @end
+
 // @verbatim net.mjs
 export const WINDOW_MS = 5 * 60_000;
 

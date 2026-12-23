@@ -21,7 +21,7 @@ const PA = await import(`./pairadmin.mjs${v}`);
 const ND = await import(`./netdesign.mjs${v}`);
 const Custom = await import(`./custom.mjs${v}`);
 const W = await import(`./netorderadmin.workshop.mjs${v}`);   // the workshop side of this file (T-088 T1)
-export const { artworkPage } = W;
+export const { artworkPage, ordersToMake } = W;
 const { openDialog, refuseDialog } = W;
 
 export const RIGHT = "network.orders";
@@ -82,25 +82,31 @@ async function payPage(ctx, x) {
 
 /** The window the address asks for (`?no=<row>`, `?refuse=<row>`), or nothing. */
 export async function dialogBlocks(ctx, q) {
-  if (!can(ctx)) return [];
+  if (!can(ctx)) return L.idOk(one(q.no)) || L.idOk(one(q.refuse)) ? [{ type: "banner", tone: "warning", text: ctx.t("noRightOrders") }] : [];   // the refusal says who can help (R35)
   if (L.idOk(one(q.no))) return openDialog(ctx, one(q.no), await namesOf(ctx));
   if (L.idOk(one(q.refuse))) return refuseDialog(ctx, one(q.refuse));
   return [];
 }
-/** The section of the main page: nothing until there is a network order (R33: no empty section to read). */
+/**
+ * The section of the main page: the orders THIS shop placed with workshops (the shop that sells), nothing until there is one (R33: no empty section to read).
+ * The orders other shops sent to this workshop are another table, in the Atelier tab (`ordersToMake`, T-088 T4-3, R30: two schemas, two tables). R25: when the
+ * other side has orders, one line says how many and leads there.
+ */
 export async function sectionBlocks(ctx) {
   if (!can(ctx)) return [];
-  const list = await NO.listNetOrders(ctx);
+  const all = await NO.listNetOrders(ctx);
+  const list = all.filter((x) => x.role === "client"), toMake = all.length - list.length;
   if (!list.length) return [];
   const names = await namesOf(ctx);
-  return [{ type: "heading", text: ctx.t("netOrdersTitle") }, table(ctx, list, names)];
+  return [{ type: "heading", text: ctx.t("netOrdersTitle") }, table(ctx, list, names),
+    ...(toMake ? [{ type: "links", touch: true, items: [{ label: ctx.t("netLinkMake", { n: toMake }), href: "?tab=workshop" }] }] : [])];
 }
 
 /** Each line of « To do by you » is one button; this many at most (the tables below hold the rest, with their search). */
 export const TODO_MAX = 8;
 const TODO_KEY = { accept: "netTodoAccept", ship: "netTodoShip", pay: "netTodoPay", redo: "netTodoRedo" };
 /** Where a line of « To do by you » leads: the window of the order, the page of the payment, or (redo) the page of the module that makes the links. */
-const todoHref = (x, kind) => (kind === "redo" ? { href: `/admin/instances/${x.settlement?.provider ?? ""}` } : { href: `?no=${x._row}`, ...(kind === "pay" ? {} : { presentation: "dialog" }) });
+const todoHref = (x, kind) => (kind === "redo" ? { href: `/admin/instances/${x.settlement?.provider ?? ""}` } : { href: `${x.role === "workshop" ? `${W.BACK}&` : "?"}no=${x._row}`, ...(kind === "pay" ? {} : { presentation: "dialog" }) });
 /**
  * « To do by you », first on the main page: only what THIS shop must do now, each fact once, each line one button. Nothing at all when there is nothing to do.
  * The refunds need the right `setup` (their button opens the refund window); the rest needs `network.orders`. Customer orders that a refusal flagged are counted here,
@@ -150,22 +156,20 @@ export async function refundOrderIds(ctx) {
   try { return new Set((await NO.toRefund(ctx)).map(({ o }) => o.id)); } catch { return new Set(); }
 }
 
+/** The table of the orders placed with workshops: one schema (what, which shop, state, date), ONE button a row that leads to the customer order it belongs to. */
 function table(ctx, list, names) {
-  const mixed = new Set(list.map((x) => x.role)).size > 1;
   const rows = list.map((x) => {
-    const what = x.role === "workshop" ? `${x.qty} × ${x.title}` : `${x.orderNumber} · ${x.qty} × ${x.title ?? ""}`;
+    const what = `${x.orderNumber} · ${x.qty} × ${x.title ?? ""}`;
     const key = pillOf(x);
     const settled = [settleWord(ctx, x), x.role === "workshop" && Number(x.settleMismatch) > 0 ? ctx.t("netSettleMismatch") : ""].filter(Boolean).join(" · ");   // the settlement's state, as the workshop's mode module says it
     const tip = [x.state === "refused" && x.role === "client" ? `${ctx.t(`netReason_${x.reason}`)} · ${flat(x.ideas, 300)}` : x.tracking ? flat(x.tracking, 80) : "", settled].filter(Boolean).join(" · ");
     const state = { text: ctx.t(`netState_${key}`), badge: PILL[key] ?? "neutral", ...(tip ? { title: tip } : {}) };
-    const dir = x.role === "workshop" ? { text: ctx.t("netDir_in"), badge: "info" } : { text: ctx.t("netDir_out"), badge: "accent" };
-    return [{ text: what, title: what }, names.get(x.pairing) ?? "", ...(mixed ? [dir] : []), state, L.dayCellText(new Date(x.createdAt), ctx.locale)];
+    return [{ text: what, title: what }, names.get(x.pairing) ?? "", state, L.dayCellText(new Date(x.createdAt), ctx.locale)];
   });
-  const workshop = list.some((x) => x.role === "workshop");
   return {
-    type: "table", touch: true, columns: [ctx.t("netColOrder"), ctx.t("netColShop"), ...(mixed ? [ctx.t("netColDir")] : []), ctx.t("netColState"), ctx.t("colDate")], searchable: true,
-    filters: [{ column: mixed ? 3 : 2 }], truncate: [0], pageSize: 50, rowIds: list.map((x) => x._row), rows,
-    rowActions: [{ label: ctx.t("open"), href: "?no={id}", presentation: "dialog" }, ...(workshop ? [{ label: ctx.t("netRefuse"), href: "?refuse={id}", presentation: "dialog", inMenu: true }, { label: ctx.t("netSeeVisual"), href: "?art={id}", inMenu: true }] : [])],
+    type: "table", touch: true, columns: [ctx.t("netColOrder"), ctx.t("netColShop"), ctx.t("netColState"), ctx.t("colDate")], searchable: true,
+    filters: [{ column: 2 }], truncate: [0], pageSize: 50, rowIds: list.map((x) => x._row), rows,
+    rowActions: [{ label: ctx.t("netLinkedOrder"), href: "?no={id}", presentation: "dialog" }],
   };
 }
 
