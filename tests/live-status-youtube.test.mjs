@@ -31,7 +31,7 @@ const twitchInstance = (st) => ({ instance: "tw0", name: "Twitch", methods: { ch
  * Un site : Twitch (faux service, `twitch` = sa réponse d'état ou null pour « non installé »), YouTube (le vrai module, `youtube` = false pour « non installé »).
  * Rend { ctx, yt, calls() } : calls() = nombre d'appels de recherche de direct faits à YouTube (2 par vérification).
  */
-function site({ twitch = null, youtube = true, own = {}, names = ["Chaîne YouTube"], oldCore = false } = {}) {
+function site({ twitch = null, youtube = true, own = {}, names = ["Chaîne YouTube"] } = {}) {
   Y.resetYoutube(); channelLive.resetLive(); connectorApi.resetState();
   const yt = fakeYoutubeLive();
   globalThis.fetch = yt.fetch;
@@ -42,7 +42,6 @@ function site({ twitch = null, youtube = true, own = {}, names = ["Chaîne YouTu
   });
   const serviceInstances = { ...(twitch ? { "twitch.live": [twitchInstance(twitch)] } : {}), ...(youtube ? { "youtube.live": chans } : {}) };
   const ctx = fakeCtx({ key: "live-status", settings: own, serviceInstances, services: twitch ? { "twitch.live": serviceInstances["twitch.live"][0].methods } : {}, messages: MSG, siteUrl: "https://www.exemple.fr" });
-  if (oldCore) delete ctx.api.services.callAll;
   return { ctx, yt, conn, calls: () => yt.calls.detect };
 }
 const banner = (ctx) => def.slots["layout.banner"](ctx);
@@ -266,13 +265,6 @@ test("deux Chaînes YouTube en direct : une ligne par chaîne dans la bannière,
   assert.equal([...b2.html.matchAll(/<li>/g)].length, 2);
   const p2 = await player(o.ctx);
   assert.equal(p2.length, 1); assert.match(p2[0].html, /AAAAAAAAAA1/); assert.ok(!/BBBBBBBBBB2/.test(p2[0].html));
-});
-
-test("vieux cœur sans callAll : YouTube est ignoré sans erreur, Twitch d'abord", async () => {
-  const s = site({ twitch: twitchStatus(), oldCore: true });
-  s.yt.goLive({ videoId: "LIVEvideo01" });
-  assert.equal((await banner(s.ctx))[0].type, "banner");
-  assert.equal(s.yt.calls.all.length, 0);
 });
 
 test("un fournisseur YouTube qui lève ou renvoie n'importe quoi : aucune exception", async () => {

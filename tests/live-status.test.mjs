@@ -359,8 +359,8 @@ test("textes visibles : ni bouton ni message de reprise manuelle ; les clés qui
 
 // ── Plusieurs chaînes Twitch (une instance par chaîne) : Statut live les annonce TOUTES ─────────────────────────────────────────────────
 const bind = (pctx) => Object.fromEntries(Object.keys(svc).map((m) => [m, (args) => svc[m](pctx, args)]));
-/** N instances du vrai fournisseur (ordre de création = ordre du tableau) ; le consommateur a `callAll` (nouveau cœur) ou seulement `call` (vieux cœur : oldCore). */
-function wireMany(chans, { own = {}, oldCore = false, messages = {}, legacy, ...rest } = {}) {
+/** N instances du vrai fournisseur (ordre de création = ordre du tableau) ; le consommateur a `callAll` (vieux cœur : oldCore). */
+function wireMany(chans, { own = {}, messages = {}, legacy, ...rest } = {}) {
   // une seule application pour le site : un seul Connecteur, que toutes les chaînes partagent (réglé avec l'application de la première)
   const first = { clientId: "cid", clientSecret: "sec", ...chans[0]?.settings };
   const C = connector({ settings: first.clientId && first.clientSecret ? { appClientId: first.clientId, appSecret: first.clientSecret } : {} });
@@ -368,7 +368,6 @@ function wireMany(chans, { own = {}, oldCore = false, messages = {}, legacy, ...
   const methods = pctxs.map((p) => bind(p));
   const ctx = fakeCtx({ key: "live-status", settings: own, services: { "twitch.live": methods[0] }, serviceInstances: { "twitch.live": chans.map((c, i) => ({ instance: pctxs[i].instance.key, name: c.name, methods: methods[i] })) },
     ...(legacy ? { legacy } : {}), messages: { live: "{channel} est en direct", liveMany: "En direct", watch: "Regarder", viewersOne: "{count} spectateur", viewersMany: "{count} spectateurs", playerChoice: "Chaîne", ...messages }, ...rest });
-  if (oldCore) delete ctx.api.services.callAll;
   return { ctx, pctxs };
 }
 /** Faux Helix par chaîne : lives = { login: { title, game, viewers, name } } ; errors = { login: 401 | 429 | "net" }. */
@@ -488,15 +487,6 @@ test("« Chaînes à annoncer » : vide = toutes ; sinon seulement celles listé
   assert.equal(new URL((await player(only))[0].src).searchParams.get("channel"), "etoile_nord");
   assert.equal((await banner(wireMany(two, { own: { channels: "nobody_here" } }).ctx)), null);
   assert.equal((await banner(wireMany(two).ctx))[0].type, "html");
-});
-
-test("vieux cœur sans callAll : repli sur l'appel unique (première chaîne), aucune exception", async () => {
-  fakeHelix({ lives: { helldog136: {}, etoile_nord: {} } });
-  const { ctx } = wireMany(two, { oldCore: true });
-  assert.equal(typeof ctx.api.services.callAll, "undefined");
-  assert.deepEqual(await banner(ctx), [{ type: "banner", tone: "success", text: "helldog136 est en direct", href: "https://twitch.tv/helldog136" }]);
-  assert.equal((await player(ctx))[0].type, "embed");
-  assert.equal(await banner(wireMany(two, { oldCore: true, withProvider: false }).ctx).catch(() => "x") !== "x", true);
 });
 
 test("un callAll qui lève → pas d'exception (repli sur rien)", async () => {

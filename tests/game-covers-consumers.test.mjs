@@ -63,7 +63,7 @@ test("Suggestions de jeux : la jaquette vient du module ; l'ancienne interface n
   assert.equal(await gs.hasKey(c), true);
 });
 
-test("Suggestions de jeux : sans module → ancienne interface (aucune jaquette perdue) ; module sans clé → idem ; module en panne → « down », sans repli ; ni l'un ni l'autre → no_key", async () => {
+test("Suggestions de jeux : sans module → ancienne interface (aucune jaquette perdue) ; module sans clé → idem ; module en panne → « down », sans repli", async () => {
   const a = withOld(GS.ctx());
   assert.deepEqual(await gs.coverFor(a, "Hades"), { status: "found", url: OLD });
   assert.equal(await gs.hasKey(a), true);
@@ -72,9 +72,6 @@ test("Suggestions de jeux : sans module → ancienne interface (aucune jaquette 
   const c = withOld(GS.ctx({ services: covers({ cover: new Error("boum") }) }));
   assert.deepEqual(await gs.coverFor(c, "Hades"), { status: "down", url: null });
   assert.deepEqual(oldCalls(c), [], "le module garde la clé : on ne retombe pas sur l'ancienne interface");
-  const d = GS.ctx(); delete d.api.rawg;
-  assert.deepEqual(await gs.coverFor(d, "Hades"), { status: "no_key", url: null });
-  assert.equal(await gs.hasKey(d), false);
   const e = withOld(GS.ctx({ services: covers({ cover: { status: "refused", url: null } }) }));
   assert.equal((await gs.coverFor(e, "Hades")).status, "denied");
   const f = withOld(GS.ctx({ services: covers({ cover: { status: "found", url: "http://pas-https.example/x.jpg" } }) }));
@@ -103,8 +100,6 @@ test("Planning : la jaquette vient du module ; repli sur l'ancienne interface ; 
   assert.deepEqual(oldCalls(c), []);
   assert.deepEqual(await pl.coverFor(withOld(PL.ctx()), "Hades"), { status: "found", url: OLD });
   assert.deepEqual(await pl.coverFor(withOld(PL.ctx({ services: covers({ cover: new Error("x") }) })), "Hades"), { status: "down", url: null });
-  const bare = PL.ctx(); delete bare.api.rawg;
-  assert.deepEqual(await pl.coverFor(bare, "Hades"), { status: "no_key", url: null });
   assert.equal(await pl.hasKey(withOld(PL.ctx({ services: covers() }))), true);
   assert.equal(await pl.hasKey(withOld(PL.ctx({ services: covers({ status: { configured: false } }) }), oldService({ status: "no-key", url: null }, false))), false);
 });

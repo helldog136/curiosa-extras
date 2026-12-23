@@ -147,12 +147,10 @@ test("overlay service: the files of a reward are kept HERE, released when it let
   assert.deepEqual(removed(), [G(1)]);
   assert.equal((await tw.releaseFile(s.al, V(1))).kept, true, "the reward still uses the video");
   // placed text on the reward's file, then forget
-  if (cp.available(s.al)) {
-    const comp = s.al.overlay.defaultComposition(V(1));
-    assert.ok((await rx.setReward(s.al, HYD, {}, { variants: [V(1)], compositions: { [V(1)]: comp } })).ok);
-    assert.equal(Object.keys(await cp.forPlace(s.al, `event:redeem:${HYD}`)).length, 1);
-    assert.equal(Object.keys(await cp.forPlace(s.al, "event:redeem")).length, 0, "never on the place of the others");
-  }
+  const comp = s.al.overlay.defaultComposition(V(1));
+  assert.ok((await rx.setReward(s.al, HYD, {}, { variants: [V(1)], compositions: { [V(1)]: comp } })).ok);
+  assert.equal(Object.keys(await cp.forPlace(s.al, `event:redeem:${HYD}`)).length, 1);
+  assert.equal(Object.keys(await cp.forPlace(s.al, "event:redeem")).length, 0, "never on the place of the others");
   const list = await rx.rewards(s.al);
   assert.deepEqual(list.rewards.map((x) => [x.reward, x.own, x.on]), [[HYD, true, true]]);
   assert.ok((await rx.forgetReward(s.al, HYD)).removed);
@@ -378,13 +376,11 @@ test("MCP: reaction_set/get/test take a reward (id or exact title); composition_
   await assert.rejects(mcp.reaction_get(s.al, { type: "redeem", reward: "Nope" }), (e) => e.expose && /Hydrate/.test(e.message));
   assert.ok((await mcp.reaction_test(s.al, { type: "redeem", reward: HYD })).sent);
   assert.equal(s.sent.at(-1).image, G(1));
-  if (cp.available(s.al)) {
-    const places = await mcp.composition_places(s.al, {});
-    const p = places.places.find((x) => x.place === `event:redeem:${HYD}`);
-    assert.deepEqual([p.label, p.reward.id, p.files.map((f) => f.src)], ["Hydrate", HYD, [G(1)]]);
-    const got = await mcp.composition_get(s.al, { place: "event:redeem", reward: "Hydrate", src: G(1) });
-    assert.equal(got.place, `event:redeem:${HYD}`);
-  }
+  const places = await mcp.composition_places(s.al, {});
+  const p = places.places.find((x) => x.place === `event:redeem:${HYD}`);
+  assert.deepEqual([p.label, p.reward.id, p.files.map((f) => f.src)], ["Hydrate", HYD, [G(1)]]);
+  const got = await mcp.composition_get(s.al, { place: "event:redeem", reward: "Hydrate", src: G(1) });
+  assert.equal(got.place, `event:redeem:${HYD}`);
   for (const n of ["reaction_get", "reaction_set", "reaction_test", "composition_get", "composition_set"]) assert.ok(alMan.mcp.find((t) => t.name === n).input.properties.reward, n);
   assert.ok(alMan.mcp.filter((t) => !t.readOnly).every((t) => t.default === false), "write tools stay off");
   // Twitch activity's read tool
