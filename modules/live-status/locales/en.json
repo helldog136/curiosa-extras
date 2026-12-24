@@ -30,8 +30,5 @@
   "twitchRefused": "Twitch refuses the site's application: your Twitch lives are not announced.",
   "twitchDown": "Twitch does not answer: your Twitch lives are not announced.",
   "next": "Next stream: {when}",
-  "nextGame": "Next stream: {when} · {game}",
-  "nextTitle": "Next stream",
-  "nextNeed": "The Stream schedule module is missing: your next stream is not announced.",
-  "suggestNext": "knows your next stream (Stream schedule)"
+  "nextGame": "Next stream: {when} · {game}"
 }

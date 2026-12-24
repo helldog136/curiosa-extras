@@ -122,15 +122,12 @@ test("live now: no announcement of the next stream (the live banner stays as bef
   assert.doesNotMatch(JSON.stringify(b), /Prochain stream/);
 });
 
-test("admin: one line, only while the Stream schedule module is missing and the announcement is on", async () => {
+test("admin: no card about the next stream, whether the Stream schedule module is installed or not", async () => {
   const st = { live: false, known: true, configured: true, channel: "etoile_nord", displayName: "etoile_nord" };
   const twitch = [{ instance: "t0", name: "T", methods: { channel: () => ({ channel: "etoile_nord", ready: true, missing: [] }), status: () => st } }];
   const planningInst = [{ instance: "p", name: "P", methods: { next: () => ({ ok: true, next: null }) } }];
-  const admin = (serviceInstances, own = {}) => fakeCtx({ key: "live-status", settings: own, serviceInstances, messages: fr, locale: "fr", siteUrl: "https://www.example.org" });
-  const cardsOf = async (c) => (await def.adminPanel(c)).filter((b) => b.id === "next");
-  assert.equal((await cardsOf(admin({ "twitch.live": twitch, "planning.next": planningInst }))).length, 0, "nothing when all is well");
-  const [card] = await cardsOf(admin({ "twitch.live": twitch }));
-  assert.equal(card?.state, "notConfigured");
-  assert.equal(card.setup[0].type, "suggestInstall");
-  assert.equal((await cardsOf(admin({ "twitch.live": twitch }, { announceNext: false }))).length, 0, "nothing when turned off");
+  const admin = (serviceInstances) => fakeCtx({ key: "live-status", serviceInstances, messages: fr, locale: "fr", siteUrl: "https://www.example.org" });
+  for (const si of [{ "twitch.live": twitch }, { "twitch.live": twitch, "planning.next": planningInst }]) {
+    assert.deepEqual((await def.adminPanel(admin(si))).map((b) => b.id), ["twitch"]);
+  }
 });

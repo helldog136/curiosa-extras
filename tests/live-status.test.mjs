@@ -40,7 +40,7 @@ const streamCalls = (calls) => calls.filter((c) => c.url.includes("/helix/stream
 function wire({ provider = { channel: "machaine", clientId: "cid", clientSecret: "sec" }, own = {}, withProvider = true, messages = { live: "{channel} est en direct" }, siteUrl, legacy } = {}) {
   const pctx = provide("tw", provider);
   const services = withProvider ? { "twitch.live": Object.fromEntries(Object.keys(svc).map((m) => [m, (args) => svc[m](pctx, args)])) } : {};
-  return { ctx: fakeCtx({ key: "live-status", settings: { announceNext: false, ...own }, services, messages, siteUrl, ...(legacy ? { legacy, migration: true } : {}) }), pctx };
+  return { ctx: fakeCtx({ key: "live-status", settings: own, services, messages, siteUrl, ...(legacy ? { legacy, migration: true } : {}) }), pctx };
 }
 const banner = (ctx) => def.slots["layout.banner"](ctx);
 const player = (ctx) => def.sections.player(ctx);
@@ -366,7 +366,7 @@ function wireMany(chans, { own = {}, messages = {}, legacy, ...rest } = {}) {
   const C = connector({ settings: first.clientId && first.clientSecret ? { appClientId: first.clientId, appSecret: first.clientSecret } : {} });
   const pctxs = chans.map((c, i) => { const { clientId, clientSecret, ...settings } = { ...c.settings }; void clientId; void clientSecret; return fakeCtx({ key: c.key ?? `tw${i}`, settings, services: { "twitch.api": C.methods } }); });
   const methods = pctxs.map((p) => bind(p));
-  const ctx = fakeCtx({ key: "live-status", settings: { announceNext: false, ...own }, services: { "twitch.live": methods[0] }, serviceInstances: { "twitch.live": chans.map((c, i) => ({ instance: pctxs[i].instance.key, name: c.name, methods: methods[i] })) },
+  const ctx = fakeCtx({ key: "live-status", settings: own, services: { "twitch.live": methods[0] }, serviceInstances: { "twitch.live": chans.map((c, i) => ({ instance: pctxs[i].instance.key, name: c.name, methods: methods[i] })) },
     ...(legacy ? { legacy } : {}), messages: { live: "{channel} est en direct", liveMany: "En direct", watch: "Regarder", viewersOne: "{count} spectateur", viewersMany: "{count} spectateurs", playerChoice: "Chaîne", ...messages }, ...rest });
   return { ctx, pctxs };
 }

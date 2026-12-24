@@ -8,7 +8,7 @@ const { liveSources, setupGap, CHANNEL_RE } = await import(new URL(`./source.mjs
 const { adoptLegacy } = await import(new URL(`./adopt.mjs${q}`, import.meta.url).href);
 const { bannerHtml, playersHtml, youtubeClickHtml } = await import(new URL(`./view.mjs${q}`, import.meta.url).href);
 const { youtubeLives, watchUrl, embedUrl } = await import(new URL(`./youtube.mjs${q}`, import.meta.url).href);
-const { nextStream, whenLabel, SERVICE: NEXT_SERVICE } = await import(new URL(`./next.mjs${q}`, import.meta.url).href);
+const { nextStream, whenLabel } = await import(new URL(`./next.mjs${q}`, import.meta.url).href);
 
 const playerSrc = (ctx, channel) => `https://player.twitch.tv/?channel=${channel}&parent=${new URL(ctx.api.siteUrl).hostname}&muted=true`;
 
@@ -116,10 +116,6 @@ export default ({
                 : ["degraded", ["quota", "rate"].includes(g) ? "ytQuota" : "ytDown", "openYoutubeConnector", "youtube-connector"];
             blocks.push({ type: "connection", id: "youtube", title: t("youtubeTitle"), state, reason: t(text), primary: { label: t(label), href: `/admin/modules/${link}` }, ...(state === "degraded" ? { edit } : {}) });
         } else if (yt.state !== "none") blocks.push({ type: "connection", id: "youtube", title: t("youtubeTitle"), state: "configured", summary: t("sumYoutube"), edit });
-        // The next stream needs the Stream schedule module: said only while it is missing and the announcement is on (nothing when all is well).
-        if (ctx.setting("announceNext") !== false && !(await hasProvider(NEXT_SERVICE))) {
-            blocks.push({ type: "connection", id: "next", title: t("nextTitle"), state: "notConfigured", reason: t("nextNeed"), setup: [{ type: "suggestInstall", service: NEXT_SERVICE, reason: t("suggestNext") }] });
-        }
         return blocks;
     },
     // Reprise automatique des anciens identifiants Twitch (voir adopt.mjs) : à la mise à jour des données, puis réessayée à l'ouverture de cette page tant qu'il en reste
