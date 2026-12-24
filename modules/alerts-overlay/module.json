@@ -1869,6 +1869,12 @@
             "type": "string",
             "maxLength": 80,
             "description": "Only with type redeem: one channel point reward, by its Twitch id or the exact title of a reward that already has a reaction here (from reaction_get of redeem, or twitch_events_rewards of Twitch activity). Without it: all the other rewards."
+          },
+          "audioDelaySeconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "Seconds the sound waits after the alert appears (0 = at once). The voice is not delayed."
           }
         }
       },

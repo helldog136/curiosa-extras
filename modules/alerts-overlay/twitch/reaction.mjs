@@ -58,7 +58,7 @@ export function errorsOf(ctx, errors = {}) {
     variants: { limit: t("rx_err_limit", { max: MAX }), file: t("rx_err_file"), kept: t("rx_err_kept"), compose: t("rx_err_compose") },
     audio: { file: t("rx_err_audio"), kept: t("rx_err_kept") },
     text: { words: t("rx_err_words", { vars: WORDS.map((w) => `{${w}}`).join(" ") }), long: t("rx_err_long") },
-    seconds: { range: t("rx_err_seconds") }, sound: { choice: t("rx_err_choice") }, pick: { choice: t("rx_err_choice") },
+    seconds: { range: t("rx_err_seconds") }, audioDelay: { range: t("rx_err_audio_delay") }, sound: { choice: t("rx_err_choice") }, pick: { choice: t("rx_err_choice") },
     min: { range: t("rx_err_min") }, anim: { choice: t("rx_err_choice") }, tts: { choice: t("rx_err_choice") }, viewerMax: { range: t("rx_err_viewer_max") },
   };
   for (const [field, code] of Object.entries(errors)) out[field] = map[field]?.[code] ?? t("rx_err_choice");
@@ -72,7 +72,7 @@ export function patchOf(values) {
   const files = list.map((x) => ({ src: String(typeof x === "string" ? x : x?.src ?? "") })).filter((x) => /^\/uploads\/[0-9a-f-]{36}\.[a-z0-9]{3,4}$/.test(x.src)).slice(0, 60);
   // (1.25.0) The sound is one tile of the gallery: it leaves the list of pictures and videos. A caller that still sends `audio` (no sound in the gallery) keeps working.
   const variants = files.filter((x) => !SOUND_SRC.test(x.src)), sound = files.find((x) => SOUND_SRC.test(x.src))?.src;
-  const patch = { variants, pick: values.pick === "rotate" ? "rotate" : "random", text: String(values.text ?? ""), sound: String(values.sound ?? ""), audio: sound ?? String(values.audioKept ?? values.audio ?? ""), seconds: String(values.seconds ?? ""), videoSound: values.videoSound === "on" };
+  const patch = { variants, pick: values.pick === "rotate" ? "rotate" : "random", text: String(values.text ?? ""), sound: String(values.sound ?? ""), audio: sound ?? String(values.audioKept ?? values.audio ?? ""), seconds: String(values.seconds ?? ""), videoSound: values.videoSound === "on", ...(values.audioDelay !== undefined ? { audioDelay: String(values.audioDelay ?? "") } : {}) };
   // Placed texts: only when the core's window could place them (it says so with `variants__compose`); otherwise an older core sent none and nothing changes.
   if (values.variants__compose === "1") patch.compositions = Object.fromEntries(list.filter((x) => x && typeof x === "object").map((x) => [String(x.src ?? ""), x.compose && typeof x.compose === "object" ? x.compose : null]).filter(([src]) => variants.some((v) => v.src === src)));
   if (/^\/uploads\/[0-9a-f-]{36}\.[a-z0-9]{3,4}$/.test(String(values.variants__composeFor ?? ""))) patch.composeFor = String(values.variants__composeFor);
@@ -141,6 +141,7 @@ function sharedFields(ctx, id, cur, media, own = null) {
     // a picture, a GIF or a video stands alone on the page: the sentence is then only read aloud or placed on the picture
     { name: "text", folded: true, label: t((cur.variants?.length ?? 0) === 0 ? "rx_f_text" : cur.tts === "sentence" || cur.tts === "both" ? "rx_f_text_media" : "rx_f_text_placed"), value: cur.text ?? "", placeholder: cur.textDefault ?? "", example: cur.textDefault ?? "", help: t("rx_f_text_help") },
     { name: "sound", kind: "select", folded: true, label: t("rx_f_sound"), value: cur.sound ?? "", options: sounds.map((x) => ({ value: x, label: x ? t(`rx_tone_${x}`) : t("rx_sound_none") })) },
+    { name: "audioDelay", kind: "number", folded: true, label: t("rx_f_audio_delay"), min: 0, max: 10, step: 0.5, unit: t("rx_unit_seconds"), value: cur.audioDelay || "", placeholder: t("rx_f_audio_delay_default") },
     { name: "videoSound", kind: "switch", folded: true, label: t("rx_f_video_sound"), value: cur.videoSound ? "on" : "" },
     { name: "seconds", kind: "number", folded: true, label: t("rx_f_seconds"), min: 2, max: 60, step: 1, unit: t("rx_unit_seconds"), value: cur.seconds || "", placeholder: t("rx_f_seconds_default") },
   ];
