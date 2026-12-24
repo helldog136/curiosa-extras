@@ -15,7 +15,7 @@ const Net = await import(`./net.mjs${v}`);
 const T = await import(`./feetime.mjs${v}`);
 
 /** Domain of the signature of a rule: it can never be valid as a message of the network, nor as a quote. */
-export const POLICY_DOMAIN = "curiosa:shop:fees:policy:v1";
+export const POLICY_DOMAIN = "curiosa:shop:dir:policy:v1";
 export const MAX_PERIODS = 64;
 export const MAX_RATE_BP = 10_000;
 export const MAX_CENTS = 10_000_000_000;

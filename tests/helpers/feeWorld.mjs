@@ -33,12 +33,18 @@ export function fakeDirectory({ versions = 1 } = {}) {
   const dir = {
     keys, docs, add, down: false, calls: [], served: null,
     signed: () => docs.map((d) => P.signPolicy(d, keys.privateKey)),
+    transport: Net.generateKeyPair(), intros: [], binds: [],
+    /** The link that a person is given to join: the address and the fingerprint of the two keys. */
+    link: () => `${DIRECTORY}/dir/v1#${Net.digestOf({ transportKey: dir.transport.publicKey, policyKey: keys.publicKey })}`,
     async request(req) {
       dir.calls.push({ url: req.url, method: req.method ?? "GET", body: req.body });
       if (dir.down) return { ok: false, error: "unreachable" };
       const u = new URL(req.url);
-      if (u.pathname === "/policy") { const since = Number(u.searchParams.get("since")); return { ok: true, status: 202, json: { versions: (dir.served ?? dir.signed()).filter((s) => s.doc.version > since) } }; }
-      if (u.pathname === "/statement") return { ok: true, status: 202, json: { ok: true } };
+      if (u.pathname === "/dir/v1/info") return { ok: true, status: 202, json: { supported: [1], transportKey: dir.transport.publicKey, policyKey: keys.publicKey } };
+      if (u.pathname === "/dir/v1/policy") { const after = Number(u.searchParams.get("after")); const list = (dir.served ?? dir.signed()).filter((s) => s.doc.version > after); return { ok: true, status: 202, json: { latest: docs.length, docs: list.map((s) => ({ body: s.doc, digest: P.fingerprintOf(s.doc), sig: s.sig })) } }; }
+      if (u.pathname === "/dir/v1/declare") return { ok: true, status: 202, json: { month: req.body?.statement?.month, rev: 1, state: "waiting" } };
+      if (u.pathname === "/dir/v1/intro.check") { const f = dir.intros.find((i) => i.client === req.body.body.client); return { ok: true, status: 202, json: f ? { found: true, intro: f.intro } : { found: false } }; }
+      if (u.pathname === "/dir/v1/intro.bind") { dir.binds.push(req.body); return { ok: true, status: 202, json: { boundAt: 1, bothSides: false } }; }
       return { ok: true, status: 404, json: {} };
     },
   };
@@ -54,7 +60,7 @@ export function shop(dir, { id = "boutique-lune" } = {}) {
 }
 export async function registered(dir, opts) {
   const w = shop(dir, opts);
-  const r = await Dir.register(w.ctx, { url: DIRECTORY, key: dir.keys.publicKey, id: w.id }, at("2031-01-02T10:00:00Z"));
+  const r = await Dir.register(w.ctx, { url: DIRECTORY, key: dir.keys.publicKey, transportKey: dir.transport.publicKey, id: w.id }, at("2031-01-02T10:00:00Z"));
   if (!r.ok) throw new Error(`register failed: ${r.reason}`);
   return w;
 }
@@ -64,7 +70,7 @@ export const WORKSHOP_PAIRING = PID("w"), SHOP_PAIRING = PID("s");
 export const ids = { workshopDir: "atelier-etoile", shopDir: "boutique-lune", workshopUrl: "https://atelier.example.test", shopUrl: "https://boutique.example.test" };
 /** A signed introduction between the invented workshop and shop. */
 export function intro(dir, over = {}) {
-  return Dir.signIntro({ introId: "intro-0000000000001", workshop: { id: ids.workshopDir, url: ids.workshopUrl }, reseller: { id: ids.shopDir, url: ids.shopUrl }, issuedAt: at("2031-01-02T00:00:00Z"), expiresAt: at("2031-01-30T00:00:00Z"), ...over }, dir.keys.privateKey);
+  return Dir.signIntro({ introId: "intro-0000000000001", workshop: { id: ids.workshopDir, url: ids.workshopUrl }, reseller: { id: ids.shopDir, url: ids.shopUrl }, issuedAt: at("2031-01-02T00:00:00Z"), expiresAt: at("2031-01-30T00:00:00Z"), ...over }, dir.transport.privateKey);
 }
 /** A pairing record as the shop keeps it, on the side `role` ("client": the shop that sells; "supplier": the workshop). */
 export async function pairingOf(ctx, role, { id, createdAt = at("2031-01-10T10:00:00Z"), peerUrl } = {}) {

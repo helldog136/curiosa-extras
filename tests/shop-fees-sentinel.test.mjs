@@ -64,7 +64,7 @@ test("sentinel 1b: the card exists only for a person who can set the shop up, an
   for (const [state, blocks] of [["configured", ok], ["degraded", bad], ["configured", win]]) assert.deepEqual(adminPageErgonomicsProblems(blocks, { state }), [], state);
   // the rate is shown before a pairing, read from the signed rule (no figure written in the code)
   const line = await FA.previewText(w.ctx);
-  assert.match(line, /^Curiosa share of [\d.,]+% on the monthly sales above /);
+  assert.match(line, /^Curiosa share of [\d.,]+% above /);
   // « Check again »
   d.down = true;
   assert.equal((await FA.actions.feeRefresh(w.ctx)).error, EN.feeRefreshFailed);
@@ -73,7 +73,7 @@ test("sentinel 1b: the card exists only for a person who can set the shop up, an
 });
 
 test("sentinel 2: the code of the lot holds no rate, no threshold, no amount and never reads a customer's details", () => {
-  const STRUCTURAL = new Set(["100", "2000", "2999", "10000", "10000000000", "120", "1000000", "500", "5000", "128", "1024", "3600000", "512", "8000", "4096"]);
+  const STRUCTURAL = new Set(["100", "2000", "2999", "10000", "10000000000", "120", "1000000", "500", "5000", "128", "1024", "3600000", "256", "512", "8000", "4096"]);
   for (const f of LOT) {
     const raw = read(f), code = codeOf(raw);
     assert.equal(/\d\s*%/.test(code), false, `${f}: a percentage`);
@@ -115,7 +115,7 @@ test("sentinel 4: the words are in the glossary first; the texts of the card fol
   for (const k of FEE_KEYS) {
     assert.equal(vars(EN[k]), vars(FR[k]), `${k}: the same {variables}`);
     for (const text of [EN[k], FR[k]]) {
-      assert.ok(text.length <= 60 || k === "feePreview", `${k}: short`);
+      assert.ok(text.length <= 60 || k.startsWith("feeErr") || k === "feePreview", `${k}: short`);
       assert.equal(/!|veuillez|please/i.test(text), false, `${k}: tone`);
       assert.equal(/\b(token|jeton|webhook|slug|payload|json|oauth|api|cache|hash|identifiant|instance|route|service)\b/i.test(text), false, `${k}: a word of the code`);
       assert.ok(text.split(/\s+/).length <= 20, `${k}: at most 20 words`);

@@ -536,7 +536,7 @@ async function netPriceError(ctx, product, price) {
   return ctx.t(f.reason === "fees" || f.reason === "impossible" ? "errNetFees" : f.reason === "undelivered" ? "errNetUndelivered" : f.reason === "terms" ? "errNetTermsReview" : f.reason === "currency" ? "errNetCurrency" : "errNetQuote");
 }
 /** The right each action asks for, checked by the core before the action runs (`{ right, run }`: a person of a custom role with the right can act; a bare function would be for the Administration role only). */
-const RIGHT = { feeRefresh: FA.RIGHT, saveSeller: "setup", savePayment: "setup", saveLegal: "setup", refund: "setup", eraseNow: "setup", saveWorkshop: SA.RIGHT, saveSupplierProduct: SA.RIGHT };   // money out and erasing customer data: the sensitive right of the Administration, never the editing right
+const RIGHT = { feeRefresh: FA.RIGHT, feeInspect: FA.RIGHT, feeJoin: FA.RIGHT, feeAccept: FA.RIGHT, saveSeller: "setup", savePayment: "setup", saveLegal: "setup", refund: "setup", eraseNow: "setup", saveWorkshop: SA.RIGHT, saveSupplierProduct: SA.RIGHT };   // money out and erasing customer data: the sensitive right of the Administration, never the editing right
 const actions = {
   ...FA.actions,
   /** The emergency control: says the state wanted, never flips. Whoever manages the shop can use it; nothing else changes (orders, payment notifications and the team's own work go on). */

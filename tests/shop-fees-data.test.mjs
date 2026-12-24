@@ -236,13 +236,13 @@ test("declaring a month: the rule is read again first, the statement is sent onc
   d.calls.length = 0;
   const t2 = await Lines.tick(w.ctx, FEB + 2 * 3_600_000);
   assert.deepEqual(t2.sent, ["2031-01"]);
-  assert.ok(d.calls.some((c) => c.url.endsWith("/policy?since=1")), "the rule is read before the declaration");
-  const posts = d.calls.filter((c) => c.method === "POST");
+  assert.ok(d.calls.some((c) => c.url.endsWith("/dir/v1/policy?after=1")), "the rule is read before the declaration");
+  const posts = d.calls.filter((c) => c.method === "POST" && c.url.endsWith("/declare"));
   assert.equal(posts.length, 1);
   assert.equal(posts[0].body.statement.body.collectedCents, 0);
   const t3 = await Lines.tick(w.ctx, FEB + 4 * 3_600_000);
   assert.deepEqual(t3.sent, [], "already sent");
-  assert.equal(d.calls.filter((c) => c.method === "POST").length, 1);
+  assert.equal(d.calls.filter((c) => c.method === "POST" && c.url.endsWith("/declare")).length, 1);
   assert.equal((await dump(w.ctx, "feeStatements")).length, 1);
 });
 

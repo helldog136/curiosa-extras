@@ -10,10 +10,14 @@
 //  - introductions: the directory signs `{ introId, workshop, reseller, issuedAt, expiresAt, workshopAccepted? }` (the origins of the two shops, the figures the workshop accepted at
 //    that time). A pairing is "introduced" when it was created inside an introduction's life and its other shop is the one the introduction names. This is decided HERE,
 //    from what the shop already knows of its pairing: nothing is added to the messages between shops, and a pairing made by a direct link is never introduced.
-//  - the directory contract (all answers are JSON; the rule and the introductions are checked by signature, so the transport proves nothing):
-//      GET  <url>/policy?since=<n>  → { versions: [ { doc, sig } … ] }  every version after n, oldest first
-//      GET  <url>/intros?since=<ms> → { intros: [ { doc, sig } … ] }     (asked with the shop's signed envelope in the body: POST, the directory's side is a later lot)
-//      POST <url>/statement         → { ok: true }                       the shop's signed monthly declaration (fees lines: hashed ids, amounts, total)
+//  - the directory's paths follow the V0-4b contract (all answers are JSON; the rule and the introductions are checked by signature, so the transport proves nothing):
+//      GET  <url>/dir/v1/info            → { supported: [1], transportKey, policyKey }   pinned only if their hash is the fingerprint of the registration link
+//      GET  <url>/dir/v1/policy?after=n  → { latest, docs: [ { body, digest, sig } … ] }  every version after n, oldest first (a `doc` is read as a `body`)
+//      POST <url>/dir/v1/intro.check     → { found, intro? }  the workshop asks, with a signed envelope (domain `curiosa:shop:dir:msg:v1`), about one shop that asked to pair
+//      POST <url>/dir/v1/intro.bind      → { boundAt }        each side, once the pairing is paired
+//      POST <url>/dir/v1/declare         → { month, rev, state }  the shop's signed monthly declaration
+//  GAPS with the contract (see the report of the lot): the document of the rule and of the declaration keep this shop's own field names; `register` and `intro.request` are not sent;
+//  the answers of the directory are not wrapped in a signed envelope (the rule and the introduction carry their own signature).
 // Limits: the directory's address is checked as text (https, public name, no port) but its DNS answer is not looked at here, the core's network client applies its own limits.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const Net = await import(`./net.mjs${v}`);
@@ -25,8 +29,11 @@ export const DAY_MS = 24 * 3_600_000;
 export const DEGRADED_AFTER_MS = 4 * DAY_MS;
 /** A reading that failed is tried again after this long (not on every pass of the task). */
 export const RETRY_MS = 3_600_000;
-export const INTRO_DOMAIN = "curiosa:shop:fees:intro:v1";
+export const INTRO_DOMAIN = "curiosa:shop:dir:intro:v1";
 const REQUEST = { method: "GET", timeoutMs: 8000, maxBytes: 512 * 1024, retry: 0 };
+/** The longest presentation kept (the directory takes up to a few hundred characters). */
+export const PRESENTATION_MAX = 256;
+export const MSG_DOMAIN = "curiosa:shop:dir:msg:v1";
 const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 const pad = (n) => String(n).padStart(6, "0");
 
@@ -64,19 +71,49 @@ async function take(ctx, key, versions, now) {
   }
   return { added, refused: null };
 }
+/** A version as the directory serves it (`body` in the contract, `doc` here) → { doc, sig }. */
+const signedOf = (x) => (isObj(x) && typeof x.sig === "string" ? { doc: x.doc ?? x.body, sig: x.sig } : x);
 async function readPolicy(ctx, url, since) {
   const o = Net.checkPeerAddress(url);
   if (!o.ok) return { ok: false, reason: "address" };
-  const r = await ctx.api.net.request({ ...REQUEST, url: `${o.origin}/policy?since=${Math.max(0, Math.trunc(since))}` });
-  if (!r?.ok || Math.floor(r.status / 100) !== 2 || !isObj(r.json) || !Array.isArray(r.json.versions)) return { ok: false, reason: "network" };
-  return { ok: true, versions: r.json.versions };
+  const r = await ctx.api.net.request({ ...REQUEST, url: `${o.origin}/dir/v1/policy?after=${Math.max(0, Math.trunc(since))}` });
+  const list = r?.json?.docs ?? r?.json?.versions;
+  if (!r?.ok || Math.floor(r.status / 100) !== 2 || !Array.isArray(list)) return { ok: false, reason: "network" };
+  return { ok: true, versions: list.map(signedOf) };
+}
+/** The registration link: `https://<name>/dir/v1#<64 hex>` (the fingerprint of the keys, handed over outside the network). → { url, fp } or null */
+export function parseLink(text) {
+  let u;
+  try { u = new URL(String(text ?? "").trim()); } catch { return null; }
+  const fp = u.hash.replace(/^#(fp=)?/, "");
+  const o = Net.checkPeerAddress(`${u.origin}/`);
+  return o.ok && u.pathname.replace(/\/+$/, "") === "/dir/v1" && /^[0-9a-f]{64}$/.test(fp) ? { url: o.origin, fp } : null;
+}
+/**
+ * Read what a registration link points to: the keys (their hash must be the fingerprint of the link) and the whole rule. Nothing is written.
+ * → { ok: true, url, key (the rule's), transportKey, versions, newest } | { ok: false, reason: "link" | "address" | "network" | "fingerprint" | "no_rule" | "signature" | "chain" | ... }
+ */
+export async function inspect(ctx, link) {
+  const l = parseLink(link);
+  if (!l) return { ok: false, reason: "link" };
+  const r = await ctx.api.net.request({ ...REQUEST, url: `${l.url}/dir/v1/info` });
+  const j = r?.json;
+  if (!r?.ok || Math.floor(r.status / 100) !== 2 || !isObj(j) || !Array.isArray(j.supported) || !j.supported.includes(1) || typeof j.policyKey !== "string" || typeof j.transportKey !== "string") return { ok: false, reason: "network" };
+  if (Net.digestOf({ transportKey: j.transportKey, policyKey: j.policyKey }) !== l.fp) return { ok: false, reason: "fingerprint" };
+  const p = await readPolicy(ctx, l.url, 0);
+  if (!p.ok) return p;
+  if (p.versions.length === 0) return { ok: false, reason: "no_rule" };
+  let chain = [];
+  for (const s of p.versions) { const a = P.acceptPolicy(chain, s, j.policyKey); if (!a.ok) return { ok: false, reason: a.reason }; if (a.add) chain = [...chain, P.verifyPolicy(s, j.policyKey)]; }
+  if (chain[0]?.doc.version !== 1) return { ok: false, reason: "no_rule" };
+  return { ok: true, url: l.url, key: j.policyKey, transportKey: j.transportKey, versions: p.versions, newest: chain[chain.length - 1].doc };
 }
 
 /**
  * Register with a directory: `url` (its address), `key` (its public key, PINNED from now on), `id` (this shop's name at the directory).
  * The rule is read first; with no valid version nothing is configured. → { ok: true, version } | { ok: false, reason: "core" | "address" | "network" | "no_rule" | "signature" | "chain" | ... }
  */
-export async function register(ctx, { url, key, id }, now = Date.now()) {
+export async function register(ctx, { url, key, id, transportKey = null, presentation = "" }, now = Date.now()) {
   if (!S.supported(ctx)) return { ok: false, reason: "core" };
   if (typeof key !== "string" || !key || typeof id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/.test(id)) return { ok: false, reason: "malformed" };
   const r = await readPolicy(ctx, url, 0);
@@ -88,7 +125,7 @@ export async function register(ctx, { url, key, id }, now = Date.now()) {
   if (chain.length === 0 || chain[0].doc.version !== 1) return { ok: false, reason: "no_rule" };
   const t = await take(ctx, key, r.versions, now);   // the versions are kept first: a registration without a rule never exists
   if (t.refused) return { ok: false, reason: t.refused };
-  const made = await S.create(ctx, "feeConfig", "directory", { url: Net.checkPeerAddress(url).origin, key, id, joinedAt: now, lastOkAt: now, lastTryAt: now });
+  const made = await S.create(ctx, "feeConfig", "directory", { url: Net.checkPeerAddress(url).origin, key, transportKey: transportKey ?? key, id, presentation: String(presentation).slice(0, PRESENTATION_MAX), joinedAt: now, lastOkAt: now, lastTryAt: now });
   if (!made.ok) return made;
   return made.created ? { ok: true, version: chain[chain.length - 1].doc.version } : { ok: false, reason: "already" };
 }
@@ -131,7 +168,7 @@ export async function health(ctx, now = Date.now()) {
   const docs = await held(ctx);
   const newest = P.newest(docs);
   const accepted = await acceptedOf(ctx);
-  const harder = newest ? P.compareToAccepted(newest, accepted) === "harder" : false;
+  const harder = newest && accepted ? P.compareToAccepted(newest, accepted) === "harder" : false;   // nothing accepted yet: nothing is owed, so nothing waits for an agreement
   const degraded = now - Number(c.lastOkAt) > DEGRADED_AFTER_MS;
   return { state: degraded ? "degraded" : "configured", since: Number(c.lastOkAt), version: newest?.version ?? 0, accepted: Boolean(accepted), harder, notice: harder ? newest.notice : "" };
 }
@@ -157,7 +194,7 @@ export async function keepIntro(ctx, signed, now = Date.now()) {
   if (!c) return { ok: false, reason: "off" };
   const doc = isObj(signed) ? introOf(signed.doc) : null;
   if (!doc || typeof signed.sig !== "string") return { ok: false, reason: "malformed" };
-  if (!Net.verifySignature(c.key, introText(doc), signed.sig)) return { ok: false, reason: "signature" };
+  if (!Net.verifySignature(c.transportKey ?? c.key, introText(doc), signed.sig)) return { ok: false, reason: "signature" };
   return S.create(ctx, "feeIntros", doc.introId, { doc, sig: signed.sig, receivedAt: now });
 }
 /**
@@ -165,23 +202,82 @@ export async function keepIntro(ctx, signed, now = Date.now()) {
  * (`feeBindings`, key = pairing id) and never changes; nothing is written for a pairing that no introduction explains. A pairing made by a direct link is never bound.
  * → { introduced: false } | { introduced: true, introId, workshop: boolean }
  */
-export async function bindingOf(ctx, p) {
-  if (!(await configured(ctx)) || !isObj(p) || typeof p.id !== "string") return { introduced: false };
-  const had = await S.read(ctx, "feeBindings", p.id);
-  if (had) return { introduced: true, introId: had.introId, workshop: had.workshop === true };
+/** The introduction (a kept one) that explains this pairing, or null. Reads only. A pairing is matched by the other shop's name at the directory (the hash of its key) or its address. */
+async function findIntro(ctx, p, c) {
   const mine = p.role === "supplier", peer = originOf(p.peerUrl), created = Number(p.createdAt);
-  if (!peer || !Number.isSafeInteger(created)) return { introduced: false };
-  const c = await configOf(ctx);
+  if (!Number.isSafeInteger(created)) return null;
+  const sid = typeof p.peerKey === "string" && p.peerKey ? (await pairing()).keyHashOf(p.peerKey) : null;
   for (const row of await S.all(ctx, "feeIntros")) {
     const d = row.doc, other = mine ? d.reseller : d.workshop, self = mine ? d.workshop : d.reseller;
-    if (other.url === peer && self.id === c.id && created >= d.issuedAt && created <= d.expiresAt) {
-      const w = await S.create(ctx, "feeBindings", p.id, { introId: d.introId, workshop: mine, at: created });
-      if (!w.ok) return { introduced: false };
-      return { introduced: true, introId: d.introId, workshop: mine };
+    if ((other.url === peer || other.id === sid) && self.id === c.id && created >= d.issuedAt && created <= d.expiresAt) return d;
+  }
+  return null;
+}
+/** Does an introduction explain a pairing that is not made yet (the page that shows the rule BEFORE the pairing)? Reads only, writes nothing. `p` = { role, peerUrl, peerKey?, createdAt }. */
+export async function peekIntro(ctx, p) {
+  const c = await configOf(ctx);
+  return c && isObj(p) ? findIntro(ctx, p, c) : null;
+}
+export async function bindingOf(ctx, p) {
+  const c = await configOf(ctx);
+  if (!c || !isObj(p) || typeof p.id !== "string") return { introduced: false };
+  const had = await S.read(ctx, "feeBindings", p.id);
+  if (had) return { introduced: true, introId: had.introId, workshop: had.workshop === true };
+  const d = await findIntro(ctx, p, c);
+  if (!d) return { introduced: false };
+  const mine = p.role === "supplier";
+  const w = await S.create(ctx, "feeBindings", p.id, { introId: d.introId, workshop: mine, at: Number(p.createdAt) });
+  return w.ok ? { introduced: true, introId: d.introId, workshop: mine } : { introduced: false };
+}
+
+// ── Asking the directory (signed messages, contract domain) ─────────────────────────────────────────────────
+const pairing = () => import(`./pairing.mjs${v}`);
+/** A signed message to the directory: the envelope of net.mjs, signed under the directory's own domain (a network signature never counts here, nor the other way round). */
+function envelope({ op, from, body, privateKey, now }) {
+  const e = { v: Net.VERSION, op, id: Net.newMessageId(), from, to: "directory", ts: now, nonce: Net.newNonce(), digest: Net.digestOf(body), body };
+  return { ...e, sig: Net.sign(privateKey, `${MSG_DOMAIN}|${e.v}|${e.op}|${e.id}|${e.from}|${e.to}|${e.ts}|${e.nonce}|${e.digest}`) };
+}
+/** The text a message is signed over, for whoever checks it (the directory's side; tests). */
+export const messageText = (e) => `${MSG_DOMAIN}|${e.v}|${e.op}|${e.id}|${e.from}|${e.to}|${e.ts}|${e.nonce}|${e.digest}`;
+/** POST one signed message to the directory. → { ok: true, json } | { ok: false, reason } (never throws) */
+export async function ask(ctx, op, body, now = Date.now()) {
+  const c = await configOf(ctx);
+  if (!c) return { ok: false, reason: "off" };
+  const key = await (await pairing()).myKey(ctx);
+  if (!key.ok) return { ok: false, reason: "key" };
+  const o = Net.checkPeerAddress(c.url);
+  if (!o.ok) return { ok: false, reason: "address" };
+  try {
+    const r = await ctx.api.net.request({ ...REQUEST, method: "POST", maxBytes: 64 * 1024, url: `${o.origin}/dir/v1/${op}`, body: envelope({ op, from: c.id, body, privateKey: key.privateKey, now }) });
+    return r?.ok && Math.floor(r.status / 100) === 2 && isObj(r.json) ? { ok: true, json: r.json } : { ok: false, reason: "network" };
+  } catch { return { ok: false, reason: "network" }; }
+}
+/**
+ * Ask the directory about the pairings that are paired and not bound yet (the workshop asks `intro.check` about the shop that asked to pair) and tell it, once, that a
+ * bound pairing is bound (`intro.bind`, each side). Safe to repeat; nothing happens without a directory. → { checked, bound }
+ */
+export async function introSync(ctx, now = Date.now()) {
+  const c = await configOf(ctx);
+  if (!c) return { checked: 0, bound: 0 };
+  const Pair = await pairing();
+  let checked = 0, bound = 0;
+  for (const p of await Pair.listPairings(ctx)) {
+    if (p.state !== "paired") continue;
+    let b = await S.read(ctx, "feeBindings", p.id);
+    if (!b && p.role === "supplier" && typeof p.peerKey === "string") {
+      checked++;
+      const r = await ask(ctx, "intro.check", { client: Pair.keyHashOf(p.peerKey) }, now);
+      if (r.ok && r.json.found === true && isObj(r.json.intro)) await keepIntro(ctx, r.json.intro, now);
+      if ((await bindingOf(ctx, p)).introduced) b = await S.read(ctx, "feeBindings", p.id);
+    }
+    if (b && !b.bindSent) {
+      const r = await ask(ctx, "intro.bind", { introId: b.introId }, now);
+      if (r.ok) { await S.patch(ctx, "feeBindings", p.id, (cur) => (cur.bindSent ? null : { ...cur, bindSent: now })); bound++; }
     }
   }
-  return { introduced: false };
+  return { checked, bound };
 }
+
 /** The figures the workshop accepted, as the introduction states them (what the shop that sells can know of them). */
 export async function introAccepted(ctx, introId) {
   const row = await S.read(ctx, "feeIntros", introId);
