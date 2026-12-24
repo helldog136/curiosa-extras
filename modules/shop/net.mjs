@@ -10,18 +10,20 @@
 // that is not the pinned pair, a body that does not match its digest, a wrong signature, a clock outside the window, a nonce already seen.
 //
 // LIMITS (honest):
-//  - The nonces are kept for 15 minutes by a store given by the caller (`get` / `put`). The check "seen ? then store" runs under a lock that lives in ONE process (like the uses of
-//    a discount code, see promo.mjs): with several processes two copies of one message could both pass. So the network refuses to run unless the site says it runs on one server.
+//  - The nonces are kept for 15 minutes by a store given by the caller. A store with `claim(nonce, row, now)` (the database one) takes a nonce atomically (`addIfAbsent`, core 0.62.0):
+//    with several processes exactly one copy of a message passes. A store with only `get` / `put` (memory) checks "seen ? then store" under a lock of ONE process.
+//    The rest of the network (state changes of a pairing, an order, a design, the outbox) still runs under locks of one process, so the network refuses to run
+//    unless the site says it runs on one server.
 //  - A replay is NOT detected across a restart with the memory store of this file (`memoryNonceStore`). A store kept in the database survives a restart. A message is still bounded
 //    by the clock window, so an old message is refused anyway; only a copy sent again within the window after a restart could pass with the memory store.
-//  - Message ids are kept for 7 days (MSG_ID_TTL_MS), far longer than a nonce, so they outlive the outbox retry period. Same one-process lock and same restart limit as the nonces.
+//  - Message ids are kept for 7 days (MSG_ID_TTL_MS), far longer than a nonce, so they outlive the outbox retry period. Same atomic claim, same restart limit as the nonces.
 //  - Failures BEFORE the signature is verified (unknown pairing, bad digest, bad signature, bad version) must be rate-limited by SOURCE ADDRESS and must NEVER suspend a pairing:
 //    anyone can write any `from`, so counting them against the named pairing would let a stranger shut it down. That limiter lives in pairing.mjs, not here.
 //  - No private key is stored here. Keys are plain strings given by the caller.
 import { createHash, createHmac, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, randomInt, sign as edSign, verify as edVerify } from "node:crypto";
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
-const { withLock, hashToken, sameHash } = await import(`./lib.mjs${v}`);
-const Promo = await import(`./promo.mjs${v}`);
+const { withLock, hashToken, sameHash, singleServerOf } = await import(`./lib.mjs${v}`);
+const { claimName } = await import(`./ledger.mjs${v}`);
 const Guard = await import(`./promoguard.mjs${v}`);
 
 export const VERSION = 1;
@@ -123,9 +125,14 @@ export function memoryNonceStore() {
     size: () => m.size,
   };
 }
-/** The same interface on the shop's own store (collection `netNonces`, key = nonce). A row past its time counts as absent and is overwritten. */
+/** The same interface on the shop's own store (collection `netNonces`, one document named by the nonce). A row past its time counts as absent and is taken over. `claim` is atomic. */
 export function storeNonceStore(ctx) {
   return {
+    claim: async (n, row, now = Date.now()) => {
+      const old = await ctx.api.store.getByKey("netNonces", n);   // a row written before the documents were named: still counts while it lives
+      if (old?.data && now <= Number(old.data.expiresAt)) return { won: false, value: { expiresAt: Number(old.data.expiresAt) } };
+      return claimName(ctx, "netNonces", n, { expiresAt: row.expiresAt }, { now });
+    },
     get: async (n) => { const r = await ctx.api.store.getByKey("netNonces", n); return r?.data ? { expiresAt: Number(r.data.expiresAt) } : null; },
     put: async (n, row) => {
       const r = await ctx.api.store.getByKey("netNonces", n);
@@ -133,12 +140,13 @@ export function storeNonceStore(ctx) {
     },
   };
 }
-/** The network needs ONE process (the nonce check is read-then-write under a lock of this process). Same rule and same setting as the limited discount codes. */
-export const requireSingleServer = (ctx) => (Promo.singleServer(ctx) ? { ok: true } : { ok: false, reason: "single_server" });
+/** The network needs ONE process: its state changes (pairing, orders, designs, outbox) are read then written under locks of this process. The site owner says so in the setting. */
+export const requireSingleServer = (ctx) => (singleServerOf(ctx) ? { ok: true } : { ok: false, reason: "single_server" });
 /** Remember a nonce. { ok: true } the first time within its life; { ok: false, reason: "replay" } after. */
 export async function claimNonce(ctx, store, nonce, now = Date.now()) {
   const one = requireSingleServer(ctx);
   if (!one.ok) return one;
+  if (typeof store.claim === "function") return (await store.claim(nonce, { expiresAt: now + NONCE_TTL_MS }, now)).won ? { ok: true } : { ok: false, reason: "replay" };
   return withLock(`${ctx.instance.key}|netnonce|${nonce}`, async () => {
     const seen = await store.get(nonce);
     if (seen && now <= Number(seen.expiresAt)) return { ok: false, reason: "replay" };
@@ -156,6 +164,12 @@ export async function claimNonce(ctx, store, nonce, now = Date.now()) {
  */
 export async function claimMessage(store, id, digest, { ttlMs = MSG_ID_TTL_MS, now = Date.now(), ctx = null, scope = "" } = {}) {
   if (typeof id !== "string" || !ID.test(id) || !/^[0-9a-f]{64}$/.test(String(digest))) return { ok: false, reason: "malformed" };
+  if (typeof store.claim === "function") {
+    const row = { digest, expiresAt: now + ttlMs };
+    const r = await store.claim(id, row, now);
+    if (r.won) return { ok: true, fresh: true };
+    return r.value?.digest === digest ? { ok: true, fresh: false, duplicate: true } : { ok: false, reason: "id_conflict" };
+  }
   return withLock(`${ctx?.instance?.key ?? ""}|netmsg|${scope}|${id}`, async () => {
     const seen = await store.get(id);
     if (seen && now <= Number(seen.expiresAt)) return seen.digest === digest ? { ok: true, fresh: false, duplicate: true } : { ok: false, reason: "id_conflict" };
@@ -168,10 +182,16 @@ export function memoryMessageStore() {
   const m = new Map();
   return { get: (id) => m.get(id) ?? null, put: (id, row) => { m.set(id, { digest: row.digest, expiresAt: row.expiresAt }); }, size: () => m.size };
 }
-/** The same interface on the shop's own store (collection `netMsgIds`, key = `<scope>|<id>`, the scope being the sending pairing). A row past its time counts as absent and is overwritten. */
+/** The same interface on the shop's own store (collection `netMsgIds`, one document named `<scope>|<id>`, the scope being the sending pairing). A row past its time counts as absent and is taken over. `claim` is atomic. */
 export function storeMessageStore(ctx, scope) {
   const k = (id) => `${String(scope)}|${id}`;
+  const nameOf = (id) => { const t = k(id); return t.length <= 200 ? t : `h:${createHash("sha256").update(t).digest("hex")}`; };
   return {
+    claim: async (id, row, now = Date.now()) => {
+      const old = await ctx.api.store.getByKey("netMsgIds", k(id));   // a row written before the documents were named: still counts while it lives
+      if (old?.data && now <= Number(old.data.expiresAt)) return { won: false, value: { digest: String(old.data.digest), expiresAt: Number(old.data.expiresAt) } };
+      return claimName(ctx, "netMsgIds", nameOf(id), { digest: row.digest, expiresAt: row.expiresAt }, { now });
+    },
     get: async (id) => { const r = await ctx.api.store.getByKey("netMsgIds", k(id)); return r?.data ? { digest: String(r.data.digest), expiresAt: Number(r.data.expiresAt) } : null; },
     put: async (id, row) => {
       const r = await ctx.api.store.getByKey("netMsgIds", k(id));

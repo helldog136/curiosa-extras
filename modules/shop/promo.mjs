@@ -17,32 +17,32 @@
 // it expires with the order's hold), confirmed when the payment succeeds (idempotent), released when the order expires, is cancelled before payment, the cart is abandoned or removed,
 // or the whole payment is refunded. A failed payment attempt alone does not release: the order can still be paid until its hold ends.
 //
-// LIMIT, IN PLAIN WORDS: THE COUNT OF USES IS ONLY KEPT RIGHT WHILE THE SITE RUNS IN ONE PROCESS (ONE SERVER).
-// The store has no "add if absent" and no atomic counter. The last use of a code is therefore taken like the last piece of a product (see stock.mjs): the steps of one code run one
-// after the other under a lock that exists in ONE process only; then the use document is added, every use of the code is read in creation order, accepted greedily up to
-// `maxUses` (a payment already taken always counts first), and the use is removed when it is not accepted. With several processes (several servers on the same data) two
-// people could both take the last use. The core gives no honest signal of "one process" to a module, so the person who owns the site says it in the setting `singleServer`
-// (off by default), and the module REFUSES to turn on a code with a limited number of uses (`maxUses`, or one use per person) until it is on. It also refuses to apply such a code
-// when the setting was turned off afterwards. A code with no limit of uses works in every case.
-import { createHmac, randomBytes } from "node:crypto";
+// LIMITS OF USES, KEPT RIGHT WITH SEVERAL SERVERS (core 0.62.0: `addIfAbsent`, `updateIf`).
+//   - The uses held in carts and orders are listed in ONE small document per code, the ledger (collection "promoLedger", named by the code's id): { held: [{ id, e }] }.
+//     Taking a use is a compare-and-set on that document, so two people who take the last use at the same instant cannot both succeed, in one process or in several.
+//   - A payment is counted once by a claim named by the use (`addIfAbsent` in the collection "promoDone:<code id>"); a refund adds a claim in "promoUndone:<code id>".
+//     The paid uses are the number of claims (plus the paid uses written before the claims existed). A payment already taken always counts first: it can fill a code beyond its limit.
+//   - One use per person: a claim named by the person's key (collection "promoPerson:<code id>", `addIfAbsent`; one that belongs to an ended use is taken over by compare-and-set).
+//   The documents of the uses (collection "promoUses") stay the journal and what the screens read; the ledger and the claims decide.
+//   Remaining limits: a stop between two writes of one step can leave a hold that ends by itself with the cart (never a use counted twice), and the payment and the release of the SAME
+//   use at the same instant are ordered by the order's own lock (orders.mjs), which lives in one process.
+import { createHash, createHmac, randomBytes } from "node:crypto";
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const { LIMITS, withLock, idOk, clean, formatMoney, currencyOf } = await import(`./lib.mjs${v}`);
+const { ledgerEdit } = await import(`./ledger.mjs${v}`);
 const { priceOrder } = await import(`./money.mjs${v}`);
 const G = await import(`./promoguard.mjs${v}`);
 
 const MAX_CODE = 32, MAX_USES = 1_000_000, MAX_TARGETS = 50, MAX_PROMOS = 200;
 /** The bounds the screen tells the person about. */
 export const PROMO_LIMITS = { codes: MAX_PROMOS, uses: MAX_USES };
-const lockKey = (ctx, promoId) => `${ctx.instance.key}|promo|${promoId}`;
 
 /** "  summer 20 " → "SUMMER20". "" when the text cannot be a code (2 to 32 letters, digits, "-" or "_"). Compared case-insensitively because both sides are normalised. */
 export function normalizeCode(text) {
   const t = String(text ?? "").normalize("NFKC").replace(/[\s​-‏⁠﻿]/g, "").toUpperCase();
   return t.length <= MAX_CODE && /^[\p{L}\p{N}_-]{2,32}$/u.test(t) ? t : "";
 }
-/** The person who owns the site says the site runs on one server (the setting). Nothing else makes a limited code safe. */
-export const singleServer = (ctx) => ctx.setting("singleServer") === true;
-/** A code whose count needs the lock: a limited number of uses, or one use per person. */
+/** A code with a limited number of uses, or one use per person. */
 export const isLimited = (p) => p?.maxUses != null || p?.perPerson === true;
 /** What `priceOrder` takes. */
 export const pricingOf = (p) => ({ kind: p.kind, ...(p.kind === "percent" ? { valueBp: p.valueBp } : { cents: p.cents }), minOrderCents: p.minOrderCents ?? 0, productIds: p.productIds ?? null });
@@ -51,7 +51,7 @@ const view = (r) => ({ id: r.id, ...r.data });
 const isPromo = (r) => r?.data && typeof r.data.code === "string" && (r.data.kind === "percent" || r.data.kind === "fixed");
 
 // ── The journal (the core's journal: what happened, never who) ──────────────────────────────────────────────────
-const EVENT = { unknown: "shop.promo.unknown", not_started: "shop.promo.dates", expired: "shop.promo.dates", exhausted: "shop.promo.exhausted", person_used: "shop.promo.person", single_server: "shop.promo.oneserver", blocked: "shop.promo.blocked" };
+const EVENT = { unknown: "shop.promo.unknown", not_started: "shop.promo.dates", expired: "shop.promo.dates", exhausted: "shop.promo.exhausted", person_used: "shop.promo.person", blocked: "shop.promo.blocked" };
 /** `code` is written only for a code that EXISTS: what a visitor typed for an unknown one could be anything (even an address). */
 async function journal(ctx, reason, code) {
   await ctx.api.log?.write?.({ action: EVENT[reason] ?? "shop.promo.unusable", ...(code && reason !== "unknown" && reason !== "blocked" ? { data: { code } } : {}) });   // never throws
@@ -62,7 +62,7 @@ const wholeOrNull = (x) => (x === undefined || x === null || x === "" ? null : x
 /**
  * Create (`id` null) or change a code. `input`: { code, kind, valueBp | cents, startsAt?, endsAt?, maxUses?, perPerson?, minOrderCents?, productIds?, enabled?, confirmFull? }.
  * Dates are milliseconds. Returns { ok: true, id } | { ok: false, errors: { field: code } } | { ok: false, reason: "unknown" }.
- * Refused: a 100 % code without `confirmFull: true`; an enabled code with limited uses while `singleServer` is off (errors.enabled = "single_server").
+ * Refused: a 100 % code without `confirmFull: true`.
  */
 export async function savePromo(ctx, id, input, now = Date.now()) {
   const errors = {};
@@ -93,7 +93,6 @@ export async function savePromo(ctx, id, input, now = Date.now()) {
     if (!list || !list.length || list.length > MAX_TARGETS || !list.every(idOk)) errors.productIds = "products"; else productIds = list;
   }
   const perPerson = input.perPerson === true, enabled = input.enabled !== false;
-  if (enabled && (maxUses !== null || perPerson) && !singleServer(ctx)) errors.enabled = "single_server";
   if (Object.keys(errors).length) return { ok: false, errors };
 
   return withLock(`${ctx.instance.key}|promocode|${code}`, async () => {
@@ -113,11 +112,10 @@ export async function savePromo(ctx, id, input, now = Date.now()) {
     return { ok: true, id: added };
   });
 }
-/** Turn a code on or off. Turning on a code with limited uses is refused unless the site is declared to run on one server: { ok: false, reason: "single_server" }. */
+/** Turn a code on or off. */
 export async function setEnabled(ctx, id, enabled) {
   const row = idOk(id) ? await ctx.api.store.get(id) : null;
   if (!isPromo(row)) return { ok: false, reason: "unknown" };
-  if (enabled && isLimited(row.data) && !singleServer(ctx)) return { ok: false, reason: "single_server" };
   await ctx.api.store.update(id, { ...row.data, enabled: Boolean(enabled) });
   await refreshFlag(ctx);
   return { ok: true };
@@ -159,8 +157,6 @@ export async function listPromos(ctx, now = Date.now()) {
   }
   return out;
 }
-/** The words of a refusal of `setEnabled` that the person who sells must read. */
-export const refusalMessage = (ctx, reason) => (reason === "single_server" ? ctx.t("promoNeedsOneServer") : ctx.t("promoInvalid"));
 
 // ── Uses ───────────────────────────────────────────────────────────────────────────────────────────────────────
 const liveUse = (d, now) => d.state === "confirmed" || (d.state === "reserved" && d.expiresAt > now);
@@ -186,12 +182,49 @@ export function accepted(rows, promo, now) {
   return { ok, used };
 }
 
-/** Why this code cannot be used now ("" = it can). Dates, switch, and the one-server rule for a limited code. */
+// ── The ledger of a code (compare-and-set) ─────────────────────────────────────────────────────────────────────
+const LEDGER = "promoLedger";
+const doneC = (promoId) => `promoDone:${promoId}`, undoneC = (promoId) => `promoUndone:${promoId}`, personC = (promoId) => `promoPerson:${promoId}`;
+const personName = (personKey) => createHash("sha256").update(`shop:promoperson:${personKey}`).digest("hex");
+/** The ledger of a code made from the uses written before it existed (documents without `led`): the live reservations. */
+const seedLedger = (ctx, promoId) => async () => {
+  const now = Date.now();
+  return { held: (await useRows(ctx, promoId)).filter((r) => !r.data.led && r.data.state === "reserved" && r.data.expiresAt > now).map((r) => ({ id: r.id, e: r.data.expiresAt })) };
+};
+/** Paid uses: the claims, minus the refunded ones, plus the paid uses written before the claims existed. */
+async function paidCount(ctx, promoId) {
+  const st = ctx.api.store;
+  const old = (await useRows(ctx, promoId)).filter((r) => !r.data.led && r.data.state === "confirmed").length;
+  return (await st.count(doneC(promoId))) - (await st.count(undoneC(promoId))) + old;
+}
+/**
+ * Hold one use of the code for `useId` until `expiresAt`: true, or false when the code has no use left. Idempotent for a use that already holds.
+ * The paid uses are read AFTER the ledger (see ledgerEdit): a payment that moves a hold to "paid" in between changes the ledger and this write is tried again.
+ */
+async function hold(ctx, promo, useId, expiresAt, now) {
+  const cap = promo.maxUses ?? Infinity;
+  return ledgerEdit(ctx, LEDGER, promo.id, seedLedger(ctx, promo.id), (L, paid) => {
+    const others = L.held.filter((h) => h.e > now && h.id !== useId);
+    if (others.length + (paid ?? 0) >= cap) return { result: false };
+    return { value: { held: [...others, { id: useId, e: expiresAt }] }, result: true };
+  }, { prepare: cap === Infinity ? null : () => paidCount(ctx, promo.id) });
+}
+/** Change the end of a hold, or end it (`expiresAt` null). Never takes a use: false when the use holds nothing. */
+async function moveHold(ctx, promoId, useId, expiresAt) {
+  return ledgerEdit(ctx, LEDGER, promoId, seedLedger(ctx, promoId), (L) => {
+    const at = L.held.findIndex((h) => h.id === useId);
+    if (at < 0) return { result: false };
+    const held = L.held.slice();
+    if (expiresAt === null) held.splice(at, 1); else held[at] = { id: useId, e: expiresAt };
+    return { value: { held }, result: true };
+  });
+}
+
+/** Why this code cannot be used now ("" = it can). Switch and dates. */
 export function whyNot(ctx, promo, now) {
   if (!promo.enabled) return "disabled";
   if (promo.startsAt && now < promo.startsAt) return "not_started";
   if (promo.endsAt && now >= promo.endsAt) return "expired";
-  if (isLimited(promo) && !singleServer(ctx)) return "single_server";
   return "";
 }
 /** The discount of a promo on cart lines [{ productId, unitCents, qty, taxRate }], in cents: 0 when it does not apply (minimum not reached, no targeted product). */
@@ -227,15 +260,11 @@ export async function reserve(ctx, cart, rawCode, lines, { ip = "unknown" } = {}
     const mine = await ctx.api.store.get(old);
     if (cart.promo.promoId === promo.id && mine?.data?.state === "reserved" && mine.data.expiresAt > now) return { ok: true, promo: cart.promo, discountCents };
   }
-  const res = await withLock(lockKey(ctx, promo.id), async () => {
-    const useId = await ctx.api.store.add("promoUses", { promoId: promo.id, code: promo.code, cartId: cart.id, orderId: null, personKey: "", state: "reserved", expiresAt: cart.expiresAt, amountCents: 0, confirmedAt: null }, { key: promo.id });
-    if (isLimited(promo)) {
-      const { ok } = accepted(await useRows(ctx, promo.id), promo, now);
-      if (!ok.has(useId)) { await ctx.api.store.remove(useId); return refuse("exhausted", promo); }
-    }
-    return { ok: true, promo: { promoId: promo.id, useId, code: promo.code }, discountCents };
-  });
-  if (res.ok && old) await release(ctx, old);   // outside the lock above: the old use may belong to the same code
+  const useId = await ctx.api.store.add("promoUses", { promoId: promo.id, code: promo.code, cartId: cart.id, orderId: null, personKey: "", state: "reserved", expiresAt: cart.expiresAt, amountCents: 0, confirmedAt: null, led: 1 }, { key: promo.id });
+  let res;
+  if (await hold(ctx, promo, useId, cart.expiresAt, now)) res = { ok: true, promo: { promoId: promo.id, useId, code: promo.code }, discountCents };
+  else { await ctx.api.store.remove(useId); res = await refuse("exhausted", promo); }
+  if (res.ok && old) await release(ctx, old);   // after the new use is taken: the old one may belong to the same code
   return res;
 }
 
@@ -243,6 +272,7 @@ export async function reserve(ctx, cart, rawCode, lines, { ip = "unknown" } = {}
 export async function extend(ctx, useId, expiresAt, now = Date.now()) {
   const row = await ctx.api.store.get(useId);
   if (!row?.data || row.data.state !== "reserved" || row.data.expiresAt <= now) return false;
+  if (!(await moveHold(ctx, row.data.promoId, useId, expiresAt))) return false;   // the ledger no longer holds it: never revived
   await ctx.api.store.update(useId, { ...row.data, expiresAt });
   return true;
 }
@@ -254,28 +284,42 @@ export async function extend(ctx, useId, expiresAt, now = Date.now()) {
 export async function finalize(ctx, cart, email, lines, now = Date.now()) {
   const p = cart.promo;
   if (!p?.useId) return { ok: true, none: true };
-  return withLock(lockKey(ctx, p.promoId), async () => {
-    const use = await ctx.api.store.get(p.useId);
-    const promo = await getPromo(ctx, p.promoId);
-    const bad = async (detail) => { await journal(ctx, detail, promo?.code); return { ok: false, detail }; };
-    if (!promo || use?.data?.state !== "reserved" || use.data.promoId !== promo.id || use.data.expiresAt <= now) return bad("expired");
-    const why = whyNot(ctx, promo, now);
-    if (why) return bad(why);
-    if (discountOn(promo, lines) < 1) return bad("not_applicable");
+  const use = await ctx.api.store.get(p.useId);
+  const promo = await getPromo(ctx, p.promoId);
+  const bad = async (detail) => { await journal(ctx, detail, promo?.code); return { ok: false, detail }; };
+  if (!promo || use?.data?.state !== "reserved" || use.data.promoId !== promo.id || use.data.expiresAt <= now) return bad("expired");
+  const why = whyNot(ctx, promo, now);
+  if (why) return bad(why);
+  if (discountOn(promo, lines) < 1) return bad("not_applicable");
+  if (promo.maxUses != null && !(await hold(ctx, promo, p.useId, use.data.expiresAt, now))) return bad("exhausted");   // still holds its use (or takes one if the ledger lost it)
+  if (promo.perPerson) {
+    const key = await personKey(ctx, email);
     const rows = await useRows(ctx, promo.id);
-    if (isLimited(promo) && !accepted(rows, promo, now).ok.has(p.useId)) return bad("exhausted");
-    if (promo.perPerson) {
-      const key = await personKey(ctx, email);
-      if (rows.some((r) => r.id !== p.useId && liveUse(r.data, now) && r.data.personKey === key)) return bad("person_used");
-      await ctx.api.store.update(p.useId, { ...use.data, personKey: key });
-    }
-    return { ok: true, pricing: pricingOf(promo), code: promo.code, useId: p.useId };
-  });
+    if (rows.some((r) => r.id !== p.useId && !r.data.led && liveUse(r.data, now) && r.data.personKey === key)) return bad("person_used");   // uses written before the claims existed
+    if (!(await claimPerson(ctx, promo.id, key, p.useId, now))) return bad("person_used");
+    await ctx.api.store.update(p.useId, { ...use.data, personKey: key });
+  }
+  return { ok: true, pricing: pricingOf(promo), code: promo.code, useId: p.useId };
+}
+/** One use per person: the claim named by the person's key goes to exactly one use; one that belongs to an ended use is taken over (compare-and-set). */
+async function claimPerson(ctx, promoId, key, useId, now) {
+  const st = ctx.api.store, coll = personC(promoId), name = personName(key);
+  if (await st.addIfAbsent(coll, name, { useId })) return true;
+  for (let i = 0; i < 50; i++) {
+    const cur = await st.getWithVersion(coll, name);
+    if (!cur) { if (await st.addIfAbsent(coll, name, { useId })) return true; continue; }
+    if (cur.value.useId === useId) return true;
+    const holder = cur.value.useId ? await st.get(cur.value.useId) : null;
+    if (holder?.data && liveUse(holder.data, now)) return false;
+    if ((await st.updateIf(coll, name, cur.version, { useId })).ok) return true;
+  }
+  return false;
 }
 /** The order exists: the use follows the order's hold and keeps the discount that was given. */
 export async function attach(ctx, useId, orderId, holdUntil, amountCents) {
   const row = await ctx.api.store.get(useId);
   if (!row?.data) return false;
+  if (row.data.state === "reserved") await moveHold(ctx, row.data.promoId, useId, holdUntil);
   await ctx.api.store.update(useId, { ...row.data, orderId, expiresAt: holdUntil, amountCents });
   return true;
 }
@@ -283,29 +327,33 @@ export async function attach(ctx, useId, orderId, holdUntil, amountCents) {
 export async function confirm(ctx, useId, now = Date.now()) {
   const row = await ctx.api.store.get(useId);
   if (!row?.data) return false;
-  return withLock(lockKey(ctx, row.data.promoId), async () => {
-    const fresh = await ctx.api.store.get(useId);
-    if (!fresh?.data || fresh.data.state === "confirmed") return Boolean(fresh?.data);
-    await ctx.api.store.update(useId, { ...fresh.data, state: "confirmed", expiresAt: null, confirmedAt: now });
-    await ctx.api.log?.write?.({ action: "shop.promo.used", data: { code: fresh.data.code, amount: formatMoney(fresh.data.amountCents ?? 0, currencyOf(ctx), ctx.locale) } });
-    return true;
-  });
+  if (row.data.state === "confirmed") return true;
+  if (!(await ctx.api.store.addIfAbsent(doneC(row.data.promoId), useId, { at: now }))) return true;   // another call counts this payment (exactly one claim wins)
+  await moveHold(ctx, row.data.promoId, useId, null);                    // the use is paid: it leaves the holds (the claim above counts it from now on)
+  const fresh = (await ctx.api.store.get(useId)) ?? row;
+  await ctx.api.store.update(useId, { ...fresh.data, state: "confirmed", expiresAt: null, confirmedAt: now });
+  await ctx.api.log?.write?.({ action: "shop.promo.used", data: { code: fresh.data.code, amount: formatMoney(fresh.data.amountCents ?? 0, currencyOf(ctx), ctx.locale) } });
+  return true;
 }
 /** Give the use back (idempotent). A confirmed use is given back only with `force` (the whole payment was refunded). The person's key goes with it. */
 export async function release(ctx, useId, { force = false } = {}) {
   const row = useId ? await ctx.api.store.get(useId) : null;
   if (!row?.data) return false;
-  return withLock(lockKey(ctx, row.data.promoId), async () => {
-    const fresh = await ctx.api.store.get(useId);
-    if (!fresh?.data || fresh.data.state === "released" || (fresh.data.state === "confirmed" && !force)) return false;
-    await ctx.api.store.update(useId, { ...fresh.data, state: "released", personKey: "", expiresAt: null });
-    return true;
-  });
+  if (row.data.state === "released" || (row.data.state === "confirmed" && !force)) return false;
+  const st = ctx.api.store;
+  if (row.data.state === "confirmed" && (await st.getWithVersion(doneC(row.data.promoId), useId))) await st.addIfAbsent(undoneC(row.data.promoId), useId, { at: Date.now() });   // refunded: no longer counted
+  await moveHold(ctx, row.data.promoId, useId, null);
+  const fresh = (await st.get(useId)) ?? row;
+  if (fresh.data.state === "released") return false;
+  await st.update(useId, { ...fresh.data, state: "released", personKey: "", expiresAt: null });
+  return true;
 }
 /** The customer data of an order is erased: the key made from the e-mail address goes too. The code, the date and the amount stay with the order. */
 export async function forgetPerson(ctx, useId) {
   const row = useId ? await ctx.api.store.get(useId) : null;
   if (!row?.data?.personKey) return false;
+  const cur = await ctx.api.store.getWithVersion(personC(row.data.promoId), personName(row.data.personKey));
+  if (cur?.value?.useId === useId) await ctx.api.store.updateIf(personC(row.data.promoId), personName(row.data.personKey), cur.version, { useId: "" });   // the claim no longer points at anyone
   await ctx.api.store.update(useId, { ...row.data, personKey: "" });
   return true;
 }
@@ -334,13 +382,11 @@ export async function usedCodes(ctx, { limit = 200 } = {}) {
 
 // ── The key of a person ────────────────────────────────────────────────────────────────────────────────────────
 async function secret(ctx) {
-  return withLock(`${ctx.instance.key}|promosecret`, async () => {
-    const row = await ctx.api.store.getByKey("config", "promoSecret");
-    if (typeof row?.data?.k === "string" && row.data.k.length >= 32) return row.data.k;
-    const k = randomBytes(32).toString("hex");
-    if (row) await ctx.api.store.update(row.id, { k }); else await ctx.api.store.add("config", { k }, { key: "promoSecret" });
-    return k;
-  });
+  const st = ctx.api.store;
+  const old = await st.getByKey("config", "promoSecret");   // written before the document was named
+  if (typeof old?.data?.k === "string" && old.data.k.length >= 32) return old.data.k;
+  await st.addIfAbsent("promoSecret", "secret", { k: randomBytes(32).toString("hex") });   // one wins: every process then reads the same secret
+  return (await st.getWithVersion("promoSecret", "secret")).value.k;
 }
 /** HMAC of the e-mail address as a customer types it (trimmed, lower case). Aliases of one mailbox ("name+a@…") are different people to it: this is not a protection against fraud. */
 export async function personKey(ctx, email) {

@@ -223,8 +223,8 @@ export const host = Object.freeze({
     return { ok: true };
   },
   async settings(ctx) {
-    const [L, Pr] = await Promise.all([Lib(), Promo()]);
-    return { ok: true, singleServer: Pr.singleServer(ctx), retentionDays: L.retentionDaysOf(ctx), currency: L.currencyOf(ctx), notifyOwner: ctx.setting("notifyOwner") !== false };
+    const L = await Lib();
+    return { ok: true, singleServer: L.singleServerOf(ctx), retentionDays: L.retentionDaysOf(ctx), currency: L.currencyOf(ctx), notifyOwner: ctx.setting("notifyOwner") !== false };
   },
   async availability() { return { ok: true, state: UNKNOWN }; },
   async stockState() { return { ok: true, state: UNKNOWN, stored: false }; },

@@ -116,12 +116,12 @@ export async function purgeExpired(ctx, collection, now = Date.now(), limit = 20
 /** The nonce store of the network: in the database (a restart forgets nothing), with expired rows removed on every write. */
 export function nonceStore(ctx) {
   const base = Net.storeNonceStore(ctx);
-  return { get: base.get, put: async (n, row) => { await base.put(n, row); await purgeExpired(ctx, "netNonces"); } };
+  return { get: base.get, put: async (n, row) => { await base.put(n, row); await purgeExpired(ctx, "netNonces"); }, claim: async (n, row, now) => { const r = await base.claim(n, row, now); if (r.won) await purgeExpired(ctx, "netNonces"); return r; } };
 }
 /** The message-id store of one sending pairing, in the database, purged on write. */
 export function messageStore(ctx, scope) {
   const base = Net.storeMessageStore(ctx, scope);
-  return { get: base.get, put: async (id, row) => { await base.put(id, row); await purgeExpired(ctx, "netMsgIds"); } };
+  return { get: base.get, put: async (id, row) => { await base.put(id, row); await purgeExpired(ctx, "netMsgIds"); }, claim: async (id, row, now) => { const r = await base.claim(id, row, now); if (r.won) await purgeExpired(ctx, "netMsgIds"); return r; } };
 }
 
 // ── Pairings ──────────────────────────────────────────────────────────────────────────────────────────────────

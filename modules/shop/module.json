@@ -7,7 +7,7 @@
   },
   "version": "0.5.1",
   "menuGroup": "tools",
-  "minCore": "0.59.0",
+  "minCore": "0.62.0",
   "description": {
     "en": "Beta shop with products, a cart, discount codes and online payments.",
     "fr": "Boutique bêta avec produits, panier, codes promo et paiements en ligne."
@@ -267,8 +267,8 @@
         "fr": "Ce site tourne sur un seul serveur"
       },
       "help": {
-        "en": "Needed for codes with limited uses.",
-        "fr": "Requis pour les codes à usages limités."
+        "en": "Needed for the shop network.",
+        "fr": "Requis pour le réseau de boutiques."
       }
     },
     {
@@ -543,19 +543,6 @@
       "label": {
         "en": "The code {code} was refused: already used by this person",
         "fr": "Le code {code} a été refusé : déjà utilisé par cette personne"
-      }
-    },
-    {
-      "key": "shop.promo.oneserver",
-      "fields": [
-        {
-          "key": "code",
-          "type": "text"
-        }
-      ],
-      "label": {
-        "en": "The code {code} was refused: the setting “This site runs on one server” is off",
-        "fr": "Le code {code} a été refusé : le réglage « Ce site tourne sur un seul serveur » est désactivé"
       }
     },
     {
