@@ -8,8 +8,8 @@
   "version": "0.1.0",
   "minCore": "0.66.0",
   "description": {
-    "en": "Each person designs a business card in the site's colours and fonts, downloads it as a PDF or PNG, and can publish it on a page of the site.",
-    "fr": "Chaque personne compose une carte de visite aux couleurs du site, la télécharge en PDF ou PNG et peut la publier sur une page du site."
+    "en": "Each person designs a business card in the site's colours, downloads it, and can publish it.",
+    "fr": "Chaque personne compose une carte de visite aux couleurs du site, la télécharge et peut la publier."
   },
   "author": "Helldog136",
   "license": "Curiosa License 1.0",
@@ -89,8 +89,8 @@
     }
   ],
   "privacy": {
-    "en": "Each card keeps what its owner typed (name, role, a sentence), the layout choices, the account it belongs to and the pictures drawn by the studio (3 MB at most). A card is private until its owner publishes it. Publishing makes public, at /card/<address>, one picture (the front as the owner saw it), the name, the role and the sentence the card had at that moment, and the site address; never an e-mail address or a phone number. Nothing is collected from visitors except a short-lived counter of unknown addresses per visitor (a one-way fingerprint, erased within a day). To withdraw a card: switch off \"Published\" or choose \"Stop publishing\" (its owner, or anyone who may see every card), or delete the card or its owner's account: the public picture is erased at once, and copies may stay up to 5 minutes at visitors' browsers. Publishing is written to the activity log with the address of the card.",
-    "fr": "Chaque carte garde ce que sa personne propriétaire a écrit (nom, rôle, une phrase), les choix de mise en page, le compte auquel elle appartient et les images de l'atelier (3 Mo au plus). Une carte est privée tant que sa personne propriétaire ne la publie pas. Publier rend public, à l'adresse /card/<adresse>, une image (le recto tel que la personne l'a vu), le nom, le rôle et la phrase de la carte à ce moment-là, et l'adresse du site ; jamais une adresse e-mail ni un téléphone. Rien n'est collecté sur les visites, sauf un compteur de courte durée des adresses inconnues par visiteur (une empreinte à sens unique, effacée en un jour). Pour retirer une carte : éteindre « Publiée » ou choisir « Ne plus publier » (sa personne propriétaire, ou toute personne qui voit toutes les cartes), ou supprimer la carte ou le compte de sa personne propriétaire : l'image publique est effacée aussitôt, et des copies peuvent rester jusqu'à 5 minutes dans les navigateurs des visiteurs. La publication est écrite au journal d'activité avec l'adresse de la carte."
+    "en": "A card keeps what its owner typed (name, role, a sentence), its layout and its pictures, and stays private until the owner publishes it. Publishing makes public, at /card/<address>, one picture with the name, role and sentence it had then, and the site address; never an e-mail or a phone number. Unknown addresses are counted per visitor with a one-way fingerprint (core limiter). To withdraw a card, switch off \"Published\" or delete it: the picture is erased; copies may stay 5 minutes.",
+    "fr": "Une carte garde ce que sa personne propriétaire a écrit (nom, rôle, une phrase), sa mise en page et ses images ; elle reste privée tant qu'elle n'est pas publiée. Publier rend public, à l'adresse /card/<adresse>, une image avec le nom, le rôle et la phrase de ce moment, et l'adresse du site ; jamais d'e-mail ni de téléphone. Les adresses inconnues sont comptées par visiteur avec une empreinte à sens unique (limiteur du cœur). Pour retirer une carte, éteignez « Publiée » : l'image est effacée."
   },
   "settings": [],
   "logEvents": [

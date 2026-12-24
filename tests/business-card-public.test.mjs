@@ -8,7 +8,10 @@ import path from "node:path";
 import { world, act, openStudio, def, manifest, messages, PEOPLE, getFile, shape, withSlug } from "./helpers/businessCardWorld.mjs";
 import { makePng } from "./helpers/business-card-make-png.mjs";
 import { defaultRecipe, isSlug } from "../modules/business-card/lib/schema.mjs";
-import { readCounters, saveDraftImage, getImages, listCards, publishCard, MISS_LIMIT, MISS_WINDOW, missWait, noteMiss, sweepExpired, recount } from "../modules/business-card/lib/data.mjs";
+import { readCounters, saveDraftImage, getImages, listCards, publishCard, recount } from "../modules/business-card/lib/data.mjs";
+import { LIMIT_STEPS } from "../modules/business-card/lib/public.mjs";
+
+const MISS_LIMIT = 30; // unknown addresses a visitor may ask for before the 429 (5 failures of the limiter of the core, on 6 keys)
 
 const [CAMILLE, LUNE, ADMIN] = PEOPLE;
 const PNG = makePng(); // 2008 x 1299, valid
@@ -356,13 +359,16 @@ test("the owner must exist at every visit: a deleted account makes its public ca
 
 // ───────────────────────── the limit on unknown addresses ─────────────────────────
 
-test("limit (C-149-4): 30 unknown addresses in 10 minutes per visitor, then a neutral 429 with Retry-After; an address that exists is never refused; others are not slowed", async () => {
+test("limit (C-149-4): 30 unknown addresses per visitor, then a neutral 429 with Retry-After; an address that exists is never refused; others are not slowed; a GET writes nothing", async () => {
   const w = world();
   const { camille, ids } = await fourReasons(w);
   const ip = "198.51.100.77";
+  assert.equal(LIMIT_STEPS * 5, MISS_LIMIT);
+  const writes = w.base.calls.writes.length;
   const statuses = [];
   for (let i = 0; i < MISS_LIMIT + 3; i++) statuses.push((await getFile(w, i % 2 ? `unknown-${String(i).padStart(2, "0")}aaaa` : "Bad Address", { ip })).status);
   assert.deepEqual(statuses, [...Array(MISS_LIMIT).fill(404), 429, 429, 429]);
+  assert.equal(w.base.calls.writes.length, writes, "the count lives in the limiter of the core: the module writes nothing on a GET");
   // while slowed down, the four kinds of unknown address get the same neutral answer, whatever they are
   const slow = [];
   for (const id of Object.values(ids)) slow.push(await getFile(w, id, { ip }));
@@ -370,36 +376,29 @@ test("limit (C-149-4): 30 unknown addresses in 10 minutes per visitor, then a ne
   const shapes = await Promise.all(slow.map(shape));
   for (const s of shapes) assert.deepEqual(s, shapes[0], "the same neutral answer for every kind of address");
   assert.equal(shapes[0].body, "Too many requests. Try again later.");
+  assert.deepEqual(Object.keys(Object.fromEntries(shapes[0].headers)).sort(), ["cache-control", "content-type", "retry-after", "x-content-type-options"]);
   const retry = Number(Object.fromEntries(shapes[0].headers)["retry-after"]);
-  assert.ok(Number.isInteger(retry) && retry >= 1 && retry <= MISS_WINDOW / 1000, String(retry));
+  assert.ok(Number.isInteger(retry) && retry >= 1 && retry <= 3600, String(retry));
   // a card that exists is served to the very visitor who is slowed down, and the page does not care
   const served = await getFile(w, camille.card.slug, { ip });
   assert.equal(served.status, 200);
   assert.equal((await def.page(w.base, { segments: [camille.card.slug] })).notFound, undefined);
   // another visitor behind another address is not slowed
   assert.equal((await getFile(w, "unknown-abcdef", { ip: "198.51.100.78" })).status, 404);
-  // the window: at 30 the wait starts, ends 10 minutes later; a miss after that starts a new count
-  const fp = w.base.api.visitor.fingerprint(new Request("https://x.test/", { headers: { "x-forwarded-for": ip } }), "card-miss");
-  const t0 = Date.now();
-  assert.ok((await missWait(w.base, fp, t0)) >= 1);
-  assert.equal(await missWait(w.base, fp, t0 + MISS_WINDOW + 1000), 0);
-  await noteMiss(w.base, fp, t0 + MISS_WINDOW + 1000);
-  const row = await w.base.api.store.getWithVersion("misses", fp);
-  assert.equal(row.value.n, 1);
-  assert.equal(row.value.until, 0);
-  // nothing in the table is the address of a visitor: a fingerprint only
-  assert.ok(!JSON.stringify(await w.base.api.store.list("misses", { limit: 100 })).includes(ip));
+  // nothing the module keeps holds the address of a visitor
+  assert.ok(!JSON.stringify(await w.base.api.store.list("counters", { limit: 100 })).includes(ip));
 });
 
-test("limit: 29 unknown addresses do not slow anybody; the count is per window and the daily clean-up empties old rows", async () => {
+test("limit: 29 unknown addresses slow nobody; the 30th is still a 404 and the 31st is slowed; a good address in between changes nothing", async () => {
   const w = world();
+  const { camille } = await fourReasons(w);
   const ip = "198.51.100.5";
-  for (let i = 0; i < MISS_LIMIT - 1; i++) await getFile(w, `unknown-${i}`, { ip });
-  assert.equal((await getFile(w, "unknown-abcdef", { ip: "198.51.100.5" })).status, 404, "the 30th is still a 404");
-  assert.equal((await getFile(w, "unknown-abcdef", { ip: "198.51.100.5" })).status, 429, "the 31st is slowed");
-  const later = Date.now() + 3 * MISS_WINDOW;
-  assert.ok((await sweepExpired(w.base, later)) >= 1);
-  assert.equal(await w.base.api.store.count("misses"), 0);
+  for (let i = 0; i < MISS_LIMIT - 1; i++) {
+    assert.equal((await getFile(w, `unknown-${i}`, { ip })).status, 404);
+    if (i % 10 === 0) assert.equal((await getFile(w, camille.card.slug, { ip })).status, 200, "a good address is not counted");
+  }
+  assert.equal((await getFile(w, "unknown-abcdef", { ip })).status, 404, "the 30th is still a 404");
+  assert.equal((await getFile(w, "unknown-abcdef", { ip })).status, 429, "the 31st is slowed");
 });
 
 test("the route needs the visitor's fingerprint from the core, never the address header itself", () => {

@@ -6,14 +6,19 @@
 // THE 404: ONE function, `notFound()`, answers a badly formed address, an unknown one, a card that is not published and a card whose owner is gone. The work done before the
 // answer is the same in the four cases (the card is read, then the owner, then the pictures; a made-up address reads a made-up row), so neither the answer nor its time says which.
 //
-// THE LIMIT: the picture route knows who asks (`ctx.api.visitor.fingerprint(request)`): 30 unknown addresses in 10 minutes, then `429` with `Retry-After` for the unknown addresses of that
-// visitor, for as long as the window. A card that exists is never refused. A PAGE of the site is not given the request by the core (`page(ctx, { segments })`), so the limit cannot count
-// there: the page answers the same 404, unmetered. The address is a readable part and 6 random signs (30 bits), so guessing one needs its readable part first.
+// THE LIMIT: the picture route knows who asks (`ctx.api.visitor.fingerprint(request)`). It uses the limiter of the core (`ctx.api.rateLimit`: its state is the core's, a GET of this module
+// writes nothing to its own storage, which the conformance kit requires): the limiter blocks a key after 5 failures in a row, so a visitor gets SIX keys (steps of 5): 30 unknown addresses
+// are answered 404, then `429` with `Retry-After` (the core's first tier: 1 hour) for the unknown addresses of that visitor. A card that exists is never refused, and is not counted.
+// A PAGE of the site is not given the request by the core (`page(ctx, { segments })`), so nothing can be counted there: the page answers the same 404, unmetered. The address is a
+// readable part and 6 random signs (30 bits), so guessing one needs its readable part first.
 const v = new URL(import.meta.url).search; // the version of this file: a hot update reloads the neighbours too
 const { isSlug } = await import(`./schema.mjs${v}`);
-const { getCard, getImages, missWait, noteMiss } = await import(`./data.mjs${v}`);
+const { getCard, getImages } = await import(`./data.mjs${v}`);
 const { personExists } = await import(`./access.mjs${v}`);
 const { altText } = await import(`./png.mjs${v}`);
+
+export const LIMIT_SCOPE = "card-unknown";
+export const LIMIT_STEPS = 6; // keys per visitor; the limiter of the core blocks a key after 5 failures in a row: 6 x 5 = 30 unknown addresses
 
 const PROBE = "probe-card-aaaaaa"; // what a badly formed address reads, so that it does the same reads as a good one
 const PROBE_OWNER = "probe-owner";
@@ -30,6 +35,21 @@ export function notFound(kind = "page", ctx) {
 /** The answer to a visitor who asks for too many unknown addresses: neutral, the same whatever was asked. */
 function slowDown(ctx, seconds) {
   return new Response(ctx.t("public.slowDown"), { status: 429, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Retry-After": String(seconds) } });
+}
+
+/**
+ * Counts one unknown address for this visitor. Returns 0 when it is counted (the answer is the 404), or the seconds to wait when the visitor has used its 30.
+ * The same reads and the same count whatever made the address unknown.
+ */
+async function countUnknown(ctx, who) {
+  let wait = Infinity;
+  for (let step = 0; step < LIMIT_STEPS; step++) {
+    const key = `${who}:${step}`;
+    const gate = await ctx.api.rateLimit.check(LIMIT_SCOPE, key);
+    if (gate.allowed) { await ctx.api.rateLimit.fail(LIMIT_SCOPE, key); return 0; }
+    wait = Math.min(wait, Number(gate.retryAfterSec) || 1);
+  }
+  return Math.max(1, wait);
 }
 
 /** The public card behind an address: { card, pub } (pub = the published picture and words) or null. The same reads whatever the address is. */
@@ -84,13 +104,11 @@ export function publicRoutes() {
   return {
     "file/:slug": async (request, ctx) => {
       if (request.method !== "GET") return new Response(null, { status: 405, headers: { Allow: "GET", "Cache-Control": "no-store" } });
-      const who = ctx.api.visitor.fingerprint(request, "card-miss");
-      const wait = await missWait(ctx, who);
+      const who = ctx.api.visitor.fingerprint(request, LIMIT_SCOPE);
       const hit = await resolvePublic(ctx, ctx.params?.slug);
       if (!hit) {
-        if (wait > 0) return slowDown(ctx, wait);
-        await noteMiss(ctx, who);
-        return notFound("route", ctx);
+        const wait = await countUnknown(ctx, who);
+        return wait > 0 ? slowDown(ctx, wait) : notFound("route", ctx);
       }
       const body = Buffer.from(hit.pub.front, "base64");
       return new Response(body, { status: 200, headers: { "Content-Type": "image/png", "Content-Length": String(body.length), "X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=300" } });

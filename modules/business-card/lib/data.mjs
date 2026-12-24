@@ -7,7 +7,6 @@
 //   counters  one row "site": { cards, bytes }. The byte counter is the one that counts for the quota of the site (300 MB); it moves atomically (compare-and-set)
 //   tokens    the keys of the studio, named by the SHA-256 of the key: the key itself is never kept
 //   tickets   the one-time hand-over from the administration page to the studio link (60 seconds)
-//   misses    one row per visitor fingerprint: how many unknown addresses it asked for lately (public.mjs, the limit of 30 in 10 minutes)
 // A save of the studio writes `draft` only. `published` is copied as it was read: ONLY publishCard / unpublishCard (administration actions, right checked again) write it.
 // A published picture is { front, at, name, role, phrase }: the PNG as it was when it was published and the words the public sees with it (the alternative text is built from them).
 import { createHash, randomBytes } from "node:crypto";
@@ -215,8 +214,7 @@ export async function redeemTicket(ctx, raw, now = Date.now()) {
 /** Daily clean-up of what has expired. Returns how many rows went. */
 export async function sweepExpired(ctx, now = Date.now()) {
   let gone = 0;
-  const quiet = (d) => !(Number(d.from) + MISS_WINDOW > now) && !(Number(d.until) > now);
-  for (const [collection, dead] of [["tokens", (d) => !(d.exp > now)], ["tickets", (d) => !(d.exp > now) || d.used], ["misses", quiet]]) {
+  for (const [collection, dead] of [["tokens", (d) => !(d.exp > now)], ["tickets", (d) => !(d.exp > now) || d.used]]) {
     for (const r of await rows(ctx, collection)) if (dead(r.data ?? {})) { await ctx.api.store.remove(r.id); gone++; }
   }
   return gone;
@@ -338,33 +336,4 @@ export async function unpublishCard(ctx, id) {
   const freed = await dropPublished(ctx, id);
   if (freed) await adjust(ctx, { bytes: -freed });
   return { ok: true };
-}
-
-// ───────── unknown addresses asked for on the public side ─────────
-
-export const MISS_WINDOW = 10 * MINUTE; // the window in which unknown addresses are counted
-export const MISS_LIMIT = 30;           // unknown addresses allowed in that window, then the visitor is slowed down for as long as the window
-const MISS_ROWS = 5000;                 // rows kept: past that, a new visitor is not counted (the daily clean-up empties the table)
-
-/** How long this visitor must wait before asking for another unknown address, in seconds: 0 when it may. Reads one row by its name. */
-export async function missWait(ctx, fingerprint, now = Date.now()) {
-  const r = await ctx.api.store.getWithVersion("misses", fingerprint);
-  const until = Number(r?.value?.until) || 0;
-  return until > now ? Math.max(1, Math.ceil((until - now) / 1000)) : 0;
-}
-
-/** Counts one unknown address for this visitor (compare-and-set, never read-then-write). The 30th starts the wait. */
-export async function noteMiss(ctx, fingerprint, now = Date.now()) {
-  for (let attempt = 0; attempt < 6; attempt++) {
-    const cur = await ctx.api.store.getWithVersion("misses", fingerprint);
-    if (!cur) {
-      if ((await ctx.api.store.count("misses")) >= MISS_ROWS) return;
-      if (await ctx.api.store.addIfAbsent("misses", fingerprint, { n: 1, from: now, until: 0 })) return;
-      continue;
-    }
-    const old = !(Number(cur.value.from) + MISS_WINDOW > now) && !(Number(cur.value.until) > now);
-    const n = old ? 1 : (Number(cur.value.n) || 0) + 1;
-    const next = { n, from: old ? now : Number(cur.value.from), until: n >= MISS_LIMIT ? now + MISS_WINDOW : 0 };
-    if ((await ctx.api.store.updateIf("misses", fingerprint, cur.version, next)).ok) return;
-  }
 }
