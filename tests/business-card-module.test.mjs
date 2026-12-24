@@ -200,6 +200,15 @@ test("rights: when nobody is identified (no viewer), every action is refused and
   assert.equal((await rows(w)).length, 1, "nothing was created or removed");
 });
 
+test("the preview of a card without a drawing names the card, as text (a name never becomes markdown)", async () => {
+  const w = world();
+  const me = w.as(CAMILLE);
+  const made = await createCard(w.base, { owner: CAMILLE.id, recipe: recipe({ name: "**Camille** [x](https://example.invalid)" }) });
+  const text = (await def.adminPanel(me, { query: { preview: made.card.slug } })).find((b) => b.type === "markdown").text;
+  assert.ok(text.startsWith("\\*\\*Camille\\*\\* \\[x\\]\\(https://example\\.invalid\\)"), text);
+  assert.ok(!(await def.adminPanel(me, { query: {} })).some((b) => b.type === "markdown"), "no second sentence above the list: the core writes the purpose of the module");
+});
+
 test("creating: the name is checked under its field, with an example", async () => {
   const w = world();
   const me = w.as(CAMILLE);

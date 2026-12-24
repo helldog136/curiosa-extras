@@ -10,6 +10,7 @@ const { altText } = await import(`./png.mjs${v}`);
 const BAD = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const md = (s) => String(s ?? "").replace(/[\\`*_{}\[\]()#+\-.!|<>~&]/g, "\\$&"); // a name written in a markdown text stays text
 
 function dateOf(ctx, ms) {
   try { return new Intl.DateTimeFormat(ctx.locale, { dateStyle: "medium", timeZone: ctx.timezone || "UTC" }).format(new Date(ms)); } catch { return ""; }
@@ -39,7 +40,7 @@ async function preview(ctx, id) {
   const images = await getImages(ctx, card.slug);
   const front = images?.row?.draft?.front;
   const close = { type: "links", touch: true, items: [{ label: ctx.t("admin.previewClose"), href: "?" }] };
-  if (typeof front !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(front)) return [{ type: "markdown", text: ctx.t("admin.previewNone") }, close];
+  if (typeof front !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(front)) return [{ type: "markdown", text: ctx.t("admin.previewNone", { name: md(card.name || card.slug) }) }, close];
   const alt = altText({ name: card.name, role: card.role, phrase: card.phrase }, ctx.locale);
   return [
     { type: "html", html: `<img src="data:image/png;base64,${front}" alt="${esc(alt)}" style="display:block;max-width:100%;height:auto;border:1px solid var(--v-line,#888);border-radius:.4rem">` },
@@ -54,7 +55,7 @@ function createForm(ctx) {
 }
 
 export async function panel(ctx, { query = {} } = {}) {
-  const blocks = [{ type: "markdown", text: ctx.t("admin.lead") }];
+  const blocks = []; // the core writes the purpose of the module (its description) above the page: no second sentence here
   const maker = creator(ctx);
   if (query.open) blocks.push(...(await handOver(ctx, query.open)));
   if (query.preview) blocks.push(...(await preview(ctx, query.preview)));
@@ -75,7 +76,7 @@ export async function panel(ctx, { query = {} } = {}) {
       { label: ctx.t("admin.preview"), href: "?preview={id}", inMenu: true },
       { label: ctx.t("admin.remove"), action: "remove", danger: true, confirm: ctx.t("admin.removeConfirm") }
     ],
-    empty: ctx.t("admin.empty")
+    empty: ctx.t(maker ? "admin.empty" : "admin.emptyView")
   });
   return blocks;
 }
