@@ -1,6 +1,6 @@
 ## Ce que ça fait
 
-Chaque personne de votre équipe compose une carte de visite aux couleurs et aux polices de votre site. Pas encore publié : il est encore en construction.
+Chaque personne de votre équipe compose une carte de visite aux couleurs et aux polices de votre site.
 
 - Écrivez une phrase, puis téléchargez la carte en PDF pour l'imprimeur ou en PNG.
 - Choisissez un modèle, des couleurs, des polices, le logo et un QR code de l'adresse de votre site.
@@ -9,7 +9,7 @@ Chaque personne de votre équipe compose une carte de visite aux couleurs et aux
 ## Pourquoi vous allez l'aimer
 
 - La carte ressemble à votre site sans outil de dessin.
-- Rien n'est public : une carte n'est vue que par sa personne propriétaire et par les personnes que vous choisissez.
+- Une carte est privée tant que sa personne propriétaire ne la publie pas. Publiée, elle a sa propre page avec l'image à télécharger, et un interrupteur la retire du site.
 
 ## Bon à savoir
 
