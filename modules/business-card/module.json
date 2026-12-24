@@ -1,0 +1,96 @@
+{
+  "apiVersion": 2,
+  "id": "business-card",
+  "name": {
+    "en": "Business cards",
+    "fr": "Cartes de visite"
+  },
+  "version": "0.1.0",
+  "minCore": "0.62.0",
+  "description": {
+    "en": "Each person designs a business card in the colours and fonts of the site, then downloads it as a PDF for the printer or as a PNG.",
+    "fr": "Chaque personne compose une carte de visite aux couleurs et aux polices du site, puis la télécharge en PDF pour l'imprimeur ou en PNG."
+  },
+  "author": "Helldog136",
+  "license": "Curiosa License 1.0",
+  "icon": "💳",
+  "main": "index.mjs",
+  "type": "utility",
+  "instances": "single",
+  "page": true,
+  "basePath": "card",
+  "menuGroup": "community",
+  "permissions": [
+    "admin",
+    "pages",
+    "routes",
+    "storage",
+    "topics"
+  ],
+  "consumes": [
+    {
+      "topic": "core.user",
+      "label": {
+        "en": "People who log in to the site",
+        "fr": "Personnes qui se connectent au site"
+      },
+      "schema": [
+        {
+          "key": "id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "key": "name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "key": "level",
+          "type": "string"
+        },
+        {
+          "key": "roles",
+          "type": "string[]"
+        }
+      ]
+    }
+  ],
+  "rights": [
+    {
+      "id": "cards.create",
+      "label": {
+        "en": "create your own business card",
+        "fr": "créer sa propre carte de visite"
+      },
+      "help": {
+        "en": "Create, change and delete your own cards, and open the studio for them.",
+        "fr": "Créer, modifier et supprimer ses propres cartes, et ouvrir l'atelier pour elles."
+      },
+      "default": {
+        "admin": true,
+        "editor": true
+      }
+    },
+    {
+      "id": "cards.all",
+      "label": {
+        "en": "see and delete every business card",
+        "fr": "voir et supprimer toutes les cartes de visite"
+      },
+      "help": {
+        "en": "See the cards of the whole team, with their preview, and delete any of them. Changing a card stays reserved to its owner.",
+        "fr": "Voir les cartes de toute l'équipe, avec leur aperçu, et supprimer n'importe laquelle. Modifier une carte reste réservé à sa personne propriétaire."
+      },
+      "default": {
+        "admin": true,
+        "editor": false
+      }
+    }
+  ],
+  "privacy": {
+    "en": "Each card keeps what its owner typed (name, role, a sentence), the choices of the layout, the account it belongs to and the pictures drawn by the studio (3 MB at most per card). Nothing is collected from visitors and nothing is public: the studio needs a link made from the administration, valid 30 minutes. Only the owner of a card and the people who may see every card can see it. Deleting a card erases its pictures. A card is also erased when its owner's account is deleted.",
+    "fr": "Chaque carte garde ce que sa personne propriétaire a écrit (nom, rôle, une phrase), les choix de mise en page, le compte auquel elle appartient et les images dessinées par l'atelier (3 Mo au plus par carte). Rien n'est collecté sur les visites et rien n'est public : l'atelier demande un lien fait depuis l'administration, valable 30 minutes. Seules la personne propriétaire d'une carte et les personnes qui peuvent voir toutes les cartes la voient. Supprimer une carte efface ses images. Une carte est aussi effacée quand le compte de sa personne propriétaire est supprimé."
+  },
+  "settings": []
+}
