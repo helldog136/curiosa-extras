@@ -67,14 +67,14 @@ const ROLLOUT = {
   "kick": ["1.2.1", { main: "networks.accounts" }],
   "kofi": ["1.2.1", { main: "networks.accounts" }],
   "legal-pages": ["1.2.2", { legal: "site.general.privacy" }],
-  "live-status": ["1.6.1", { main: "live.golive" }],
+  "live-status": ["1.7.0", { main: "live.golive" }],
   "map": ["1.4.2", { main: "content.map", types: "content.map.types" }],
   "mastodon": ["1.3.1", { main: "networks.accounts", stats: "networks.stats" }],
   "maze-overlay": ["1.3.1", { look: "obs.overlays.maze", motion: "obs.overlays.maze" }],
   "partnerships": ["2.9.0", { main: "community.partners" }],
   "patreon": ["1.2.1", { main: "networks.accounts" }],
   "pinterest": ["1.2.1", { main: "networks.accounts" }],
-  "planning": ["2.12.2", { main: "calendar.schedule", look: "calendar.schedule.look" }],
+  "planning": ["2.13.0", { main: "calendar.schedule", look: "calendar.schedule.look" }],
   "platform-links": ["1.3.2", { main: "networks.accounts.other" }],
   "polls": ["1.10.2", { polls: "live.participation.polls", screen: "live.participation.polls" }],
   "press-kit": ["1.2.0", { main: "content.press-kit" }],
@@ -279,6 +279,8 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     if (id === "commissions") { rest.requires = rest.requires.filter((r) => r.service !== "testimonials.invite"); rest.settings = rest.settings.filter((x) => x.key !== "reviewAsk"); }   // 1.3.0: the optional review link in the delivery e-mail
     if (id === "testimonials") delete rest.offers;   // 1.8.0: the read-only service `testimonials.invite`
     if (id === "planning") rest.settings = rest.settings.map((f) => { if (!["density", "showRelative", "showCovers"].includes(f.key)) return f; const { advanced, ...o } = f; return o; }); // 2.11.0 (T-048 C): three look settings are advanced
+    if (id === "planning") delete rest.offers;   // 2.13.0: the read-only service `planning.next` (next stream, for Live status)
+    if (id === "live-status") { rest.requires = rest.requires.filter((r) => r.service !== "planning.next"); rest.settings = rest.settings.filter((x) => x.key !== "announceNext"); }   // 1.7.0: the optional next-stream announcement
     if (id === "planning") { rest.requires = rest.requires.filter((r) => r.service !== "discord.api"); rest.settings = rest.settings.filter((s) => !s.key.startsWith("discord")); }   // 2.10.0: the optional Discord connector
     const { version: oldVersion, minCore: oldCore, ...oldRest } = old;
     assert.ok(nowCore === oldCore || nowCore === "0.36.0" || (id === "contacts" && nowCore === "0.38.0") || LIVE_SEARCH_CORE[id] === nowCore || BRIDGE_CORE[id] === nowCore || (RIGHTS_CORE.has(id) && nowCore === "0.63.0") || (id === "sponsor-ticker" && nowCore === "0.57.0"), `${id}: minCore only moves for the connection block (0.36.0), the live search (0.6.0) or the rights of the assistant tools (0.63.0)`);

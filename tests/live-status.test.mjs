@@ -47,7 +47,7 @@ const player = (ctx) => def.sections.player(ctx);
 
 test("live-status : manifeste valide, deux sources FACULTATIVES (twitch.live, youtube.live), n'en offre aucun, identifiants Twitch d'avant seulement en legacySettings (jamais affichés)", async () => {
   const m = await assertValidManifest(manifest);
-  assert.equal(m.version, "1.6.1");
+  assert.equal(m.version, "1.7.0");
   assert.equal(m.id, "live-status", "l'identifiant ne change pas : les sites existants gardent leur instance");
   assert.equal(m.platform, "twitch", "la plateforme déclarée ne change pas (regroupement visuel seulement)");
   assert.equal(m.minCore, "0.36.0", "le bloc « connection » demande le cœur 0.36.0");
@@ -56,10 +56,10 @@ test("live-status : manifeste valide, deux sources FACULTATIVES (twitch.live, yo
   assert.deepEqual(m.legacySettings, [{ key: "channel" }, { key: "clientId" }, { key: "clientSecret", secret: true }]);
   assert.deepEqual(m.sections.map((s) => s.id), ["player"]);
   assert.equal(m.instances, "single");
-  assert.deepEqual(m.requires.map((r) => [r.service, r.optional]), [["twitch.live", true], ["youtube.live", true]]);
+  assert.deepEqual(m.requires.map((r) => [r.service, r.optional]), [["twitch.live", true], ["youtube.live", true], ["planning.next", true]]);
   assert.deepEqual(m.name, { en: "Live status", fr: "Statut du live" });
   assert.ok(!m.offers && !(m.provides ?? []).length && !(m.consumes ?? []).length);
-  assert.deepEqual(m.settings.map((s) => [s.key, s.type]), [["playerWhen", "select"], ["playerPlatform", "select"], ["youtubeLoad", "select"], ["channels", "text"]]);
+  assert.deepEqual(m.settings.map((s) => [s.key, s.type]), [["playerWhen", "select"], ["playerPlatform", "select"], ["youtubeLoad", "select"], ["announceNext", "boolean"], ["channels", "text"]]);
   assert.deepEqual(m.permissions.sort(), ["admin", "sections", "slots"], "plus de stockage : la marque de reprise manuelle a disparu");
   assert.deepEqual(Object.keys(def.slots), ["layout.banner"]);
 });

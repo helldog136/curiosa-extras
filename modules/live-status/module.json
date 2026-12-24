@@ -6,7 +6,7 @@
     "en": "Live status",
     "fr": "Statut du live"
   },
-  "version": "1.6.1",
+  "version": "1.7.0",
   "adminMenu": "Réseaux",
   "menuGroup": "tools",
   "platform": "twitch",
@@ -146,6 +146,15 @@
       ]
     },
     {
+      "key": "announceNext",
+      "type": "boolean",
+      "default": true,
+      "label": {
+        "en": "Announce the next stream when offline",
+        "fr": "Annoncer le prochain stream hors direct"
+      }
+    },
+    {
       "key": "channels",
       "type": "text",
       "label": {
@@ -174,6 +183,14 @@
       "label": {
         "en": "Know when you are live on YouTube (YouTube channel)",
         "fr": "Savoir quand vous êtes en direct sur YouTube (Chaîne YouTube)"
+      }
+    },
+    {
+      "service": "planning.next",
+      "optional": true,
+      "label": {
+        "en": "Announce your next stream when you are offline (Stream schedule)",
+        "fr": "Annoncer votre prochain stream hors direct (Planning des streams)"
       }
     }
   ],
