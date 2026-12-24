@@ -8,8 +8,8 @@
   "version": "0.1.0",
   "minCore": "0.66.0",
   "description": {
-    "en": "Each person designs a business card in the site's colours and fonts and downloads it as a PDF or PNG.",
-    "fr": "Chaque personne compose une carte de visite aux couleurs du site et la télécharge en PDF ou PNG."
+    "en": "Each person designs a business card in the site's colours, downloads it, and can publish it.",
+    "fr": "Chaque personne compose une carte de visite aux couleurs du site, la télécharge et peut la publier."
   },
   "author": "Helldog136",
   "license": "Curiosa License 1.0",
@@ -89,8 +89,40 @@
     }
   ],
   "privacy": {
-    "en": "Each card keeps what its owner typed (name, role, a sentence), the layout choices, the account it belongs to and the pictures drawn by the studio (3 MB at most). Nothing is collected from visitors and nothing is public. Only the owner and the people who may see every card can see it. Deleting a card, or its owner's account, erases its pictures.",
-    "fr": "Chaque carte garde ce que sa personne propriétaire a écrit (nom, rôle, une phrase), les choix de mise en page, le compte auquel elle appartient et les images de l'atelier (3 Mo au plus). Rien n'est collecté sur les visites et rien n'est public. Seules la personne propriétaire et les personnes qui voient toutes les cartes la voient. Supprimer une carte, ou le compte de sa personne propriétaire, efface ses images."
+    "en": "A card keeps what its owner typed (name, role, a sentence), its layout and its pictures, and stays private until published. Publishing makes public, at /card/<address>, one picture with the name, role and sentence of that moment, and the site address; never an e-mail or a phone number. Unknown addresses are counted per visitor with a one-way fingerprint. To withdraw a card, switch off \"Published\" or delete it: the picture is erased; copies may stay 5 minutes.",
+    "fr": "Une carte garde ce que sa personne propriétaire écrit (nom, rôle, phrase), sa mise en page, ses images ; privée tant qu'elle n'est pas publiée. Publier rend public, à /card/<adresse>, une image avec le nom, le rôle et la phrase de ce moment, et l'adresse du site ; jamais d'e-mail ni de téléphone. Les adresses inconnues sont comptées par personne qui visite (empreinte à sens unique). Pour la retirer, éteignez « Publiée » ou supprimez-la : l'image est effacée ; des copies peuvent rester 5 minutes."
   },
-  "settings": []
+  "settings": [],
+  "logEvents": [
+    {
+      "key": "card.publish",
+      "label": {
+        "fr": "Carte de visite {id} publiée",
+        "en": "Business card {id} published"
+      },
+      "fields": [
+        {
+          "key": "id",
+          "type": "text"
+        },
+        {
+          "key": "again",
+          "type": "boolean"
+        }
+      ]
+    },
+    {
+      "key": "card.unpublish",
+      "label": {
+        "fr": "Carte de visite {id} retirée du site",
+        "en": "Business card {id} taken off the site"
+      },
+      "fields": [
+        {
+          "key": "id",
+          "type": "text"
+        }
+      ]
+    }
+  ]
 }

@@ -99,7 +99,7 @@ export function parseRecipe(raw) {
 const RECIPE_KEYS = Object.keys(SHAPE);
 const ROW_KEYS = ["owner", "status", "slug", "published", "createdAt", "updatedAt"];
 
-/** The row of a card: the recipe plus who owns it and its state. PR 1 never publishes: status "draft", published false. */
+/** The row of a card: the recipe plus who owns it and its state. A new card is a draft and not published; publishing (data.mjs) flips `published` and `status` together. */
 export function makeCard({ owner, recipe, slug, now }) {
   return { ...recipe, owner, status: "draft", slug, published: false, createdAt: now, updatedAt: now };
 }
@@ -112,7 +112,7 @@ export function isCard(row) {
   if (!isObject(row)) return false;
   const { owner, status, slug, published, createdAt, updatedAt, ...rest } = row;
   const extra = Object.keys(row).filter((k) => !RECIPE_KEYS.includes(k) && !ROW_KEYS.includes(k));
-  return extra.length === 0 && typeof owner === "string" && owner !== "" && owner.length <= 100 && status === "draft" && published === false
+  return extra.length === 0 && typeof owner === "string" && owner !== "" && owner.length <= 100 && typeof published === "boolean" && status === (published ? "published" : "draft")
     && typeof slug === "string" && SLUG.test(slug) && Number.isFinite(createdAt) && Number.isFinite(updatedAt) && parseRecipe(rest).ok
     && cardBytes(row) <= LIMITS.card;
 }

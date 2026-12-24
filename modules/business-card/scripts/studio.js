@@ -165,18 +165,6 @@
     var bytes = new Uint8Array(await (await blobOf(canvas)).arrayBuffer());
     return { png: globalThis.CardPdf.withPhys(onlyKnownChunks(bytes), 600), canvas: canvas };
   }
-  async function rgbOfPng(png) {
-    var bmp = await createImageBitmap(new Blob([png], { type: "image/png" }));
-    var c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
-    var g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
-    var px = g.getImageData(0, 0, c.width, c.height).data, rgb = new Uint8Array(c.width * c.height * 3);
-    for (var i = 0, j = 0; i < px.length; i += 4) { rgb[j++] = px[i]; rgb[j++] = px[i + 1]; rgb[j++] = px[i + 2]; }
-    return { width: c.width, height: c.height, rgb: rgb };
-  }
-  async function deflate(bytes) {
-    var stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate"));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
-  }
   function fileName(ext, back) {
     var addr = String(state.site.address || "card").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "card";
     var fr = /^fr/i.test(LANG);
@@ -194,15 +182,14 @@
     busy(true, els.download); say(t("studio.working"));
     try {
       var r = state.recipe, sides = r.print.sides === "both" ? ["front", "back"] : ["front"], pngs = [];
-      if (!window.CompressionStream && r.print.format === "pdf") throw new Error("nobrowser");
+      if (!globalThis.CardPdf.canMakePdf() && r.print.format === "pdf") throw new Error("nobrowser");
       for (var i = 0; i < sides.length; i++) pngs.push((await pngOf(r, sides[i])).png);
       var name;
       if (r.print.format === "png") {
         pngs.forEach(function (p, k) { download(p, fileName("png", k === 1), "image/png"); });
         name = fileName("png");
       } else {
-        var pages = []; for (var k = 0; k < pngs.length; k++) pages.push(await rgbOfPng(pngs[k]));
-        var pdf = await globalThis.CardPdf.build({ pages: pages, dpi: 600, trimMm: [85, 55], bleedMm: r.print.bleed ? 3 : 0, deflate: deflate });
+        var pdf = await globalThis.CardPdf.pdfFromPngs(pngs);
         name = fileName("pdf"); download(pdf, name, "application/pdf");
       }
       say(t("studio.downloaded", { name: name }));

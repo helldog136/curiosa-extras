@@ -25,7 +25,7 @@ export function world({ locale = "en", people = [...PEOPLE], permissions = manif
   const accounts = people;
   const base = fakeCtx({
     moduleId: "business-card", key: "business-card", basePath: "card", locale, messages: messages[locale], permissions,
-    site: SITE, siteUrl: "https://etoile-nord.example", topics: { "core.user": () => accounts }
+    site: SITE, siteUrl: "https://etoile-nord.example", topics: { "core.user": () => accounts }, logEvents: manifest.logEvents
   });
   base.instance.basePath = "card";
   base.instance.key = "business-card";
@@ -56,4 +56,16 @@ export async function openStudio(ctx, cardId) {
   const link = blocks.find((b) => b.type === "links")?.items?.[0]?.href;
   const m = /#t=([0-9a-f]{32})&c=([a-z0-9-]+)$/.exec(link ?? "");
   return m ? { token: m[1], cardId: m[2], link } : null;
+}
+
+/** The context of a visit to /m/business-card/file/<slug>: the core gives the last segment of the address in `ctx.params.slug`. */
+export const withSlug = (ctx, slug) => Object.create(ctx, { params: { value: Object.freeze({ slug }) } });
+
+/** GET /m/business-card/file/<slug> as a visitor with the address `ip`. */
+export const getFile = (w, slug, { ip = "203.0.113.7", ctx = w.base, method = "GET", query = "" } = {}) =>
+  def.routes["file/:slug"](new Request(w.url(`file/${slug}`, query), { method, headers: { "x-forwarded-for": ip } }), withSlug(ctx, slug));
+
+/** A response as comparable data: status, headers without Date, body text. */
+export async function shape(res) {
+  return { status: res.status, headers: [...res.headers].filter(([k]) => k !== "date").sort(([a], [b]) => (a < b ? -1 : 1)), body: Buffer.from(await res.arrayBuffer()).toString("latin1") };
 }
