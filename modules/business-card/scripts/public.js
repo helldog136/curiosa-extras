@@ -43,7 +43,12 @@
     button.disabled = false;
     button.removeAttribute("aria-busy");
   }
-  button.hidden = false;
-  button.addEventListener("click", onPdf);
-  root.setAttribute("data-ready", "1");
+  // The page is rendered by the site and then taken over by its own scripts: touch it only once that is done, or the site reports a mismatch in development.
+  function start() {
+    button.hidden = false;
+    button.addEventListener("click", onPdf);
+    root.setAttribute("data-ready", "1");
+  }
+  if (document.readyState === "complete") setTimeout(start, 300);
+  else addEventListener("load", function () { setTimeout(start, 300); });
 })();
