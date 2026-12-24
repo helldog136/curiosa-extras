@@ -49,7 +49,9 @@ export default {
     let emailed = false;
     if (changed && args.notify === true && o.mailOptIn) {
       const { email } = await B.emailOf(ctx, o);
-      emailed = (await M.statusChanged(ctx, o, args.status, email)).ok === true;
+      const r = await M.statusChanged(ctx, o, args.status, email);
+      emailed = r.ok === true;
+      if (r.reviewed) { o.reviewAskedAt = new Date().toISOString(); await D.saveOrder(ctx, o); }
     }
     return { id: o.id, status: o.status, emailed };
   },

@@ -43,7 +43,7 @@ const ROLLOUT = {
   "calendar-ical": ["1.2.1", { sources: "calendar.schedule.sources" }],
   "calendar-manual": ["1.5.0", { streams: "calendar.schedule.streams" }],
   "chat-overlay": ["1.1.1", { main: "obs.chat" }],
-  "commissions": ["1.2.2", { main: "community.commissions", packages: "community.commissions.packages" }],
+  "commissions": ["1.3.0", { main: "community.commissions", packages: "community.commissions.packages" }],
   "community-stats": ["1.5.2", { main: "networks.stats" }],
   "contact-form": ["1.1.1", { form: "community.contacts.form" }],
   "contacts": ["2.10.0", { main: "community.contacts" }],
@@ -88,7 +88,7 @@ const ROLLOUT = {
   "stream-story": ["2.17.2", { main: "calendar.story", styles: "calendar.story.styles" }],
   "supporters": ["1.5.2", { main: "community.supporters" }],
   "telegram": ["1.2.1", { main: "networks.accounts" }],
-  "testimonials": ["1.7.3", { main: "community.reviews", share: "community.reviews.share" }],
+  "testimonials": ["1.8.0", { main: "community.reviews", share: "community.reviews.share" }],
   "thanks-wall": ["1.6.2", { wall: "community.supporters.wall" }],
   "threads": ["1.2.1", { main: "networks.accounts" }],
   "ticker-overlay": ["1.3.0", { main: "obs.overlays.ticker" }],
@@ -276,6 +276,8 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     assert.ok(old, `${id} exists at ${BEFORE(id)}`);
     const { places, version, minCore: nowCore, ...rest } = now;
     if (id === "faq") rest.settings = rest.settings.map((f) => { if (!["votes", "fallback", "markup", "notify", "footerLink"].includes(f.key)) return f; const { rare, ...o } = f; return o; }); // 1.3.0 (T-048 C): five settings are folded under "More options" (rare)
+    if (id === "commissions") { rest.requires = rest.requires.filter((r) => r.service !== "testimonials.invite"); rest.settings = rest.settings.filter((x) => x.key !== "reviewAsk"); }   // 1.3.0: the optional review link in the delivery e-mail
+    if (id === "testimonials") delete rest.offers;   // 1.8.0: the read-only service `testimonials.invite`
     if (id === "planning") rest.settings = rest.settings.map((f) => { if (!["density", "showRelative", "showCovers"].includes(f.key)) return f; const { advanced, ...o } = f; return o; }); // 2.11.0 (T-048 C): three look settings are advanced
     if (id === "planning") delete rest.offers;   // 2.13.0: the read-only service `planning.next` (next stream, for Live status)
     if (id === "live-status") { rest.requires = rest.requires.filter((r) => r.service !== "planning.next"); rest.settings = rest.settings.filter((x) => x.key !== "announceNext"); }   // 1.7.0: the optional next-stream announcement

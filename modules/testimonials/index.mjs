@@ -142,6 +142,19 @@ const view = (r) => ({ id: r.id, name: r.name, text: r.text, rating: r.rating, s
 const expose = (ctx, key) => notFound(ctx.t(key));
 
 export default {
+  // SERVICE (read only): the address of the "Leave a review" page, for a module that invites its customers (Commissions). No review, no name, no e-mail is read or returned:
+  // only a path of this site, built here (never from what the caller sends), in the language asked for when this site offers it.
+  services: {
+    "testimonials.invite": {
+      async link(ctx, args) {
+        const b = ctx.instance.basePath;
+        if (b === null || b === undefined) return { ok: false };
+        const lang = typeof args?.lang === "string" ? args.lang : "";
+        const prefix = lang && lang !== ctx.defaultLocale && (ctx.locales ?? []).includes(lang) ? `/${lang}` : "";
+        return { ok: true, path: `${prefix}${b ? `/${b}` : ""}/laisser` };
+      },
+    },
+  },
   // ÉLÉMENT DE PAGE D'OVERLAY (cœur 0.5.0) : « Avis de la communauté », voir overlay.mjs. Seulement les avis publics ; lecture partagée entre tous les lecteurs ; aucun secret.
   overlayElements: {
     reviews: (ctx, request) => O.elementAddress(ctx, "reviews", request),

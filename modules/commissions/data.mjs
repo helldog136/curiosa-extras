@@ -60,13 +60,14 @@ export function normOrder(row) {
     tokenHash: isHash(d.tokenHash) ? d.tokenHash : "",
     lang: clean(d.lang, 8),
     queuedAt: isoOk(d.queuedAt) ?? "",
+    reviewAskedAt: isoOk(d.reviewAskedAt) ?? "",   // set only once the delivery e-mail with the review link was really sent: the guard "never twice"
   };
 }
 /** Ce qu'on range dans le stockage pour une commande. */
 export const orderData = (o) => ({
   nick: o.nick, email: o.email, mailOptIn: o.mailOptIn, contactId: o.contactId, formulaId: o.formulaId, formulaName: o.formulaName, want: o.want,
   inspiration: o.inspiration, status: o.status, history: o.history.slice(-LIMITS.history), privateNote: o.privateNote, clientNote: o.clientNote,
-  tokenHash: o.tokenHash, lang: o.lang, queuedAt: o.queuedAt || null,
+  tokenHash: o.tokenHash, lang: o.lang, queuedAt: o.queuedAt || null, reviewAskedAt: o.reviewAskedAt || null,
 });
 /** Date du dernier changement d'état (sinon de la réception). */
 export const lastChange = (o) => Date.parse(o.history[o.history.length - 1]?.at ?? "") || o.at.getTime();
