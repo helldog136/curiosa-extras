@@ -90,7 +90,7 @@
   ],
   "privacy": {
     "en": "A card keeps what its owner typed (name, role, a sentence), its layout and its pictures, and stays private until published. Publishing makes public, at /card/<address>, one picture with the name, role and sentence of that moment, and the site address; never an e-mail or a phone number. Unknown addresses are counted per visitor with a one-way fingerprint. To withdraw a card, switch off \"Published\" or delete it: the picture is erased; copies may stay 5 minutes.",
-    "fr": "Une carte garde ce que sa personne propriétaire écrit (nom, rôle, phrase), sa mise en page, ses images ; privée tant qu'elle n'est pas publiée. Publier rend public, à /card/<adresse>, une image avec le nom, le rôle et la phrase de ce moment, et l'adresse du site ; jamais d'e-mail ni de téléphone. Les adresses inconnues sont comptées par visiteur (empreinte à sens unique). Pour la retirer, éteignez « Publiée » ou supprimez-la : l'image est effacée ; des copies peuvent rester 5 minutes."
+    "fr": "Une carte garde ce que sa personne propriétaire écrit (nom, rôle, phrase), sa mise en page, ses images ; privée tant qu'elle n'est pas publiée. Publier rend public, à /card/<adresse>, une image avec le nom, le rôle et la phrase de ce moment, et l'adresse du site ; jamais d'e-mail ni de téléphone. Les adresses inconnues sont comptées par personne qui visite (empreinte à sens unique). Pour la retirer, éteignez « Publiée » ou supprimez-la : l'image est effacée ; des copies peuvent rester 5 minutes."
   },
   "settings": [],
   "logEvents": [
