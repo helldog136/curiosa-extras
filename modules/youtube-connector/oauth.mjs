@@ -78,7 +78,7 @@ function serial(ctx, fn) {
 // ── Stockage : un document par collection (jetons, code en attente, dernière issue) ──────────────────────────────────
 async function sync(ctx, st) {
   let gen;
-  try { gen = typeof ctx.api.store.generation === "function" ? await ctx.api.store.generation() : 0; } catch { gen = 0; }
+  try { gen = await ctx.api.store.generation(); } catch { gen = 0; }
   if (st.gen !== gen) { st.docs = {}; st.gen = gen; }   // les données ont été remplacées de l'extérieur (restauration…)
 }
 async function load(ctx, name) {

@@ -1,4 +1,4 @@
-// Mollie payments (EXPERIMENTAL prototype): the setup page. ONE card says where the payment stands (Configured, Degraded or Not configured) with ONE "Edit" button that opens the form
+// Mollie payments: the setup page. ONE card says where the payment stands (Configured, Degraded or Not configured) with ONE "Edit" button that opens the form
 // in a window; no key is ever shown. Only people with the right to change the payment settings see it (the Administration role by default); everyone else sees who can help.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const S = await import(`./service.mjs${v}`);

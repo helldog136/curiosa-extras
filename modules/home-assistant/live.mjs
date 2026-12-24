@@ -30,7 +30,6 @@ function within(p, ms, fallback) {
 /** Une source : { state: "none" | "unknown" | "live" | "off" }. `none` : aucun module n'offre le service ; `unknown` : pas de réponse, erreur ou « je ne sais pas ». */
 async function ask(ctx, service, method, args, read) {
   try {
-    if (typeof ctx.api.services?.callAll !== "function") return { state: "none" };
     const answers = await within(ctx.api.services.callAll(service, method, args), timing.callMs, null);
     if (!Array.isArray(answers)) return { state: "unknown" };
     if (answers.length === 0) return { state: "none" };

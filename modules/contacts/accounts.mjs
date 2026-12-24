@@ -50,7 +50,6 @@ export function cleanAccounts(raw) {
  * `complete`: the list is not cut (shorter than the limit), so an account missing from it really is gone.
  */
 export async function readAccounts(ctx) {
-  if (typeof ctx.api?.topics?.collect !== "function") return { state: "unsupported", accounts: [], complete: false };
   let raw;
   try { raw = await D.within(ctx.api.topics.collect(TOPIC, { limit: LIMIT }), READ_MS, "core.user"); } catch { return { state: "error", accounts: [], complete: false }; }
   const accounts = cleanAccounts(raw);

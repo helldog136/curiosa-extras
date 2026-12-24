@@ -5,7 +5,7 @@
     "en": "Alerts overlay (OBS)",
     "fr": "Overlay alertes (OBS)"
   },
-  "version": "1.24.2",
+  "version": "1.25.0",
   "adminMenu": "Réseaux.Twitch",
   "adminMenuOrder": 50,
   "minCore": "0.63.0",
@@ -1869,6 +1869,12 @@
             "type": "string",
             "maxLength": 80,
             "description": "Only with type redeem: one channel point reward, by its Twitch id or the exact title of a reward that already has a reaction here (from reaction_get of redeem, or twitch_events_rewards of Twitch activity). Without it: all the other rewards."
+          },
+          "audioDelaySeconds": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "Seconds the sound waits after the alert appears (0 = at once). The voice is not delayed."
           }
         }
       },
@@ -2505,6 +2511,21 @@
         },
         {
           "key": "lines"
+        }
+      ]
+    },
+    {
+      "key": "reaction.copied",
+      "label": {
+        "en": "Reaction copied from {from} to {to}",
+        "fr": "Réaction copiée de {from} vers {to}"
+      },
+      "fields": [
+        {
+          "key": "from"
+        },
+        {
+          "key": "to"
         }
       ]
     }

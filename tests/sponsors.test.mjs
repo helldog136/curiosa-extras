@@ -58,11 +58,11 @@ test("manifeste : contenu avec codes, liens /go, sujets fournis/consommés cohé
   assert.equal(manifestJson.content.allowGoLinks, true);
   assert.ok(manifestJson.content.features.includes("code") && manifestJson.content.features.includes("url"));
   assert.deepEqual(manifestJson.provides.map((p) => p.topic).sort(), Object.keys(def.exports).sort());
-  assert.deepEqual(manifestJson.permissions.sort(), ["pages", "slots", "topics"]);
+  assert.deepEqual([...manifestJson.permissions].sort(), ["admin", "mcp", "pages", "slots", "storage", "topics"]);
   const ref = manifestJson.content.fieldSchema.find((f) => f.key === "partner");
   assert.equal(ref.type, "ref");
   assert.ok(manifestJson.consumes.some((c) => c.topic === ref.topic), "le champ ref pointe un sujet consommé");
-  assert.ok(!def.sections && !def.mcp && !def.routes && !def.overlay);
+  assert.ok(!def.sections && !def.routes && !def.overlay);
 });
 
 test("manifeste : les champs consommés couvrent ce que le code lit du partenaire (id, logo)", () => {
@@ -184,6 +184,7 @@ test("sponsor.card : une URL de lien dangereuse n'est pas relayée aux overlays"
 test("sponsor.card (1.3.0) : `partner` porte l'id de la fiche liée, absent sans lien ; les autres champs ne changent pas", async () => {
   const ctx = ctxFor("en", { key: "sponsors" });
   ctx.api = {
+    ...ctx.api,
     siteUrl: "https://site.example.org",
     entries: { list: async () => [entry({ id: "e1", fields: { partner: "p-etoile" } }), entry({ id: "e2", path: "/sponsors/lune", fields: {} }), entry({ id: "e3", path: "/sponsors/x", fields: { partner: 42 } })] },
     topics: { collect: async () => [] },
@@ -192,5 +193,5 @@ test("sponsor.card (1.3.0) : `partner` porte l'id de la fiche liée, absent sans
   assert.equal(out[0].partner, "p-etoile");
   assert.ok(!("partner" in out[1]), "no key at all without a link");
   assert.equal(out[2].partner, undefined, "a value that is not a string is never passed on");
-    assert.equal(manifestJson.version, "1.3.0");
+    assert.equal(manifestJson.version, "1.4.0");
 });

@@ -19,6 +19,16 @@ Vous faites de l'illustration, des modèles pour VTubers, des bijoux ou autre ch
 5. Si vous avez le module Contacts, vous pouvez cocher « créer aussi sa fiche dans Contacts » en acceptant. L'adresse e-mail est alors gardée dans Contacts et n'est plus dans la commande.
 6. Vous pouvez **télécharger la liste** (fichier CSV lisible dans un tableur).
 
+## Demander un avis à la livraison (version 1.3.0)
+
+Réglage **« Demander un avis à la livraison »** (sous « Plus d'options », **coupé par défaut**). Activé, l'e-mail que reçoit la personne quand sa commande passe à « Livrée » contient en plus **une phrase et le lien « Laisser un avis »** du module **Avis** (module `testimonials`, facultatif).
+
+- **Un seul message, un seul lien** : c'est le même e-mail d'état, pas un second message. Il faut déjà que la personne ait coché « me prévenir » et que vous ayez coché « la prévenir » en changeant l'état ; la limite d'e-mails par adresse et par jour s'applique comme avant. Sans accord, sans adresse valide ou sans e-mails réglés sur le site : rien n'est envoyé.
+- **Jamais deux fois** : une fois l'e-mail envoyé avec le lien, la fiche de la commande affiche « Avis · Demandé le … » ; repasser la commande de « En cours » à « Livrée » n'envoie plus le lien. Si l'envoi échoue, rien n'est noté et un nouvel essai reste possible.
+- **Sans le module Avis** (ou s'il n'a pas de page) : l'e-mail d'état part comme avant, sans lien. Tant que le réglage est activé et que le module manque, la page propose de l'installer.
+- Même règle pour l'outil de l'assistant IA qui change l'état. Aucune adresse ni aucun texte de demande dans les retours ni dans les journaux.
+- Développeurs : service facultatif `testimonials.invite` (méthode `link`), champ `reviewAskedAt` de la commande, `mailer.statusChanged` rend `reviewed: true` seulement si l'e-mail avec le lien est parti.
+
 ## Vie privée
 
 - L'adresse e-mail et les notes privées ne sont visibles que par l'équipe (et seulement par les personnes qui ont le droit « voir les adresses e-mail »).

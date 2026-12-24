@@ -57,7 +57,7 @@ export async function add(ctx, { name, kind, url }) {
   if (taken(await list(ctx), n)) return { code: "dup" };
   const clean0 = String(url ?? "").trim().replace(/\?.*$/, "");
   if (!urlRe[kind].test(clean0)) return { code: "file" };
-  const claim = typeof ctx.api.files?.claim === "function" ? await ctx.api.files.claim(clean0) : { ok: false };
+  const claim = await ctx.api.files.claim(clean0);
   if (!claim.ok) return { code: "file" };
   const id = newId();
   await ctx.api.store.add(COLLECTION, { id, name: n, kind, url: clean0 });
@@ -194,7 +194,6 @@ export function readVars(raw) {
  */
 async function withPlaced(ctx, alert, visual, input, now) {
   try {
-    if (!cp.available(ctx)) return alert;
     const decl = cp.readPlace({ place: input.place, label: input.label, files: [visual.url, ...(Array.isArray(input.files) ? input.files : [])], variables: input.variables, phrase: input.text });
     if (!decl) return alert;
     if (Array.isArray(input.variables)) {

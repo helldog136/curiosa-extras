@@ -6,7 +6,7 @@ const R = await import(`./render.mjs${V}`);
 const { ZONES, zoneOptions, PREVIEW } = await import(`./zones.mjs${V}`);
 
 /** Le droit est vérifié par le cœur avant chaque action ; ici on ne fait que cacher les boutons qu'on n'a pas le droit d'utiliser. */
-const may = (ctx, right) => typeof ctx.can !== "function" || ctx.can(right);
+const may = (ctx, right) => ctx.can(right);
 
 /** Fuseau proposé par défaut : « autre fuseau » du réglage s'il est valide, sinon le choix du réglage, sinon Paris (mêmes règles d’heure d’été que la Belgique). */
 export function defaultZone(ctx) {

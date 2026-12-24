@@ -63,22 +63,27 @@ export function workshopPreviewHtml(ctx, d) {
 // ── The workshop ──────────────────────────────────────────────────────────────────────────────────────────────
 const namesOf = async (ctx) => new Map(((await host.pairingList(ctx))?.items ?? []).map((p) => [p.id, L.clean(p.peerName || p.host, L.LIMITS.name)]));
 const ORDER = { pending: 0, change_requested: 1, refused: 2, validated: 3, withdrawn: 4 };
-/** The section « Designs » of the main page (right network.orders): nothing until a shop has sent a design. */
-export async function workshopSection(ctx) {
+/** The tab of the module's page where this table lives (the Atelier tab, supplieradmin.mjs): the design's page leads back to it. */
+export const TAB = "workshop", BACK = `?tab=${TAB}`;
+/**
+ * The table « Designs to validate » of the Atelier tab (right network.orders; T-088 T4-3, R30: its own table, with its own columns): the designs the other shops sent
+ * to this workshop. Nothing until a shop is paired (`paired`) or has sent a design (R35). `names` is given when the caller read them already.
+ */
+export async function workshopSection(ctx, names, paired) {
   if (!can(ctx, RIGHT)) return [];
   const list = (await ND.listDesigns(ctx)).filter((d) => d.role === "workshop").sort((a, b) => (ORDER[a.state] ?? 9) - (ORDER[b.state] ?? 9) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
-  if (!list.length) return [];
-  const names = await namesOf(ctx);
-  return [{ type: "heading", text: ctx.t("designsTitle") }, {
-    type: "table", touch: true, columns: [ctx.t("designColProduct"), ctx.t("netColShop"), ctx.t("designColVersion"), ctx.t("netColState")], searchable: true, filters: [{ column: 3 }], truncate: [0], pageSize: 50,
+  if (!list.length && paired !== true) return [];
+  const shops = names ?? await namesOf(ctx);
+  return [{ type: "heading", text: ctx.t("designsTitle"), tab: TAB }, {
+    type: "table", touch: true, tab: TAB, empty: ctx.t("designsEmpty"), columns: [ctx.t("designColProduct"), ctx.t("netColShop"), ctx.t("designColVersion"), ctx.t("netColState")], searchable: true, filters: [{ column: 3 }], truncate: [0], pageSize: 50,
     rowIds: list.map((d) => d._row),
-    rows: list.map((d) => { const what = L.clean(d.title, L.LIMITS.title); return [{ text: what, title: what }, names.get(d.pairingId) ?? "", String(d.version), { text: ctx.t(`designWState_${d.state}`), badge: WORKSHOP_TONE[d.state] ?? "neutral" }]; }),
+    rows: list.map((d) => { const what = L.clean(d.title, L.LIMITS.title); return [{ text: what, title: what }, shops.get(d.pairingId) ?? "", String(d.version), { text: ctx.t(`designWState_${d.state}`), badge: WORKSHOP_TONE[d.state] ?? "neutral" }]; }),
     rowActions: [{ label: ctx.t("open"), href: "?design={id}" }],
   }];
 }
 /** `?design=<row>`: a design sent to this workshop, a page of its own; `answer` = "change" | "refuse" opens its window. */
 export async function workshopPage(ctx, rowId, answer = "") {
-  const back = { type: "links", touch: true, items: [{ label: ctx.t("back"), href: "?" }] };
+  const back = { type: "links", touch: true, items: [{ label: ctx.t("back"), href: BACK }] };
   if (!can(ctx, RIGHT)) return [{ type: "banner", tone: "warning", text: ctx.t("noRightOrders") }, back];
   const d = await ND.byRow(ctx, rowId);
   if (d?.role !== "workshop") return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }, back];

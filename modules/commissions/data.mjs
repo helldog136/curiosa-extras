@@ -60,13 +60,14 @@ export function normOrder(row) {
     tokenHash: isHash(d.tokenHash) ? d.tokenHash : "",
     lang: clean(d.lang, 8),
     queuedAt: isoOk(d.queuedAt) ?? "",
+    reviewAskedAt: isoOk(d.reviewAskedAt) ?? "",   // set only once the delivery e-mail with the review link was really sent: the guard "never twice"
   };
 }
 /** Ce qu'on range dans le stockage pour une commande. */
 export const orderData = (o) => ({
   nick: o.nick, email: o.email, mailOptIn: o.mailOptIn, contactId: o.contactId, formulaId: o.formulaId, formulaName: o.formulaName, want: o.want,
   inspiration: o.inspiration, status: o.status, history: o.history.slice(-LIMITS.history), privateNote: o.privateNote, clientNote: o.clientNote,
-  tokenHash: o.tokenHash, lang: o.lang, queuedAt: o.queuedAt || null,
+  tokenHash: o.tokenHash, lang: o.lang, queuedAt: o.queuedAt || null, reviewAskedAt: o.reviewAskedAt || null,
 });
 /** Date du dernier changement d'état (sinon de la réception). */
 export const lastChange = (o) => Date.parse(o.history[o.history.length - 1]?.at ?? "") || o.at.getTime();
@@ -96,9 +97,7 @@ export async function findByToken(ctx, token) {
   if (!isToken(token)) return null;
   try {
     const hash = hashToken(token);
-    let row = null;
-    if (typeof ctx.api.store.getByKey === "function") row = await ctx.api.store.getByKey(ORDERS, tokenKey(hash));
-    else row = (await ctx.api.store.list(ORDERS, { limit: LIMITS.orders })).find((r) => sameHash(r?.data?.tokenHash, hash)) ?? null;
+    const row = await ctx.api.store.getByKey(ORDERS, tokenKey(hash));
     if (!row) return null;
     const order = normOrder(row);
     return sameHash(order.tokenHash, hash) ? order : null;
@@ -112,7 +111,7 @@ export function bust(ctx) { cache.delete(ctx.instance.key); }
 export async function stats(ctx, { now = Date.now() } = {}) {
   const hit = cache.get(ctx.instance.key);
   let generation = 0;
-  try { generation = typeof ctx.api.store.generation === "function" ? Number(await ctx.api.store.generation()) || 0 : 0; } catch { generation = 0; }   // une restauration de sauvegarde change ce nombre : on relit
+  try { generation = Number(await ctx.api.store.generation()) || 0; } catch { generation = 0; }   // une restauration de sauvegarde change ce nombre : on relit
   if (hit && hit.generation === generation && now - hit.at < TTL) return hit.value;
   const orders = await listOrders(ctx);
   const byStatus = Object.fromEntries(STATUSES.map((s) => [s, 0]));

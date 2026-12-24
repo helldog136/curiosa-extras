@@ -76,7 +76,7 @@ const extCache = new Map(); // clé d'instance + langue → { at, data }
 const MAX_CACHES = 200;
 
 async function generation(ctx) {
-  try { return typeof ctx.api.store.generation === "function" ? await ctx.api.store.generation() : 0; } catch { return 0; }
+  try { return await ctx.api.store.generation(); } catch { return 0; }
 }
 
 /** Efface la mémoire de l'instance : à appeler après toute écriture. */

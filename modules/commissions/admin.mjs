@@ -8,7 +8,7 @@ const B = await import(`./book.mjs${v}`);
 const M = await import(`./mailer.mjs${v}`);
 const { STATUSES, ACTIVE, FINISHED, MODES, NEXT, LIMITS, clean, idOk, dayOk, newToken, hashToken, tokenKey, pathPrefix, fmtDay } = L;
 
-const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
+const can = (ctx, right) => ctx.can(right) === true;
 const one = (x) => (typeof x === "string" ? x : Array.isArray(x) ? String(x[0] ?? "") : "");
 const day = (d) => d.toISOString().slice(0, 10);
 const stamp = (d) => `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 16)}`;
@@ -29,6 +29,10 @@ export async function adminPanel(ctx, { query } = {}) {
   return blocks;
 }
 
+async function hasReviewProvider(ctx) {
+  try { const l = await ctx.api.services.providers("testimonials.invite"); return Array.isArray(l) && l.length > 0; } catch { return false; }
+}
+
 async function overview(ctx, q, manage) {
   const [queue, st] = await Promise.all([D.readQueue(ctx), D.stats(ctx)]);
   const ps = D.publicState(queue, st);
@@ -39,6 +43,8 @@ async function overview(ctx, q, manage) {
   const free = ps.free === null ? "" : ctx.t("slotsFree", { free: ps.free, slots: queue.slots });
   blocks.push(ps.state === "open" ? { type: "markdown", text: ctx.t("seen_open", { free }) } : { type: "banner", tone: "warning", text: ctx.t(`seen_${ps.state}`, { free }) });
   if (queue.reopenOn && ps.state !== "open" && queue.reopenOn < day(new Date())) blocks.push({ type: "banner", tone: "warning", text: ctx.t("reopenPassed", { date: fmtDay(ctx.locale, queue.reopenOn) }) });
+  // Review request on: said only while the Testimonials module is missing (nothing when it is there).
+  if (manage && ctx.setting("reviewAsk") === true && !(await hasReviewProvider(ctx))) blocks.push({ type: "suggestInstall", service: "testimonials.invite", reason: ctx.t("reviewSuggest") });
   if (manage) {
     blocks.push({
       type: "adminForm", action: "saveQueue", title: ctx.t("queueFormTitle"), submitLabel: ctx.t("save"),
@@ -98,6 +104,7 @@ async function detail(ctx, id, manage) {
   }
   rows.push([ctx.t("fContact"), card.state === "found" ? ctx.t("contactYes") : o.contactId ? ctx.t("contactLost") : ctx.t("contactNo")]);
   rows.push([ctx.t("fMailOpt"), ctx.t(o.mailOptIn ? "yes" : "no")], [ctx.t("dWant"), o.want || "—"], [ctx.t("dInspiration"), o.inspiration || "—"]);
+  if (o.reviewAskedAt) rows.push([ctx.t("dReview"), ctx.t("reviewAsked", { date: stamp(new Date(o.reviewAskedAt)) })]);   // only once sent
   blocks.push({ type: "table", columns: [ctx.t("colDetail"), ctx.t("colValue")], rows });
   const links = [];
   if (o.inspiration) links.push({ label: ctx.t("openInspiration"), href: o.inspiration });
@@ -211,6 +218,7 @@ async function setStatus(ctx, values) {
     const { email } = await B.emailOf(ctx, o);
     const r = await M.statusChanged(ctx, o, status, email);
     said.push(ctx.t(r.ok ? "okMailSent" : r.reason === "rate_limited" ? "errMailLimit" : "errMailFailed"));
+    if (r.reviewed) { o.reviewAskedAt = new Date().toISOString(); await D.saveOrder(ctx, o); said.push(ctx.t("okReviewAsked")); }
   }
   if (changed && ACTIVE.includes(status)) {
     const [queue, st] = await Promise.all([D.readQueue(ctx), D.stats(ctx)]);

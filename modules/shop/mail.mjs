@@ -1,4 +1,4 @@
-// Shop (EXPERIMENTAL prototype): order e-mails and their queue (decisions D11 and D17).
+// Shop: order e-mails and their queue (decisions D11 and D17).
 //
 // The order is always saved FIRST; an e-mail is only ever a consequence. Every e-mail is first written into an outbox and sent from there:
 //  - one e-mail per event and order at most (the outbox is keyed by "<kind>:<order>", so replaying an event never writes a second one);

@@ -23,7 +23,7 @@ export function within(p, ms, fallback) {
  * Les jaquettes viennent du module « Jaquettes de jeux » (service `game.cover`, besoin facultatif). À défaut du module, ou quand il n'a pas (encore) de clé, on retombe sur l'ancienne
  * interface du cœur (`ctx.api.rawg`, permission `rawg`, cale à retirer en 0.3.0) : un site dont le cœur garde encore la clé ne perd aucune jaquette entre deux mises à jour.
  */
-const viaModule = (ctx, method, args) => Promise.resolve().then(() => ctx.api?.services?.call?.("game.cover", method, args)).then((r) => r ?? null, () => null);
+const viaModule = (ctx, method, args) => Promise.resolve().then(() => ctx.api.services.call("game.cover", method, args)).then((r) => r ?? null, () => null);
 /** L'adresse du site (pour reconnaître une image gardée par lui) ; "" si inconnue. */
 const siteOf = (ctx) => String(ctx.api?.siteUrl ?? "");
 /** Une clé RAWG est-elle réglée sur le site ? Ne lève jamais. */
@@ -37,9 +37,7 @@ async function coverRaw(ctx, name) {
   const m = await viaModule(ctx, "cover", { title: name });
   if (m?.ok && m.value && typeof m.value === "object" && m.value.status !== "no-key") return m.value;
   if (m && !m.ok && m.reason === "failed") return { status: "unreachable", url: null };   // le module est en panne : il garde la clé, pas de repli
-  const svc = ctx.api?.rawg;
-  if (!svc || typeof svc.cover !== "function") return { status: "no-key", url: null };
-  return svc.cover(name);
+  return ctx.api.rawg.cover(name);
 }
 
 /**
@@ -92,7 +90,7 @@ const remember = (map, k, val, max) => { map.delete(k); map.set(k, val); while (
 
 /** Le planning : les streams des agendas installés (sujet `planning.slot`). Un agenda muet est une source « en panne », pas une erreur. */
 async function readCalendar(ctx, { zone, now }) {
-  const label = String(ctx.t?.("src_calendar") ?? "") || "Planning";
+  const label = String(ctx.t("src_calendar") ?? "") || "Planning";
   const source = { ...CALENDAR, label };
   const FAILED = Symbol("failed");
   const read = Promise.resolve().then(() => ctx.api.topics.collect("planning.slot", { limit: 100, from: new Date(now - 6 * HOUR), to: new Date(now + HORIZON) }));
@@ -133,7 +131,7 @@ export async function loadEvents(ctx, { zone = "", now = Date.now(), force = fal
   const locale = ctx.locale === "en" ? "en" : "fr";
   const work = Promise.resolve().then(async () => {
     let providers = [];
-    try { providers = await within(Promise.resolve().then(() => (typeof ctx.api.services?.providers === "function" ? ctx.api.services.providers(E.SERVICE) : [])), timing.providersMs, []); } catch { providers = []; }
+    try { providers = await within(Promise.resolve().then(() => ctx.api.services.providers(E.SERVICE)), timing.providersMs, []); } catch { providers = []; }
     providers = (Array.isArray(providers) ? providers : []).filter((p) => p && typeof p.id === "string").slice(0, E.LIMITS.sources);
     const answers = await Promise.all([readCalendar(ctx, { zone, now }), ...providers.map((p) => readProvider(ctx, p, { zone, now, locale }))]);
     const events = E.aggregate(answers.map((a) => a.events), now);
@@ -147,7 +145,7 @@ export async function loadEvents(ctx, { zone = "", now = Date.now(), force = fal
     sources.sort((a, b) => E.sourceRank(a.kind) - E.sourceRank(b.kind) || a.label.localeCompare(b.label));
     return { events, sources, at: now, zone };
   });
-  const bounded = within(work, timing.eventsMs, null).then((value) => value ?? { events: [], sources: [{ kind: "calendar", label: String(ctx.t?.("src_calendar") ?? "") || "Planning", state: "down", message: "", note: "", count: 0 }], at: now, zone, late: true });
+  const bounded = within(work, timing.eventsMs, null).then((value) => value ?? { events: [], sources: [{ kind: "calendar", label: String(ctx.t("src_calendar") ?? "") || "Planning", state: "down", message: "", note: "", count: 0 }], at: now, zone, late: true });
   state.inflight.set(k, bounded);
   try {
     const value = await bounded;

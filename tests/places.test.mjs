@@ -27,7 +27,7 @@ const vocab = P ? P.mergeVocabulary(P.BUILTIN_VOCABULARY, P.sanitizeVocabulary(v
 
 /** The Twitch cluster (1.96.0): version after migration, and the sections each one declares (id → place). */
 const TWITCH = {
-  "alerts-overlay": ["1.24.2", { events: "live.alerts.events", rules: "live.alerts.rules", voice: "live.alerts.voice", media: "live.chat.media", rewards: "live.rewards" }],
+  "alerts-overlay": ["1.25.0", { events: "live.alerts.events", rules: "live.alerts.rules", voice: "live.alerts.voice", media: "live.chat.media", rewards: "live.rewards" }],
   "curiosa": ["1.0.0", { main: "networks.accounts" }],
   "twitch-bot": ["1.30.0", { commands: "live.chat.commands", timers: "live.chat.timers", rewards: "live.rewards" }],
   "home-assistant": ["1.6.2", { main: "live.rewards.home" }],
@@ -43,7 +43,7 @@ const ROLLOUT = {
   "calendar-ical": ["1.2.1", { sources: "calendar.schedule.sources" }],
   "calendar-manual": ["1.5.0", { streams: "calendar.schedule.streams" }],
   "chat-overlay": ["1.1.1", { main: "obs.chat" }],
-  "commissions": ["1.2.2", { main: "community.commissions", packages: "community.commissions.packages" }],
+  "commissions": ["1.3.0", { main: "community.commissions", packages: "community.commissions.packages" }],
   "community-stats": ["1.5.2", { main: "networks.stats" }],
   "contact-form": ["1.1.1", { form: "community.contacts.form" }],
   "contacts": ["2.10.0", { main: "community.contacts" }],
@@ -67,28 +67,28 @@ const ROLLOUT = {
   "kick": ["1.2.1", { main: "networks.accounts" }],
   "kofi": ["1.2.1", { main: "networks.accounts" }],
   "legal-pages": ["1.2.2", { legal: "site.general.privacy" }],
-  "live-status": ["1.6.1", { main: "live.golive" }],
+  "live-status": ["1.7.0", { main: "live.golive" }],
   "map": ["1.4.2", { main: "content.map", types: "content.map.types" }],
   "mastodon": ["1.3.1", { main: "networks.accounts", stats: "networks.stats" }],
   "maze-overlay": ["1.3.1", { look: "obs.overlays.maze", motion: "obs.overlays.maze" }],
-  "partnerships": ["2.8.2", { main: "community.partners" }],
+  "partnerships": ["2.9.0", { main: "community.partners" }],
   "patreon": ["1.2.1", { main: "networks.accounts" }],
   "pinterest": ["1.2.1", { main: "networks.accounts" }],
-  "planning": ["2.12.2", { main: "calendar.schedule", look: "calendar.schedule.look" }],
+  "planning": ["2.13.0", { main: "calendar.schedule", look: "calendar.schedule.look" }],
   "platform-links": ["1.3.2", { main: "networks.accounts.other" }],
   "polls": ["1.10.2", { polls: "live.participation.polls", screen: "live.participation.polls" }],
   "press-kit": ["1.2.0", { main: "content.press-kit" }],
   "reddit": ["1.3.1", { main: "networks.accounts", stats: "networks.stats" }],
   "snapchat": ["1.2.1", { main: "networks.accounts" }],
   "soundcloud": ["1.2.1", { main: "networks.accounts" }],
-  "sponsor-ticker": ["1.9.1", { main: "obs.overlays.sponsors", frequency: "obs.overlays.sponsors" }],
-  "sponsors": ["1.3.0", { sponsors: "community.partners.sponsors" }],
+  "sponsor-ticker": ["1.10.0", { main: "obs.overlays.sponsors", frequency: "obs.overlays.sponsors" }],
+  "sponsors": ["1.4.0", { sponsors: "community.partners.sponsors" }],
   "spotify": ["1.2.0", { main: "networks.accounts" }],
   "steam": ["1.2.1", { main: "networks.accounts" }],
   "stream-story": ["2.17.2", { main: "calendar.story", styles: "calendar.story.styles" }],
   "supporters": ["1.5.2", { main: "community.supporters" }],
   "telegram": ["1.2.1", { main: "networks.accounts" }],
-  "testimonials": ["1.7.3", { main: "community.reviews", share: "community.reviews.share" }],
+  "testimonials": ["1.8.0", { main: "community.reviews", share: "community.reviews.share" }],
   "thanks-wall": ["1.6.2", { wall: "community.supporters.wall" }],
   "threads": ["1.2.1", { main: "networks.accounts" }],
   "ticker-overlay": ["1.3.0", { main: "obs.overlays.ticker" }],
@@ -106,7 +106,7 @@ const MIGRATED = { ...TWITCH, ...ROLLOUT };
 /** T-095: modules that offer admin buttons to assistants (assistantActions) need the core of the bridge (0.63.0). */
 const BRIDGE_CORE = { "chat-overlay": "0.63.0", "calendar-manual": "0.63.0" };
 /** T-095 (C-451-1): modules whose assistant tools gained a `right` need core 0.63.0, the core that holds a new right until the owner agrees. */
-const RIGHTS_CORE = new Set(["alerts-overlay", "audience", "commissions", "community-stats", "contacts", "content-planner", "countdown", "daily-game", "directory", "events", "faq", "gallery", "game-covers", "game-suggestions", "home-assistant", "idea-box", "legal-pages", "map", "mascot", "partnerships", "planning", "platform-links", "polls", "stream-goals", "stream-story", "supporters", "testimonials", "thanks-wall", "twitch-bot", "twitch-channel", "twitch-connector", "twitch-raid", "videos", "youtube-live-actions"]);
+const RIGHTS_CORE = new Set(["sponsors", "alerts-overlay", "audience", "commissions", "community-stats", "contacts", "content-planner", "countdown", "daily-game", "directory", "events", "faq", "gallery", "game-covers", "game-suggestions", "home-assistant", "idea-box", "legal-pages", "map", "mascot", "partnerships", "planning", "platform-links", "polls", "stream-goals", "stream-story", "supporters", "testimonials", "thanks-wall", "twitch-bot", "twitch-channel", "twitch-connector", "twitch-raid", "videos", "youtube-live-actions"]);
 const LIVE_SEARCH_CORE = { faq: "0.6.0", "content-planner": "0.6.0", videos: "0.38.0", directory: "0.38.0", supporters: "0.38.0", "thanks-wall": "0.38.0", testimonials: "0.38.0", map: "0.38.0", commissions: "0.6.0" /* not a search: its state is a `segmented` field (F-SET-001) */ };
 const RESTRUCTURED = new Set(["twitch-connector", "twitch-channel", "youtube-connector", "youtube-live-actions", "discord-announcer", "game-covers", "supporters", "thanks-wall"]);
 /** Modules created after the migration: nothing to compare with in the older releases (the real-manifests upgrade test skips them): the discord connector, the Curiosa network and the on-screen chat. */
@@ -276,12 +276,22 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     assert.ok(old, `${id} exists at ${BEFORE(id)}`);
     const { places, version, minCore: nowCore, ...rest } = now;
     if (id === "faq") rest.settings = rest.settings.map((f) => { if (!["votes", "fallback", "markup", "notify", "footerLink"].includes(f.key)) return f; const { rare, ...o } = f; return o; }); // 1.3.0 (T-048 C): five settings are folded under "More options" (rare)
+    if (id === "commissions") { rest.requires = rest.requires.filter((r) => r.service !== "testimonials.invite"); rest.settings = rest.settings.filter((x) => x.key !== "reviewAsk"); }   // 1.3.0: the optional review link in the delivery e-mail
+    if (id === "testimonials") delete rest.offers;   // 1.8.0: the read-only service `testimonials.invite`
     if (id === "planning") rest.settings = rest.settings.map((f) => { if (!["density", "showRelative", "showCovers"].includes(f.key)) return f; const { advanced, ...o } = f; return o; }); // 2.11.0 (T-048 C): three look settings are advanced
+    if (id === "planning") delete rest.offers;   // 2.13.0: the read-only service `planning.next` (next stream, for Live status)
+    if (id === "live-status") { rest.requires = rest.requires.filter((r) => r.service !== "planning.next"); rest.settings = rest.settings.filter((x) => x.key !== "announceNext"); }   // 1.7.0: the optional next-stream announcement
     if (id === "planning") { rest.requires = rest.requires.filter((r) => r.service !== "discord.api"); rest.settings = rest.settings.filter((s) => !s.key.startsWith("discord")); }   // 2.10.0: the optional Discord connector
     const { version: oldVersion, minCore: oldCore, ...oldRest } = old;
     assert.ok(nowCore === oldCore || nowCore === "0.36.0" || (id === "contacts" && nowCore === "0.38.0") || LIVE_SEARCH_CORE[id] === nowCore || BRIDGE_CORE[id] === nowCore || (RIGHTS_CORE.has(id) && nowCore === "0.63.0") || (id === "sponsor-ticker" && nowCore === "0.57.0"), `${id}: minCore only moves for the connection block (0.36.0), the live search (0.6.0) or the rights of the assistant tools (0.63.0)`);
     // (1.20.0) alerts-overlay adds two animated elements AFTER the ones it had: those are compared, the new ones are checked in tests/alerts-gauges.test.mjs
     if (id === "alerts-overlay" && rest.overlayElements.length > oldRest.overlayElements.length) rest.overlayElements = rest.overlayElements.slice(0, oldRest.overlayElements.length);
+    // (1.26.0) alerts-overlay adds journal events AFTER the ones it had ("reaction.copied", copying a reaction onto a reward): those are compared, the new ones are checked here
+    if (id === "alerts-overlay" && rest.logEvents.length > oldRest.logEvents.length) {
+      const added = rest.logEvents.slice(oldRest.logEvents.length).map((e) => e.key);
+      assert.deepEqual(added, ["reaction.copied"], "only the copy line is new");
+      rest.logEvents = rest.logEvents.slice(0, oldRest.logEvents.length);
+    }
     if (RESTRUCTURED.has(id)) { assert.equal(now.adminMenu, old.adminMenu, id); continue; }
     if (id === "home-assistant") rest.consumes = rest.consumes.filter((c) => c.topic !== "home.info"); // 1.5.0: the optional topic of the information provided by other modules
     if (id === "sponsor-ticker") delete rest.provides; // 1.6.0: it tells the sponsor on screen to Home Assistant (topic home.info)
@@ -296,10 +306,14 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     if (id === "contacts") { delete rest.consumes; rest.permissions = rest.permissions.filter((x) => x !== "topics"); } // 2.8.0: the optional topic core.user (linked cards for the login accounts) and the permission to read it
     if (id === "partnerships") rest.settings = rest.settings.filter((s) => s.key !== "articlesKey"); // 2.6.0: the module that holds the public articles (advanced setting, works with no setup)
     if (id === "partnerships") { rest.mcp = rest.mcp.filter((t) => t.name !== "partner_premium_set").map((t) => (t.name === "partners_list" ? oldRest.mcp.find((o) => o.name === t.name) : t)); delete rest.i18n; delete rest.rights; } // 2.8.0 (T-098): the right premium.edit, the premium tool, the `tier` filter and description of partners_list, and the French text of the new tool
+    if (id === "partnerships") delete rest.consumes; // 2.9.0 (T-134): the optional topic of the Sponsoring pages (the pill "Premium" and the link to the page)
+    if (id === "sponsor-ticker") rest.consumes = rest.consumes.map((c) => (c.topic === "sponsor.card" ? { ...c, schema: c.schema.filter((f) => !["tier", "hook", "command", "share", "taken"].includes(f.key)) } : c.topic === "partnership.partner" ? oldRest.consumes.find((o) => o.topic === c.topic) : c)); // 1.10.0 (T-134): the premium fields of the sponsor cards and the old place named as such
+    if (id === "sponsors") { delete rest.tabs; delete rest.rights; delete rest.mcp; delete rest.i18n; delete rest.entryPanels; rest.permissions = rest.permissions.filter((x) => !["admin", "mcp", "storage"].includes(x)); rest.consumes = rest.consumes.filter((c) => c.topic !== "sponsor.card").map((c) => ({ ...c, schema: c.schema.filter((f) => !["tier", "hook", "command", "share"].includes(f.key)) })); } // 1.4.0 (T-134): the premium level of a sponsor card (the "On screen" tab and section, its right, two assistant tools, a store; the premium fields of the partner topic; the cards topic read to match a partner to one card on the whole site)
     if (id === "discord") delete rest.requires; // 1.5.0: the optional service of the Discord bot (member count); a core that does not know the connector ignores it
     if (id === "twitch-bot") { rest.requires = rest.requires.filter((r) => r.service !== "streamerbot.bridge"); rest.consumes = rest.consumes.filter((c) => c.topic !== "streamerbot.result"); rest.provides = rest.provides.filter((p) => !["streamerbot.actions", "chat.message", "chat.remove", "chat.clear", "chat.status", "sponsor.promo", "sponsor.command"].includes(p.topic)); rest.settings = rest.settings.filter((x) => !["chatShare", "sponsorPromo"].includes(x.key)); oldRest.settings = oldRest.settings.filter((x) => x.key !== "onlyWhenLive"); } // 1.25.0: the optional Streamer.bot connector; 1.26.0: the chat feed for other modules (topics and two switches); 1.27.0: the setting "onlyWhenLive" is gone (the bot answers live or not; a stored value is inert)
     if (id === "twitch-bot") { delete rest.legacySettings; oldRest.settings = oldRest.settings.filter((x) => !["cooldownGlobal", "cooldownUser", "maxPer30s", "wordsPerMinute", "toleranceMinutes"].includes(x.key)); rest.settings = rest.settings.map((x) => (x.key === "rewardsNotice" ? (({ rare, ...y }) => y)(x) : x)); } // 1.28.0 (T-048): five waits and caps are fixed values (legacySettings, a saved value still read); "rewardsNotice" is folded (rare)
     if (id === "alerts-overlay") rest.settings = rest.settings.map((x) => (["accentColor", "durationSeconds", "minGapSeconds"].includes(x.key) ? (({ rare, ...y }) => y)(x) : x)); // 1.23.0 (T-048): three settings folded under "More options" (rare)
+    if (id === "alerts-overlay") rest.mcp = rest.mcp.map((t) => { if (t.name !== "reaction_set") return t; const { audioDelaySeconds, ...properties } = t.input.properties; return { ...t, input: { ...t.input, properties } }; }); // 1.26.0 (T-133): the sound delay, one more optional property of reaction_set (added last; every older call stays valid)
     if (id === "contacts") delete rest.imageHosts; // 2.7.0: the list shows the photos of the people (avatar hosts of Twitch, YouTube, Bluesky)
     // T-095, the bridge: admin buttons offered to assistants (an older core ignores the key); calendar-manual 1.5.0 adds the read tool that goes with them
     delete rest.assistantActions;

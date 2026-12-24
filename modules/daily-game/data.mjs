@@ -61,7 +61,7 @@ export function invalidate(ctx) { caches.delete(ctx.instance.key); }
 /** La banque et l'historique, en mémoire une minute au plus. `fresh` : relire tout de suite (administration). */
 export async function snapshot(ctx, { fresh = false } = {}) {
   const key = ctx.instance.key;
-  const gen = typeof ctx.api.store.generation === "function" ? await ctx.api.store.generation() : 0;
+  const gen = await ctx.api.store.generation();
   const hit = caches.get(key);
   if (!fresh && hit && Date.now() - hit.at < TTL && hit.gen === gen) return hit;
   const rows = await ctx.api.store.list(C.q, { limit: LIMITS.questions + 50 });

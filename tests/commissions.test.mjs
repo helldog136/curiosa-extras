@@ -103,14 +103,6 @@ test("lien de suivi : un lien inconnu, mal formé, trop court ou piégé donne t
   assert.ok((await def.page(ctx, { segments: ["suivi"] })).notFound);
   assert.ok((await def.page(ctx, { segments: ["suivi", token, "x"] })).notFound);
 });
-test("lien de suivi : sans index de clés (cœur sans `getByKey`), la recherche marche aussi", async () => {
-  const ctx = mk(); await open(ctx);
-  const { token } = await submit(ctx);
-  delete ctx.api.store.getByKey;
-  assert.equal((await data.findByToken(ctx, token)).nick, "Camille");
-  assert.equal(await data.findByToken(ctx, "c".repeat(32)), null);
-});
-
 // ── Formulaire public ───────────────────────────────────────────────────────────────────────────────────────────
 test("demande : enregistrée « nouvelle », historique, lien rendu (JSON) ou redirection (sans JavaScript), texte nettoyé et borné", async () => {
   const ctx = mk(); await open(ctx);

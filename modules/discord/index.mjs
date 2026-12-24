@@ -108,7 +108,7 @@ function within(p, ms, fallback) {
 }
 /** Delay of a step: `ms`, or less when the public page has no more time than that (300 ms are kept to show the fallback). */
 function limit(ctx, ms) {
-  const b = typeof ctx.api?.net?.budgetMs === "function" ? ctx.api.net.budgetMs() : null;
+  const b = ctx.api.net.budgetMs();
   return typeof b === "number" && b > 0 ? Math.max(100, Math.min(ms, b - 300)) : ms;
 }
 
@@ -175,7 +175,6 @@ const measureInvite = (ctx, t) => t.code ? lookup(t.code, async () => {
 
 /** A call to the optional service `discord.api`: { ok: true, value } with the connector's own answer, or { ok: false, reason } (never throws, never waits long). */
 async function viaService(ctx, method) {
-  if (typeof ctx.api?.services?.call !== "function") return { ok: false, why: "unavailable" };
   const r = await within(Promise.resolve().then(() => ctx.api.services.call(SERVICE, method, {})), limit(ctx, timing.botMs), () => ({ ok: false, why: "timeout" }));
   if (!r?.ok) return { ok: false, why: r?.reason === "unavailable" || r?.reason === "undeclared" || r?.reason === "no_method" ? "unavailable" : r?.reason ?? "failed" };
   const v = r.value;

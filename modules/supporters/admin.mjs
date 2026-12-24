@@ -15,7 +15,7 @@ const O = await import(`./ops.mjs${v}`);
 const { LIMITS, clean, fold, pidOk, int } = P;
 
 export const RIGHT_MANAGE = "people.manage", RIGHT_LABELS = "labels.edit", RIGHT_FILE = "contacts.file";
-const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
+const can = (ctx, right) => ctx.can(right) === true;
 const str = (x) => (typeof x === "string" ? x : Array.isArray(x) && typeof x[0] === "string" ? x[0] : "");
 const enc = encodeURIComponent;
 const FILTERS = ["all", "active", "ended", "waiting", "pending", "unfiled"];

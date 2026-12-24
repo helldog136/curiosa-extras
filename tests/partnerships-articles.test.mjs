@@ -3,7 +3,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { fakeCtx } from "./helpers/fakeCtx.mjs";
+import { fakeCtx as baseCtx } from "./helpers/fakeCtx.mjs";
+// The real context always has `can` (false outside the administration); the kit's fake has none, so each test file says what an unspecified context answers.
+const fakeCtx = (options) => Object.assign(baseCtx(options), { can: () => false });
 
 const PDIR = new URL("../modules/partnerships", import.meta.url).pathname;
 const readJson = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
@@ -20,7 +22,7 @@ const heading = async (ctx) => (await def.adminPanel(ctx, { query: {} })).find((
 const rowOf = (t, id) => t.rows[t.rowIds.indexOf(id)];
 
 test("the manifest: version bumped, the module of the articles is an advanced text setting that works with no setup", () => {
-  assert.equal(manifest.version, "2.8.2");
+  assert.equal(manifest.version, "2.9.0");
   const s = manifest.settings.find((x) => x.key === "articlesKey");
   assert.deepEqual([s.type, s.default, s.advanced], ["text", "sponsoring", true]);
   assert.deepEqual(Object.keys(messages.en).sort(), Object.keys(messages.fr).sort(), "FR and EN keys match");

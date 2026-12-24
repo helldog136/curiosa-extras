@@ -8,7 +8,7 @@ const E = await import(`./engine.mjs${v}`);
 
 export const SUGGEST_BRIDGE = "home-assistant.bridge";
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
+const can = (ctx, right) => ctx.can(right) === true;
 const lang = (ctx) => (ctx.locale === "en" ? "en" : "fr");
 
 /** « il y a 3 min » — sans fuseau horaire à deviner. */

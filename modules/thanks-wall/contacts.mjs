@@ -46,7 +46,7 @@ export async function call(ctx, method, args, ms = timing.callMs) {
 export async function groupConfigs(ctx) {
   const wanted = GROUP_KEYS.map(([key], i) => ({ n: i + 1, key })).filter(({ n, key }) => n === 1 || clean(ctx.setting(key), 120) !== "");
   const resolved = await Promise.all(wanted.map(async ({ n, key }) => {
-    const r = typeof ctx.resolveChoice === "function" ? await within(ctx.resolveChoice(key), 3500, { status: "unverified" }) : { status: "unverified" };
+    const r = await within(ctx.resolveChoice(key), 3500, { status: "unverified" });
     return { n, r: r && typeof r === "object" ? r : { status: "unverified" } };
   }));
   const groups = [], problems = [], seen = new Set();

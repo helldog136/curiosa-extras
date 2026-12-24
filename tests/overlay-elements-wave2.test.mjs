@@ -24,7 +24,7 @@ const get = (url) => new Request(`https://example.test${url}`);
 
 const MODULES = [
   { name: "Overlay défilant", dir: "ticker-overlay", def: tk, id: "banner", fit: "scale", version: "1.3.0", minCore: "0.6.0" },
-  { name: "Témoignages", dir: "testimonials", def: T.def, id: "reviews", fit: "fluid", version: "1.7.3", minCore: "0.63.0" },
+  { name: "Témoignages", dir: "testimonials", def: T.def, id: "reviews", fit: "fluid", version: "1.8.0", minCore: "0.63.0" },
   { name: "Mascotte", dir: "mascot", def: K.def, id: "mascot", fit: "scale", version: "1.6.2", minCore: "0.63.0" },
 ];
 /** Ce que le cœur ajoute à l'adresse de l'élément : taille du cadre, style commun, options. */

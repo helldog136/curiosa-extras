@@ -178,7 +178,9 @@ test("happy path: paid → sent through the outbox → accepted in one click (th
   assert.match(mails[0].text, /\/admin\/instances\//);
   // the workshop's section and the window: accept in one click, no preview per order
   const page = await panel(S);
-  const table = page.find((b) => b.type === "table" && !b.tab && b.columns.includes(EN.netColShop) && b.columns.includes(EN.netColOrder));
+  // T4-3: the orders to make are a table of the tab Workshop, on their own (the main page keeps only the orders placed with workshops)
+  const table = page.find((b) => b.type === "table" && b.tab === "workshop" && b.columns.includes(EN.netColShop) && b.columns.includes(EN.netColOrder));
+  assert.ok(!page.some((b) => b.type === "table" && !b.tab && b.columns.includes(EN.netColShop) && b.columns.includes(EN.netColOrder)), "no network order on the main page of the workshop");
   assert.equal(table.searchable, true); assert.equal(table.pageSize, 50);
   assert.equal(table.rows[0][2].text, EN.netState_toAccept);
   assert.deepEqual(problems(page), []);
@@ -396,10 +398,12 @@ test("rights: « handle orders between shops » is sensitive, Administration yes
   const [sx] = await netOrders(w.S, "workshop");
   w.S.ctx.can = (x) => x === "manage";
   assert.ok(!(await panel(w.S)).some((b) => b.type === "heading" && b.text === EN.netOrdersTitle), "no section without the right (R35)");
+  assert.ok(!(await panel(w.S)).some((b) => b.type === "heading" && b.text === EN.netMakeTitle), "no table of the orders to make without the right (R35)");
   assert.deepEqual(await run(w.S, "netOrderAccept", { id: sx._row }), { error: EN.noRightOrders }, "each action checks again");
   assert.match(EN.noRightOrders, /administration/i, "the refusal says who can help");
   w.S.ctx.can = (x) => x === "network.orders";
-  assert.ok((await panel(w.S)).some((b) => b.type === "heading" && b.text === EN.netOrdersTitle));
+  assert.ok((await panel(w.S)).some((b) => b.type === "heading" && b.text === EN.netMakeTitle), "T4-3: the table « Orders to make » (the tab Workshop)");
+  assert.ok(!(await panel(w.S)).some((b) => b.type === "heading" && b.text === EN.netOrdersTitle), "the workshop has placed no order: no table of the orders placed with workshops");
 });
 
 // ── 7. N5 review: the declaration, the payment fees, a shared visual ──────────────────────────────────────────
@@ -431,8 +435,8 @@ test("a visual announced by a paid order is kept when its product is deleted", a
 });
 
 // ── 8. Texts ──────────────────────────────────────────────────────────────────────────────────────────────────
-const KEYS = Object.keys(EN).filter((k) => /^net(Order|State|Reason|Dir|Col|Mail|Failed|Cancelled|Refused|Refuse|SeeVisual|Erased|What|Rights|Accept|Ship|Deliver|NotWaiting|F[RI]|ExIdeas|Visual|OpenVisual|Err)/.test(k) && !/^net(Approved|Ended|Refused$|Resumed|Suspended|Invite|Preview|Join|Terms|Revoked)/.test(k)).concat(["noRightOrders", "flag_net_refused", "flag_net_failed", "makeFRights", "makeErrRights", "errNetFloor", "makePriceHelp", "makeMarginHelp"]);
-const LABELS = ["netColOrder", "netColShop", "netColDir", "netColState", "netRefuse", "netSeeVisual", "netAccept", "netShip", "netDeliver", "netFReason", "netFIdeas", "netOpenVisual", "netOrdersTitle", "makeFRights", "netState_toAccept", "netState_waiting", "netDir_in", "netDir_out"];
+const KEYS = Object.keys(EN).filter((k) => /^net(Order|State|Reason|Dir|Col|Mail|Failed|Cancelled|Refused|Refuse|SeeVisual|Erased|What|Rights|Accept|Ship|Deliver|NotWaiting|F[RI]|ExIdeas|Visual|OpenVisual|Err)/.test(k) && !/^net(Approved|Ended|Refused$|Resumed|Suspended|Invite|Preview|Join|Terms|Revoked)/.test(k)).concat(["netMakeTitle", "netMakeEmpty", "netLinkedOrder", "netLinkPlaced", "netLinkMake", "noRightOrders", "flag_net_refused", "flag_net_failed", "makeFRights", "makeErrRights", "errNetFloor", "makePriceHelp", "makeMarginHelp"]);
+const LABELS = ["netColOrder", "netColShop", "netColState", "netMakeTitle", "netLinkedOrder", "netLinkPlaced", "netLinkMake", "netRefuse", "netSeeVisual", "netAccept", "netShip", "netDeliver", "netFReason", "netFIdeas", "netOpenVisual", "netOrdersTitle", "makeFRights", "netState_toAccept", "netState_waiting"];
 test("texts: both languages with the same {variables}; labels short; sentences short and polite; no code word, no hedge, no business or legal word", () => {
   assert.ok(KEYS.length >= 45, String(KEYS.length));
   assert.deepEqual(Object.keys(EN).sort(), Object.keys(FR).sort());

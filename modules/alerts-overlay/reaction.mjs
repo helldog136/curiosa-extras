@@ -37,7 +37,7 @@ export function summaryOf(cfg, videos = []) {
 
 export async function list(ctx) {
   const cfg = await tw.loadConfig(ctx), videos = tw.videosOf(ctx.setting);
-  const placed = cp.available(ctx) ? await Promise.all(tw.TYPES.map(async (id) => Object.keys(await cp.forPlace(ctx, `event:${id}`)).length)) : [];
+  const placed = await Promise.all(tw.TYPES.map(async (id) => Object.keys(await cp.forPlace(ctx, `event:${id}`)).length));
   const own = [...(await rw.byId(ctx)).values()].filter((r) => r.cfg).length;
   return { types: tw.TYPES.map((id, i) => ({ type: id, enabled: cfg.types[id].on, ...summaryOf(cfg.types[id], videos), ...(placed[i] ? { placed: placed[i] } : {}), ...(id === "redeem" && own ? { rewards: own } : {}) })), max: LIMITS.variants };
 }
@@ -48,8 +48,8 @@ export async function get(ctx, type, reward = "") {
   const cfg = await tw.loadConfig(ctx), c = cfg.types[type], videos = tw.videosOf(ctx.setting);
   return {
     ok: true, type, max: LIMITS.variants, words: tw.VARS, variants: variantsOf(c, videos).filter((u) => !(c.present === "video" && !c.variants?.length)).map((src) => ({ src })), legacyVideo: c.present === "video" && !c.variants?.length && !!c.video,
-    pick: c.pick ?? "random", text: c.template, textDefault: ctx.t(`tw_text_${type}`), sound: c.sound === "none" ? "" : c.sound, audio: c.audio, seconds: c.seconds, videoSound: c.videoSound, ...summaryOf(c, videos), editPath: ctx.instance.basePath,
-    compose: cp.available(ctx), ...(cp.videoReady(ctx) ? { composeVideo: true } : {}), compositions: cp.available(ctx) ? await cp.forPlace(ctx, `event:${type}`) : {},
+    pick: c.pick ?? "random", text: c.template, textDefault: ctx.t(`tw_text_${type}`), sound: c.sound === "none" ? "" : c.sound, audio: c.audio, seconds: c.seconds, videoSound: c.videoSound, ...(c.audioDelay > 0 ? { audioDelay: c.audioDelay } : {}), ...summaryOf(c, videos), editPath: ctx.instance.basePath,
+    compose: true, ...(cp.videoReady(ctx) ? { composeVideo: true } : {}), compositions: await cp.forPlace(ctx, `event:${type}`),
     ...moreOf(ctx, type, c),
   };
 }
@@ -77,14 +77,14 @@ export async function getReward(ctx, rid) {
   return {
     ok: true, type: "redeem", reward: rid, title: row?.title ?? "", cost: row?.cost ?? 0, own: !!row?.cfg, on: row ? row.on : true, max: LIMITS.variants, words: tw.VARS,
     variants: variantsOf(c, videos).map((src) => ({ src })), legacyVideo: false, pick: c.pick ?? "random", text: c.template, textDefault: ctx.t("tw_text_redeem"), sound: c.sound === "none" ? "" : c.sound, audio: c.audio,
-    seconds: c.seconds, videoSound: c.videoSound, ...summaryOf(c, videos), editPath: ctx.instance.basePath,
-    compose: cp.available(ctx), ...(cp.videoReady(ctx) ? { composeVideo: true } : {}), compositions: cp.available(ctx) ? await cp.forPlace(ctx, place) : {}, ...moreOf(ctx, "redeem", c),
+    seconds: c.seconds, videoSound: c.videoSound, ...(c.audioDelay > 0 ? { audioDelay: c.audioDelay } : {}), ...summaryOf(c, videos), editPath: ctx.instance.basePath,
+    compose: true, ...(cp.videoReady(ctx) ? { composeVideo: true } : {}), compositions: await cp.forPlace(ctx, place), ...moreOf(ctx, "redeem", c),
   };
 }
 /** The rewards that have a row: [{ reward, title, cost, on, own, images, videos, sound, pick, placed }]; and the switch of all the other rewards. */
 export async function rewards(ctx) {
   const rows = [...(await rw.byId(ctx)).values()], videos = tw.videosOf(ctx.setting), cfg = await tw.loadConfig(ctx);
-  const out = await Promise.all(rows.map(async (r) => ({ reward: r.rid, title: r.title, cost: r.cost, on: r.on, own: !!r.cfg, ...(r.cfg ? summaryOf(r.cfg, videos) : {}), ...(r.cfg && cp.available(ctx) ? { placed: Object.keys(await cp.forPlace(ctx, tw.rewardPlace(r.rid))).length } : {}) })));
+  const out = await Promise.all(rows.map(async (r) => ({ reward: r.rid, title: r.title, cost: r.cost, on: r.on, own: !!r.cfg, ...(r.cfg ? summaryOf(r.cfg, videos) : {}), ...(r.cfg ? { placed: Object.keys(await cp.forPlace(ctx, tw.rewardPlace(r.rid))).length } : {}) })));
   return { rewards: out, others: { on: cfg.types.redeem.on, ...summaryOf(cfg.types.redeem, videos) }, max: rw.MAX };
 }
 /** Saves the reaction (or only the switch, `patch.on`) of one reward. Same checks, same keeping of files, same placed texts as a type. */
@@ -101,7 +101,7 @@ export async function setReward(ctx, rid, info, patch) {
   if (r.errors) return { ok: false, errors: r.errors };
   const place = tw.rewardPlace(rid), files = variantsOf(r.next, tw.videosOf(ctx.setting));
   let placed = {};
-  if (patch?.compositions && typeof patch.compositions === "object" && cp.available(ctx)) {
+  if (patch?.compositions && typeof patch.compositions === "object") {
     const c = cp.check(ctx, patch.compositions, { files, variables: tw.VARS });
     if (!c.ok) return { ok: false, errors: { variants: "compose" } };
     placed = c.value;
@@ -110,7 +110,7 @@ export async function setReward(ctx, rid, info, patch) {
   const errors = {};
   for (const u of [...new Set([r.next.image, r.next.audio, ...(r.next.variants ?? [])].filter(Boolean))].filter((x) => !had.has(x))) {
     if (await ctx.api.files?.owns?.(u)) continue;
-    const claim = typeof ctx.api.files?.claim === "function" ? await ctx.api.files.claim(u) : { ok: false };
+    const claim = await ctx.api.files.claim(u);
     if (!claim.ok) errors[tw.AUDIO_RE.test(u) ? "audio" : "variants"] = "kept";
   }
   if (Object.keys(errors).length) return { ok: false, errors };
@@ -122,6 +122,51 @@ export async function setReward(ctx, rid, info, patch) {
   await cp.save(ctx, place, placed, { files });
   return { ok: true, ...summaryOf(r.next, tw.videosOf(ctx.setting)), placed: Object.keys(await cp.forPlace(ctx, place)).length };
 }
+/* ───────────── (version 3, additive) Copy a reaction onto a reward ───────────── */
+
+const hash = (text) => { let h = 5381; for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+/** A short stamp of what a destination holds now (its settings and its placed texts): the window carries it, the copy refuses when it moved in between. `rid` "" = all the other rewards. */
+export async function stamp(ctx, rid = "") {
+  const cfg = await tw.loadConfig(ctx), row = rid ? await rw.one(ctx, rid) : null;
+  return hash(JSON.stringify([rid ? row?.cfg ?? null : cfg.types.redeem, await cp.forPlace(ctx, rid ? tw.rewardPlace(rid) : "event:redeem")]));
+}
+/** The reactions one can copy from, never the destination: [{ from: "type:follow" | "others" | "reward:<id>", type, reward?, title?, summary }]. Only those that hold something. */
+export async function copySources(ctx, toRid = "") {
+  const cfg = await tw.loadConfig(ctx), videos = tw.videosOf(ctx.setting), out = [];
+  const holds = (c) => !!(variantsOf(c, videos).length || c.audio || (c.sound && c.sound !== "none") || c.template);
+  if (toRid) out.push({ from: "others", type: "redeem", ...summaryOf(cfg.types.redeem, videos), has: holds(cfg.types.redeem) });
+  for (const id of tw.TYPES.filter((x) => x !== "redeem")) out.push({ from: `type:${id}`, type: id, ...summaryOf(cfg.types[id], videos), has: holds(cfg.types[id]) });
+  for (const r of (await rw.byId(ctx)).values()) if (r.cfg && r.rid !== toRid) out.push({ from: `reward:${r.rid}`, type: "redeem", reward: r.rid, title: r.title, ...summaryOf(r.cfg, videos), has: holds(r.cfg) });
+  return out.filter((x) => x.has).map(({ has, ...x }) => x);
+}
+/**
+ * Copies the reaction of a type, of all the other rewards or of a reward onto ONE reward (`to` = its id) or onto all the other rewards (`to` = ""). The destination
+ * keeps its own minimum, switch, voice and viewer text. Nothing is shared: the files stay listed on both sides (a file goes only when nothing lists it, see
+ * `releaseFile`), the placed texts are written under the DESTINATION's place. `base` (optional): the stamp the person saw; a moved destination is refused, nothing written.
+ */
+export async function copyReaction(ctx, { from, to = "", info = {}, base } = {}) {
+  const f = String(from ?? "");
+  if (to && !rw.validId(to)) return { ok: false, code: "reward" };
+  const m = /^(type|reward):(.+)$/.exec(f);
+  if (!(f === "others" || m)) return { ok: false, code: "source" };
+  if (f === "others" && !to) return { ok: false, code: "same" };
+  if (m?.[1] === "reward" && (!rw.validId(m[2]) || m[2] === to)) return { ok: false, code: m[2] === to ? "same" : "source" };
+  if (m?.[1] === "type" && !tw.TYPES.includes(m[2])) return { ok: false, code: "source" };
+  if (base !== undefined && String(base) !== (await stamp(ctx, to))) return { ok: false, code: "changed" };
+  const cfg = await tw.loadConfig(ctx), videos = tw.videosOf(ctx.setting);
+  const row = m?.[1] === "reward" ? await rw.one(ctx, m[2]) : null;
+  const src = m?.[1] === "reward" ? row?.cfg : cfg.types[m?.[1] === "type" ? m[2] : "redeem"];
+  if (!src) return { ok: false, code: "source" };
+  const place = m?.[1] === "reward" ? tw.rewardPlace(m[2]) : `event:${m?.[1] === "type" ? m[2] : "redeem"}`;
+  const files = variantsOf(src, videos), placedHere = await cp.forPlace(ctx, place);
+  const patch = {
+    variants: files, pick: src.pick ?? "random", text: src.template ?? "", sound: src.sound === "none" ? "" : src.sound, audio: src.audio ?? "", seconds: src.seconds ? String(src.seconds) : "", videoSound: src.videoSound === true, audioDelay: src.audioDelay ? String(src.audioDelay) : "",
+    compositions: Object.fromEntries(files.filter((u) => placedHere[u]).map((u) => [u, placedHere[u]])),
+  };
+  const r = to ? await setReward(ctx, to, info, patch) : await set(ctx, "redeem", patch);
+  return r.ok ? { ok: true, ...r } : r;
+}
+
 /** Removes the row of a reward: its reaction, its switch, its placed texts; its files go when nothing else uses them. The reward then shows the reaction of all the others. */
 export async function forgetReward(ctx, rid) {
   if (!rw.validId(rid)) return { ok: false, code: "reward" };
@@ -157,6 +202,10 @@ export function validate(ctx, type, patch, cur) {
     if (n !== 0 && (!Number.isInteger(n) || n < tw.LIMITS.seconds.min || n > tw.LIMITS.seconds.max)) errors.seconds = "range"; else next.seconds = n;
   }
   if (patch.videoSound !== undefined) next.videoSound = patch.videoSound === true;
+  if (patch.audioDelay !== undefined) {
+    const raw = String(patch.audioDelay ?? "").trim(), n = raw === "" ? 0 : Number(raw);
+    if (!Number.isFinite(n) || n < 0 || n > tw.LIMITS.audioDelay) errors.audioDelay = "range"; else if (n > 0) next.audioDelay = Math.round(n * 10) / 10; else delete next.audioDelay;
+  }
   if (patch.on !== undefined) next.on = patch.on === true;   // (version 3) the switch of the type (the Rewards tab's "all the other rewards")
   // (version 2) what only the "Twitch events" tab used to edit
   if (patch.min !== undefined && tw.MINIMUM[type]) {
@@ -197,7 +246,7 @@ export async function set(ctx, type, patch) {
   // placed texts: checked against the files the type will have, before anything is saved
   const place = `event:${type}`, files = variantsOf(r.next, tw.videosOf(ctx.setting));
   let placed = {};
-  if (patch?.compositions && typeof patch.compositions === "object" && cp.available(ctx)) {
+  if (patch?.compositions && typeof patch.compositions === "object") {
     const c = cp.check(ctx, patch.compositions, { files, variables: tw.VARS });
     if (!c.ok) return { ok: false, errors: { variants: "compose" } };
     placed = c.value;
@@ -206,7 +255,7 @@ export async function set(ctx, type, patch) {
   const want = [...new Set([r.next.image, r.next.audio, ...(r.next.variants ?? [])].filter(Boolean))].filter((u) => !had.has(u));
   const errors = {};
   for (const u of want) {
-    const claim = typeof ctx.api.files?.claim === "function" ? await ctx.api.files.claim(u) : { ok: false };
+    const claim = await ctx.api.files.claim(u);
     if (!claim.ok && !(await ctx.api.files?.owns?.(u))) errors[tw.AUDIO_RE.test(u) ? "audio" : "variants"] = "kept";
   }
   if (Object.keys(errors).length) return { ok: false, errors };
@@ -239,7 +288,7 @@ export async function test(ctx, type, patch, { sample, emit, reward = "", info =
   const place = reward && own ? tw.rewardPlace(reward) : `event:${type}`;
   // the placed texts of the window (not saved) and the file it asks to see
   let extra = { ...(reward ? { rewards: rows, reward: { id: reward, title: String(info.title ?? row?.title ?? ""), cost: Number(info.cost ?? row?.cost) || 0 } } : {}) };
-  if (cp.available(ctx) && patch && (patch.compositions || patch.composeFor)) {
+  if (patch && (patch.compositions || patch.composeFor)) {
     const files = variantsOf(reward && own ? own : types[type], tw.videosOf(ctx.setting));
     const c = cp.check(ctx, patch.compositions ?? {}, { files, variables: tw.VARS });
     if (!c.ok) return { ok: false, errors: { variants: "compose" } };

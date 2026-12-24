@@ -136,7 +136,7 @@ const fmt = (ctx, at) => { try { return new Date(at).toLocaleString(ctx.locale, 
 /** One e-mail to the owner of the site: "off" (no mail server), "sent" or "failed". */
 async function send(ctx, kind, h, d, now) {
   let configured = false;
-  try { configured = typeof ctx.api.mail?.configured === "function" ? await ctx.api.mail.configured() : false; } catch { configured = false; }
+  try { configured = await ctx.api.mail.configured(); } catch { configured = false; }
   if (!configured) return "off";
   const link = `${String(ctx.api.siteUrl ?? "").replace(/\/+$/, "")}/admin/instances/${ctx.instance.id}`;
   const what = ctx.t(`health_${h.state === "ok" ? "renew" : h.state}`, { list: scopeWords(ctx, h.missing), account: d.login ?? "" });

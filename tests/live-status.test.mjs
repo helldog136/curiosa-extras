@@ -47,7 +47,7 @@ const player = (ctx) => def.sections.player(ctx);
 
 test("live-status : manifeste valide, deux sources FACULTATIVES (twitch.live, youtube.live), n'en offre aucun, identifiants Twitch d'avant seulement en legacySettings (jamais affichés)", async () => {
   const m = await assertValidManifest(manifest);
-  assert.equal(m.version, "1.6.1");
+  assert.equal(m.version, "1.7.0");
   assert.equal(m.id, "live-status", "l'identifiant ne change pas : les sites existants gardent leur instance");
   assert.equal(m.platform, "twitch", "la plateforme déclarée ne change pas (regroupement visuel seulement)");
   assert.equal(m.minCore, "0.36.0", "le bloc « connection » demande le cœur 0.36.0");
@@ -56,10 +56,10 @@ test("live-status : manifeste valide, deux sources FACULTATIVES (twitch.live, yo
   assert.deepEqual(m.legacySettings, [{ key: "channel" }, { key: "clientId" }, { key: "clientSecret", secret: true }]);
   assert.deepEqual(m.sections.map((s) => s.id), ["player"]);
   assert.equal(m.instances, "single");
-  assert.deepEqual(m.requires.map((r) => [r.service, r.optional]), [["twitch.live", true], ["youtube.live", true]]);
+  assert.deepEqual(m.requires.map((r) => [r.service, r.optional]), [["twitch.live", true], ["youtube.live", true], ["planning.next", true]]);
   assert.deepEqual(m.name, { en: "Live status", fr: "Statut du live" });
   assert.ok(!m.offers && !(m.provides ?? []).length && !(m.consumes ?? []).length);
-  assert.deepEqual(m.settings.map((s) => [s.key, s.type]), [["playerWhen", "select"], ["playerPlatform", "select"], ["youtubeLoad", "select"], ["channels", "text"]]);
+  assert.deepEqual(m.settings.map((s) => [s.key, s.type]), [["playerWhen", "select"], ["playerPlatform", "select"], ["youtubeLoad", "select"], ["announceNext", "boolean"], ["channels", "text"]]);
   assert.deepEqual(m.permissions.sort(), ["admin", "sections", "slots"], "plus de stockage : la marque de reprise manuelle a disparu");
   assert.deepEqual(Object.keys(def.slots), ["layout.banner"]);
 });
@@ -359,8 +359,8 @@ test("textes visibles : ni bouton ni message de reprise manuelle ; les clés qui
 
 // ── Plusieurs chaînes Twitch (une instance par chaîne) : Statut live les annonce TOUTES ─────────────────────────────────────────────────
 const bind = (pctx) => Object.fromEntries(Object.keys(svc).map((m) => [m, (args) => svc[m](pctx, args)]));
-/** N instances du vrai fournisseur (ordre de création = ordre du tableau) ; le consommateur a `callAll` (nouveau cœur) ou seulement `call` (vieux cœur : oldCore). */
-function wireMany(chans, { own = {}, oldCore = false, messages = {}, legacy, ...rest } = {}) {
+/** N instances du vrai fournisseur (ordre de création = ordre du tableau) ; le consommateur a `callAll` (vieux cœur : oldCore). */
+function wireMany(chans, { own = {}, messages = {}, legacy, ...rest } = {}) {
   // une seule application pour le site : un seul Connecteur, que toutes les chaînes partagent (réglé avec l'application de la première)
   const first = { clientId: "cid", clientSecret: "sec", ...chans[0]?.settings };
   const C = connector({ settings: first.clientId && first.clientSecret ? { appClientId: first.clientId, appSecret: first.clientSecret } : {} });
@@ -368,7 +368,6 @@ function wireMany(chans, { own = {}, oldCore = false, messages = {}, legacy, ...
   const methods = pctxs.map((p) => bind(p));
   const ctx = fakeCtx({ key: "live-status", settings: own, services: { "twitch.live": methods[0] }, serviceInstances: { "twitch.live": chans.map((c, i) => ({ instance: pctxs[i].instance.key, name: c.name, methods: methods[i] })) },
     ...(legacy ? { legacy } : {}), messages: { live: "{channel} est en direct", liveMany: "En direct", watch: "Regarder", viewersOne: "{count} spectateur", viewersMany: "{count} spectateurs", playerChoice: "Chaîne", ...messages }, ...rest });
-  if (oldCore) delete ctx.api.services.callAll;
   return { ctx, pctxs };
 }
 /** Faux Helix par chaîne : lives = { login: { title, game, viewers, name } } ; errors = { login: 401 | 429 | "net" }. */
@@ -488,15 +487,6 @@ test("« Chaînes à annoncer » : vide = toutes ; sinon seulement celles listé
   assert.equal(new URL((await player(only))[0].src).searchParams.get("channel"), "etoile_nord");
   assert.equal((await banner(wireMany(two, { own: { channels: "nobody_here" } }).ctx)), null);
   assert.equal((await banner(wireMany(two).ctx))[0].type, "html");
-});
-
-test("vieux cœur sans callAll : repli sur l'appel unique (première chaîne), aucune exception", async () => {
-  fakeHelix({ lives: { helldog136: {}, etoile_nord: {} } });
-  const { ctx } = wireMany(two, { oldCore: true });
-  assert.equal(typeof ctx.api.services.callAll, "undefined");
-  assert.deepEqual(await banner(ctx), [{ type: "banner", tone: "success", text: "helldog136 est en direct", href: "https://twitch.tv/helldog136" }]);
-  assert.equal((await player(ctx))[0].type, "embed");
-  assert.equal(await banner(wireMany(two, { oldCore: true, withProvider: false }).ctx).catch(() => "x") !== "x", true);
 });
 
 test("un callAll qui lève → pas d'exception (repli sur rien)", async () => {

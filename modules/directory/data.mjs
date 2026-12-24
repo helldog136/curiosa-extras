@@ -33,9 +33,7 @@ async function readAll(ctx, collection, max) {
   const out = [];
   let cursor = null;
   do {
-    const page = typeof ctx.api.store.page === "function"
-      ? await ctx.api.store.page(collection, { limit: Math.min(1000, Math.max(1, max - out.length)), cursor, order: "asc" })
-      : { items: await ctx.api.store.list(collection, { limit: Math.min(max, 10000) }), next: null };
+    const page = await ctx.api.store.page(collection, { limit: Math.min(1000, Math.max(1, max - out.length)), cursor, order: "asc" });
     out.push(...page.items);
     cursor = page.next;
   } while (cursor && out.length < max);

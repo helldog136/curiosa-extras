@@ -22,6 +22,7 @@ const Sup = await import(`./supplier.mjs${v}`);
 const Settle = await import(`./settlement.mjs${v}`);
 const Workshop = await import(`./workshop.mjs${v}`);   // the workshop's terms, through the contract shop.workshop only (T-088 T4-1)
 const W = await import(`./pairadmin.workshop.mjs${v}`);   // the workshop side of this file (T-088 T1)
+const FA = await import(`./feeadmin.mjs${v}`);   // the optional directory: the rule shown before a pairing (nothing without a directory or an introduction)
 export const { settleStates } = W;
 const { freshInvite, needsMode, settleCards } = W;
 
@@ -88,7 +89,8 @@ export async function pairingBlocks(ctx, query, now = Date.now()) {
   else {
     // Groups of blocks (a heading and what it introduces stay together). ONE main button over all of them (onePrimary), then the page reads: the sentence, the groups
     // up to the one that holds the main button, the TABLE of the pairings, and the other groups after it (compact, below the list).
-    const groups = [freshInvite(ctx, one(q.invite), invites, now), joinTerms(ctx, one(q.join)), newTerms(ctx, one(q.terms)), ...todo(ctx, pairings)].filter((g) => g.length);
+    const fee = await feeLines(ctx, one(q.join), pairings, now);
+    const groups = [freshInvite(ctx, one(q.invite), invites, now), joinTerms(ctx, one(q.join), fee.join), newTerms(ctx, one(q.terms)), ...todo(ctx, pairings, fee.pairings)].filter((g) => g.length);
     if (workshop) groups.push([{ type: "adminForm", touch: true, action: "netInvite", submitLabel: ctx.t("pairInvite"), fields: [] }]);
     groups.push([{ type: "links", touch: true, items: [{ label: ctx.t("pairJoin"), href: `${HERE}&join=1`, presentation: "dialog" }] }]);
     const flat = cardMain ? groups.flat().map((b) => (b.type === "adminForm" && b.presentation !== "dialog" ? { ...b, submitStyle: "secondary" } : b)) : onePrimary(groups.flat());
@@ -152,13 +154,14 @@ export function termsRows(ctx, preview) {
 }
 
 /** Step 2 of joining, in the page: the workshop's terms, then ONE button "Ask to pair" (the way of settling is asked only when the workshop offers more than one). */
-function joinTerms(ctx, token) {
+function joinTerms(ctx, token, rule = null) {
   const j = stashGet(ctx, "join", token);
   if (!j) return [];
   const modes = j.preview.modes.filter((m) => Sup.SETTLEMENT_MODES.includes(m));
   return [
     { type: "heading", text: ctx.t("pairTermsTitle", { name: j.preview.name }) },
     { type: "table", columns: [ctx.t("pairColTerm"), ctx.t("pairColAnswer")], rows: termsRows(ctx, j.preview) },
+    ...(rule ? [{ type: "markdown", text: rule }] : []),
     {
       type: "adminForm", touch: true, action: "netJoin", cancelHref: HERE, submitLabel: ctx.t("pairAsk"),
       fields: [
@@ -184,7 +187,7 @@ function newTerms(ctx, token) {
  * What waits for this person, compact (one group per pairing, its title says who): approve, confirm again, or give the number. → a list of groups of blocks.
  * The WORKSHOP (role "supplier") never sees the control number: it types the number the other shop reads to it. Only the shop that asked shows it.
  */
-function todo(ctx, pairings) {
+function todo(ctx, pairings, rules = new Map()) {
   const out = [];
   const hidden = (p) => ({ name: "id", kind: "hidden", label: "id", value: p.id });
   const typed = { name: "control", label: ctx.t("pairFControl"), required: true, value: "", example: "042517", help: ctx.t("pairControlHelp") };
@@ -196,6 +199,7 @@ function todo(ctx, pairings) {
     const g = [];
     out.push(g);
     if (p.state === "pending" && workshop) {
+      if (rules.get(p.id)) g.push({ type: "markdown", text: rules.get(p.id) });
       g.push({ type: "adminForm", touch: true, action: "netApprove", title: ctx.t("pairRequestTitle", { name, host }), submitLabel: ctx.t("pairApprove"), fields: [hidden(p), typed] });
       g.push({ type: "adminForm", touch: true, action: "netEnd", submitLabel: ctx.t("pairRefuse"), submitStyle: "secondary", fields: [hidden(p)] });
     } else if (p.state === "pending") {
@@ -208,6 +212,15 @@ function todo(ctx, pairings) {
       else g.push({ type: "heading", text: ctx.t("pairReconfirmTitle", { name }) }, why, give(p), { type: "adminForm", touch: true, action: "netReconfirm", submitLabel: ctx.t("pairResume"), fields: [hidden(p)] });
     }
   }
+  return out;
+}
+
+/** The rule of the directory, written once BEFORE a pairing, for the shop that is about to ask (the terms it just read) and for the workshop that is about to approve. Nothing without a directory or an introduction. */
+async function feeLines(ctx, joinToken, pairings, now) {
+  const out = { join: null, pairings: new Map() };
+  const j = stashGet(ctx, "join", joinToken);
+  if (j?.preview?.base) out.join = await FA.previewFor(ctx, { role: "client", peerUrl: j.preview.base, createdAt: now });
+  for (const p of pairings) if (p.state === "pending" && p.role === "supplier") { const line = await FA.previewFor(ctx, p); if (line) out.pairings.set(p.id, line); }
   return out;
 }
 

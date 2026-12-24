@@ -8,7 +8,7 @@ const { LIMITS, clean, day, languageName, plainText } = await import(`./text.mjs
 const { complete, createRow, deleteRow, linkAsked, publishRow } = await import(`./ops.mjs${v}`);
 const { buildView, markupHtml, pageHref, themeName } = await import(`./view.mjs${v}`);
 
-const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
+const can = (ctx, right) => ctx.can(right) === true;
 
 /** Cette page d'administration : un lien du panneau doit être une adresse du site (« ?x=1 » seul serait refusé par le bloc de liens). */
 const here = (ctx) => `/admin/instances/${ctx.instance.id}`;

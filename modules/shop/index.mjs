@@ -1,4 +1,4 @@
-// Shop (EXPERIMENTAL prototype, not for release): catalogue, stock by reservations, cart with a 5-minute timer, manual orders.
+// Shop: catalogue, stock by reservations, cart with a 5-minute timer, manual orders.
 // Read in this order: lib → stock → data → cart → orders → routes → public → admin. See docs/ideas/BOUTIQUE.md.
 const v = new URL(import.meta.url).search;
 const L = await import(`./lib.mjs${v}`);
@@ -20,6 +20,7 @@ const NO = await import(`./netorder.mjs${v}`);
 const Desk = await import(`./desk.mjs${v}`);
 const Settle = await import(`./settlement.mjs${v}`);
 const ND = await import(`./netdesign.mjs${v}`);
+const Fees = await import(`./feelines.mjs${v}`);   // the optional directory: lines and statements (does nothing while no directory is configured)
 const Network = await import(`./network.mjs${v}`);   // the contract shop.network v1, offered to the module shop-custom-items only (T-088 T2b)
 const Workshop = await import(`./workshop.mjs${v}`);   // the workshop's dashboard counts, through the switch (contract shop.workshop, T-088 T2)
 
@@ -28,6 +29,7 @@ export async function cleanup(ctx, now = Date.now()) {
   const out = { carts: await C.sweepCarts(ctx, now), reservations: await S.purgeDead(ctx, now), expiredOrders: await O.expireOrders(ctx, now), mailLog: await Mail.purge(ctx, now) };
   await Promo.purge(ctx, now);   // ended uses of discount codes and quiet counters of failed tries (after the orders: an expired order releases its use first)
   await Pairing.cleanupNetwork(ctx, now);   // the shop network: expired nonces and ids, old invites, unfinished requests, approvals to send again
+  await Fees.tick(ctx, now).catch(() => {});   // the optional directory: one local read and nothing else while none is configured
   return out;
 }
 

@@ -77,15 +77,13 @@ const sameSecret = (a, b) => { const x = Buffer.from(String(a ?? "")), y = Buffe
 
 /** Lecture par clé (index du cœur). Repli pour le faux stockage du kit de test, qui n'a pas de clés : parcours borné, jamais utilisé avec le vrai cœur. */
 async function byKey(ctx, collection, key, field) {
-  if (typeof ctx.api.store.getByKey === "function") return ctx.api.store.getByKey(collection, key);
-  const rows = await ctx.api.store.list(collection, { limit: 1000 });
-  return rows.filter((r) => r.data?.[field] === key).pop() ?? null;   // le plus ancien, comme getByKey
+  return ctx.api.store.getByKey(collection, key);
 }
 
 const pollOf = (r, kind = "live") => (r ? { ...r.data, id: r.id, archived: kind === "archive" || !!r.data?.archivedAt } : null);
 /** Les manches en cours ne sont pas des sondages « à lister » : elles vivent sur la page « en cours » et à l'écran. */
 const listed = (p) => !p.round;
-const can = (ctx, right) => (typeof ctx.can === "function" ? !!ctx.can(right) : true);   // le cœur refuse déjà l'action elle-même : ici, on ne fait que cacher ce qu'on ne peut pas utiliser
+const can = (ctx, right) => !!ctx.can(right);   // le cœur refuse déjà l'action elle-même : ici, on ne fait que cacher ce qu'on ne peut pas utiliser
 
 async function livePolls(ctx) {
   return (await ctx.api.store.list(POLLS, { limit: LIMITS.livePolls + 20 })).map((r) => pollOf(r));
@@ -315,10 +313,11 @@ const bySlug = async (ctx, slug) => (slug ? pollOf(await byKey(ctx, POLLS, slug,
 const isoOf = (ms) => new Date(ms).toISOString();
 
 /** La configuration des manches (une seule par site). Créée au premier besoin avec des valeurs qui marchent tout de suite. */
+const seriesDefaults = (ctx) => ({ k: SERIES_KEY, status: "idle", question: ctx.t("roundQuestion"), choices: [ctx.t("roundChoice1"), ctx.t("roundChoice2"), ctx.t("roundChoice3")], minutes: ROUND.defaultMinutes, runId: null, n: 0, current: null, startedAt: null, stoppedAt: null, lastDecision: null });
 async function ensureSeries(ctx) {
   const found = await getSeries(ctx);
   if (found) return found;
-  const data = { k: SERIES_KEY, status: "idle", question: ctx.t("roundQuestion"), choices: [ctx.t("roundChoice1"), ctx.t("roundChoice2"), ctx.t("roundChoice3")], minutes: ROUND.defaultMinutes, runId: null, n: 0, current: null, startedAt: null, stoppedAt: null, lastDecision: null };
+  const data = seriesDefaults(ctx);
   const id = await ctx.api.store.add(META, data, { key: SERIES_KEY });
   const first = await byKey(ctx, META, SERIES_KEY, "k");
   if (first && first.id !== id) { await ctx.api.store.remove(id); return { id: first.id, ...first.data }; }
@@ -1690,7 +1689,7 @@ export default {
     async rounds_status(ctx) {
       const now = Date.now();
       await advance(ctx, now);
-      const series = await ensureSeries(ctx);
+      const series = (await getSeries(ctx)) ?? seriesDefaults(ctx);   // a read never creates the row
       const cur = series.status === "running" ? await bySlug(ctx, series.current) : null;
       return {
         running: series.status === "running", question: series.question, choices: series.choices, minutes: series.minutes,

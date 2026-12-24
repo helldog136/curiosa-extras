@@ -1,4 +1,4 @@
-// Mollie payments (EXPERIMENTAL prototype): the service "payment.provider" (version 1). Contract: docs/ideas/BOUTIQUE.md, section 14.
+// Mollie payments: the service "payment.provider" (version 1). Contract: docs/ideas/BOUTIQUE.md, section 14.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const { isPublicSite, toValue, fromValue, MAX_AMOUNT, keyMode, isLiveKey, clean, paymentId, withLock } = await import(`./lib.mjs${v}`);
 const M = await import(`./mollie.mjs${v}`);

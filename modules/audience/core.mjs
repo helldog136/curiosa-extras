@@ -44,13 +44,10 @@ export function over(ctx, bucket, max, windowMs, now = Date.now()) { return L.hi
 
 /** Lecture par clé (index du cœur). Repli pour un faux stockage sans clés : parcours borné, jamais utilisé avec le vrai cœur. */
 export async function byKey(ctx, collection, key) {
-  if (typeof ctx.api.store.getByKey === "function") return ctx.api.store.getByKey(collection, key);
-  const rows = await ctx.api.store.list(collection, { limit: 1000 });
-  return rows.filter((r) => r.key === key || r.data?.k === key).pop() ?? null;
+  return ctx.api.store.getByKey(collection, key);
 }
 async function listByKey(ctx, collection, key, limit) {
-  if (typeof ctx.api.store.listByKey === "function") return (await ctx.api.store.listByKey(collection, key, { limit })).items;
-  return (await ctx.api.store.list(collection, { limit: 1000 })).filter((r) => r.key === key || r.data?.k === key).slice(0, limit);
+  return (await ctx.api.store.listByKey(collection, key, { limit })).items;
 }
 
 export const roomOf = (r) => (r ? { ...r.data, id: r.id } : null);

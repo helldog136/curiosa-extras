@@ -56,7 +56,7 @@ export function chooseIndex({ n, mode = "random", last = -1, rng = Math.random }
   if (pool < n && k >= last) k += 1;
   return k;
 }
-export const LIMITS = { template: 120, seconds: { min: 2, max: 60 }, min: 1_000_000, maxAgeMs: 5 * 60_000, maxAgeMissedMs: 60 * 60_000, seenKeep: 400, held: 50, texts: 50, ignore: 50, groupFollows: 3, gapMs: { min: 0, max: 30_000 }, groupMs: { min: 0, max: 30_000 } };
+export const LIMITS = { template: 120, seconds: { min: 2, max: 60 }, min: 1_000_000, maxAgeMs: 5 * 60_000, maxAgeMissedMs: 60 * 60_000, seenKeep: 400, held: 50, texts: 50, ignore: 50, groupFollows: 3, gapMs: { min: 0, max: 30_000 }, groupMs: { min: 0, max: 30_000 }, audioDelay: 10 };
 
 /** The type (switch) of an item of the topic; null for something we do not know. */
 export function typeOf(item) {
@@ -112,6 +112,7 @@ export function normaliseConfig(raw) {
       present: PRESENT.includes(r.present) ? r.present : "text",
       video: Number.isInteger(r.video) && r.video >= 1 && r.video <= VIDEO_SLOTS ? r.video : Number.isInteger(Number(r.video)) && Number(r.video) >= 1 && Number(r.video) <= VIDEO_SLOTS ? Number(r.video) : 0,
       videoSound: r.videoSound === true,
+      ...(Number.isFinite(Number(r.audioDelay)) && Number(r.audioDelay) > 0 ? { audioDelay: Math.min(LIMITS.audioDelay, Math.round(Number(r.audioDelay) * 10) / 10) } : {}),   // (1.26.0) stored only when set
       ...variantsPart(r),
       viewer: VIEWER_TYPES.includes(id) ? (typeof r.viewer === "boolean" ? r.viewer : null) : false,   // null = follows the older setting "Show the messages that come with an alert"
       viewerMax: bound(r.viewerMax, TTS_LIMITS.viewerMax, 140),
@@ -133,6 +134,10 @@ export const ignoreOf = (text) => new Set(String(text ?? "").toLowerCase().split
 
 /** The look of a type: its picture, its sound and its way of entering (each only when chosen). */
 const look = (cfg, env = {}, type = "") => {
+  const r = lookOf(cfg, env, type);
+  return cfg.audioDelay > 0 && (r.audio || r.sound) ? { ...r, audioDelay: cfg.audioDelay } : r;   // (1.26.0) the sound waits; never the voice
+};
+const lookOf = (cfg, env = {}, type = "") => {
   // several variants (alerts.reaction): one is picked; a video url plays alone, a picture url is shown alone (the text is hidden, as for a GIF alone)
   if (cfg.variants?.length) {
     const u = cfg.variants[Math.min(cfg.variants.length - 1, Math.max(0, env.pick ? env.pick(type, cfg.variants.length, cfg.pick) : 0))];

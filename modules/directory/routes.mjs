@@ -24,8 +24,8 @@ function limited(bucket, max, now = Date.now()) {
 }
 export const resetLimits = () => hits.clear();
 function who(ctx, request, scope) {
-  try { const f = ctx.api?.visitor?.fingerprint?.(request, scope); if (typeof f === "string" && f) return { id: f, max: 10 }; } catch { /* repli */ }
-  return { id: "all", max: 60 }; // un cœur sans empreinte : une seule limite pour tout le monde, plus large
+  try { const f = ctx.api.visitor.fingerprint(request, scope); if (typeof f === "string" && f) return { id: f, max: 10 }; } catch { /* repli */ }
+  return { id: "all", max: 60 }; // l'empreinte a échoué : une seule limite pour tout le monde, plus large
 }
 
 /** Les réglages de liste lus d'une adresse (`?c=a+b&q=…&s=new&ph=1`), vérifiés contre les catégories connues. */

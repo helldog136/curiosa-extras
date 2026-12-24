@@ -15,9 +15,9 @@ const no = (error, extra = {}) => ({ ok: false, error, ...extra });
 const CLAIM_REASONS = new Set(["expired", "taken", "not-uploader", "quota", "unknown", "invalid", "missing", "no-person", "no-permission"]);
 const FILES_BATCH = 8; // suppressions simultanées au plus : un album a au plus quelques centaines de fichiers, jamais de minuteur de fond
 
-/** `ctx.api.files` ou null (cœur plus ancien, permission refusée) : l'accès lui-même peut lever. */
+/** `ctx.api.files` ou null : l'accès lui-même peut lever. */
 function filesApi(ctx) {
-  try { return ctx.api.files && typeof ctx.api.files.claim === "function" ? ctx.api.files : null; } catch { return null; }
+  try { return ctx.api.files; } catch { return null; }
 }
 
 /** Revendique un fichier ; ne lève jamais : { ok: true, already } ou { ok: false, reason }. */

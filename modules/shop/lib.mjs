@@ -1,4 +1,4 @@
-// Shop (EXPERIMENTAL prototype): shared tools. No storage and no network here.
+// Shop: shared tools. No storage and no network here.
 // Money is always an integer in the smallest currency unit (cents) plus the shop currency.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
@@ -137,6 +137,8 @@ export function limited(bucket, max, windowMs, now = Date.now()) {
   if (memory.size > 5000) for (const [k, v] of memory) if (!v.some((t) => now - t < 24 * HOUR)) memory.delete(k);
   return recent.length > max;
 }
+/** The owner says the site runs on one server (setting `singleServer`). The shop network needs it: its state changes are guarded by locks of one process. */
+export const singleServerOf = (ctx) => ctx.setting("singleServer") === true;
 export function forgetInstance(key) { for (const k of [...memory.keys()]) if (k.split("|")[1] === key) memory.delete(k); }
 
 export const cartMs = (ctx) => num(ctx.setting("cartMinutes"), 5, 1, 60) * MIN;

@@ -78,9 +78,8 @@ export function animationBlocks(ctx, config, canEdit) {
 }
 
 const REASONS = ["no-permission", "no-person", "invalid", "unknown", "not-uploader", "expired", "missing", "taken", "quota"];
-/** Keeps a picture of the site for this mascot. → { ok, bytes } | { error }. A site without the file service still works (the size is then unknown). */
+/** Keeps a picture of the site for this mascot. → { ok, bytes } | { error }. */
 async function keep(ctx, url) {
-  if (!ctx.api.files?.claim) return { ok: true, bytes: 0 };
   const r = await ctx.api.files.claim(url);
   if (r.ok) return { ok: true, bytes: Number(r.bytes) || 0 };
   return { error: ctx.t(`anClaim_${REASONS.includes(r.reason) ? r.reason : "unknown"}`) };

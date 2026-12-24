@@ -1,4 +1,4 @@
-// Shop (EXPERIMENTAL prototype): administration. Views of one panel: the state of the shop with its pause and the setup assistant (first), then products (a list with search, filter, on-sale switch and windows),
+// Shop: administration. Views of one panel: the state of the shop with its pause and the setup assistant (first), then products (a list with search, filter, on-sale switch and windows),
 // orders, shipping; the tab "Promo codes" (promoadmin.mjs); the variants of one product (`?variants=<product>`, one window per variant), the sheet of one order.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const { esc, formatMoney, currencyOf, idOk, num, ORDER_STATES, NEXT_STATES, mailReady, labelOf, dayCellText, clipText } = await import(`./lib.mjs${v}`);
@@ -24,6 +24,7 @@ const NOA = await import(`./netorderadmin.mjs${v}`);   // the network orders: th
 const Desk = await import(`./desk.mjs${v}`);   // the messages and tickets between paired shops: the section "Messages", a ticket's page
 const ND = await import(`./netdesign.mjs${v}`);   // the design of a product made by a workshop, validated by the workshop before « Put on sale »
 const Custom = await import(`./custom.mjs${v}`);   // the customer's text of a line (T-081): read again with the same cleaning wherever it is shown
+const FA = await import(`./feeadmin.mjs${v}`);   // the optional directory: ONE card, only when a directory is configured (nothing otherwise)
 const DA = await import(`./designadmin.mjs${v}`);   // its screens: the section « Design » of the product's page, the workshop's table « Designs » and design page
 
 const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
@@ -42,6 +43,7 @@ export async function adminPanel(ctx, { query } = {}) {
   if (idOk(one(q.preview))) return NM.previewPage(ctx, one(q.preview), { change: one(q.change) === "1", place: one(q.place) === "1", custom: one(q.custom) === "1" });
   if (idOk(one(q.design))) return DA.workshopPage(ctx, one(q.design), one(q.answer));
   if (idOk(one(q.art))) return NOA.artworkPage(ctx, one(q.art));
+  if (one(q.offer) === "1") return SA.offerPage(ctx);   // the products that can be offered to other shops: a page of the tab « Workshop »
   if (idOk(one(q.ticket))) return Desk.ticketPage(ctx, one(q.ticket), { closing: one(q.close) === "1" });
   // A network order whose next step is a page: the payment of an order (way of settling « paylink »).
   const netPage = idOk(one(q.no)) ? await NOA.pageOf(ctx, one(q.no)) : null;
@@ -51,7 +53,7 @@ export async function adminPanel(ctx, { query } = {}) {
   if (netOrder) q.order = netOrder;
   // A product or its stock is edited in a window above the list (the list keeps its search and place); the address stays the source of truth.
   const dialog = idOk(one(q.order)) ? await orderDialog(ctx, one(q.order)) : idOk(one(q.refund)) ? await refundDialog(ctx, one(q.refund), one(q.payment)) : one(q.seller) === "1" ? await sellerDialog(ctx) : one(q.payment) === "1" ? await paymentDialog(ctx) : Legal.DOCS.includes(one(q.legal)) ? await legalDialog(ctx, one(q.legal), one(q.fresh) === "1") : one(q.edit) === "new" || idOk(one(q.edit)) ? await productDialog(ctx, one(q.edit)) : idOk(one(q.stock)) ? await stockDialog(ctx, one(q.stock)) : Ship.MODES.includes(one(q.shipping)) ? await shippingDialog(ctx, one(q.shipping)) : idOk(one(q.supplier)) ? await SA.productDialog(ctx, one(q.supplier)) : one(q.newmsg) === "1" ? await Desk.newDialog(ctx, q) : await NOA.dialogBlocks(ctx, q);
-  return [...dialog, ...(await overview(ctx, q)), ...(await PA.promoBlocks(ctx, q)), ...(await SA.workshopBlocks(ctx, q)), ...(await PRA.pairingBlocks(ctx, q))];   // the "Promo codes" tab: its blocks carry `tab`, and its window opens from its own address (`?tab=promos&promo=…`)
+  return [...dialog, ...(await overview(ctx, q)), ...(await PA.promoBlocks(ctx, q)), ...(await SA.workshopBlocks(ctx, q)), ...(await PRA.pairingBlocks(ctx, q)), ...(await FA.blocks(ctx, q))];   // the "Promo codes" tab: its blocks carry `tab`, and its window opens from its own address (`?tab=promos&promo=…`)
 }
 
 async function overview(ctx, q = {}) {
@@ -97,7 +99,7 @@ async function overview(ctx, q = {}) {
     filters: [{ column: mixed ? 1 : 3 }], truncate: [0], pageSize: 50,
     rowIds: products.map((p) => p.id),
     rows: products.map((p) => { const r = productRow(ctx, p, stockOf, currency, manage, low); return mixed ? [r[0], origin(p), ...r.slice(1)] : r; }),
-    rowActions: [...(manage ? [{ label: ctx.t("edit"), href: "?edit={id}", presentation: "dialog" }, { label: ctx.t("variantsAction"), href: "?variants={id}", inMenu: true }] : []), ...SA.rowAction(ctx, await Sup.isEnabled(ctx))],
+    rowActions: [...(manage ? [{ label: ctx.t("edit"), href: "?edit={id}", presentation: "dialog" }, { label: ctx.t("variantsAction"), href: "?variants={id}", inMenu: true }] : [])],   // the offer of a product to other shops is no action of this table: it lives in the tab « Workshop » (supplieradmin.mjs, T-088 T4-3)
   });
   }
 
@@ -117,8 +119,7 @@ async function overview(ctx, q = {}) {
       ...(can(ctx, "manage") ? [{ label: ctx.t("resendLink"), action: "resendLink", inMenu: true, confirm: ctx.t("resendLinkConfirm") }, { label: ctx.t("markPaid"), action: "markPaid", inMenu: true, confirm: ctx.t("markPaidConfirm") }] : [])],
   });
   }
-  blocks.push(...(await DA.workshopSection(ctx)));   // the designs shops sent to this workshop (right network.orders), once there is one
-  blocks.push(...(await NOA.sectionBlocks(ctx)));   // the orders between shops (right network.orders), once there is one
+  blocks.push(...(await NOA.sectionBlocks(ctx)));   // the orders this shop placed with workshops (right network.orders), once there is one; the orders to make and the designs to validate are tables of the tab « Workshop »
   blocks.push(...(await Desk.sectionBlocks(ctx, q)));   // the messages with the paired shops (right network.orders), once there is a ticket or a paired shop
   blocks.push(...(await shippingSection(ctx, manage, currency)));
   if (setupRight && setup.complete) blocks.push(...(await paymentBlocks(ctx, setup, ctx.t("step_payment"), "payment")));   // once set up, the choice stays one card with the core's « Edit » (during the setup it is step 2)
@@ -535,8 +536,9 @@ async function netPriceError(ctx, product, price) {
   return ctx.t(f.reason === "fees" || f.reason === "impossible" ? "errNetFees" : f.reason === "undelivered" ? "errNetUndelivered" : f.reason === "terms" ? "errNetTermsReview" : f.reason === "currency" ? "errNetCurrency" : "errNetQuote");
 }
 /** The right each action asks for, checked by the core before the action runs (`{ right, run }`: a person of a custom role with the right can act; a bare function would be for the Administration role only). */
-const RIGHT = { saveSeller: "setup", savePayment: "setup", saveLegal: "setup", refund: "setup", eraseNow: "setup", saveWorkshop: SA.RIGHT, saveSupplierProduct: SA.RIGHT };   // money out and erasing customer data: the sensitive right of the Administration, never the editing right
+const RIGHT = { feeRefresh: FA.RIGHT, feeInspect: FA.RIGHT, feeJoin: FA.RIGHT, feeAccept: FA.RIGHT, saveSeller: "setup", savePayment: "setup", saveLegal: "setup", refund: "setup", eraseNow: "setup", saveWorkshop: SA.RIGHT, saveSupplierProduct: SA.RIGHT };   // money out and erasing customer data: the sensitive right of the Administration, never the editing right
 const actions = {
+  ...FA.actions,
   /** The emergency control: says the state wanted, never flips. Whoever manages the shop can use it; nothing else changes (orders, payment notifications and the team's own work go on). */
   async pauseShop(ctx) {
     if (!can(ctx, "manage")) return fail(ctx, "noRight");

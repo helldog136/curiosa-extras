@@ -404,7 +404,7 @@ test("nonces and ids are kept in the database and expired rows are removed on wr
   ctx.api.store.seed(Array.from({ length: 5 }, (_, i) => ({ collection: "netNonces", key: `old${i}AAAAAAAAAAAAAAAA`, data: { expiresAt: now - 1000 } })));
   const st = Pair.nonceStore(ctx);
   assert.equal((await Net.claimNonce(ctx, st, "FRESHAAAAAAAAAAAAAAAAA", now)).ok, true);
-  assert.deepEqual(ctx.api.store.dump("netNonces").map((r) => r.key), ["FRESHAAAAAAAAAAAAAAAAA"]);
+  assert.deepEqual(ctx.api.store.dump("netNonces").map((r) => r.name ?? r.key), ["FRESHAAAAAAAAAAAAAAAAA"]);
   assert.equal((await Net.claimNonce(ctx, Pair.nonceStore(ctx), "FRESHAAAAAAAAAAAAAAAAA", now + 1)).reason, "replay", "a new store object reads the same database");
 });
 

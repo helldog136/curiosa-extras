@@ -12,7 +12,7 @@ export const BOT_TAB = "?tab=rewards";
 export const DOCS_URL = "https://docs.streamer.bot/api/sub-actions/core/network/fetch-url";
 
 const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
+const can = (ctx, right) => ctx.can(right) === true;
 
 /** A precision kept out of the page (R32): a "?" reachable with the keyboard, read by screen readers (aria-label) and shown on hover (title). */
 const TIP_CSS = `<style>.sb-tip{display:inline-flex;align-items:center;justify-content:center;width:1.25rem;height:1.25rem;margin-left:.35rem;border-radius:999px;border:1px solid currentColor;font-size:.75rem;font-weight:700;opacity:.75;cursor:help;vertical-align:middle}.sb-tip:focus-visible{outline:2px solid currentColor;outline-offset:2px;opacity:1}</style>`;

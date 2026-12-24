@@ -7,7 +7,7 @@ const { addExternalPhoto, addUploadedPhoto, closeRequest, createAlbum, deleteAlb
 const { HARD, clean, dayLabel, esc, httpsUrl, megabytes, plainText } = await import(new URL(`./text.mjs${new URL(import.meta.url).search}`, import.meta.url).href);
 const { albumHref, imgSrc, pageHref, previewHref, studioHref } = await import(new URL(`./view.mjs${new URL(import.meta.url).search}`, import.meta.url).href);
 
-const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
+const can = (ctx, right) => ctx.can(right) === true;
 const here = (ctx) => `/admin/instances/${ctx.instance.id}`;
 const ADMIN_PAGE = 50;
 const PHOTO_ID = /^[a-z0-9]{4,24}$/;

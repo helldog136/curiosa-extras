@@ -41,7 +41,7 @@ export async function catalogNow(ctx, now = Date.now(), { fetch = true } = {}) {
   const c = of(ctx);
   if (!fetch || (now >= c.at && now - c.at < CATALOG.ttlMs) || (now >= c.failAt && now - c.failAt < CATALOG.retryMs)) return c.items;
   let raw = null;
-  try { raw = typeof ctx.api?.topics?.collect === "function" ? await within(ctx.api.topics.collect(topic, { limit: CATALOG.max }), CATALOG.waitMs, null) : null; } catch { raw = null; }
+  try { raw = await within(ctx.api.topics.collect(topic, { limit: CATALOG.max }), CATALOG.waitMs, null); } catch { raw = null; }
   if (Array.isArray(raw)) { c.items = cleanCatalog(raw); c.at = now; c.failAt = 0; }
   else c.failAt = now;
   return c.items;

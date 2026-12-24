@@ -25,12 +25,10 @@ export const adminPage = (ctx) => `/admin/instances/${ctx.instance.id}`;
 
 /** Un appel au Connecteur, BORNÉ : { ok: true, value } ou { ok: false, reason: "unavailable" | "undeclared" | "no_method" | "failed" | "timeout" }. Ne lève jamais. */
 export async function call(ctx, method, args, ms = helix.timing.sharedMs) {
-  const svc = ctx.api?.services;
-  if (!svc || typeof svc.call !== "function") return { ok: false, reason: "unavailable" };
   let timer;
   const late = new Promise((resolve) => { timer = setTimeout(() => resolve({ ok: false, reason: "timeout" }), ms); timer.unref?.(); });
   try {
-    const r = await Promise.race([Promise.resolve().then(() => svc.call(SERVICE, method, args)).catch(() => ({ ok: false, reason: "failed" })), late]);
+    const r = await Promise.race([Promise.resolve().then(() => ctx.api.services.call(SERVICE, method, args)).catch(() => ({ ok: false, reason: "failed" })), late]);
     return r && typeof r === "object" ? r : { ok: false, reason: "failed" };
   } finally { clearTimeout(timer); }
 }

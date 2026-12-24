@@ -31,7 +31,7 @@ export const LIMITS = { slots: 60, lines: 5, description: 3800, title: 80, game:
 
 const SNOWFLAKE = /^\d{15,25}$/;
 const truthy = (v) => v === true || v === "true" || v === 1 || v === "1" || v === "on";
-const setting = (ctx, k) => { try { return ctx.setting?.(k); } catch { return undefined; } };
+const setting = (ctx, k) => { try { return ctx.setting(k); } catch { return undefined; } };
 
 export const discordOn = (ctx) => truthy(setting(ctx, "discordPost"));
 export const eventsOn = (ctx) => truthy(setting(ctx, "discordEvents"));
@@ -141,11 +141,9 @@ export function eventsText(changes, { t }) {
 /** The one document `state`. A second one (two passes that raced before this guard existed) is removed, the newest kept. */
 const doc = async (ctx) => {
   try {
-    if (typeof ctx.api.store.listByKey === "function") {
-      const rows = (await ctx.api.store.listByKey(COLLECTION, "state", { limit: 20 }))?.items ?? [];   // newest first
-      for (const extra of rows.slice(1)) { try { await ctx.api.store.remove(extra.id); } catch { /* next pass */ } }
-      if (rows.length) return rows[0];
-    }
+    const rows = (await ctx.api.store.listByKey(COLLECTION, "state", { limit: 20 }))?.items ?? [];   // newest first
+    for (const extra of rows.slice(1)) { try { await ctx.api.store.remove(extra.id); } catch { /* next pass */ } }
+    if (rows.length) return rows[0];
     return (await ctx.api.store.getByKey(COLLECTION, "state")) ?? null;
   } catch { return null; }
 };

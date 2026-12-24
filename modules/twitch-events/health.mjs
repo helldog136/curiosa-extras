@@ -66,7 +66,7 @@ const fmt = (ctx, at) => new Date(at).toLocaleString(ctx.locale, { dateStyle: "s
 /** One mail to the owner of the site. */
 async function send(ctx, s, kind, info, now) {
   let configured = false;
-  try { configured = typeof ctx.api.mail?.configured === "function" ? await ctx.api.mail.configured() : false; } catch { configured = false; }
+  try { configured = await ctx.api.mail.configured(); } catch { configured = false; }
   if (!configured) return "off";
   const link = `${String(ctx.api.siteUrl ?? "").replace(/\/+$/, "")}/admin/instances/${ctx.instance.id}`;
   const t = ctx.t;

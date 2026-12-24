@@ -18,7 +18,7 @@ const { LIMITS, clean, fold, idOk } = P;
 
 export const RIGHT_EDIT = "edit";
 export const RIGHT_HIDE = "hide";
-const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
+const can = (ctx, right) => ctx.can(right) === true;
 const str = (x) => (typeof x === "string" ? x : Array.isArray(x) && typeof x[0] === "string" ? x[0] : "");
 const enc = encodeURIComponent;
 const back = (ok, extra = {}) => ({ ok, redirect: "?", ...extra });

@@ -10,7 +10,7 @@ const { COL } = store;
 
 /** The one right that changes or reads the bot: held by the owner only by default (module.json `rights`). The core checks it before an action runs; the code checks it again. */
 export const RIGHT = "bot.manage";
-export const owns = (ctx) => { try { return typeof ctx.can === "function" && ctx.can(RIGHT) === true; } catch { return false; } };
+export const owns = (ctx) => { try { return ctx.can(RIGHT) === true; } catch { return false; } };
 
 const EDIT = "?edit=app";
 const time = (ctx, ms) => { try { return new Date(ms).toLocaleTimeString(ctx.locale || "en", { hour: "2-digit", minute: "2-digit", timeZone: ctx.timezone || "UTC" }); } catch { return ""; } };

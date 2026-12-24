@@ -5,7 +5,7 @@
     "en": "Stream schedule",
     "fr": "Planning des streams"
   },
-  "version": "2.12.2",
+  "version": "2.13.0",
   "menuGroup": "tools",
   "minCore": "0.63.0",
   "description": {
@@ -223,6 +223,18 @@
     "mcp",
     "rawg",
     "storage"
+  ],
+  "offers": [
+    {
+      "service": "planning.next",
+      "readOnly": [
+        "next"
+      ],
+      "label": {
+        "en": "Your next stream (title and game), for the modules that announce it",
+        "fr": "Votre prochain stream (titre et jeu), pour les modules qui l'annoncent"
+      }
+    }
   ],
   "requires": [
     {

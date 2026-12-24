@@ -142,7 +142,7 @@ test("Types tab: a Reaction column (one line per row), Edit in a window, the tes
   assert.ok(f.cancelHref && f.extraActions.length === 1 && f.submitLabel === "Save the reaction");
   const visible = f.fields.filter((x) => x.kind !== "hidden" && !x.folded);
   assert.deepEqual(visible.map((x) => x.kind), ["gallery", "segmented"]);
-  const g = f.fields.find((x) => x.kind === "gallery"); assert.deepEqual([g.max, g.accept], [12, ["image", "video"]]);
+  const g = f.fields.find((x) => x.kind === "gallery"); assert.deepEqual([g.max, g.accept], [12, ["image", "video", "audio"]]);
   assert.equal(JSON.parse(g.value).length, 2);
   assert.deepEqual(f.fields.find((x) => x.name === "pick").options.map((o) => o.label), ["At random", "In turn"]);
   assertAdminPageErgonomics(open);
@@ -187,4 +187,96 @@ test("summary wording: Text, GIF, 3 GIFs · at random, Video, files + sound, '�
   const ctx = fakeCtx({ locale: "en", messages: evEn });
   const s = (o) => evRx.summaryText(ctx, { images: 0, videos: 0, sound: false, pick: null, ...o });
   assert.deepEqual([s({}), s({ images: 1 }), s({ images: 3, pick: "random" }), s({ videos: 1, sound: true }), s({ images: 2, videos: 1, pick: "rotate" }), evRx.summaryText(ctx, null)], ["Text", "GIF", "3 GIFs · At random", "Video + sound", "3 files · In turn", "—"]);
+});
+
+test("(1.25.0) the sound is a tile of the gallery: dropped there it becomes the reaction's sound, shown back as a tile; one sound at most; no field for a path", async () => {
+  const w = both({ uploads: [{ url: G(1), by: "u1" }, { url: WAV, by: "u1" }, { url: U(301, "wav"), by: "u1" }] });
+  const open = async () => form(await evMod.adminPanel(w.ev, { query: { tab: "twitch", reaction: "follow" } }));
+  assert.ok(!(await open()).fields.some((x) => x.kind === "audio" || x.name === "audio"), "no raw-path field");
+  const values = { ...val("follow", { variants: gal(G(1), WAV) }) };
+  assert.deepEqual(evRx.patchOf(values).variants.map((x) => x.src), [G(1)], "the sound leaves the list of pictures");
+  assert.equal(evRx.patchOf(values).audio, WAV);
+  assert.ok((await evMod.adminActions.saveReaction(w.ev, values)).ok);
+  const got = await rx.get(w.al, "follow");
+  assert.deepEqual([got.variants.map((x) => x.src), got.audio], [[G(1)], WAV]);
+  const g = (await open()).fields.find((x) => x.kind === "gallery");
+  assert.deepEqual(JSON.parse(g.value).map((x) => x.src), [G(1), WAV], "the saved sound comes back as the last tile");
+  // removing the tile removes the sound
+  assert.ok((await evMod.adminActions.saveReaction(w.ev, { ...val("follow", { variants: gal(G(1)) }) })).ok);
+  assert.equal((await rx.get(w.al, "follow")).audio, "");
+  // two sounds: an error under the gallery, nothing saved
+  const two = await evMod.adminActions.saveReaction(w.ev, { ...val("follow", { variants: gal(G(1), WAV, U(301, "wav")) }) });
+  assert.deepEqual(Object.keys(two.errors), ["variants"]);
+  assert.deepEqual(Object.keys((await evMod.adminActions.testReaction(w.ev, { ...val("follow", { variants: gal(WAV, U(301, "wav")) }) })).errors), ["variants"]);
+  // the library offers the sounds of the site too
+  const lib = (await open()).fields.find((x) => x.kind === "gallery").library;
+  assert.ok(Array.isArray(lib));
+});
+
+test("(1.25.0) 12 pictures and a sound: the sound stays out of the full gallery and is kept on save; with room it is a tile", async () => {
+  const files = Array.from({ length: 12 }, (_, i) => G(i + 1));
+  const w = both({ uploads: [...files, WAV].map((url) => ({ url, by: "u1" })) });
+  assert.ok((await rx.set(w.al, "follow", { variants: files.map((src) => ({ src })), audio: WAV })).ok, "the service counts pictures and videos only");
+  const f = form(await evMod.adminPanel(w.ev, { query: { tab: "twitch", reaction: "follow" } }));
+  const g = f.fields.find((x) => x.kind === "gallery");
+  assert.equal(JSON.parse(g.value).length, 12, "no 13th tile");
+  assert.equal(f.fields.find((x) => x.name === "audioKept")?.value, WAV);
+  const values = { ...val("follow", { variants: g.value, audioKept: WAV }) };
+  assert.ok((await evMod.adminActions.saveReaction(w.ev, values)).ok);
+  assert.equal((await rx.get(w.al, "follow")).audio, WAV, "saved unchanged: the sound is still there");
+  // room again: the sound is a tile, nothing hidden
+  await rx.set(w.al, "follow", { variants: files.slice(0, 3).map((src) => ({ src })), audio: WAV });
+  const f2 = form(await evMod.adminPanel(w.ev, { query: { tab: "twitch", reaction: "follow" } }));
+  assert.ok(!f2.fields.some((x) => x.name === "audioKept"));
+  assert.equal(JSON.parse(f2.fields.find((x) => x.kind === "gallery").value).length, 4);
+});
+
+test("the sentence is labelled for what it does: voice and placed text once the reaction has files, plain otherwise", async () => {
+  const w = both({ uploads: [{ url: G(1), by: "u1" }] });
+  const label = async () => form(await evMod.adminPanel(w.ev, { query: { tab: "twitch", reaction: "follow" } })).fields.find((x) => x.name === "text").label;
+  assert.equal(await label(), "Sentence");
+  await rx.set(w.al, "follow", { variants: [{ src: G(1) }] });
+  assert.equal(await label(), "Sentence for the placed text", "the voice is off: it does not read the sentence");
+  await rx.set(w.al, "follow", { tts: "sentence" });
+  assert.equal(await label(), "Sentence for the voice and placed text");
+  assert.equal(alFr.rx_f_text_placed, "Phrase pour le texte placé");
+  assert.equal(alFr.rx_f_text_media, "Phrase pour la voix et le texte placé");
+});
+
+test("(1.26.0) sound delay: a folded number of the window, 0 to 10 seconds, kept only when above 0; old reactions are byte for byte the same; copy and MCP carry it", async () => {
+  const w = both({ uploads: [{ url: G(1), by: "u1" }, { url: WAV, by: "u1" }] });
+  const open = async () => form(await evMod.adminPanel(w.ev, { query: { tab: "twitch", reaction: "follow" } }));
+  const f = (await open()).fields.find((x) => x.name === "audioDelay");
+  assert.ok(f && f.folded && f.kind === "number" && f.min === 0 && f.max === 10, "folded number 0..10");
+  const names = (await open()).fields.map((x) => x.name);
+  assert.equal(names.indexOf("audioDelay"), names.indexOf("sound") + 1, "right after the built-in sound");
+  // old reaction: nothing written
+  assert.ok((await evMod.adminActions.saveReaction(w.ev, { ...val("follow", { variants: gal(G(1), WAV) }) })).ok);
+  assert.ok(!("audioDelay" in (await tw.loadConfig(w.ev)).types.follow), "unset stays absent");
+  // saved, read back, shown in the window
+  assert.ok((await evMod.adminActions.saveReaction(w.ev, { ...val("follow", { variants: gal(G(1), WAV), audioDelay: "1.5" }) })).ok);
+  assert.equal((await tw.loadConfig(w.ev)).types.follow.audioDelay, 1.5);
+  assert.equal((await rx.get(w.al, "follow")).audioDelay, 1.5);
+  assert.equal((await open()).fields.find((x) => x.name === "audioDelay").value, 1.5);
+  // the alert carries it only with a sound
+  const mk = (cfg) => tw.alertFor({ id: "a", type: "follow", name: "Camille", at: new Date().toISOString(), test: true }, { config: tw.normaliseConfig({ types: { follow: cfg } }), text: (k) => alEn[`tw_text_${k}`] ?? k, title: () => "", pick: () => 0 }).alert;
+  assert.equal(mk({ variants: [G(1)], audio: WAV, audioDelay: 1.5 }).audioDelay, 1.5);
+  assert.equal(mk({ sound: "chime", audioDelay: 2 }).audioDelay, 2);
+  assert.ok(!("audioDelay" in mk({ variants: [G(1)], audio: WAV })), "no delay set: the alert is unchanged");
+  assert.ok(!("audioDelay" in mk({ variants: [G(1)], audioDelay: 3 })), "no sound: nothing to delay");
+  // bounds
+  for (const bad of ["-1", "11", "abc"]) {
+    const r = await evMod.adminActions.saveReaction(w.ev, { ...val("follow", { variants: gal(G(1)), audioDelay: bad }) });
+    assert.deepEqual(Object.keys(r.errors), ["audioDelay"], bad);
+    assert.match(r.errors.audioDelay, /0 to 10.*1\.5/);
+  }
+  assert.equal((await tw.loadConfig(w.ev)).types.follow.audioDelay, 1.5, "a refused save changes nothing");
+  // empty or 0 clears it
+  assert.ok((await evMod.adminActions.saveReaction(w.ev, { ...val("follow", { variants: gal(G(1), WAV), audioDelay: "" }) })).ok);
+  assert.ok(!("audioDelay" in (await tw.loadConfig(w.ev)).types.follow));
+  // the config is clamped when read
+  assert.equal(tw.normaliseConfig({ types: { follow: { audioDelay: 99, audio: WAV } } }).types.follow.audioDelay, 10);
+  // FR/EN
+  for (const k of ["rx_f_audio_delay", "rx_f_audio_delay_default", "rx_err_audio_delay"]) assert.ok(alEn[k] && alFr[k], k);
+  assert.ok(alEn.rx_f_audio_delay.length <= 60 && !alEn.rx_f_audio_delay.includes(":"));
 });

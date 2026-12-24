@@ -68,11 +68,6 @@ test("migration: without a composition, the page is byte for byte the page of 1.
   }
   if (OLD) { console.log(JSON.stringify(got, null, 1)); t.skip("COMPOSE_GOLDEN_DIR is set: the golden hashes were printed from the old version, nothing was compared"); return; }
   assert.deepEqual(got, GOLDEN);
-  // an older core (no ctx.overlay) with compositions saved: still the page of before
-  const w = world({ key: "gold", overlay: null, config: CONFIGS.gifs, settings: { visual: "neon", durationSeconds: 7, accentColor: "#12ab34" } });
-  w.ctx.api.store.add("compositions", { key: `event:follow|${PIC}`, place: "event:follow", src: PIC, composition: comp(PIC) });
-  const out = await def.overlay(w.ctx);
-  assert.deepEqual([hash(out.html), hash(out.css), hash(out.script)], GOLDEN["gifs,page,neon"]);
 });
 
 if (!OLD && COMPOSE) {
@@ -116,11 +111,6 @@ if (!OLD && COMPOSE) {
       assert.deepEqual(r, { ok: false, errors: { variants: "compose" } });
     }
     assert.deepEqual(w.ctx.dumpStore().filter((r) => r.collection === "compositions"), []);
-    // an older core cannot check: nothing is placed, nothing breaks
-    const old = world({ overlay: null });
-    assert.equal((await svc("alerts.reaction").set(old.ctx, { type: "follow", patch: { variants: [PIC], compositions: { [PIC]: comp(PIC) } } })).ok, true);
-    assert.equal((await svc("alerts.reaction").get(old.ctx, { type: "follow" })).compose, false);
-    assert.deepEqual(old.ctx.dumpStore().filter((r) => r.collection === "compositions"), []);
   });
 
   // ── 3. The alert carries the filled composition of THE file shown ──────────────────────────────────────────────────────

@@ -5,7 +5,7 @@ const D = await import(`./data.mjs${v}`);
 
 export const RIGHTS = { moderate: "reviews.moderate", delete: "reviews.delete", email: "email.view", export: "reviews.export" };
 /** `ctx.can` n'existe pas sur un cœur ancien (et reste faux hors de l'administration) : l'absence vaut un refus. */
-export const can = (ctx, right) => typeof ctx.can === "function" && ctx.can(right) === true;
+export const can = (ctx, right) => ctx.can(right) === true;
 
 const word = (ctx, status) => ctx.t(`status_${status}`);
 const notFound = () => Object.assign(new Error("review not found"), { expose: true });

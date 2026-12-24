@@ -160,14 +160,11 @@ test("render kit, copy, remove: a page for the assistant's browser on the site's
   assert.equal((await tools.composition_remove(ctx, { place: "event:raid", src: PIC2 })).removed, false);
 });
 
-test("an older core: clear words, nothing breaks", async () => {
-  const ctx = fakeCtx({ key: "old", locale: "en", messages: en, overlay: null, permissions: manifest.permissions });
-  await fails(tools.composition_places(ctx, {}), /0\.19\.0 or later/);
-  if (PREVIEW) {
-    const c2 = fakeCtx({ key: "old2", locale: "en", messages: en, permissions: manifest.permissions });
-    const { features, ...kit } = c2.overlay;
-    c2.overlay = { ...kit, features: ["video"] };
-    await fails(tools.composition_preview(c2, { place: "event:sub", src: PIC }, actor), /0\.25\.0 or later/);
-    assert.ok(features);
-  }
+test("a core without preview support: clear words, nothing breaks", async (t) => {
+  if (!PREVIEW) return t.skip("the core under test has no preview");
+  const ctx = fakeCtx({ key: "old2", locale: "en", messages: en, permissions: manifest.permissions });
+  const { features, ...kit } = ctx.overlay;
+  ctx.overlay = { ...kit, features: ["video"] };
+  await fails(tools.composition_preview(ctx, { place: "event:sub", src: PIC }, actor), /0\.25\.0 or later/);
+  assert.ok(features);
 });

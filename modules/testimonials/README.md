@@ -48,3 +48,7 @@ Module à code (page publique, route d'envoi, administration, tâche quotidienne
 ## Visuels de la fiche
 
 Depuis la version 1.1.1, la fiche du module montre des captures de ce qu'il ajoute à votre site (données inventées, aucune donnée réelle).
+
+## Service `testimonials.invite` (version 1.8.0)
+
+Les Avis offrent en lecture seule l'adresse de la page « Laisser un avis » aux modules qui invitent leurs clients (pour l'instant **Commandes**, à la livraison) : `link({ lang? })` répond `{ ok: true, path }` (un chemin du site, avec le préfixe de langue quand le site la propose) ou `{ ok: false }` si le module n'a pas de page. Aucun avis, nom ni adresse n'est lu ni rendu.

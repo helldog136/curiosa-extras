@@ -4,7 +4,9 @@ import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { createHmac } from "node:crypto";
-import { fakeCtx } from "./helpers/fakeCtx.mjs";
+import { fakeCtx as baseCtx } from "./helpers/fakeCtx.mjs";
+// The real context always has `can` (false outside the administration); the kit's fake has none, so each test file says what an unspecified context answers.
+const fakeCtx = (options) => Object.assign(baseCtx(options), { can: () => false });
 import { parseManifest } from "@/core/modules/manifest";
 import { htmlOf, rowsOf, tableOf, tableRow, rowId, cellOf, dialogsOf, shownFields, foldedFields } from "./helpers/ui.mjs";
 import { assertConnectionStates } from "./helpers/connectionKit.mjs";

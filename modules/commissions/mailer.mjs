@@ -37,7 +37,7 @@ const langOf = (ctx, order) => (order.lang && (ctx.locales ?? []).includes(order
 /** Le site peut-il envoyer des e-mails, et l'équipe l'a-t-elle voulu ? */
 export async function enabled(ctx) {
   if (ctx.setting("clientMails") === false) return false;
-  try { return !!(await ctx.api.mail?.configured?.()); } catch { return false; }
+  try { return !!(await ctx.api.mail.configured()); } catch { return false; }
 }
 const siteName = async (ctx) => { try { return String((await ctx.api.site?.(ctx.defaultLocale))?.name ?? "").slice(0, 80) || "Site"; } catch { return "Site"; } };
 
@@ -68,20 +68,40 @@ export async function newLink(ctx, order, address, token) {
   return send(ctx, { to: address, subject: await say(ctx, lang, "mailLinkSubject", vars), text: await say(ctx, lang, "mailLinkBody", vars) });
 }
 
-/** « L'état de votre commande a changé » : l'état, rien d'autre. */
+/**
+ * The address of the "Leave a review" page, from the OPTIONAL service `testimonials.invite` (Testimonials). null without the module, without a page, or on any failure.
+ * The path is built by Testimonials; only a path of this site is accepted here.
+ */
+async function reviewUrl(ctx, lang) {
+  try {
+    const r = await ctx.api.services.call("testimonials.invite", "link", { lang });
+    const path = r?.ok === true && r.value?.ok === true ? r.value.path : null;
+    return typeof path === "string" && /^\/[A-Za-z0-9/_-]*$/.test(path) && path.length <= 100 ? `${ctx.api.siteUrl}${path}` : null;
+  } catch { return null; }
+}
+/** Is the review link to be added to this delivery e-mail? The setting is on (off by default), the order is delivered and was never asked. */
+const wantsReview = (ctx, order, status) => status === "delivered" && ctx.setting("reviewAsk") === true && !order.reviewAskedAt;
+
+/**
+ * « L'état de votre commande a changé » : l'état, rien d'autre. A delivery e-mail may carry ONE more line with the review link (setting `reviewAsk`):
+ * same message, same consent, same daily limit per address, never a second message. `reviewed: true` only when that e-mail was really sent with the link:
+ * the caller then keeps `reviewAskedAt`, so a request that goes back and forth between "in progress" and "delivered" is never asked twice.
+ */
 export async function statusChanged(ctx, order, status, address) {
   if (!(await enabled(ctx)) || !order.mailOptIn) return { ok: false, reason: "skipped" };
   if (!address) return { ok: false, reason: "no_address" };
   if (limited(`m|${ctx.instance.key}|${addressKey(address)}`, LIMITS.mailsPerAddressPerDay, DAY)) return { ok: false, reason: "rate_limited" };
   const lang = langOf(ctx, order);
   const vars = { nick: order.nick, site: await siteName(ctx), status: await say(ctx, lang, `pub_${status}`) };
-  return send(ctx, { to: address, subject: await say(ctx, lang, "mailStatusSubject", vars), text: await say(ctx, lang, "mailStatusBody", vars) });
+  const link = wantsReview(ctx, order, status) ? await reviewUrl(ctx, lang) : null;
+  const r = await send(ctx, { to: address, subject: await say(ctx, lang, "mailStatusSubject", vars), text: await say(ctx, lang, link ? "mailStatusBodyReview" : "mailStatusBody", link ? { ...vars, reviewUrl: link } : vars) });
+  return link && r.ok ? { ...r, reviewed: true } : r;
 }
 
 /** Un mot à l'équipe quand une demande arrive : au plus un par heure (le cœur plafonne aussi les envois), jamais le texte de la demande. */
 export async function tellTeam(ctx, order, queue, writeQueue) {
   if (ctx.setting("notify") === false) return { ok: false, reason: "skipped" };
-  try { if (!(await ctx.api.mail?.configured?.())) return { ok: false, reason: "skipped" }; } catch { return { ok: false, reason: "skipped" }; }
+  try { if (!(await ctx.api.mail.configured())) return { ok: false, reason: "skipped" }; } catch { return { ok: false, reason: "skipped" }; }
   const now = Date.now();
   if (now - queue.lastOwnerMailAt < LIMITS.ownerMailEveryMs) return { ok: false, reason: "skipped" };
   await writeQueue(ctx, { lastOwnerMailAt: now });
