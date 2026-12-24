@@ -5,7 +5,7 @@
     "fr": "Témoignages",
     "en": "Testimonials"
   },
-  "version": "1.7.3",
+  "version": "1.8.0",
   "menuGroup": "community",
   "minCore": "0.63.0",
   "description": {
@@ -430,6 +430,18 @@
       "label": {
         "fr": "Invitation à laisser un avis",
         "en": "Invitation to leave a review"
+      }
+    }
+  ],
+  "offers": [
+    {
+      "service": "testimonials.invite",
+      "readOnly": [
+        "link"
+      ],
+      "label": {
+        "en": "The address of the “Leave a review” page, for the modules that invite their customers to review",
+        "fr": "L'adresse de la page « Laisser un avis », pour les modules qui invitent leurs clients à en laisser un"
       }
     }
   ],

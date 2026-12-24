@@ -229,5 +229,10 @@
   "okFormulaDeleted": "Package deleted.",
   "csvHeader": "Identifier|Received on|State|Last change|Nickname|E-mail|Package|Request|Inspiration link|Contacts card|Message to the customer|Private note",
   "csvName": "commissions",
-  "privacyLabel": "Commissions"
+  "privacyLabel": "Commissions",
+  "mailStatusBodyReview": "Hello {nick},\n\nThe state of your request is now: {status}.\n\nTo see the details, open your private tracking link: it is in the first message you received.\n\nIf you are happy with it, a short review would help a lot: {reviewUrl}\n\nYou receive this message because this address was used in the commission form of {site}. If it was not you, ignore it.",
+  "okReviewAsked": "The review link was added to the e-mail.",
+  "dReview": "Review",
+  "reviewAsked": "Asked on {date}",
+  "reviewSuggest": "lets customers leave a review (Testimonials)"
 }

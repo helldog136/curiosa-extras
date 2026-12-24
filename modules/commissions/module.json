@@ -5,7 +5,7 @@
     "en": "Commissions",
     "fr": "Commandes"
   },
-  "version": "1.2.2",
+  "version": "1.3.0",
   "menuGroup": "community",
   "minCore": "0.63.0",
   "description": {
@@ -130,6 +130,20 @@
       }
     },
     {
+      "key": "reviewAsk",
+      "type": "boolean",
+      "default": false,
+      "rare": true,
+      "label": {
+        "en": "Ask for a review at delivery",
+        "fr": "Demander un avis à la livraison"
+      },
+      "help": {
+        "en": "One link, in the delivery e-mail.",
+        "fr": "Un seul lien, dans l'e-mail de livraison."
+      }
+    },
+    {
       "key": "showPosition",
       "type": "boolean",
       "default": true,
@@ -237,6 +251,14 @@
       "label": {
         "fr": "Votre carnet d'adresses (module Contacts) : pour créer la fiche de la personne qui commande quand vous acceptez sa commande",
         "en": "Your address book (Contacts module): to create a customer's card when you accept their request"
+      }
+    },
+    {
+      "service": "testimonials.invite",
+      "optional": true,
+      "label": {
+        "en": "Your reviews (Testimonials module): to add the “Leave a review” link to the delivery e-mail",
+        "fr": "Vos avis (module Avis) : pour ajouter le lien « Laisser un avis » à l'e-mail de livraison"
       }
     }
   ],
