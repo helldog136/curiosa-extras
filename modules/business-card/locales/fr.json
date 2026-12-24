@@ -130,7 +130,7 @@
   "admin.pub.label": "Carte {name}",
   "admin.pub.on": "publiée",
   "admin.pub.off": "non publiée",
-  "admin.pub.line": "Devient public : l'image ci-dessus, le nom, le rôle et la phrase de la carte, et l'adresse du site.",
+  "admin.pub.line": "Devient public : l'image que vous voyez, le nom, le rôle et la phrase de la carte, et l'adresse du site.",
   "admin.pub.stale": "La carte publique est plus ancienne que ce dessin.",
   "admin.pub.publish": "Publier la carte",
   "admin.pub.republish": "Remplacer la carte publique",
