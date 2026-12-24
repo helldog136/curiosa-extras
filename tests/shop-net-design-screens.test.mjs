@@ -476,7 +476,7 @@ test("R-D1b: an order accepted after its read token expired is NOT refused as «
     assert.equal((await latest(w.C, "client")).state, "requested");
     assert.equal(await def.dashboard.tasks["net-refund"](w.C.ctx), 0, "no refund task for a reason that is not true");
     const dlg = await panel(w.S, { no: sx._row });
-    assert.deepEqual(dlg.filter((b) => b.type === "banner").map((b) => [b.text, b.href]), [[w.T.netErrArtworkExpired, `?refuse=${sx._row}`]]);
+    assert.deepEqual(dlg.filter((b) => b.type === "banner").map((b) => [b.text, b.href]), [[w.T.netErrArtworkExpired, `?tab=workshop&refuse=${sx._row}`]]);
     assert.ok(!dlg.some((b) => b.action === "netOrderAccept"), "nothing to accept any more");
     assert.deepEqual(toneProblems(w.T.netErrArtworkExpired, locale), []);
     assert.ok(!/proof|épreuve|token|jeton/i.test(w.T.netErrArtworkExpired));
