@@ -16,6 +16,6 @@ Chaque personne de votre équipe compose une carte de visite aux couleurs et aux
 - L'atelier s'ouvre depuis l'administration et travaille dans votre navigateur.
 - Votre site doit montrer un logo et une police pour que la carte les reprenne.
 
-## Depuis la version 0.1.0
+## Depuis la version 1.0.0
 
-Disponible depuis la version 0.1.0. Version actuelle : 0.1.0.
+Disponible depuis la version 1.0.0. Version actuelle : 1.0.0.

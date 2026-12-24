@@ -16,6 +16,6 @@ Each person of your team makes a business card in the colours and fonts of your 
 - The studio opens from the administration and works in your browser.
 - Your site must show a logo and a font for the card to use them.
 
-## Since version 0.1.0
+## Since version 1.0.0
 
-Available since version 0.1.0. Current version: 0.1.0.
+Available since version 1.0.0. Current version: 1.0.0.
