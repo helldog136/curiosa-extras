@@ -282,6 +282,12 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     assert.ok(nowCore === oldCore || nowCore === "0.36.0" || (id === "contacts" && nowCore === "0.38.0") || LIVE_SEARCH_CORE[id] === nowCore || BRIDGE_CORE[id] === nowCore || (RIGHTS_CORE.has(id) && nowCore === "0.63.0") || (id === "sponsor-ticker" && nowCore === "0.57.0"), `${id}: minCore only moves for the connection block (0.36.0), the live search (0.6.0) or the rights of the assistant tools (0.63.0)`);
     // (1.20.0) alerts-overlay adds two animated elements AFTER the ones it had: those are compared, the new ones are checked in tests/alerts-gauges.test.mjs
     if (id === "alerts-overlay" && rest.overlayElements.length > oldRest.overlayElements.length) rest.overlayElements = rest.overlayElements.slice(0, oldRest.overlayElements.length);
+    // (1.26.0) alerts-overlay adds journal events AFTER the ones it had ("reaction.copied", copying a reaction onto a reward): those are compared, the new ones are checked here
+    if (id === "alerts-overlay" && rest.logEvents.length > oldRest.logEvents.length) {
+      const added = rest.logEvents.slice(oldRest.logEvents.length).map((e) => e.key);
+      assert.deepEqual(added, ["reaction.copied"], "only the copy line is new");
+      rest.logEvents = rest.logEvents.slice(0, oldRest.logEvents.length);
+    }
     if (RESTRUCTURED.has(id)) { assert.equal(now.adminMenu, old.adminMenu, id); continue; }
     if (id === "home-assistant") rest.consumes = rest.consumes.filter((c) => c.topic !== "home.info"); // 1.5.0: the optional topic of the information provided by other modules
     if (id === "sponsor-ticker") delete rest.provides; // 1.6.0: it tells the sponsor on screen to Home Assistant (topic home.info)
