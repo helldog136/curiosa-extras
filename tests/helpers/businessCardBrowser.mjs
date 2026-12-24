@@ -6,7 +6,7 @@ import fs from "node:fs";
 import { Readable } from "node:stream";
 import { createRequire } from "node:module";
 import { inflateSync } from "node:zlib";
-import { def } from "./businessCardWorld.mjs";
+import { def, withSlug } from "./businessCardWorld.mjs";
 import { makePng } from "./business-card-make-png.mjs";
 
 const DIR = new URL("../../modules/business-card/", import.meta.url);
@@ -29,14 +29,17 @@ export async function startSite(world, { ctx = world.base } = {}) {
     requests.push({ method: req.method, url: req.url });
     const send = (status, type, body, headers = {}) => { res.writeHead(status, { "Content-Type": type, ...headers }); res.end(body); };
     try {
-      if (u.pathname === "/card/studio") {
-        const page = await def.page(ctx, { segments: ["studio"] });
+      const pageOf = /^\/card\/([^/]+)$/.exec(u.pathname);
+      if (pageOf) {
+        const page = await def.page(ctx, { segments: [decodeURIComponent(pageOf[1]).toLowerCase()] });
+        if (page.notFound) return send(404, "text/html; charset=utf-8", `<!doctype html><html lang="${ctx.locale}"><head><meta charset="utf-8"><title>404</title></head><body><main><h1>404</h1></main></body></html>`);
         const theme = THEMES[u.searchParams.get("theme")] ?? THEMES.light;
         const heading = u.searchParams.get("heading") || '"DejaVu Serif", serif';
         const text = u.searchParams.get("text") || '"Inter", sans-serif';
         const vars = Object.entries({ bg: theme.bg, surface: theme.surface, fg: theme.fg, muted: theme.muted, line: theme.line, accent: theme.accent, accent2: theme.accent2, "accent-fg": theme.bg, font: text }).map(([k, v]) => `--v-${k}:${v}`).join(";");
         const scripts = page.scripts.map((s) => `<script src="/m/business-card/page-script/${s}" defer></script>`).join("");
-        return send(200, "text/html; charset=utf-8", `<!doctype html><html lang="${ctx.locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${page.title}</title>`
+        const robots = page.robots ? `<meta name="robots" content="${page.robots}, nofollow">` : "";
+        return send(200, "text/html; charset=utf-8", `<!doctype html><html lang="${ctx.locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${robots}<title>${page.title}</title>`
           + `<style>:root{${vars};--sk-font-heading:${heading};color-scheme:${u.searchParams.get("theme") === "dark" ? "dark" : "light"}}body{margin:0;padding:1rem;font-family:var(--v-font);background:var(--v-bg);color:var(--v-fg)}h1{font-family:var(--sk-font-heading)}</style></head>`
           + `<body><main><h1>${page.title}</h1>${page.blocks[0].html}</main>${scripts}</body></html>`);
       }
@@ -44,6 +47,12 @@ export async function startSite(world, { ctx = world.base } = {}) {
       if (script) return send(200, "text/javascript", fs.readFileSync(new URL(`scripts/${script[1]}`, DIR)));
       if (u.pathname === "/favicon.ico") return send(204, "image/x-icon", "");
       if (u.pathname === "/uploads/etoile-nord.png") return send(200, "image/png", logo);
+      const fileOf = /^\/m\/business-card\/file\/([A-Za-z0-9_-]{1,80})$/.exec(u.pathname);
+      if (fileOf) {
+        const request = new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers: req.headers });
+        const out = await def.routes["file/:slug"](request, withSlug(ctx, fileOf[1]));
+        return send(out.status, out.headers.get("content-type") ?? "text/plain", Buffer.from(await out.arrayBuffer()), Object.fromEntries([...out.headers].filter(([k]) => k !== "content-type")));
+      }
       const route = /^\/m\/business-card\/([a-z-]+)$/.exec(u.pathname);
       if (route && def.routes[route[1]]) {
         const body = ["GET", "HEAD"].includes(req.method) ? undefined : Readable.toWeb(req);
