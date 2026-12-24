@@ -229,7 +229,7 @@ test("Rewards tab: one sentence, Add a reward, a searchable table with All other
   assert.deepEqual(t.rows.map((r) => r[2].text), ["Text", "—", "GIF"], "a reward without its own reaction says nothing special (R14)");
   assert.equal(t.rows[1][0].title, evEn.rw_paused_title, "paused on Twitch: said in the tooltip only");
   assert.ok(t.rows.every((r) => r[3].switch?.action === "setRewardOn"));
-  assert.deepEqual(t.rowActions.map((a) => [a.label, !!a.inMenu, !!a.danger]), [["Edit", false, false], [evEn.test_btn, true, false], [evEn.rw_forget_btn, true, true]]);
+  assert.deepEqual(t.rowActions.map((a) => [a.label, !!a.inMenu, !!a.danger]), [["Edit", false, false], [evEn.rx_copy_btn_row, true, false], [evEn.test_btn, true, false], [evEn.rw_forget_btn, true, true]]);
   assert.match(t.rowActions[0].href, /reaction=\{id\}/);
   assertAdminPageErgonomics(blocks);
   // the Types tab: the channel points cell leads here
@@ -408,4 +408,94 @@ test("texts: FR and EN parity, no code words, short labels, glossary words", () 
   assert.deepEqual(Object.keys(botEn).sort(), Object.keys(botFr).sort());
   assert.equal(evFr.rw_gone, "Supprimée sur Twitch"); assert.equal(evFr.rw_others, "Toutes les autres récompenses");
   assert.ok(evMan.tabs.some((t) => t.id === "rewards" && t.label.fr === "Récompenses"));
+});
+
+/* ───────────── Copy a reaction (1.26.0) ───────────── */
+const WAV3 = "/uploads/00000300-0123-4567-89ab-0123456789ab.mp3";
+const copyFiles = [G(1), G(2), G(3)];
+const compOf = (src) => ({ v: 1, backdrop: { src }, boxes: [{ id: "t1", content: { kind: "custom", text: "Merci {name}" } }] });
+const copyValues = (s, over = {}) => ({ id: CONF, from: `reward:${HYD}`, replace: "on", ...over });
+async function copyWorld() {
+  const s = sites({ uploads: [...copyFiles, WAV3].map((url) => ({ url, by: "u1" })) });
+  await enableRedeem(s);
+  assert.ok((await rx.setReward(s.al, HYD, { title: "Hydrate", cost: 500 }, { variants: copyFiles.slice(0, 2).map((src) => ({ src })), audio: WAV3, text: "Hydrate {name}", seconds: "9", min: "0", compositions: { [copyFiles[0]]: compOf(copyFiles[0]) } })).ok);
+  return s;
+}
+
+test("Copy a reaction: the window has one field, the sentence of what stays, and a box naming what is replaced only when there is something to replace", async () => {
+  const s = await copyWorld();
+  const empty = dialogOf(await tab(s, { copy: CONF }), "copyReaction");
+  assert.deepEqual(empty.fields.filter((x) => x.kind !== "hidden").map((x) => x.name), ["from"], "Confettis has no reaction of its own: nothing to replace, no box");
+  const from = empty.fields.find((x) => x.name === "from");
+  assert.equal(from.help, evEn.rx_copy_kept); assert.ok(from.options.some((o) => o.value === `reward:${HYD}` && /Hydrate/.test(o.label)));
+  assert.ok(!from.options.some((o) => o.value === `reward:${CONF}`), "never the destination");
+  const full = dialogOf(await tab(s, { copy: HYD }), "copyReaction");
+  const box = full.fields.find((x) => x.name === "replace");
+  assert.equal(box.required, true); assert.match(box.label, /Hydrate/); assert.match(box.label, /pictures, sounds and placed texts/);
+  assert.ok(!full.fields.find((x) => x.name === "from").options.some((o) => o.value === `reward:${HYD}`));
+  assertAdminPageErgonomics(await tab(s, { copy: HYD }));
+});
+
+test("Copy a reaction: the destination gets the files, sound, sentence, duration and its OWN placed texts; the source is untouched byte for byte", async () => {
+  const s = await copyWorld();
+  const before = JSON.stringify([await rwo.one(s.al, HYD), await cp.forPlace(s.al, tw.rewardPlace(HYD))]);
+  const r = await evMod.adminActions.copyReaction(s.ev, copyValues(s));
+  assert.deepEqual(r, { redirect: `?tab=rewards&reaction=${CONF}` });
+  const got = await rx.get(s.al, "redeem", CONF);
+  assert.deepEqual([got.variants.map((x) => x.src), got.audio, got.text, got.seconds], [copyFiles.slice(0, 2), WAV3, "Hydrate {name}", 9]);
+  const placed = await cp.forPlace(s.al, tw.rewardPlace(CONF));
+  assert.deepEqual(Object.keys(placed), [copyFiles[0]], "the placed text is under the destination's place");
+  assert.deepEqual(Object.keys(await cp.forPlace(s.al, "event:follow")), [], "nowhere else");
+  assert.equal(JSON.stringify([await rwo.one(s.al, HYD), await cp.forPlace(s.al, tw.rewardPlace(HYD))]), before, "the source is unchanged");
+  assert.deepEqual(s.al.dumpLog().filter((l) => l.action === "reaction.copied").map((l) => l.data), [{ from: "Hydrate", to: "Confettis" }], "names only, never the content");
+});
+
+test("Copy a reaction: removing it from the copy keeps the files of the source; a sound alone is copied too; the 12 files and a sound are never refused", async () => {
+  const many = Array.from({ length: 12 }, (_, i) => G(i + 1));
+  const s = sites({ uploads: [...many, WAV3].map((url) => ({ url, by: "u1" })) });
+  await enableRedeem(s);
+  assert.ok((await rx.setReward(s.al, HYD, { title: "Hydrate", cost: 500 }, { variants: many.map((src) => ({ src })), audio: WAV3 })).ok);
+  assert.ok((await evMod.adminActions.copyReaction(s.ev, copyValues(s))).redirect);
+  assert.equal((await rx.get(s.al, "redeem", CONF)).variants.length, 12);
+  assert.ok((await evMod.adminActions.forgetReward(s.ev, { id: CONF })).ok);
+  assert.deepEqual((await rx.get(s.al, "redeem", HYD)).variants.map((x) => x.src), many, "the source keeps its files");
+  assert.ok(!s.al.calls.files.some((c) => c.op === "remove" && JSON.stringify(c).includes(many[0])), "no file was deleted: the source still lists it");
+  // a sound alone
+  assert.ok((await rx.setReward(s.al, HYD, { title: "Hydrate", cost: 500 }, { variants: [], audio: WAV3 })).ok);
+  assert.ok((await evMod.adminActions.copyReaction(s.ev, copyValues(s))).redirect);
+  assert.deepEqual([(await rx.get(s.al, "redeem", CONF)).variants.length, (await rx.get(s.al, "redeem", CONF)).audio], [0, WAV3]);
+});
+
+test("Copy a reaction: from a type, onto all the other rewards; the minimum of the destination stays; refusals are named and write nothing", async () => {
+  const s = await copyWorld();
+  assert.ok((await rx.set(s.al, "follow", { variants: [{ src: copyFiles[2] }], text: "Welcome {name}" })).ok);
+  await rx.set(s.al, "redeem", { min: "300" });
+  const r = await evMod.adminActions.copyReaction(s.ev, { id: "*", from: "type:follow", replace: "on" });
+  assert.deepEqual(r, { redirect: "?tab=rewards&reaction=*" });
+  const o = await rx.get(s.al, "redeem");
+  assert.deepEqual([o.variants.map((x) => x.src), o.text, o.min], [[copyFiles[2]], "Welcome {name}", 300], "the destination's minimum is not copied over");
+  assert.equal((await rx.get(s.al, "follow")).variants.length, 1, "the type is untouched");
+  // nothing chosen, nothing confirmed, a source that is gone, a destination that moved
+  assert.deepEqual(await evMod.adminActions.copyReaction(s.ev, { id: HYD, from: "" }), { errors: { from: evEn.rx_copy_pick_err } });
+  assert.deepEqual(await evMod.adminActions.copyReaction(s.ev, { id: HYD, from: "type:follow" }), { errors: { replace: evEn.rx_copy_replace_err } });
+  assert.deepEqual(await evMod.adminActions.copyReaction(s.ev, { id: CONF, from: "reward:0c2e9d41-77aa-4f4b-8d0e-9b1a2c3d4e5f" }), { error: evEn.rx_copy_err_source });
+  const stale = await rx.stamp(s.al, CONF);
+  assert.ok((await rx.setReward(s.al, CONF, { title: "Confettis", cost: 1000 }, { text: "Other {name}" })).ok);
+  const before = JSON.stringify(await rwo.one(s.al, CONF));
+  assert.deepEqual(await evMod.adminActions.copyReaction(s.ev, copyValues(s, { base: stale })), { error: evEn.rx_copy_changed });
+  assert.equal(JSON.stringify(await rwo.one(s.al, CONF)), before, "a moved destination is refused, nothing written");
+  assert.equal((await rx.copyReaction(s.al, { from: "others", to: "" })).code, "same");
+});
+
+test("Copy a reaction: a sentence with a word the reward does not have is refused under the field, in the person's words, nothing written", async () => {
+  const s = await copyWorld();
+  assert.ok((await rx.set(s.al, "resub", { text: "{name} for {months} months", variants: [{ src: copyFiles[2] }] })).ok);
+  const before = JSON.stringify(await rwo.one(s.al, CONF));
+  const r = await evMod.adminActions.copyReaction(s.ev, copyValues(s, { from: "type:resub", replace: "on" }));
+  assert.deepEqual(Object.keys(r.errors), ["from"]);
+  assert.match(r.errors.from, /months/); assert.doesNotMatch(r.errors.from, /[{}]/);
+  assert.equal(JSON.stringify(await rwo.one(s.al, CONF)), before);
+  // a sentence with words the reward has is copied
+  assert.ok((await rx.set(s.al, "resub", { text: "{name} redeems {title}" })).ok);
+  assert.ok((await evMod.adminActions.copyReaction(s.ev, copyValues(s, { from: "type:resub" }))).redirect);
 });

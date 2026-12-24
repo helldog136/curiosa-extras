@@ -2507,6 +2507,21 @@
           "key": "lines"
         }
       ]
+    },
+    {
+      "key": "reaction.copied",
+      "label": {
+        "en": "Reaction copied from {from} to {to}",
+        "fr": "Réaction copiée de {from} vers {to}"
+      },
+      "fields": [
+        {
+          "key": "from"
+        },
+        {
+          "key": "to"
+        }
+      ]
     }
   ]
 }

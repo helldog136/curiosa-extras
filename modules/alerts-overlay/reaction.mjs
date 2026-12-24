@@ -122,6 +122,51 @@ export async function setReward(ctx, rid, info, patch) {
   await cp.save(ctx, place, placed, { files });
   return { ok: true, ...summaryOf(r.next, tw.videosOf(ctx.setting)), placed: Object.keys(await cp.forPlace(ctx, place)).length };
 }
+/* ───────────── (version 3, additive) Copy a reaction onto a reward ───────────── */
+
+const hash = (text) => { let h = 5381; for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+/** A short stamp of what a destination holds now (its settings and its placed texts): the window carries it, the copy refuses when it moved in between. `rid` "" = all the other rewards. */
+export async function stamp(ctx, rid = "") {
+  const cfg = await tw.loadConfig(ctx), row = rid ? await rw.one(ctx, rid) : null;
+  return hash(JSON.stringify([rid ? row?.cfg ?? null : cfg.types.redeem, await cp.forPlace(ctx, rid ? tw.rewardPlace(rid) : "event:redeem")]));
+}
+/** The reactions one can copy from, never the destination: [{ from: "type:follow" | "others" | "reward:<id>", type, reward?, title?, summary }]. Only those that hold something. */
+export async function copySources(ctx, toRid = "") {
+  const cfg = await tw.loadConfig(ctx), videos = tw.videosOf(ctx.setting), out = [];
+  const holds = (c) => !!(variantsOf(c, videos).length || c.audio || (c.sound && c.sound !== "none") || c.template);
+  if (toRid) out.push({ from: "others", type: "redeem", ...summaryOf(cfg.types.redeem, videos), has: holds(cfg.types.redeem) });
+  for (const id of tw.TYPES.filter((x) => x !== "redeem")) out.push({ from: `type:${id}`, type: id, ...summaryOf(cfg.types[id], videos), has: holds(cfg.types[id]) });
+  for (const r of (await rw.byId(ctx)).values()) if (r.cfg && r.rid !== toRid) out.push({ from: `reward:${r.rid}`, type: "redeem", reward: r.rid, title: r.title, ...summaryOf(r.cfg, videos), has: holds(r.cfg) });
+  return out.filter((x) => x.has).map(({ has, ...x }) => x);
+}
+/**
+ * Copies the reaction of a type, of all the other rewards or of a reward onto ONE reward (`to` = its id) or onto all the other rewards (`to` = ""). The destination
+ * keeps its own minimum, switch, voice and viewer text. Nothing is shared: the files stay listed on both sides (a file goes only when nothing lists it, see
+ * `releaseFile`), the placed texts are written under the DESTINATION's place. `base` (optional): the stamp the person saw; a moved destination is refused, nothing written.
+ */
+export async function copyReaction(ctx, { from, to = "", info = {}, base } = {}) {
+  const f = String(from ?? "");
+  if (to && !rw.validId(to)) return { ok: false, code: "reward" };
+  const m = /^(type|reward):(.+)$/.exec(f);
+  if (!(f === "others" || m)) return { ok: false, code: "source" };
+  if (f === "others" && !to) return { ok: false, code: "same" };
+  if (m?.[1] === "reward" && (!rw.validId(m[2]) || m[2] === to)) return { ok: false, code: m[2] === to ? "same" : "source" };
+  if (m?.[1] === "type" && !tw.TYPES.includes(m[2])) return { ok: false, code: "source" };
+  if (base !== undefined && String(base) !== (await stamp(ctx, to))) return { ok: false, code: "changed" };
+  const cfg = await tw.loadConfig(ctx), videos = tw.videosOf(ctx.setting);
+  const row = m?.[1] === "reward" ? await rw.one(ctx, m[2]) : null;
+  const src = m?.[1] === "reward" ? row?.cfg : cfg.types[m?.[1] === "type" ? m[2] : "redeem"];
+  if (!src) return { ok: false, code: "source" };
+  const place = m?.[1] === "reward" ? tw.rewardPlace(m[2]) : `event:${m?.[1] === "type" ? m[2] : "redeem"}`;
+  const files = variantsOf(src, videos), placedHere = await cp.forPlace(ctx, place);
+  const patch = {
+    variants: files, pick: src.pick ?? "random", text: src.template ?? "", sound: src.sound === "none" ? "" : src.sound, audio: src.audio ?? "", seconds: src.seconds ? String(src.seconds) : "", videoSound: src.videoSound === true,
+    compositions: Object.fromEntries(files.filter((u) => placedHere[u]).map((u) => [u, placedHere[u]])),
+  };
+  const r = to ? await setReward(ctx, to, info, patch) : await set(ctx, "redeem", patch);
+  return r.ok ? { ok: true, ...r } : r;
+}
+
 /** Removes the row of a reward: its reaction, its switch, its placed texts; its files go when nothing else uses them. The reward then shows the reaction of all the others. */
 export async function forgetReward(ctx, rid) {
   if (!rw.validId(rid)) return { ok: false, code: "reward" };

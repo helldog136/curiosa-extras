@@ -24,6 +24,9 @@ export const methods = {
   test: (ctx, input) => rxo.test(ctx, String(input?.type ?? ""), input?.patch ?? {}, { sample: (c, id, cfg, extra) => home.sampler()(c, id, Date.now(), cfg, extra), emit: home.emitter(ctx), ...(input?.type === "redeem" && input?.reward ? { reward: String(input.reward), info: { title: input.title, cost: input.cost } } : {}) }),
   rewards: (ctx) => rxo.rewards(ctx),
   forget: (ctx, input) => rxo.forgetReward(ctx, String(input?.reward ?? "")),
+  stamp: (ctx, input) => rxo.stamp(ctx, String(input?.reward ?? "")),
+  sources: (ctx, input) => rxo.copySources(ctx, String(input?.reward ?? "")),
+  copy: (ctx, input) => rxo.copyReaction(ctx, { from: input?.from, to: String(input?.to ?? ""), info: { title: input?.title, cost: input?.cost }, ...(input?.base !== undefined ? { base: input.base } : {}) }),
 };
 /** { ok: true, value } or { ok: false, reason } — the shape of a service call, so the callers did not change. Never throws. */
 export async function service(ctx, method, input = {}) {
@@ -31,7 +34,7 @@ export async function service(ctx, method, input = {}) {
   if (!fn) return { ok: false, reason: "no_method" };
   try { return { ok: true, value: await fn(ctx, input) }; } catch (e) { console.error(`[alerts-overlay] reaction ${method} failed:`, e?.message); return { ok: false, reason: "failed" }; }
 }
-const call = async (ctx, method, args) => { const r = await service(ctx, method, args); return r.ok ? r.value : null; };
+export const call = async (ctx, method, args) => { const r = await service(ctx, method, args); return r.ok ? r.value : null; };
 /** The summaries of every type: { follow: { images, videos, sound, pick }, … } or null. */
 export async function summaries(ctx) {
   const r = await call(ctx, "list", {});
@@ -136,7 +139,7 @@ function sharedFields(ctx, id, cur, media, own = null) {
       ...(cur.compose === true ? { compose: composeOptionOf(ctx, id, cur, own) } : {}) },
     { name: "pick", kind: "segmented", label: t("rx_f_pick"), value: cur.pick === "rotate" ? "rotate" : "random", options: [{ value: "random", label: t("rx_pick_random") }, { value: "rotate", label: t("rx_pick_rotate") }] },
     // a picture, a GIF or a video stands alone on the page: the sentence is then only read aloud or placed on the picture
-    { name: "text", folded: true, label: t((cur.variants?.length ?? 0) > 0 ? "rx_f_text_media" : "rx_f_text"), value: cur.text ?? "", placeholder: cur.textDefault ?? "", example: cur.textDefault ?? "", help: t("rx_f_text_help") },
+    { name: "text", folded: true, label: t((cur.variants?.length ?? 0) === 0 ? "rx_f_text" : cur.tts === "sentence" || cur.tts === "both" ? "rx_f_text_media" : "rx_f_text_placed"), value: cur.text ?? "", placeholder: cur.textDefault ?? "", example: cur.textDefault ?? "", help: t("rx_f_text_help") },
     { name: "sound", kind: "select", folded: true, label: t("rx_f_sound"), value: cur.sound ?? "", options: sounds.map((x) => ({ value: x, label: x ? t(`rx_tone_${x}`) : t("rx_sound_none") })) },
     { name: "videoSound", kind: "switch", folded: true, label: t("rx_f_video_sound"), value: cur.videoSound ? "on" : "" },
     { name: "seconds", kind: "number", folded: true, label: t("rx_f_seconds"), min: 2, max: 60, step: 1, unit: t("rx_unit_seconds"), value: cur.seconds || "", placeholder: t("rx_f_seconds_default") },
