@@ -43,7 +43,6 @@ const STYLE = `<style>
 .cs-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .cs-sw input:checked+span{box-shadow:0 0 0 3px var(--v-bg,#fff),0 0 0 6px var(--v-fg,#000)}
 .cs-check{display:inline-flex;align-items:center;gap:.6rem;min-height:44px;cursor:pointer}.cs-check input{width:1.25rem;height:1.25rem;margin:0;accent-color:var(--v-accent)}
-.cs-probes{position:fixed;left:-30000px;top:0;width:10px;height:10px;overflow:hidden;visibility:hidden;pointer-events:none}
 </style>`;
 
 /** The page of the studio, in the language of the visitor. */
@@ -53,7 +52,6 @@ export function studioPage(ctx) {
   const html = `<meta name="referrer" content="no-referrer">${STYLE}`
     + `<div class="cs" id="card-studio" data-routes="${esc(base)}" data-lang="${esc(ctx.locale)}" data-t="${esc(JSON.stringify(t))}">`
     + `<p id="cs-boot" role="status">${esc(ctx.t("studio.boot"))}</p>`
-    + `<noscript><p>${esc(ctx.t("page.noscript"))}</p></noscript></div>`
-    + `<div class="cs-probes" aria-hidden="true"><span data-skin-part="module-html" id="cs-probe-text">Aa</span><b id="cs-probe-title" style="font-family:var(--sk-font-heading,var(--v-font,sans-serif))">Aa</b></div>`;
+    + `<noscript><p>${esc(ctx.t("page.noscript"))}</p></noscript></div>`;
   return { title: ctx.t("studio.title"), blocks: [{ type: "html", html }], scripts: ["pdf.js", "render.js", "studio.js"], robots: "noindex" };
 }
