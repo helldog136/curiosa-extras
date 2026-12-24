@@ -30,14 +30,14 @@ A save writes the **draft** only. The `published` part of a card is never touche
 
 ## Rights
 
-- `cards.create`: create, open the studio for, change and delete **your own** cards. On by default for Administration and Editor (an editor still needs access to the module page: `business-card:open`).
+- `cards.create`: create, open the studio for, change and delete **your own** cards. On by default for Administration and Editor (an editor still needs access to the module page, `business-card:open`, which the site owner grants to a role in one click).
 - `cards.all`: see every card (with an Owner column and the preview) and delete any of them. Changing a card stays reserved to its owner. On by default for Administration.
 
 Every action reads the card again and checks the person on the server; hiding a button is never the protection.
 
 ### Who is asking (read this before releasing)
 
-The core tells a module what a person may do (`ctx.can`), not **who** the person is. The module needs the account key and display name of the person at the admin page and in admin actions, and reads them from `ctx.viewer` (`{ id, name }`, never an e-mail), which **the core does not provide yet** (0.65.0 and the development branch). Until it does, the module stays safe and works in a shared way: a person with `cards.all` creates and changes cards that belong to the site, and a person with only `cards.create` is refused with a clear sentence. With `ctx.viewer`, every card belongs to its person and nothing else changes. The only place that reads it is `lib/access.mjs`, `viewerOf`.
+The core tells a module what a person may do (`ctx.can`) and, since 0.66.0, who looks at the administration: `ctx.viewer` (`{ id, name }`, never an e-mail). Every card belongs to the person who created it; the only place that reads it is `lib/access.mjs`, `viewerOf`. A context that names nobody leaves the module in a safe shared way (cards of the site, only for a person with `cards.all`).
 
 ## Daily clean-up
 

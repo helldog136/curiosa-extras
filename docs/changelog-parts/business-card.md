@@ -1,7 +1,7 @@
 ## Business cards 0.1.0: a new module (not published yet) / Cartes de visite 0.1.0 : un nouveau module (pas encore publié)
 
-*EN: Business cards 0.1.0, new module, kept out of the catalogue until it is released. For Curiosa 0.62.0 or later. Nothing changes on a site that does not install it.*
-*FR : Cartes de visite 0.1.0, nouveau module, gardé hors du catalogue jusqu'à sa publication. Pour Curiosa 0.62.0 ou plus. Rien ne change sur un site qui ne l'installe pas.*
+*EN: Business cards 0.1.0, new module, kept out of the catalogue until it is released. For Curiosa 0.66.0 or later. Nothing changes on a site that does not install it.*
+*FR : Cartes de visite 0.1.0, nouveau module, gardé hors du catalogue jusqu'à sa publication. Pour Curiosa 0.66.0 ou plus. Rien ne change sur un site qui ne l'installe pas.*
 
 ### What changes for you / Ce qui change pour vous
 
@@ -11,4 +11,4 @@
 
 ### For developers
 
-- `business-card` is listed in `catalogue/unpublished.json`: it stays out of `catalogue/index.json` and has no version tag. It needs core 0.62.0 (conditional store writes and the failed-attempt limiter); the per-person ownership needs a core that gives modules `ctx.viewer` (see the README).
+- `business-card` is listed in `catalogue/unpublished.json`: it stays out of `catalogue/index.json` and has no version tag. It needs core 0.66.0: conditional store writes and the failed-attempt limiter (0.62.0) and `ctx.viewer` for the per-person ownership (0.66.0).

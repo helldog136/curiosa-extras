@@ -6,7 +6,7 @@
     "fr": "Cartes de visite"
   },
   "version": "0.1.0",
-  "minCore": "0.62.0",
+  "minCore": "0.66.0",
   "description": {
     "en": "Each person designs a business card in the site's colours and fonts and downloads it as a PDF or PNG.",
     "fr": "Chaque personne compose une carte de visite aux couleurs du site et la télécharge en PDF ou PNG."
@@ -64,8 +64,8 @@
         "fr": "créer sa propre carte de visite"
       },
       "help": {
-        "en": "Create, change and delete your own cards, and open the studio for them.",
-        "fr": "Créer, modifier et supprimer ses propres cartes, et ouvrir l'atelier pour elles."
+        "en": "Your own cards only. Editors also need the module page opened to them.",
+        "fr": "Ses propres cartes seulement. La Rédaction doit aussi avoir accès à la page du module."
       },
       "default": {
         "admin": true,

@@ -1,11 +1,10 @@
 // Who is asking, and what they may do with a card. Every admin action reads the card again and calls these; a hidden button is never the protection.
 //
-// WHO: the core (0.65.0 and the current development branch) tells a module WHAT the person may do (`ctx.can`), not WHO the person is. The one place that
-// asks "who" is viewerOf(): it reads `ctx.viewer` ({ id, name }, the account key and display name, never an e-mail), which the core does not provide yet.
-// Without it the module stays safe and useful in a "shared" way: nobody can own a card, so only a person who may see every card (right `cards.all`) can
-// create or change cards, and they belong to "site". When the core provides `ctx.viewer`, cards belong to their person and nothing else changes here.
+// WHO: the core tells a module WHAT the person may do (`ctx.can`) and, since 0.66.0, WHO looks at the administration: `ctx.viewer` = { id, name } (the account key and
+// display name, never an e-mail), `null` outside an administration context. A known person owns their cards. The "shared" way below (cards of "site", only for a person with
+// `cards.all`) stays for a context that names nobody, so that the module never invents an owner.
 
-/** The person behind an admin action or panel, or null when this core cannot say. */
+/** The person behind an admin action or panel, or null when the context names nobody. */
 export function viewerOf(ctx) {
   const v = ctx?.viewer;
   if (!v || typeof v !== "object" || typeof v.id !== "string" || v.id === "" || v.id.length > 100) return null;
