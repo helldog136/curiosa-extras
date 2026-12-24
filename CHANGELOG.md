@@ -4,6 +4,30 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.134.0 — 2026-12-24
+
+*In short: premium sponsors are set on the Sponsoring page, the live banner announces your next stream while you are offline, the delivery e-mail of a commission can ask for a review, and the reaction window takes a sound, copies a reaction and delays the sound. Eight modules change; nothing changes on a site that does not use these features.*
+
+### Improvements
+
+- **Premium sponsors are set on the Sponsoring page.** Each sponsor page has an "On screen" part: tick "Premium sponsor", write a short hook and, if you want, a chat command. With two premium sponsors or more, the shares of the screen time always add up to 100. A new right, "choose the premium sponsors and their on-screen text" (Administration yes, Editors no), protects what goes to your stream. (Sponsors 1.4.0.)
+- **Partnerships shows a "Premium" pill and a link to the Sponsoring page** instead of the switch and the "On screen" window. Your premium partners stay premium, and the page of the partner says where to change it. (Partnerships 2.9.0.)
+- **The "Premium partners" element reads the sponsor pages first.** A premium partner that has a sponsor page is replaced by that page; one without a page stays on screen as before. Nothing is counted twice. (Sponsor ticker overlay 1.10.0.)
+- **Offline, the live banner announces your next stream.** For example "Next stream: Thursday 24 December at 20:00 UTC+1 · Zelda", with a link to the planning; only an upcoming stream that is not cancelled, within 30 days. The setting "Announce the next stream when offline" is on by default; off, nothing changes. (Live status 1.7.0, Stream schedule 2.13.0.)
+- **The delivery e-mail of a commission can ask for a review.** The setting "Ask for a review at delivery" (under "More options", off by default) adds the "Leave a review" link of the Testimonials module to the e-mail you already send, never twice for one commission. Without the Testimonials module nothing changes. (Commissions 1.3.0, Testimonials 1.8.0.)
+- **A reaction takes a sound in its gallery, and can be copied.** The sound is dropped like a picture, the title of a reward window says its price, and "Copy a reaction" in the ⋯ menu of a reward copies pictures, sounds, order, sentence and placed texts (the minimum, the switch and the voice of the reward stay). A new option "Sound delay" starts the sound 0 to 10 seconds after the card appears. (Alerts overlay 1.25.0.)
+
+### Known limits
+
+- The new right of Sponsors is not given to Editors: they still change, publish and unpublish a sponsor page, premium or not.
+- Premium partners of Partnerships move to their sponsor page by themselves only when the page is linked to them or is the only one with their exact name.
+
+### For developers
+
+- Two read-only services, each with an optional need on the other side: `planning.next` (Stream schedule, read by Live status) and `testimonials.invite` (Testimonials, read by Commissions); answers kept 60 seconds, 2.5 seconds of waiting at most, nothing in the background.
+- Modules call the core API members that exist since core 0.2.0 directly (no guard): `ctx.can`, `ctx.api.services.*`, the store reads, `ctx.api.net` and the others (no change of behaviour, no version change).
+- `catalogue/index.json` and `catalogue/beta-index.json` are pinned on `v1.134.0`. `catalogue/unpublished.json` and `catalogue/beta.json` are unchanged: the shop and its payment modules stay out of the stable catalogue, and the business cards module stays unpublished.
+
 ## 1.133.1 — 2026-12-22
 
 *In short: the logo of a premium partner is now always shown whole on the plate of the "Premium partners" element, whatever its shape. Only Sponsor ticker (1.9.1) changes.*
