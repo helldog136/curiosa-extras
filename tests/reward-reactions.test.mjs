@@ -486,3 +486,16 @@ test("Copy a reaction: from a type, onto all the other rewards; the minimum of t
   assert.equal(JSON.stringify(await rwo.one(s.al, CONF)), before, "a moved destination is refused, nothing written");
   assert.equal((await rx.copyReaction(s.al, { from: "others", to: "" })).code, "same");
 });
+
+test("Copy a reaction: a sentence with a word the reward does not have is refused under the field, in the person's words, nothing written", async () => {
+  const s = await copyWorld();
+  assert.ok((await rx.set(s.al, "resub", { text: "{name} for {months} months", variants: [{ src: copyFiles[2] }] })).ok);
+  const before = JSON.stringify(await rwo.one(s.al, CONF));
+  const r = await evMod.adminActions.copyReaction(s.ev, copyValues(s, { from: "type:resub", replace: "on" }));
+  assert.deepEqual(Object.keys(r.errors), ["from"]);
+  assert.match(r.errors.from, /months/); assert.doesNotMatch(r.errors.from, /[{}]/);
+  assert.equal(JSON.stringify(await rwo.one(s.al, CONF)), before);
+  // a sentence with words the reward has is copied
+  assert.ok((await rx.set(s.al, "resub", { text: "{name} redeems {title}" })).ok);
+  assert.ok((await evMod.adminActions.copyReaction(s.ev, copyValues(s, { from: "type:resub" }))).redirect);
+});

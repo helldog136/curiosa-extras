@@ -629,6 +629,7 @@
   "rx_copy_replace": "Replace the pictures, sounds and placed texts of “{name}”",
   "rx_copy_replace_err": "Tick the box to replace the reaction, for example now.",
   "rx_copy_pick_err": "Choose a reaction to copy, for example the first one.",
+  "rx_copy_words": "This sentence uses “{words}”, which a reward does not have. Choose another reaction.",
   "rx_copy_changed": "This reaction changed meanwhile. Close the window, then copy again.",
   "rx_copy_err_source": "This reaction no longer exists. Reload the page.",
   "rw_forgotten": "Reaction of “{reward}” removed.",

@@ -169,6 +169,11 @@ export const actions = {
     const has = x.others ? ((list.others?.images ?? 0) + (list.others?.videos ?? 0) > 0 || !!list.others?.sound) : own;
     if (!String(values.from ?? "")) return { errors: { from: t("rx_copy_pick_err") } };
     if (has && values.replace !== "on") return { errors: { replace: t("rx_copy_replace_err") } };
+    // a sentence that uses a word the destination does not have would show it empty: said before, in the words of the person
+    const f = String(values.from), m = /^(type|reward):(.+)$/.exec(f);
+    const cur = await rx.call(ctx, "get", m?.[1] === "reward" ? { type: "redeem", reward: m[2] } : { type: m ? m[2] : "redeem" });
+    const missing = [...new Set([...String(cur?.text ?? "").matchAll(/\{(\w+)\}/g)].map((x) => x[1]))].filter((w) => !rx.TYPE_WORDS.redeem.includes(w));
+    if (missing.length) return { errors: { from: t("rx_copy_words", { words: missing.map((w) => t(`rx_var_${w}`).toLowerCase()).join(", ") }) } };
     const names = await rx.call(ctx, "sources", { reward: rid });
     const src = Array.isArray(names) ? names.find((y) => y.from === String(values.from)) : null;
     const r = await rx.service(ctx, "copy", { from: String(values.from), to: rid, ...(x.others ? {} : { title: x.it.title, cost: x.it.cost }), ...(values.base !== undefined ? { base: String(values.base) } : {}) });

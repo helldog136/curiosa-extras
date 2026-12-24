@@ -629,6 +629,7 @@
   "rx_copy_replace": "Remplacer les images, sons et textes placés de « {name} »",
   "rx_copy_replace_err": "Cochez la case pour remplacer la réaction, par exemple maintenant.",
   "rx_copy_pick_err": "Choisissez une réaction à copier, par exemple la première.",
+  "rx_copy_words": "Cette phrase utilise « {words} », absent d'une récompense. Choisissez une autre réaction.",
   "rx_copy_changed": "Cette réaction a changé entre-temps. Fermez la fenêtre, puis recopiez.",
   "rx_copy_err_source": "Cette réaction n'existe plus. Rechargez la page.",
   "rw_forgotten": "Réaction de « {reward} » retirée.",
