@@ -251,6 +251,6 @@ test("manifestes : contact.book est FACULTATIF, le sujet déclare `partners`, l'
   assert.deepEqual(m.consumes.find((c) => c.topic === "planning.slot").schema.find((f) => f.key === "partners"), { key: "partners", type: "string[]" });
   assert.deepEqual(m.mcp.map((t) => [t.name, t.readOnly, t.default]), [["planning_upcoming", true, true]]);
   assert.equal(m.minCore, "0.63.0", "rights of the assistant tools: core 0.63.0");
-  assert.deepEqual([m.version, manifest("calendar-manual").version, manifest("calendar-ical").version], ["2.12.2", "1.5.0", "1.2.1"]);
+  assert.deepEqual([m.version, manifest("calendar-manual").version, manifest("calendar-ical").version], ["2.13.0", "1.5.0", "1.2.1"]);
   assert.equal(m.logEvents, undefined, "pas de nouvel événement au journal");
 });

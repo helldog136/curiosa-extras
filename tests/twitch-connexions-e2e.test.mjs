@@ -155,7 +155,7 @@ test("Bot Twitch : compte bot séparé sur la deuxième chaîne ; choix confirm�
 
 test("Statut live sur le même site : les deux chaînes sont annoncées, l'administration ne demande rien", async () => {
   const site = await upgradedSite();
-  const ctx = consumer(site, { key: "live-status", moduleId: "live-status", messages: { live: "{channel} est en direct", liveMany: "En direct", watch: "Regarder", viewersOne: "{count} spectateur", viewersMany: "{count} spectateurs" } });
+  const ctx = consumer(site, { key: "live-status", moduleId: "live-status", settings: { announceNext: false }, messages: { live: "{channel} est en direct", liveMany: "En direct", watch: "Regarder", viewersOne: "{count} spectateur", viewersMany: "{count} spectateurs" } });
   const banner = await liveStatus.slots["layout.banner"](ctx);
   assert.equal(banner[0].type, "html");
   assert.ok(banner[0].html.includes("twitch.tv/machaine") && banner[0].html.includes("twitch.tv/autre"));

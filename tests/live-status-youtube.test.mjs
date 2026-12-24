@@ -41,7 +41,7 @@ function site({ twitch = null, youtube = true, own = {}, names = ["Chaîne YouTu
     return { instance: `chaine${i}`, name, methods: { current: (a) => channelDef.services["youtube.live"].current(cctx, a) } };
   });
   const serviceInstances = { ...(twitch ? { "twitch.live": [twitchInstance(twitch)] } : {}), ...(youtube ? { "youtube.live": chans } : {}) };
-  const ctx = fakeCtx({ key: "live-status", settings: own, serviceInstances, services: twitch ? { "twitch.live": serviceInstances["twitch.live"][0].methods } : {}, messages: MSG, siteUrl: "https://www.exemple.fr" });
+  const ctx = fakeCtx({ key: "live-status", settings: { announceNext: false, ...own }, serviceInstances, services: twitch ? { "twitch.live": serviceInstances["twitch.live"][0].methods } : {}, messages: MSG, siteUrl: "https://www.exemple.fr" });
   return { ctx, yt, conn, calls: () => yt.calls.detect };
 }
 const banner = (ctx) => def.slots["layout.banner"](ctx);
@@ -50,7 +50,7 @@ const player = (ctx) => def.sections.player(ctx);
 test("manifeste : même identifiant et même plateforme, nom « Statut du live », deux sources facultatives, réglages simples avec valeurs par défaut sensées", async () => {
   const m = await assertValidManifest(manifest);
   assert.equal(m.id, "live-status");
-  assert.equal(m.version, "1.6.1");
+  assert.equal(m.version, "1.7.0");
   assert.deepEqual(m.name, { en: "Live status", fr: "Statut du live" });
   assert.equal(m.platform, "twitch");
   assert.ok(m.requires.every((r) => r.optional === true && r.label.fr && r.label.en));

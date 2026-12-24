@@ -41,7 +41,7 @@ const ST = mk("stream-story", { siteUrl: "https://site.example.test", topics: { 
 const withOld = (ctx, svc = oldService()) => { ctx.api.rawg = svc; return ctx; };
 
 test("manifests: the game.cover service is OPTIONAL, rawg permission kept (fallback), minCore 0.63.0 for the rights of the assistant tools, versions bumped, FR/EN aligned", () => {
-  for (const [m, v, core] of [["game-suggestions", "1.12.2", "0.63.0"], ["planning", "2.12.2", "0.63.0"], ["stream-story", "2.17.2", "0.63.0"]]) {
+  for (const [m, v, core] of [["game-suggestions", "1.12.2", "0.63.0"], ["planning", "2.13.0", "0.63.0"], ["stream-story", "2.17.2", "0.63.0"]]) {
     const man = readJson(m, "module.json");
     assert.ok(parseManifest(man).ok, m);
     assert.equal(man.version, v, m);
