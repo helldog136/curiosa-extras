@@ -125,6 +125,7 @@ const NOT_PLACED = {
   shop: "not yet published (catalogue/unpublished.json): the shop admin is one page of its own; it joins a shared page when the shop screens are shared",
   "payment-mollie": "in beta (catalogue/beta.json): one status card of its own; it joins a shared page when the payment screens of the shop are shared",
   "blog-cards": "one optional setting (the sentence of the closing card) and a section in the editor of a blog article: no page of the vocabulary is about the blog, so it keeps its own entry",
+  "business-card": "not yet published (catalogue/unpublished.json): one page of its own, the list of the cards of the person (or of the team) and the studio link; nothing to share with another page",
   "payment-sumup": "in beta (catalogue/beta.json): one status card of its own; it joins a shared page when the payment screens of the shop are shared",
   "shop-settle-invoice": "not yet published (catalogue/unpublished.json): the statements of a workshop are one page of their own; they join a shared page when the shop screens are shared",
   "shop-settle-paylink": "not yet published (catalogue/unpublished.json), test mode only: the payment links of a workshop are one page of their own; they join a shared page when the shop screens are shared",
