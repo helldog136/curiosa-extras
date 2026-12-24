@@ -1,4 +1,4 @@
-// Shop (EXPERIMENTAL prototype): what the seller sets up (identity, payment, legal texts), the pause, and the ONE answer to "is the shop open to the public?".
+// Shop: what the seller sets up (identity, payment, legal texts), the pause, and the ONE answer to "is the shop open to the public?".
 // Everything here is read from the shop's own store and from the payment module; only the answer "a payment module is ready" is kept for a few seconds (see below).
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const { LIMITS, clean, validEmail, mailReady } = await import(`./lib.mjs${v}`);

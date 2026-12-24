@@ -1,4 +1,4 @@
-// Mollie payments (EXPERIMENTAL prototype, not for release): offers the service "payment.provider". Knows no shop by name: when Mollie calls the notification address,
+// Mollie payments: offers the service "payment.provider". Knows no shop by name: when Mollie calls the notification address,
 // the module only passes Mollie's own payment reference to whoever offers "payment.consumer" (optional), which then asks back for the real state.
 const v = new URL(import.meta.url).search;
 const S = await import(`./service.mjs${v}`);

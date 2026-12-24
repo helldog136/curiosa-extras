@@ -1,4 +1,4 @@
-// Shop (experimental prototype): money, stock by reservations (simultaneous buyers), cart timer, checkout, manual payment, late payment,
+// Shop: money, stock by reservations (simultaneous buyers), cart timer, checkout, manual payment, late payment,
 // public routes, pages, administration. All data is invented (example.org); the in-memory store is the faithful one used by other modules' tests.
 import test from "node:test";
 import assert from "node:assert/strict";

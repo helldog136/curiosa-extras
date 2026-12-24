@@ -1,4 +1,4 @@
-// Shop (EXPERIMENTAL prototype): the public page (catalogue) and the private order page. Everything a person typed goes through esc().
+// Shop: the public page (catalogue) and the private order page. Everything a person typed goes through esc().
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const { esc, formatMoney, currencyOf, isToken, num, labelOf, dateTimeText, pageHref } = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);

@@ -1,4 +1,4 @@
-// Shop (EXPERIMENTAL prototype): shipping, chosen by the seller (decision D18). Three modes, nothing mandatory, nothing charged until the seller says so:
+// Shop: shipping, chosen by the seller (decision D18). Three modes, nothing mandatory, nothing charged until the seller says so:
 //   "none"  : pick up only (the default: nothing is charged and no address is asked, so a seller who ships and forgot to set it up notices at the first order);
 //   "flat"  : one price for everybody;
 //   "zones" : three fixed zones (the seller's own country, Europe, the rest of the world), each with a price or "not delivered".

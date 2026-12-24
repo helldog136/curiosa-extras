@@ -1,4 +1,4 @@
-// Shop (EXPERIMENTAL prototype): the one place that prices an order. Pure: no storage, no network, no clock.
+// Shop: the one place that prices an order. Pure: no storage, no network, no clock.
 // SERVER SIDE ONLY. Prices come from the stored products, never from the browser; this function only does the arithmetic.
 // Everything is an integer number of cents (the smallest currency unit). A tax rate is in hundredths of a percent, as the products store it (21 % = 2100).
 // Included tax is information only: prices already include it, so it never changes a total.

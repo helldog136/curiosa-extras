@@ -1,4 +1,4 @@
-// Shop (EXPERIMENTAL prototype): cart panel. Texts come from the server (data-t); user data is only ever set as text, never as markup.
+// Shop: cart panel. Texts come from the server (data-t); user data is only ever set as text, never as markup.
 (function () {
   // The page is first server-rendered, then "woken up" by the framework. Touching the content before that makes the framework see a different page than the one it expects,
   // so everything waits until the page is complete (the cart is an enhancement: nothing is lost by starting a moment later).
