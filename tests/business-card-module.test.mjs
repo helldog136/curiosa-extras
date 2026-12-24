@@ -182,20 +182,22 @@ test("rights: the manifest declares them, the defaults are Administration and Ed
   for (const a of Object.values(def.adminActions)) assert.equal(a.right, "open", "every action is checked inside, from the card read again");
 });
 
-test("rights on a core that cannot say who the person is (today's core): only cards.all acts, for the shared 'site'; a person with only cards.create gets a clear refusal", async () => {
-  const w = world({ viewer: false });
-  const editor = w.as(CAMILLE, ["open", "cards.create"]);
-  const r = await act(editor, "create", { name: "Camille" });
-  assert.match(r.error, /not available on this site yet/);
-  assert.equal((await rows(w)).length, 0);
-  const admin = w.as(ADMIN, ["open", "cards.create", "cards.all"]);
-  const ok = await act(admin, "create", { name: "Etoile Nord" });
-  assert.match(ok.redirect, /^\?open=/);
-  assert.equal((await rows(w))[0].card.owner, "site");
-  assert.ok(await openStudio(admin, (await rows(w))[0].card.slug));
-  // the editor sees nothing and can do nothing with the shared card
-  assert.deepEqual((await def.adminPanel(editor, { query: {} })).find((b) => b.type === "table").rows, []);
-  assert.ok((await act(editor, "remove", { id: (await rows(w))[0].card.slug })).error);
+test("rights: when nobody is identified (no viewer), every action is refused and nothing is listed, even for a person with every right", async () => {
+  const w = world();
+  await act(w.as(CAMILLE), "create", { name: "Camille" });
+  const card = (await rows(w))[0].card;
+  const blind = Object.create(w.base); // the core names nobody, and the rights say yes to everything
+  blind.can = () => true;
+  blind.viewer = null;
+  assert.deepEqual((await def.adminPanel(blind, { query: {} })).find((b) => b.type === "table").rows, []);
+  const blocks = await def.adminPanel(blind, { query: { new: "1" } });
+  assert.ok(!blocks.some((b) => b.type === "adminForm" || (b.type === "links" && b.items.some((i) => i.href === "?new=1"))), "no creation form, no create button");
+  assert.ok((await act(blind, "create", { name: "Etoile Nord" })).error);
+  assert.ok((await act(blind, "open", { id: card.slug })).error);
+  assert.ok((await act(blind, "remove", { id: card.slug })).error);
+  assert.match(JSON.stringify(await def.adminPanel(blind, { query: { preview: card.slug } })), /denied\.see|not yours/i);
+  assert.equal(await openStudio(blind, card.slug), null);
+  assert.equal((await rows(w)).length, 1, "nothing was created or removed");
 });
 
 test("creating: the name is checked under its field, with an example", async () => {
@@ -538,6 +540,54 @@ test("the pictures live in their own collection, never in the row of the card", 
   assert.deepEqual(Object.keys(def.routes).sort(), ["image", "save", "studio-data"]);
 });
 
+/** Counts what is read from the store, by collection: `list`, `page`, `listByKey` and `getByKey`. The faux store is replaced by a spy for the context. */
+function spyReads(ctx) {
+  const real = ctx.api.store;
+  const reads = [];
+  ctx.api.store = new Proxy(real, { get: (t, k) => (["list", "page", "listByKey", "getByKey"].includes(k) ? (collection, ...rest) => { reads.push({ op: k, collection, limit: rest[0]?.limit }); return t[k](collection, ...rest); } : t[k]) });
+  return reads;
+}
+
+test("deleting a card does not list the pictures of anybody: the row is read and emptied by its name, the pictures are erased at once", async () => {
+  const w = world();
+  const me = w.as(CAMILLE);
+  for (const n of ["Camille", "Camille deux", "Camille trois"]) await act(me, "create", { name: n });
+  const [a, b] = (await rows(w)).map((c) => c.card.slug);
+  const pic = new Uint8Array(200_000).fill(9);
+  for (const id of [a, b]) { await saveDraftImage(w.base, id, "front", pic); await saveDraftImage(w.base, id, "back", pic); }
+  assert.equal((await readCounters(w.base)).bytes, 4 * 200_000);
+  const reads = spyReads(w.base);
+  assert.ok((await act(me, "remove", { id: a })).ok);
+  assert.deepEqual(reads.filter((r) => r.collection !== "cards"), [], "nothing but the cards is listed when a card is deleted");
+  assert.equal(await getImages(w.base, a), null, "the pictures of the deleted card are not served any more");
+  assert.ok(await getImages(w.base, b), "the other card keeps its pictures");
+  assert.deepEqual(await readCounters(w.base), { cards: 2, bytes: 2 * 200_000 });
+  const stored = await w.base.api.store.list("images", { limit: 100 });
+  assert.deepEqual(stored.filter((r) => r.data.draft).map((r) => r.data.cardId), [b], "only the other card still holds pictures");
+  const emptied = stored.find((r) => r.data.cardId === a);
+  assert.deepEqual(emptied.data, { cardId: a, gone: true });
+  // the address of a deleted card can start again from nothing
+  assert.equal((await saveDraftImage(w.base, a, "front", new Uint8Array(10))).ok, true);
+  assert.equal((await getImages(w.base, a)).row.bytes, 10);
+  assert.equal((await readCounters(w.base)).bytes, 2 * 200_000 + 10);
+});
+
+test("the daily clean-up reads the pictures a few rows at a time, removes the emptied rows and the ones that belong to no card, and keeps the counters right", async () => {
+  const w = world();
+  const ids = [];
+  for (let i = 0; i < 25; i++) { const made = await createCard(w.base, { owner: PEOPLE[i % 3].id, recipe: recipe({ name: `P${i}` }) }); ids.push(made.card.slug); await saveDraftImage(w.base, made.card.slug, "front", new Uint8Array(1000)); }
+  await act(w.as(PEOPLE[0]), "remove", { id: ids[0] });
+  await w.base.api.store.addIfAbsent("images", "no-card-abcdef", { cardId: "no-card-abcdef", draft: { front: "AAAA" }, published: null, bytes: 3, updatedAt: 1 }); // left by a crash
+  const reads = spyReads(w.base);
+  const res = await def.tasks.daily.run(w.base);
+  const pictures = reads.filter((r) => r.collection === "images");
+  assert.ok(pictures.length >= 3 && pictures.every((r) => r.op === "page" && r.limit <= 10), JSON.stringify(pictures));
+  assert.deepEqual(res.counters, { cards: 24, bytes: 24 * 1000 });
+  const left = await w.base.api.store.list("images", { limit: 100 });
+  assert.equal(left.length, 24, "the emptied row and the orphan are gone");
+  assert.ok(left.every((r) => !r.data.gone && ids.includes(r.data.cardId)));
+});
+
 test("a save writes the draft ONLY; the published picture is the same, byte for byte, after repeated saves of the recipe and of the pictures", async () => {
   const { w, token, q, card } = await setup();
   const published = { front: Buffer.from("published front picture").toString("base64"), back: Buffer.from("published back").toString("base64"), at: 1_700_000_000_000 };
@@ -569,20 +619,18 @@ test("daily task: expired keys and tickets go; cards of deleted accounts go with
   const key = await issueToken(w.base, { personId: LUNE.id, cardId: luneId, now: Date.now() - 3 * 60 * 60_000 });
   await w.base.api.store.addIfAbsent("counters", "scratch", { n: 1 });
   assert.equal((await findToken(w.base, key)), null, "an expired key is not found");
-  // the shared card of a core that cannot say who is who is never removed as an orphan
-  await createCard(w.base, { owner: "site", recipe: recipe({ name: "Etoile Nord" }) });
   w.accounts.splice(w.accounts.findIndex((p) => p.id === LUNE.id), 1);
   await w.base.api.store.update((await w.base.api.store.list("counters", { limit: 5 })).find((r) => r.data.cards !== undefined).id, { cards: 99, bytes: 12345 });
   const res = await def.tasks.daily.run(w.base);
   assert.equal(res.orphans, 1);
-  assert.deepEqual((await rows(w)).map((c) => c.card.owner).sort(), ["site", CAMILLE.id]);
+  assert.deepEqual((await rows(w)).map((c) => c.card.owner), [CAMILLE.id]);
   assert.equal(await getImages(w.base, luneId), null);
   assert.ok(await getImages(w.base, card.slug));
-  assert.deepEqual(await readCounters(w.base), { cards: 2, bytes: PNG.length });
+  assert.deepEqual(await readCounters(w.base), { cards: 1, bytes: PNG.length });
   const left = await w.base.api.store.list("tokens", { limit: 100 });
   assert.ok(left.every((r) => r.data.exp > Date.now()));
   // an empty account list means "this core does not know the topic": nobody is removed
   w.accounts.length = 0;
   assert.equal((await def.tasks.daily.run(w.base)).orphans, 0);
-  assert.equal((await rows(w)).length, 2);
+  assert.equal((await rows(w)).length, 1);
 });

@@ -1,6 +1,9 @@
 // Everything the module keeps, in the store of its instance. Five collections:
 //   cards     one row per card, named by its address (slug): the recipe + owner + state (schema.mjs, 4096 bytes at most)
-//   images    one row per card, SEPARATE from the card: { cardId, draft: { front, back? }, published, bytes, updatedAt }; the PNG files are kept as base64 text
+//   images    one row per card, SEPARATE from the card and named by the address of the card: { cardId, draft: { front, back? }, published, bytes, updatedAt }; the PNG files are
+//             kept as base64 text, so a row can weigh 4 MB: it is only ever read by its name (never listed), except by the daily clean-up, a few rows at a time.
+//             The store removes a named row only through its internal id, which a module cannot know: a deleted card EMPTIES its row ({ cardId, gone: true }, about 50 bytes,
+//             the pictures are erased at once) and the daily clean-up removes the empty rows.
 //   counters  one row "site": { cards, bytes }. The byte counter is the one that counts for the quota of the site (300 MB); it moves atomically (compare-and-set)
 //   tokens    the keys of the studio, named by the SHA-256 of the key: the key itself is never kept
 //   tickets   the one-time hand-over from the administration page to the studio link (60 seconds)
@@ -86,22 +89,42 @@ export async function saveRecipe(ctx, id, recipe, now = Date.now()) {
   return { ok: false, reason: "busy" };
 }
 
-/** Removes a card, its pictures and what they weigh on the counters. */
+/**
+ * Removes a card, erases its pictures and gives back what they weighed on the counters. Nothing is listed from `images`: the row of the pictures is read and emptied by its name.
+ * The card goes first, so that no key of the studio can save into it any more.
+ */
 export async function removeCard(ctx, id) {
   const card = (await listCards(ctx)).find((c) => c.card.slug === id);
   if (!card) return { ok: false, reason: "gone" };
-  const img = (await rows(ctx, "images")).find((r) => r.data?.cardId === id);
   await ctx.api.store.remove(card.rowId);
-  if (img) await ctx.api.store.remove(img.id);
-  await adjust(ctx, { cards: -1, bytes: -(Number(img?.data?.bytes) || 0) });
+  const freed = await emptyImages(ctx, id); // null: too busy to empty it now; the daily clean-up removes a row whose card is gone and puts the counters right
+  await adjust(ctx, { cards: -1, bytes: -(freed ?? 0) });
   return { ok: true };
+}
+
+/** Empties the row of the pictures of a card with a compare-and-set. Returns the bytes it weighed (0 when there is none), or null when it could not be done. */
+async function emptyImages(ctx, id) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const cur = await readImages(ctx, id);
+    if (!cur || cur.row.gone) return 0;
+    const res = await ctx.api.store.updateIf("images", id, cur.version, { cardId: id, gone: true });
+    if (res.ok) return Number(cur.row.bytes) || 0;
+    if (res.reason === "not-found") return 0;
+  }
+  return null;
 }
 
 // ───────── pictures ─────────
 
-export async function getImages(ctx, id) {
+const readImages = async (ctx, id) => {
   const r = await ctx.api.store.getWithVersion("images", id);
   return r ? { row: r.value, version: r.version } : null;
+};
+
+/** The row of the pictures of a card, read by its name; null when there is none or when the card was deleted. */
+export async function getImages(ctx, id) {
+  const r = await readImages(ctx, id);
+  return r && !r.row.gone ? r : null;
 }
 
 /**
@@ -111,14 +134,16 @@ export async function getImages(ctx, id) {
  */
 export async function saveDraftImage(ctx, id, side, bytes, now = Date.now()) {
   if (side !== "front" && side !== "back") return { ok: false, reason: "side" };
-  await ctx.api.store.addIfAbsent("images", id, { cardId: id, draft: {}, published: null, bytes: 0, updatedAt: now });
+  const blank = { cardId: id, draft: {}, published: null, bytes: 0, updatedAt: now };
+  await ctx.api.store.addIfAbsent("images", id, blank);
   for (let attempt = 0; attempt < 8; attempt++) {
-    const cur = await getImages(ctx, id);
+    const cur = await readImages(ctx, id);
     if (!cur) return { ok: false, reason: "busy" };
-    const delta = bytes.length - b64Bytes(cur.row.draft?.[side]);
+    const base = cur.row.gone ? blank : cur.row; // an emptied row of a deleted card with the same address starts again from nothing
+    const delta = bytes.length - b64Bytes(base.draft?.[side]);
     const reserved = await adjust(ctx, { bytes: delta });
     if (!reserved.ok) return reserved;
-    const next = { cardId: id, draft: { ...cur.row.draft, [side]: Buffer.from(bytes).toString("base64") }, published: cur.row.published, bytes: Math.max(0, cur.row.bytes + delta), updatedAt: now };
+    const next = { cardId: id, draft: { ...base.draft, [side]: Buffer.from(bytes).toString("base64") }, published: base.published, bytes: Math.max(0, base.bytes + delta), updatedAt: now };
     const res = await ctx.api.store.updateIf("images", id, cur.version, next);
     if (res.ok) return { ok: true, bytes: next.bytes };
     await adjust(ctx, { bytes: -delta }); // lost the race: give the reservation back
@@ -193,11 +218,27 @@ export async function sweepExpired(ctx, now = Date.now()) {
   return gone;
 }
 
-/** Puts the counters back in line with what is really stored (after a crash between two writes). */
+const IMAGE_PAGE = 10; // rows of pictures read at a time by the clean-up: a row can weigh 4 MB
+
+/**
+ * Puts the counters back in line with what is really stored (after a crash between two writes) and removes the rows of pictures that belong to no card
+ * (emptied by a deletion, or left by a crash). The pictures are read a few rows at a time, never all together. Returns { cards, bytes }, or null when the counters were too busy.
+ */
 export async function recount(ctx) {
-  const cards = (await listCards(ctx)).length;
+  const seen = []; // what each row says about itself, never its pictures
+  let page = await ctx.api.store.page("images", { limit: IMAGE_PAGE });
+  for (;;) {
+    for (const r of page.items) seen.push({ id: r.id, cardId: r.data?.cardId, gone: r.data?.gone === true, bytes: Number(r.data?.bytes) || 0 });
+    if (!page.next) break;
+    page = await ctx.api.store.page("images", { limit: IMAGE_PAGE, cursor: page.next });
+  }
+  const live = new Set((await listCards(ctx)).map((c) => c.card.slug)); // listed AFTER the pictures: a card made while we read is never taken for a missing one
   let bytes = 0;
-  for (const r of await rows(ctx, "images")) bytes += Number(r.data?.bytes) || 0;
+  for (const r of seen) {
+    if (r.gone || !live.has(r.cardId)) await ctx.api.store.remove(r.id);
+    else bytes += r.bytes;
+  }
+  const cards = live.size;
   for (let attempt = 0; attempt < 8; attempt++) {
     const cur = await counterRow(ctx);
     if ((await ctx.api.store.updateIf("counters", COUNTER, cur.version, { cards, bytes })).ok) return { cards, bytes };
@@ -205,4 +246,3 @@ export async function recount(ctx) {
   return null;
 }
 
-export { rows as allRows };

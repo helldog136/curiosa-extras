@@ -27,7 +27,6 @@
   "limit.site": "Le site a atteint le nombre maximal de cartes. Demandez à l'Administration d'en supprimer.",
   "limit.busy": "Plusieurs personnes agissent en même temps. Réessayez dans un instant.",
   "denied.create": "Réservé aux personnes qui peuvent créer leur carte. Demandez à l'Administration.",
-  "denied.shared": "Les cartes personnelles ne sont pas encore disponibles sur ce site. Demandez à l'Administration.",
   "denied.edit": "Réservé à {name}, la personne propriétaire de cette carte.",
   "denied.editUnknown": "Réservé à la personne propriétaire de cette carte.",
   "denied.remove": "Réservé à la personne propriétaire de la carte et à l'Administration. Demandez-leur.",

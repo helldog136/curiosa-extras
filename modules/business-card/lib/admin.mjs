@@ -4,7 +4,7 @@
 const v = new URL(import.meta.url).search; // the version of this file: a hot update reloads the neighbours too
 const { LIMITS, defaultRecipe } = await import(`./schema.mjs${v}`);
 const { listCards, getCard, createCard, removeCard, issueTicket, redeemTicket, issueToken, getImages } = await import(`./data.mjs${v}`);
-const { actor, creator, canSee, canDelete, canEdit, namesById, why, viewerOf, SHARED } = await import(`./access.mjs${v}`);
+const { creator, canSee, canDelete, canEdit, namesById, why, viewerOf } = await import(`./access.mjs${v}`);
 const { altText } = await import(`./png.mjs${v}`);
 
 const BAD = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
@@ -23,7 +23,7 @@ async function visibleCard(ctx, id) {
 
 /** The link to the studio, from a ticket: the ticket is used up, a fresh key is made and goes in the fragment of the link (never in a query). */
 async function handOver(ctx, ticketRaw) {
-  const who = actor(ctx);
+  const who = viewerOf(ctx);
   const ticket = who ? await redeemTicket(ctx, ticketRaw) : null;
   const found = ticket && ticket.personId === who.id ? await getCard(ctx, ticket.cardId) : null;
   if (!found || !canEdit(ctx, found.card)) return [{ type: "banner", tone: "warning", text: ctx.t("admin.ticketGone") }];
@@ -61,10 +61,10 @@ export async function panel(ctx, { query = {} } = {}) {
   if (query.new && maker) blocks.push(createForm(ctx));
   if (maker) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("admin.create"), href: "?new=1", presentation: "dialog" }] });
 
-  const all = ctx.can("cards.all");
+  const all = !!viewerOf(ctx) && ctx.can("cards.all");
   const cards = (await listCards(ctx)).map((c) => c.card).filter((c) => canSee(ctx, c)).sort((a, b) => b.updatedAt - a.updatedAt);
   const names = all ? await namesById(ctx) : null;
-  const owner = (c) => (c.owner === SHARED ? "" : names.get(c.owner) ?? ctx.t("admin.owner.unknown"));
+  const owner = (c) => names.get(c.owner) ?? ctx.t("admin.owner.unknown");
   blocks.push({
     type: "table", searchable: true, touch: true, truncate: [0], pageSize: 50,
     columns: [ctx.t("admin.col.card"), ...(all ? [ctx.t("admin.col.owner")] : []), ctx.t("admin.col.updated")],
@@ -93,7 +93,7 @@ export const actions = {
     right: "open",
     run: async (ctx, values) => {
       const who = creator(ctx);
-      if (!who) return { error: why(ctx, ctx.can("cards.create") ? "shared" : "create") };
+      if (!who) return { error: why(ctx, "create") };
       const name = String(values?.name ?? "").trim();
       if (!name) return { errors: { name: ctx.t("form.nameEmpty") } };
       if (Array.from(name).length > LIMITS.text) return { errors: { name: ctx.t("form.nameLong") } };
@@ -108,7 +108,7 @@ export const actions = {
     run: async (ctx, values) => {
       const found = idOf(values) ? await getCard(ctx, idOf(values)) : null;
       if (!found || !canSee(ctx, found.card)) return { error: ctx.t("gone") };
-      const who = canEdit(ctx, found.card) ? actor(ctx) : null;
+      const who = canEdit(ctx, found.card) ? viewerOf(ctx) : null;
       if (!who) {
         const name = (await namesById(ctx)).get(found.card.owner);
         return { error: name ? why(ctx, "edit", { name }) : why(ctx, "editUnknown") };

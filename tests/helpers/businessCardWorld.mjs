@@ -20,9 +20,8 @@ export const PEOPLE = [
 
 /**
  * { base, as(person, rights), call(route, request, who), accounts } — `rights` are the LOCAL rights the person holds ("cards.create", "cards.all", "open").
- * `viewer: false` simulates a core that cannot say who the person is (the core of today).
  */
-export function world({ locale = "en", viewer = true, people = [...PEOPLE], permissions = manifest.permissions } = {}) {
+export function world({ locale = "en", people = [...PEOPLE], permissions = manifest.permissions } = {}) {
   const accounts = people;
   const base = fakeCtx({
     moduleId: "business-card", key: "business-card", basePath: "card", locale, messages: messages[locale], permissions,
@@ -33,7 +32,7 @@ export function world({ locale = "en", viewer = true, people = [...PEOPLE], perm
   const as = (person, rights = ["open", "cards.create"]) => {
     const ctx = Object.create(base);
     ctx.can = (r) => rights.includes(r);
-    if (viewer && person) ctx.viewer = Object.freeze({ id: person.id, name: person.name });
+    if (person) ctx.viewer = Object.freeze({ id: person.id, name: person.name });
     return ctx;
   };
   const url = (route, qs = "") => `https://etoile-nord.example/m/business-card/${route}${qs}`;

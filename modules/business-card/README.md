@@ -15,7 +15,7 @@ Each person of the team designs a business card in the colours and fonts of the 
 | What | Where | Limit |
 |---|---|---|
 | The recipe of a card (texts, choices, owner, address) | collection `cards`, one row per card | strict schema (unknown keys refused), texts of 80 characters, 4096 bytes a row |
-| The pictures (front, back) | collection `images`, apart from the card: `{ cardId, draft, published, bytes }` | a PNG of 1.5 MB at most, **300 MB for the whole site** (one counter, moved atomically: it is the one that counts) |
+| The pictures (front, back) | collection `images`, apart from the card, one row named by the address of the card: `{ cardId, draft, published, bytes }` | a PNG of 1.5 MB at most, **300 MB for the whole site** (one counter, moved atomically: it is the one that counts). The counter counts the bytes of the PNG files; the rows keep them as base64 text, a third larger, so the 300 MB are about 400 MB on disk |
 | Cards | | 20 per person, 300 per site |
 | Studio keys | collection `tokens`, only the SHA-256 hash of a key | 128 random bits, 30 minutes, one card, 10 saves and 20 pictures |
 
@@ -37,11 +37,16 @@ Every action reads the card again and checks the person on the server; hiding a 
 
 ### Who is asking (read this before releasing)
 
-The core tells a module what a person may do (`ctx.can`) and, since 0.66.0, who looks at the administration: `ctx.viewer` (`{ id, name }`, never an e-mail). Every card belongs to the person who created it; the only place that reads it is `lib/access.mjs`, `viewerOf`. A context that names nobody leaves the module in a safe shared way (cards of the site, only for a person with `cards.all`).
+The core tells a module what a person may do (`ctx.can`) and, since 0.66.0, who looks at the administration: `ctx.viewer` (`{ id, name }`, never an e-mail). Every card belongs to the person who created it; the only place that reads it is `lib/access.mjs`, `viewerOf`. Without an identified person (`viewer` is null) every action is refused and nothing is listed, whatever the rights.
 
 ## Daily clean-up
 
-A task removes expired keys and tickets, the cards (and pictures) whose owner is no longer an account of the site, and puts the counters back in line with what is stored. It does nothing when the core answers an empty account list (an older core: "unknown", never "nobody").
+A task removes expired keys and tickets, the cards (and pictures) whose owner is no longer an account of the site, and puts the counters back in line with what is stored. It does nothing about owners when the core answers an empty account list (a core without the topic: "unknown", never "nobody").
+
+- A row of pictures weighs up to 4 MB, so it is **never listed**: the studio, the preview and a deletion read it by its name. The store removes a named row only through an internal id a module cannot know, so deleting a card erases its pictures at once and leaves a row of about 50 bytes (`{ cardId, gone: true }`); the clean-up removes it, together with any row of pictures that belongs to no card (left by a crash).
+- The clean-up reads the pictures 10 rows at a time (the only place that reads them all), and lists the cards after the pictures, so a card made meanwhile is never taken for a missing one.
+- The core gives the module 200 accounts at most and does not page that topic. On a site of 200 people or more the module cannot tell a deleted account from a missing one: it removes nothing, and the studio key of a deleted account works until it ends (30 minutes).
+- One visitor who sends 5 wrong keys is slowed down for an hour, and so is everybody behind the same fingerprint (a shared network). This is chosen: there is no global counter that anyone could use to lock the authors out.
 
 ## Limits
 
