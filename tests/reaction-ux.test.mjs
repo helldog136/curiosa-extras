@@ -230,3 +230,12 @@ test("(1.25.0) 12 pictures and a sound: the sound stays out of the full gallery 
   assert.ok(!f2.fields.some((x) => x.name === "audioKept"));
   assert.equal(JSON.parse(f2.fields.find((x) => x.kind === "gallery").value).length, 4);
 });
+
+test("the sentence is labelled for what it does: voice and placed text once the reaction has files, plain otherwise", async () => {
+  const w = both({ uploads: [{ url: G(1), by: "u1" }] });
+  const label = async () => form(await evMod.adminPanel(w.ev, { query: { tab: "twitch", reaction: "follow" } })).fields.find((x) => x.name === "text").label;
+  assert.equal(await label(), "Sentence");
+  await rx.set(w.al, "follow", { variants: [{ src: G(1) }] });
+  assert.equal(await label(), "Sentence for the voice and placed text");
+  assert.equal(alFr.rx_f_text_media, "Phrase pour la voix et le texte placé");
+});

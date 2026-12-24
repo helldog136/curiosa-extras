@@ -481,6 +481,7 @@
   "rx_pick_random": "At random",
   "rx_pick_rotate": "In turn",
   "rx_f_text": "Sentence",
+  "rx_f_text_media": "Sentence for the voice and placed text",
   "rx_f_text_help": "Words between braces are replaced.",
   "rx_f_sound": "Built-in sound",
   "rx_sound_none": "No sound",
