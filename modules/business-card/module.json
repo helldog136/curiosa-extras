@@ -1,0 +1,128 @@
+{
+  "apiVersion": 2,
+  "id": "business-card",
+  "name": {
+    "en": "Business cards",
+    "fr": "Cartes de visite"
+  },
+  "version": "1.0.0",
+  "minCore": "0.66.0",
+  "description": {
+    "en": "Each person designs a business card in the site's colours, downloads it, and can publish it.",
+    "fr": "Chaque personne compose une carte de visite aux couleurs du site, la télécharge et peut la publier."
+  },
+  "author": "Helldog136",
+  "license": "Curiosa License 1.0",
+  "icon": "💳",
+  "main": "index.mjs",
+  "type": "utility",
+  "instances": "single",
+  "page": true,
+  "basePath": "card",
+  "menuGroup": "community",
+  "permissions": [
+    "admin",
+    "pages",
+    "routes",
+    "storage",
+    "topics"
+  ],
+  "consumes": [
+    {
+      "topic": "core.user",
+      "label": {
+        "en": "People who log in to the site",
+        "fr": "Personnes qui se connectent au site"
+      },
+      "schema": [
+        {
+          "key": "id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "key": "name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "key": "level",
+          "type": "string"
+        },
+        {
+          "key": "roles",
+          "type": "string[]"
+        }
+      ]
+    }
+  ],
+  "rights": [
+    {
+      "id": "cards.create",
+      "label": {
+        "en": "create your own business card",
+        "fr": "créer sa propre carte de visite"
+      },
+      "help": {
+        "en": "Your own cards only. Editors also need the module page opened to them.",
+        "fr": "Ses propres cartes seulement. La Rédaction doit aussi avoir accès à la page du module."
+      },
+      "default": {
+        "admin": true,
+        "editor": true
+      }
+    },
+    {
+      "id": "cards.all",
+      "label": {
+        "en": "see and delete every business card",
+        "fr": "voir et supprimer toutes les cartes de visite"
+      },
+      "help": {
+        "en": "See the cards of the whole team, with their preview, and delete any of them. Changing a card stays reserved to its owner.",
+        "fr": "Voir les cartes de toute l'équipe, avec leur aperçu, et supprimer n'importe laquelle. Modifier une carte reste réservé à sa personne propriétaire."
+      },
+      "default": {
+        "admin": true,
+        "editor": false
+      }
+    }
+  ],
+  "privacy": {
+    "en": "A card keeps what its owner typed (name, role, a sentence), its layout and its pictures, and stays private until published. Publishing makes public, at /card/<address>, one picture with the name, role and sentence of that moment, and the site address; never an e-mail or a phone number. Unknown addresses are counted per visitor with a one-way fingerprint. To withdraw a card, switch off \"Published\" or delete it: the picture is erased; copies may stay 5 minutes.",
+    "fr": "Une carte garde ce que sa personne propriétaire écrit (nom, rôle, phrase), sa mise en page, ses images ; privée tant qu'elle n'est pas publiée. Publier rend public, à /card/<adresse>, une image avec le nom, le rôle et la phrase de ce moment, et l'adresse du site ; jamais d'e-mail ni de téléphone. Les adresses inconnues sont comptées par personne qui visite (empreinte à sens unique). Pour la retirer, éteignez « Publiée » ou supprimez-la : l'image est effacée ; des copies peuvent rester 5 minutes."
+  },
+  "settings": [],
+  "logEvents": [
+    {
+      "key": "card.publish",
+      "label": {
+        "fr": "Carte de visite {id} publiée",
+        "en": "Business card {id} published"
+      },
+      "fields": [
+        {
+          "key": "id",
+          "type": "text"
+        },
+        {
+          "key": "again",
+          "type": "boolean"
+        }
+      ]
+    },
+    {
+      "key": "card.unpublish",
+      "label": {
+        "fr": "Carte de visite {id} retirée du site",
+        "en": "Business card {id} taken off the site"
+      },
+      "fields": [
+        {
+          "key": "id",
+          "type": "text"
+        }
+      ]
+    }
+  ]
+}

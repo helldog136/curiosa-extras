@@ -1,0 +1,32 @@
+{
+  "id": "business-card",
+  "category": "tools",
+  "tags": [
+    "business card",
+    "print",
+    "pdf"
+  ],
+  "order": 240,
+  "title": {
+    "en": "Business cards",
+    "fr": "Cartes de visite"
+  },
+  "summary": {
+    "en": "Each person designs a business card in the site's colours and fonts and downloads it as a PDF or PNG.",
+    "fr": "Chaque personne compose une carte de visite aux couleurs du site et la télécharge en PDF ou PNG."
+  },
+  "pitch": {
+    "en": "A studio draws the card in your browser with your site's look, ready for the printer.",
+    "fr": "Un atelier dessine la carte dans votre navigateur avec l'allure de votre site, prête pour l'imprimeur."
+  },
+  "since": "1.0.0",
+  "moduleVersion": "1.0.0",
+  "requires": [],
+  "worksWith": [],
+  "status": "stable",
+  "screenshots": [],
+  "sources": [
+    "modules/business-card/module.json",
+    "modules/business-card/README.md"
+  ]
+}
