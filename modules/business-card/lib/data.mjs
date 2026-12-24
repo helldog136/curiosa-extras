@@ -6,7 +6,8 @@
 //   tickets   the one-time hand-over from the administration page to the studio link (60 seconds)
 // A save of the studio writes `draft` only. `published` is copied as it was read and never changed here: there is no publication in this first version.
 import { createHash, randomBytes } from "node:crypto";
-import { LIMITS, isCard, makeCard, makeSlug, cardBytes } from "./schema.mjs";
+const v = new URL(import.meta.url).search; // the version of this file: a hot update reloads the neighbours too
+const { LIMITS, isCard, makeCard, makeSlug, cardBytes } = await import(`./schema.mjs${v}`);
 
 export const MINUTE = 60_000;
 export const TOKEN_TTL = 30 * MINUTE;  // a studio key lives 30 minutes

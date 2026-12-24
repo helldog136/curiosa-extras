@@ -9,10 +9,11 @@
 // Wrong keys are counted per visitor fingerprint with the core limiter: its tiers are 5 failures in a row, then a 1 hour block (then 3, 5, 8 hours...).
 // There is NO global counter: a block for everybody would let anyone lock every author out with five wrong keys, and a 128-bit key cannot be guessed anyway;
 // the limiter is there to slow noise down. A good call resets the visitor's counter.
-import { LIMITS, parseRecipe, recipeOf } from "./schema.mjs";
-import { validatePng } from "./png.mjs";
-import { findToken, getCard, saveRecipe, saveDraftImage, useToken } from "./data.mjs";
-import { personExists } from "./access.mjs";
+const v = new URL(import.meta.url).search; // the version of this file: a hot update reloads the neighbours too
+const { LIMITS, parseRecipe, recipeOf } = await import(`./schema.mjs${v}`);
+const { validatePng } = await import(`./png.mjs${v}`);
+const { findToken, getCard, saveRecipe, saveDraftImage, useToken } = await import(`./data.mjs${v}`);
+const { personExists } = await import(`./access.mjs${v}`);
 
 const NO_STORE = Object.freeze({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
 const DENIED = JSON.stringify({ ok: false, error: "denied" });

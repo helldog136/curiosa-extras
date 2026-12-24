@@ -1,10 +1,11 @@
 // The administration page: a list of cards (yours; every card for a person with the right `cards.all`), a button to create one, the studio hand-over and a
 // preview of a card that is not published. No script runs here (the core runs none on admin pages).
 // Every action reads the card again and checks the person (access.mjs): the buttons that are hidden for someone are also refused on the server.
-import { LIMITS, defaultRecipe } from "./schema.mjs";
-import { listCards, getCard, createCard, removeCard, issueTicket, redeemTicket, issueToken, getImages } from "./data.mjs";
-import { actor, creator, canSee, canDelete, canEdit, namesById, why, viewerOf, SHARED } from "./access.mjs";
-import { altText } from "./png.mjs";
+const v = new URL(import.meta.url).search; // the version of this file: a hot update reloads the neighbours too
+const { LIMITS, defaultRecipe } = await import(`./schema.mjs${v}`);
+const { listCards, getCard, createCard, removeCard, issueTicket, redeemTicket, issueToken, getImages } = await import(`./data.mjs${v}`);
+const { actor, creator, canSee, canDelete, canEdit, namesById, why, viewerOf, SHARED } = await import(`./access.mjs${v}`);
+const { altText } = await import(`./png.mjs${v}`);
 
 const BAD = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);

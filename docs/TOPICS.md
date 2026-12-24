@@ -28,7 +28,7 @@ Le cœur possède le schéma de ces sujets (voir `docs/MODULES.md` du cœur) ; i
 | Sujet | Fournisseurs | Consommateurs | Champs | Depuis |
 |---|---|---|---|---|
 | `core.entry` | le cœur | `discord-announcer`, `maze-overlay`, `sponsor-ticker`, `ticker-overlay` | entrées publiées de toute instance à contenu | cœur 0.2.0 |
-| `core.user` | le cœur (aucun module ne peut le fournir) | `contacts` | les comptes qui se connectent : `id`, `name`, `email`, `level`, `roles`, `createdAt`, `updatedAt` (jamais un secret) | cœur 0.47.0 |
+| `core.user` | le cœur (aucun module ne peut le fournir) | `business-card`, `contacts` | les comptes qui se connectent : `id`, `name`, `email`, `level`, `roles`, `createdAt`, `updatedAt` (jamais un secret) | cœur 0.47.0 |
 | `feed.item` | `youtube-channel`, `*` | le cœur (flux RSS), `discord-announcer`, `mascot` | éléments proposés au flux RSS | cœur 0.1.23 |
 | `social.link` | tout module « réseau social » (`bluesky`, `discord`, `github`, `youtube-channel`, `twitch-channel`, `platform-links`…) | le cœur (en-tête et pied de page), `planning`, `twitch-bot` | `label`, `url`, `icon`, et les champs facultatifs de liens définis par le cœur | cœur 0.2.13 |
 

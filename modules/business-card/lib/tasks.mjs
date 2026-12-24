@@ -1,6 +1,7 @@
 // The daily clean-up: studio keys and tickets that expired, cards whose owner is no longer an account of the site (with their pictures), and the counters.
-import { sweepExpired, listCards, removeCard, recount } from "./data.mjs";
-import { SHARED } from "./access.mjs";
+const v = new URL(import.meta.url).search; // the version of this file: a hot update reloads the neighbours too
+const { sweepExpired, listCards, removeCard, recount } = await import(`./data.mjs${v}`);
+const { SHARED } = await import(`./access.mjs${v}`);
 
 export async function dailyTask(ctx) {
   const swept = await sweepExpired(ctx);
