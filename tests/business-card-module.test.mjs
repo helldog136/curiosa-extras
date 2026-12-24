@@ -440,7 +440,7 @@ test("save: the recipe is checked again; what is wrong is said to the author; th
   assert.equal((await w.call("save", { method: "GET", token, query: q })).status, 405);
 });
 
-test("C-149-8: the length is read BEFORE the body; a body that is too large, or whose length is missing, is never read", async () => {
+test("the length is read BEFORE the body; a body that is too large, or whose length is missing, is never read", async () => {
   const { w, token, q } = await setup();
   const reads = [];
   const stream = (n, label) => new ReadableStream({ pull(c) { reads.push(label); c.enqueue(new Uint8Array(1024)); }, cancel() { reads.push(`${label}:cancel`); } }, { highWaterMark: 0 });
@@ -464,7 +464,7 @@ test("C-149-8: the length is read BEFORE the body; a body that is too large, or 
   assert.equal((await w.base.api.store.getWithVersion("tokens", sha256(token))).value.uses, 0, "a refused request does not use up the key");
 });
 
-test("C-149-8: a sender that lies about the length is cut off at the limit", async () => {
+test("a sender that lies about the length is cut off at the limit", async () => {
   const { w, token, q } = await setup();
   let pulled = 0;
   const lying = new ReadableStream({ pull(c) { pulled++; c.enqueue(new Uint8Array(4096)); if (pulled > 50) c.close(); } }, { highWaterMark: 0 });
@@ -473,7 +473,7 @@ test("C-149-8: a sender that lies about the length is cut off at the limit", asy
   assert.ok(pulled <= 4, `read ${pulled} chunks of 4 KB before stopping`);
 });
 
-test("C-149-8: wrong keys are counted per visitor; after 5 in a row the visitor is slowed down with a neutral answer, and others are not", async () => {
+test("wrong keys are counted per visitor; after 5 in a row the visitor is slowed down with a neutral answer, and others are not", async () => {
   const { w, token, q } = await setup();
   const wrong = (ip) => w.call("studio-data", { method: "GET", token: "a".repeat(32), query: q, ip });
   for (let i = 0; i < 5; i++) assert.equal((await wrong("198.51.100.9")).status, 403);
@@ -490,7 +490,7 @@ test("C-149-8: wrong keys are counted per visitor; after 5 in a row the visitor 
   assert.equal((await wrong("203.0.113.50")).status, 403, "the fifth failure after a success is still an answer, not yet a block");
 });
 
-// ───────────────────────── pictures: C-149-6 and C-149-7 ─────────────────────────
+// ───────────────────────── pictures kept apart, drafts only ─────────────────────────
 
 test("pictures: a PNG is checked on the server (type, size, dimensions, structure); the reason is told to the author", async () => {
   const { w, token, q } = await setup();
@@ -511,7 +511,7 @@ test("pictures: a PNG is checked on the server (type, size, dimensions, structur
   assert.ok([413].includes(res.status), String(res.status));
 });
 
-test("C-149-7: the pictures live in their own collection, never in the row of the card", async () => {
+test("the pictures live in their own collection, never in the row of the card", async () => {
   const { w, token, q, card } = await setup();
   await w.call("image", { token, query: `${q}&side=front`, ...png() });
   const cardsRows = await w.base.api.store.list("cards", { limit: 100 });
@@ -538,7 +538,7 @@ test("C-149-7: the pictures live in their own collection, never in the row of th
   assert.deepEqual(Object.keys(def.routes).sort(), ["image", "save", "studio-data"]);
 });
 
-test("C-149-6: a save writes the draft ONLY; the published picture is the same, byte for byte, after repeated saves of the recipe and of the pictures", async () => {
+test("a save writes the draft ONLY; the published picture is the same, byte for byte, after repeated saves of the recipe and of the pictures", async () => {
   const { w, token, q, card } = await setup();
   const published = { front: Buffer.from("published front picture").toString("base64"), back: Buffer.from("published back").toString("base64"), at: 1_700_000_000_000 };
   await w.base.api.store.addIfAbsent("images", card.slug, { cardId: card.slug, draft: {}, published, bytes: 40, updatedAt: 1 });
