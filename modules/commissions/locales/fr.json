@@ -230,7 +230,7 @@
   "csvHeader": "Identifiant|Reçue le|État|Dernier changement|Pseudo|E-mail|Formule|Demande|Lien d'inspiration|Fiche Contacts|Message à la personne qui commande|Note privée",
   "csvName": "commandes",
   "privacyLabel": "Commandes",
-  "mailStatusBodyReview": "Bonjour {nick},\n\nL'état de votre commande est maintenant : {status}.\n\nPour voir le détail, ouvrez votre lien de suivi privé. Il se trouve dans le premier message reçu.\n\nSi vous en êtes content, un court avis nous aiderait beaucoup : {reviewUrl}\n\nVous recevez ce message parce que cette adresse a été utilisée dans le formulaire de commande de {site}. Si ce n'est pas vous, ignorez-le.",
+  "mailStatusBodyReview": "Bonjour {nick},\n\nL'état de votre commande est maintenant : {status}.\n\nPour voir le détail, ouvrez votre lien de suivi privé. Il se trouve dans le premier message reçu.\n\nVotre avis nous intéresse : {reviewUrl}\n\nVous recevez ce message parce que cette adresse a été utilisée dans le formulaire de commande de {site}. Si ce n'est pas vous, ignorez-le.",
   "okReviewAsked": "Le lien pour laisser un avis a été ajouté à l'e-mail.",
   "dReview": "Avis",
   "reviewAsked": "Demandé le {date}",

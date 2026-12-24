@@ -75,7 +75,7 @@ test("English order: English text and English path", async () => {
   const ctx = mk({ settings: { reviewAsk: true }, services: { "testimonials.invite": invite }, locale: "en" });
   const o = await newOrder(ctx, { lang: "en" });
   await deliver(ctx, o);
-  assert.match(mails(ctx)[0].text, /short review[\s\S]*https:\/\/example\.org\/en\/avis\/laisser/);
+  assert.match(mails(ctx)[0].text, /hear what you think[\s\S]*https:\/\/example\.org\/en\/avis\/laisser/);
 });
 
 test("nothing extra: setting off (default), no agreement, box not ticked, other statuses, no address", async () => {
