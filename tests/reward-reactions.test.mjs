@@ -262,7 +262,7 @@ test("reaction window of a reward: its title, the gallery with the preview follo
   await enableRedeem(s);
   const blocks = await tab(s, { reaction: HYD });
   const f = dialogOf(blocks);
-  assert.equal(f.title, "Reaction to “Hydrate” · 500 points"); assert.ok(!f.fields.some((x) => x.name === "min"), "\"smallest cost shown\" means nothing for ONE reward"); assert.equal(f.cancelHref, "?tab=rewards"); assert.equal(f.tab, "rewards");
+  assert.equal(f.title, "“Hydrate” · 500 points"); assert.ok(!f.fields.some((x) => x.name === "min"), "\"smallest cost shown\" means nothing for ONE reward"); assert.equal(f.cancelHref, "?tab=rewards"); assert.equal(f.tab, "rewards");
   const hidden = Object.fromEntries(f.fields.filter((x) => x.kind === "hidden").map((x) => [x.name, x.value]));
   assert.deepEqual([hidden.id, hidden.reward, hidden.rewardTitle, hidden.rewardCost], ["redeem", HYD, "Hydrate", "500"]);
   const g = f.fields.find((x) => x.kind === "gallery");
