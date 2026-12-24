@@ -17,6 +17,7 @@ const json = (v) => JSON.parse(JSON.stringify(v));
 const manifestRest = (m) => {
   const { version, minCore, overlayElements, previews, menuGroup, places, ...rest } = withoutMcpRights(m);
   // T-095: the list of reviews (authors' names) is no longer granted by default to an AI access; the reference predates it.
+  if (rest.id === "testimonials") delete rest.offers;   // 1.8.0: the read-only service `testimonials.invite` is an addition
   if (rest.id === "testimonials") rest.mcp = rest.mcp.map((t) => { if (t.name !== "testimonials_list") return t; const { default: _, ...u } = t; return u; });
   return rest;
 };
@@ -50,7 +51,7 @@ async function testimonialsSnapshot() {
   const T = await import("./helpers/testimonials.mjs");
   const { def, ctxFor, seed } = T;
   const m = read("testimonials", "module.json");
-  const out = { manifest: sha(manifestRest(m)), keys: Object.keys(def).filter((k) => k !== "overlayElements").sort(), routes: Object.keys(def.routes).filter((k) => k !== "element/:slug").sort(), scenes: {} };
+  const out = { manifest: sha(manifestRest(m)), keys: Object.keys(def).filter((k) => k !== "overlayElements" && k !== "services").sort(), routes: Object.keys(def.routes).filter((k) => k !== "element/:slug").sort(), scenes: {} };
   for (const [display, locale] of [["grid", "en"], ["slow", "fr"], ["grid", "fr"]]) {
     const ctx = ctxFor({ settings: { display, order: "favorites", showAverage: true, perPage: 4 }, locale });
     const people = ["Camille", "Alex", "Sam", "Lou", "Mia", "Noa", "Eli"];
