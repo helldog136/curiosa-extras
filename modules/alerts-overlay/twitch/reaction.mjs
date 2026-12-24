@@ -12,6 +12,8 @@ export const WORDS = ["name", "count", "amount", "tier", "months", "viewers", "l
 export const TYPE_WORDS = { follow: ["name"], sub: ["name", "tier"], resub: ["name", "months", "tier", "text"], gift: ["name", "count", "tier", "total"], cheer: ["name", "amount", "text"], raid: ["name", "viewers"], online: ["title"], offline: [], hype: ["level", "total"], redeem: ["name", "title", "amount", "text"] };
 const fillSample = (template, samples) => String(template ?? "").replace(/\{([^{}]*)\}/g, (_, w) => samples[w] ?? "");
 export const OVERLAY_PAGES = "/admin/overlay-pages";
+/** (1.25.0) A sound dropped in the gallery: one address shape per kind, the same as the core's gallery. */
+export const SOUND_SRC = /^\/uploads\/[0-9a-f-]{36}\.(mp3|ogg|wav|m4a|aac)$/;
 
 /** The reactions of this overlay, method by method, as the service `alerts.reaction` (version 3) answered them. */
 export const methods = {
@@ -64,8 +66,10 @@ export function errorsOf(ctx, errors = {}) {
 export function patchOf(values) {
   let list = [];
   try { const p = JSON.parse(String(values.variants ?? "[]")); list = Array.isArray(p) ? p : []; } catch { list = []; }
-  const variants = list.map((x) => ({ src: String(typeof x === "string" ? x : x?.src ?? "") })).filter((x) => /^\/uploads\/[0-9a-f-]{36}\.[a-z0-9]{3,4}$/.test(x.src)).slice(0, 60);
-  const patch = { variants, pick: values.pick === "rotate" ? "rotate" : "random", text: String(values.text ?? ""), sound: String(values.sound ?? ""), audio: String(values.audio ?? ""), seconds: String(values.seconds ?? ""), videoSound: values.videoSound === "on" };
+  const files = list.map((x) => ({ src: String(typeof x === "string" ? x : x?.src ?? "") })).filter((x) => /^\/uploads\/[0-9a-f-]{36}\.[a-z0-9]{3,4}$/.test(x.src)).slice(0, 60);
+  // (1.25.0) The sound is one tile of the gallery: it leaves the list of pictures and videos. A caller that still sends `audio` (no sound in the gallery) keeps working.
+  const variants = files.filter((x) => !SOUND_SRC.test(x.src)), sound = files.find((x) => SOUND_SRC.test(x.src))?.src;
+  const patch = { variants, pick: values.pick === "rotate" ? "rotate" : "random", text: String(values.text ?? ""), sound: String(values.sound ?? ""), audio: sound ?? String(values.audio ?? ""), seconds: String(values.seconds ?? ""), videoSound: values.videoSound === "on" };
   // Placed texts: only when the core's window could place them (it says so with `variants__compose`); otherwise an older core sent none and nothing changes.
   if (values.variants__compose === "1") patch.compositions = Object.fromEntries(list.filter((x) => x && typeof x === "object").map((x) => [String(x.src ?? ""), x.compose && typeof x.compose === "object" ? x.compose : null]).filter(([src]) => variants.some((v) => v.src === src)));
   if (/^\/uploads\/[0-9a-f-]{36}\.[a-z0-9]{3,4}$/.test(String(values.variants__composeFor ?? ""))) patch.composeFor = String(values.variants__composeFor);
@@ -77,6 +81,14 @@ export function patchOf(values) {
     if (values.viewerMax !== undefined) { patch.viewer = values.viewer === "on"; patch.viewerMax = String(values.viewerMax ?? ""); }
   }
   return patch;
+}
+
+/** (1.25.0) More than one sound in the gallery: an error under the gallery, with what to do. `null` when it is fine. */
+export function soundsError(ctx, values) {
+  let list = [];
+  try { const p = JSON.parse(String(values.variants ?? "[]")); list = Array.isArray(p) ? p : []; } catch { return null; }
+  const n = list.filter((x) => SOUND_SRC.test(String(typeof x === "string" ? x : x?.src ?? ""))).length;
+  return n > 1 ? { errors: { variants: ctx.t("rx_err_one_sound") } } : null;
 }
 
 /** (1.12.0) The reward of a reaction window (hidden fields): { reward, title, cost }, null for a type, false for a value that is not a reward id. */
@@ -116,23 +128,22 @@ export async function dialog(ctx, id, { reward = null } = {}) {
   if (!cur?.ok || (own && cur.reward !== own.id)) return null;
   const sounds = ["", ...(media?.tones ?? [])];
   const tab = reward ? "rewards" : "twitch";
-  const title = own ? t("rx_title_reward", { reward: own.title }) : id === "redeem" ? t("rx_title_others") : t("rx_title", { type: t(`type_${id}`) });
+  const title = own ? (own.cost > 0 ? t("rx_title_reward_cost", { reward: own.title, cost: new Intl.NumberFormat(ctx.locale).format(own.cost) }) : t("rx_title_reward", { reward: own.title })) : id === "redeem" ? t("rx_title_others") : t("rx_title", { type: t(`type_${id}`) });
   return {
     type: "adminForm", tab, presentation: "dialog", action: "saveReaction", cancelHref: `?tab=${tab}`, title, submitLabel: t("rx_save_btn"),
     extraActions: [{ label: t("rx_test_btn"), action: "testReaction" }],
     fields: [
       { name: "id", kind: "hidden", label: "id", value: id },
       ...(own ? [{ name: "reward", kind: "hidden", label: "reward", value: own.id }, { name: "rewardTitle", kind: "hidden", label: "rewardTitle", value: own.title }, { name: "rewardCost", kind: "hidden", label: "rewardCost", value: String(own.cost ?? 0) }] : []),
-      { name: "variants", kind: "gallery", accept: ["image", "video"], max: cur.max ?? MAX, label: t("rx_f_files"), help: t("rx_f_files_help"), value: JSON.stringify((cur.variants ?? []).map((x) => ({ src: x.src, ...(cur.compositions?.[x.src] ? { compose: cur.compositions[x.src] } : {}) }))), library: (media?.pictures ?? []).slice(0, 500),
+      { name: "variants", kind: "gallery", accept: ["image", "video", "audio"], max: cur.max ?? MAX, label: t("rx_f_files"), value: JSON.stringify([...(cur.variants ?? []).map((x) => ({ src: x.src, ...(cur.compositions?.[x.src] ? { compose: cur.compositions[x.src] } : {}) })), ...(SOUND_SRC.test(String(cur.audio ?? "")) ? [{ src: cur.audio }] : [])]), library: [...(media?.pictures ?? []), ...(media?.sounds ?? [])].slice(0, 500),
         // "Place the text" on the pictures (core 0.19.0; an older core ignores the key): only when the alerts overlay can keep placed texts
         ...(cur.compose === true ? { compose: composeOptionOf(ctx, id, cur, own) } : {}) },
-      { name: "pick", kind: "segmented", label: t("rx_f_pick"), help: t("rx_f_pick_help"), value: cur.pick === "rotate" ? "rotate" : "random", options: [{ value: "random", label: t("rx_pick_random") }, { value: "rotate", label: t("rx_pick_rotate") }] },
+      { name: "pick", kind: "segmented", label: t("rx_f_pick"), value: cur.pick === "rotate" ? "rotate" : "random", options: [{ value: "random", label: t("rx_pick_random") }, { value: "rotate", label: t("rx_pick_rotate") }] },
       { name: "text", folded: true, label: t("rx_f_text"), value: cur.text ?? "", placeholder: cur.textDefault ?? "", example: cur.textDefault ?? "", help: t("rx_f_text_help") },
       { name: "sound", kind: "select", folded: true, label: t("rx_f_sound"), value: cur.sound ?? "", options: sounds.map((x) => ({ value: x, label: x ? t(`rx_tone_${x}`) : t("rx_sound_none") })) },
-      { name: "audio", kind: "audio", folded: true, label: t("rx_f_audio"), value: cur.audio ?? "", help: t("rx_f_audio_help") },
-      { name: "seconds", kind: "number", folded: true, label: t("rx_f_seconds"), min: 2, max: 60, step: 1, unit: t("rx_unit_seconds"), value: cur.seconds || "", placeholder: t("rx_f_seconds_default") },
       { name: "videoSound", kind: "switch", folded: true, label: t("rx_f_video_sound"), value: cur.videoSound ? "on" : "" },
-      ...moreFields(ctx, id, cur),
+      { name: "seconds", kind: "number", folded: true, label: t("rx_f_seconds"), min: 2, max: 60, step: 1, unit: t("rx_unit_seconds"), value: cur.seconds || "", placeholder: t("rx_f_seconds_default") },
+      ...moreFields(ctx, id, cur, { own: !!own }),
     ],
   };
 }
@@ -141,10 +152,11 @@ export async function dialog(ctx, id, { reward = null } = {}) {
  * (1.10.0) What only the "Twitch events" tab of the alerts overlay used to edit (minimum, animation, voice, viewer text): here when the overlay offers version 2 of the service,
  * so this window is the only editor of a type. All folded (R7). An older overlay gives none of it: nothing is shown and nothing is sent.
  */
-export function moreFields(ctx, id, cur) {
+export function moreFields(ctx, id, cur, { own = false } = {}) {
   if (!(Number(cur?.version) >= 2)) return [];
   const t = ctx.t, out = [{ name: "more", kind: "hidden", label: "more", value: "2" }];
-  if (cur.min !== null && cur.min !== undefined) out.push({ name: "min", kind: "number", folded: true, label: t(`rx_f_min_${id}`), min: 0, max: cur.minMax ?? 1000000, step: 1, value: cur.min || "", placeholder: t("rx_f_min_default"), help: t("rx_f_min_help") });
+  // (1.25.0) "Smallest cost shown" means nothing in the window of ONE reward: only the type "other rewards" keeps it
+  if (!own && cur.min !== null && cur.min !== undefined) out.push({ name: "min", kind: "number", folded: true, label: t(`rx_f_min_${id}`), min: 0, max: cur.minMax ?? 1000000, step: 1, value: cur.min || "", placeholder: t("rx_f_min_default"), help: t("rx_f_min_help") });
   const anims = (Array.isArray(cur.anims) ? cur.anims : []).filter((x) => ANIMS.includes(x));
   if (anims.length) out.push({ name: "anim", kind: "select", folded: true, label: t("rx_f_anim"), value: anims.includes(cur.anim) ? cur.anim : "", options: anims.map((x) => ({ value: x, label: t(`rx_anim_${x || "module"}`) })) });
   const modes = (Array.isArray(cur.ttsModes) ? cur.ttsModes : []).filter((x) => TTS.includes(x));
@@ -168,6 +180,8 @@ export const actions = {
     if (!es.typeOf(id)) return { error: ctx.t("err_unknown_type") };
     const rw = rewardOfForm(values, id);
     if (rw === false) return { error: ctx.t("rw_err_unknown") };
+    const many = soundsError(ctx, values);
+    if (many) return many;
     const r = await service(ctx, "set", { type: id, patch: patchOf(values), ...(rw ?? {}) });
     if (!r?.ok) return { error: ctx.t("rx_err_unavailable") };
     if (!r.value?.ok) return r.value?.errors ? { errors: errorsOf(ctx, r.value.errors) } : { error: ctx.t(r.value?.code === "full" ? "rw_err_full" : "err_unknown_type") };
@@ -179,6 +193,8 @@ export const actions = {
     if (!es.typeOf(id)) return { error: ctx.t("err_unknown_type") };
     const rw = rewardOfForm(values, id);
     if (rw === false) return { error: ctx.t("rw_err_unknown") };
+    const many = soundsError(ctx, values);
+    if (many) return many;
     const r = await service(ctx, "test", { type: id, patch: patchOf(values), ...(rw ?? {}) });
     if (!r?.ok) return { error: ctx.t("rx_err_unavailable") };
     if (!r.value?.ok) return r.value?.errors ? { errors: errorsOf(ctx, r.value.errors) } : { error: ctx.t("err_unknown_type") };

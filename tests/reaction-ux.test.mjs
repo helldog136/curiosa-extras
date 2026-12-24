@@ -142,7 +142,7 @@ test("Types tab: a Reaction column (one line per row), Edit in a window, the tes
   assert.ok(f.cancelHref && f.extraActions.length === 1 && f.submitLabel === "Save the reaction");
   const visible = f.fields.filter((x) => x.kind !== "hidden" && !x.folded);
   assert.deepEqual(visible.map((x) => x.kind), ["gallery", "segmented"]);
-  const g = f.fields.find((x) => x.kind === "gallery"); assert.deepEqual([g.max, g.accept], [12, ["image", "video"]]);
+  const g = f.fields.find((x) => x.kind === "gallery"); assert.deepEqual([g.max, g.accept], [12, ["image", "video", "audio"]]);
   assert.equal(JSON.parse(g.value).length, 2);
   assert.deepEqual(f.fields.find((x) => x.name === "pick").options.map((o) => o.label), ["At random", "In turn"]);
   assertAdminPageErgonomics(open);
@@ -187,4 +187,28 @@ test("summary wording: Text, GIF, 3 GIFs · at random, Video, files + sound, '�
   const ctx = fakeCtx({ locale: "en", messages: evEn });
   const s = (o) => evRx.summaryText(ctx, { images: 0, videos: 0, sound: false, pick: null, ...o });
   assert.deepEqual([s({}), s({ images: 1 }), s({ images: 3, pick: "random" }), s({ videos: 1, sound: true }), s({ images: 2, videos: 1, pick: "rotate" }), evRx.summaryText(ctx, null)], ["Text", "GIF", "3 GIFs · At random", "Video + sound", "3 files · In turn", "—"]);
+});
+
+test("(1.25.0) the sound is a tile of the gallery: dropped there it becomes the reaction's sound, shown back as a tile; one sound at most; no field for a path", async () => {
+  const w = both({ uploads: [{ url: G(1), by: "u1" }, { url: WAV, by: "u1" }, { url: U(301, "wav"), by: "u1" }] });
+  const open = async () => form(await evMod.adminPanel(w.ev, { query: { tab: "twitch", reaction: "follow" } }));
+  assert.ok(!(await open()).fields.some((x) => x.kind === "audio" || x.name === "audio"), "no raw-path field");
+  const values = { ...val("follow", { variants: gal(G(1), WAV) }) };
+  assert.deepEqual(evRx.patchOf(values).variants.map((x) => x.src), [G(1)], "the sound leaves the list of pictures");
+  assert.equal(evRx.patchOf(values).audio, WAV);
+  assert.ok((await evMod.adminActions.saveReaction(w.ev, values)).ok);
+  const got = await rx.get(w.al, "follow");
+  assert.deepEqual([got.variants.map((x) => x.src), got.audio], [[G(1)], WAV]);
+  const g = (await open()).fields.find((x) => x.kind === "gallery");
+  assert.deepEqual(JSON.parse(g.value).map((x) => x.src), [G(1), WAV], "the saved sound comes back as the last tile");
+  // removing the tile removes the sound
+  assert.ok((await evMod.adminActions.saveReaction(w.ev, { ...val("follow", { variants: gal(G(1)) }) })).ok);
+  assert.equal((await rx.get(w.al, "follow")).audio, "");
+  // two sounds: an error under the gallery, nothing saved
+  const two = await evMod.adminActions.saveReaction(w.ev, { ...val("follow", { variants: gal(G(1), WAV, U(301, "wav")) }) });
+  assert.deepEqual(Object.keys(two.errors), ["variants"]);
+  assert.deepEqual(Object.keys((await evMod.adminActions.testReaction(w.ev, { ...val("follow", { variants: gal(WAV, U(301, "wav")) }) })).errors), ["variants"]);
+  // the library offers the sounds of the site too
+  const lib = (await open()).fields.find((x) => x.kind === "gallery").library;
+  assert.ok(Array.isArray(lib));
 });
