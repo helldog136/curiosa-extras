@@ -578,7 +578,7 @@
   "rx_err_min": "Écrivez un nombre entier de 0 à 1 000 000, par exemple 500.",
   "rx_err_viewer_max": "Écrivez un nombre entier de 20 à 250, par exemple 140.",
   "rx_title_reward": "Réaction à « {reward} »",
-  "rx_title_reward_cost": "« {reward} » · {cost} points",
+  "rx_title_reward_cost": "« {reward} » · {cost} pts",
   "rx_title_others": "Réaction des autres récompenses",
   "rw_count": "à part : {n}",
   "rw_count_title": "Une réaction par récompense, onglet Récompenses",

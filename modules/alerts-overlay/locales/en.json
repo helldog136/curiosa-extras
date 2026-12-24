@@ -578,7 +578,7 @@
   "rx_err_min": "Write a whole number from 0 to 1,000,000, for example 500.",
   "rx_err_viewer_max": "Write a whole number from 20 to 250, for example 140.",
   "rx_title_reward": "Reaction to “{reward}”",
-  "rx_title_reward_cost": "“{reward}” · {cost} points",
+  "rx_title_reward_cost": "“{reward}” · {cost} pts",
   "rx_title_others": "Reaction of the other rewards",
   "rw_count": "own: {n}",
   "rw_count_title": "One reaction per reward, in the Rewards tab",
