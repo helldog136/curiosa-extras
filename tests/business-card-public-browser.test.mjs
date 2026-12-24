@@ -34,10 +34,10 @@ async function published({ lang = "en" } = {}) {
   await studio.fill('input[name="phrase"], #cs-phrase, .cs-input', "Des histoires pour les nuits calmes");
   const authorPdf = await dl(studio, () => studio.click("button.cs-btn-main"));
   await studio.click("button.cs-btn:not(.cs-btn-main)");
-  await studio.waitForFunction(() => /Saved\.|Enregistr/.test(document.querySelector("#card-studio .cs-status")?.textContent ?? ""), null, { timeout: 30000 });
-  const done = await act(me, "publish", { id: card.slug });
-  assert.ok(done.ok, JSON.stringify(done));
+  await studio.waitForFunction(() => /^(Saved\.|Enregistré\.)$/.test(document.querySelector("#card-studio .cs-status")?.textContent ?? ""), null, { timeout: 30000 });
   await author.close();
+  const done = await act(me, "publish", { id: card.slug });
+  if (!done.ok) { await site.close(); assert.fail(JSON.stringify(done)); }
   return { w, me, card, site, authorPdf, close: () => site.close() };
 }
 async function visit(p, { viewport = { width: 1280, height: 900 }, lang = "en", query = "", slug = p.card.slug } = {}) {
