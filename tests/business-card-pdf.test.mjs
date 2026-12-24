@@ -313,7 +313,7 @@ test("loading the script in a bare context defines CardPdf and leaves no module"
   const ctx = {};
   vm.runInNewContext(source, ctx);
   assert.deepEqual(Object.keys(ctx), ["CardPdf"]);
-  assert.deepEqual(Object.keys(ctx.CardPdf).sort(), ["build", "contrastRatio", "px", "pxPerMm", "readableOn", "withPhys"]);
+  assert.deepEqual(Object.keys(ctx.CardPdf).sort(), ["build", "canMakePdf", "contrastRatio", "pdfFromPngs", "px", "pxPerMm", "readableOn", "withPhys"]);
 });
 
 test("script is classic: no import/export, parses as a script, under the size budget", () => {

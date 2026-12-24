@@ -7,10 +7,13 @@
 //   counters  one row "site": { cards, bytes }. The byte counter is the one that counts for the quota of the site (300 MB); it moves atomically (compare-and-set)
 //   tokens    the keys of the studio, named by the SHA-256 of the key: the key itself is never kept
 //   tickets   the one-time hand-over from the administration page to the studio link (60 seconds)
-// A save of the studio writes `draft` only. `published` is copied as it was read and never changed here: there is no publication in this first version.
+//   misses    one row per visitor fingerprint: how many unknown addresses it asked for lately (public.mjs, the limit of 30 in 10 minutes)
+// A save of the studio writes `draft` only. `published` is copied as it was read: ONLY publishCard / unpublishCard (administration actions, right checked again) write it.
+// A published picture is { front, at, name, role, phrase }: the PNG as it was when it was published and the words the public sees with it (the alternative text is built from them).
 import { createHash, randomBytes } from "node:crypto";
 const v = new URL(import.meta.url).search; // the version of this file: a hot update reloads the neighbours too
 const { LIMITS, isCard, makeCard, makeSlug, cardBytes } = await import(`./schema.mjs${v}`);
+const { validatePng } = await import(`./png.mjs${v}`);
 
 export const MINUTE = 60_000;
 export const TOKEN_TTL = 30 * MINUTE;  // a studio key lives 30 minutes
@@ -212,7 +215,8 @@ export async function redeemTicket(ctx, raw, now = Date.now()) {
 /** Daily clean-up of what has expired. Returns how many rows went. */
 export async function sweepExpired(ctx, now = Date.now()) {
   let gone = 0;
-  for (const [collection, dead] of [["tokens", (d) => !(d.exp > now)], ["tickets", (d) => !(d.exp > now) || d.used]]) {
+  const quiet = (d) => !(Number(d.from) + MISS_WINDOW > now) && !(Number(d.until) > now);
+  for (const [collection, dead] of [["tokens", (d) => !(d.exp > now)], ["tickets", (d) => !(d.exp > now) || d.used], ["misses", quiet]]) {
     for (const r of await rows(ctx, collection)) if (dead(r.data ?? {})) { await ctx.api.store.remove(r.id); gone++; }
   }
   return gone;
@@ -228,15 +232,19 @@ export async function recount(ctx) {
   const seen = []; // what each row says about itself, never its pictures
   let page = await ctx.api.store.page("images", { limit: IMAGE_PAGE });
   for (;;) {
-    for (const r of page.items) seen.push({ id: r.id, cardId: r.data?.cardId, gone: r.data?.gone === true, bytes: Number(r.data?.bytes) || 0 });
+    for (const r of page.items) seen.push({ id: r.id, cardId: r.data?.cardId, gone: r.data?.gone === true, bytes: Number(r.data?.bytes) || 0, public: r.data?.published != null });
     if (!page.next) break;
     page = await ctx.api.store.page("images", { limit: IMAGE_PAGE, cursor: page.next });
   }
-  const live = new Set((await listCards(ctx)).map((c) => c.card.slug)); // listed AFTER the pictures: a card made while we read is never taken for a missing one
+  const cards_ = await listCards(ctx); // listed AFTER the pictures: a card made while we read is never taken for a missing one
+  const live = new Set(cards_.map((c) => c.card.slug));
+  const open = new Set(cards_.filter((c) => c.card.published).map((c) => c.card.slug));
   let bytes = 0;
   for (const r of seen) {
-    if (r.gone || !live.has(r.cardId)) await ctx.api.store.remove(r.id);
-    else bytes += r.bytes;
+    if (r.gone || !live.has(r.cardId)) { await ctx.api.store.remove(r.id); continue; }
+    // A picture that is "published" while its card is not (a crash between the two writes of an unpublishing): it was never served, and it goes now.
+    const freed = r.public && !open.has(r.cardId) ? await dropPublished(ctx, r.cardId) : 0;
+    bytes += Math.max(0, r.bytes - freed);
   }
   const cards = live.size;
   for (let attempt = 0; attempt < 8; attempt++) {
@@ -246,3 +254,114 @@ export async function recount(ctx) {
   return null;
 }
 
+
+
+// ───────── publication ─────────
+// The card row says WHETHER a card is public (`published`, so that the list never reads a picture); the row of the pictures keeps WHAT is public (`published`).
+// Publishing writes the picture first and the flag second, unpublishing the flag first and the picture second: whatever happens between the two writes, nothing is served
+// (the public route needs both).
+
+/** Sets the flag of a card with a compare-and-set. { ok: true } or { ok: false, reason: "gone" | "busy" }. */
+async function setFlag(ctx, id, flag) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const cur = await getCard(ctx, id);
+    if (!cur) return { ok: false, reason: "gone" };
+    if (cur.card.published === flag) return { ok: true };
+    const next = { ...cur.card, published: flag, status: flag ? "published" : "draft" };
+    const res = await ctx.api.store.updateIf("cards", id, cur.version, next);
+    if (res.ok) return { ok: true };
+    if (res.reason === "not-found") return { ok: false, reason: "gone" };
+  }
+  return { ok: false, reason: "busy" };
+}
+
+/** The draft of the front of a card as checked bytes: { ok: true, bytes, b64 } or { ok: false, reason: "no-draft" | "bad-draft" }. The PNG is checked AGAIN here, whatever was checked when it was saved. */
+export function draftFront(images) {
+  const b64 = images?.row?.draft?.front;
+  if (typeof b64 !== "string" || b64 === "" || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return { ok: false, reason: "no-draft" };
+  const bytes = new Uint8Array(Buffer.from(b64, "base64"));
+  return validatePng(bytes).ok ? { ok: true, bytes, b64 } : { ok: false, reason: "bad-draft" };
+}
+
+/**
+ * Makes the DRAFT picture of the front the public one (the only place that writes `published`): the same call publishes and republishes.
+ * The words kept with it are the ones of the card NOW (the public alternative text is built from them, so it always describes the picture it sits on).
+ * { ok: true, republished, bytes } or { ok: false, reason: "gone" | "no-draft" | "bad-draft" | "site-bytes" | "busy" }.
+ */
+export async function publishCard(ctx, id, now = Date.now()) {
+  const card = await getCard(ctx, id);
+  if (!card) return { ok: false, reason: "gone" };
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const cur = await readImages(ctx, id);
+    const draft = cur && !cur.row.gone ? draftFront(cur) : { ok: false, reason: "no-draft" };
+    if (!draft.ok) return draft;
+    const was = cur.row.published;
+    const delta = draft.bytes.length - b64Bytes(was?.front);
+    const reserved = await adjust(ctx, { bytes: delta });
+    if (!reserved.ok) return reserved;
+    const published = { front: draft.b64, at: now, name: card.card.name, role: card.card.role, phrase: card.card.phrase };
+    const next = { ...cur.row, published, bytes: Math.max(0, (Number(cur.row.bytes) || 0) + delta) };
+    const res = await ctx.api.store.updateIf("images", id, cur.version, next);
+    if (!res.ok) { await adjust(ctx, { bytes: -delta }); continue; } // lost the race: give the reservation back and read again
+    const flagged = await setFlag(ctx, id, true);
+    if (!flagged.ok) { // the card went (or the store is busy): do not leave a public picture behind it
+      const freed = await dropPublished(ctx, id);
+      await adjust(ctx, { bytes: -freed });
+      return flagged;
+    }
+    return { ok: true, republished: was != null, bytes: draft.bytes.length };
+  }
+  return { ok: false, reason: "busy" };
+}
+
+/** Takes the public picture off the row, in ONE write, with a compare-and-set. Returns the bytes it weighed (0 when there was none). The counters are the caller's to move. */
+export async function dropPublished(ctx, id) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const cur = await readImages(ctx, id);
+    if (!cur || cur.row.gone || cur.row.published == null) return 0;
+    const freed = b64Bytes(cur.row.published.front);
+    const next = { ...cur.row, published: null, bytes: Math.max(0, (Number(cur.row.bytes) || 0) - freed) };
+    const res = await ctx.api.store.updateIf("images", id, cur.version, next);
+    if (res.ok) return freed;
+    if (res.reason === "not-found") return 0;
+  }
+  return 0;
+}
+
+/** The card stops being public at once (the flag), then its public picture is erased and the counters follow. { ok: true } or { ok: false, reason: "gone" | "busy" }. */
+export async function unpublishCard(ctx, id) {
+  const flagged = await setFlag(ctx, id, false);
+  if (!flagged.ok) return flagged;
+  const freed = await dropPublished(ctx, id);
+  if (freed) await adjust(ctx, { bytes: -freed });
+  return { ok: true };
+}
+
+// ───────── unknown addresses asked for on the public side ─────────
+
+export const MISS_WINDOW = 10 * MINUTE; // the window in which unknown addresses are counted
+export const MISS_LIMIT = 30;           // unknown addresses allowed in that window, then the visitor is slowed down for as long as the window
+const MISS_ROWS = 5000;                 // rows kept: past that, a new visitor is not counted (the daily clean-up empties the table)
+
+/** How long this visitor must wait before asking for another unknown address, in seconds: 0 when it may. Reads one row by its name. */
+export async function missWait(ctx, fingerprint, now = Date.now()) {
+  const r = await ctx.api.store.getWithVersion("misses", fingerprint);
+  const until = Number(r?.value?.until) || 0;
+  return until > now ? Math.max(1, Math.ceil((until - now) / 1000)) : 0;
+}
+
+/** Counts one unknown address for this visitor (compare-and-set, never read-then-write). The 30th starts the wait. */
+export async function noteMiss(ctx, fingerprint, now = Date.now()) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const cur = await ctx.api.store.getWithVersion("misses", fingerprint);
+    if (!cur) {
+      if ((await ctx.api.store.count("misses")) >= MISS_ROWS) return;
+      if (await ctx.api.store.addIfAbsent("misses", fingerprint, { n: 1, from: now, until: 0 })) return;
+      continue;
+    }
+    const old = !(Number(cur.value.from) + MISS_WINDOW > now) && !(Number(cur.value.until) > now);
+    const n = old ? 1 : (Number(cur.value.n) || 0) + 1;
+    const next = { n, from: old ? now : Number(cur.value.from), until: n >= MISS_LIMIT ? now + MISS_WINDOW : 0 };
+    if ((await ctx.api.store.updateIf("misses", fingerprint, cur.version, next)).ok) return;
+  }
+}

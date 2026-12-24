@@ -264,8 +264,46 @@
     return out;
   }
 
+  /* -------------------------------------------- the PDF of a card, in a browser */
+  // The ONE way a PDF is made from card PNGs: the studio (the author) and the public page (the visitor) both call it, so the same card gives the same bytes.
+
+  /** The pixels of a PNG as { width, height, rgb } (alpha dropped). Browser only. */
+  async function rgbOfPng(png) {
+    var bmp = await createImageBitmap(new Blob([png], { type: "image/png" }));
+    var c = document.createElement("canvas");
+    c.width = bmp.width;
+    c.height = bmp.height;
+    var g = c.getContext("2d", { willReadFrequently: true });
+    g.drawImage(bmp, 0, 0);
+    var px = g.getImageData(0, 0, c.width, c.height).data;
+    var rgb = new Uint8Array(c.width * c.height * 3);
+    for (var i = 0, j = 0; i < px.length; i += 4) {
+      rgb[j++] = px[i];
+      rgb[j++] = px[i + 1];
+      rgb[j++] = px[i + 2];
+    }
+    return { width: c.width, height: c.height, rgb: rgb };
+  }
+  async function deflateInBrowser(bytes) {
+    var stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  /** True when this browser can make the PDF. */
+  function canMakePdf() {
+    return typeof CompressionStream === "function" && typeof createImageBitmap === "function";
+  }
+  /** A PDF from PNGs (Uint8Array each, 91 x 61 mm with bleed or 85 x 55 mm trimmed at 600 dpi): one page each. The bleed is read from the size of the first picture. */
+  async function pdfFromPngs(pngs) {
+    var pages = [];
+    for (var i = 0; i < pngs.length; i++) pages.push(await rgbOfPng(pngs[i]));
+    var bleed = pages[0].width === px(91, 600) ? 3 : 0;
+    return build({ pages: pages, dpi: 600, trimMm: [85, 55], bleedMm: bleed, deflate: deflateInBrowser });
+  }
+
   var api = {
     build: build,
+    pdfFromPngs: pdfFromPngs,
+    canMakePdf: canMakePdf,
     withPhys: withPhys,
     contrastRatio: contrastRatio,
     readableOn: readableOn,

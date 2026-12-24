@@ -1,5 +1,5 @@
-// Business cards, first version, without a browser: the strict recipe, the limits, the keys of the studio, the three routes, the rights and the 404s.
-// People and site are invented (Camille, etoile_nord, Etoile Nord). Nothing here is public: that is checked too.
+// Business cards, without a browser: the strict recipe, the limits, the keys of the studio, the studio routes, the rights and the 404s.
+// People and site are invented (Camille, etoile_nord, Etoile Nord). Nothing is public until a card is published: that is checked too (publication itself: business-card-public.test.mjs).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -76,7 +76,7 @@ test("addresses: a readable name and 6 random signs; never twice the same, never
 
 // ───────────────────────── nothing is public ─────────────────────────
 
-test("nothing is public: /card and /card/<anything> are the 404 of the site; only /card/studio exists and it holds no data", async () => {
+test("nothing is public by default: /card and every address that is not a published card are the 404 of the site; /card/studio holds no data", async () => {
   const { base } = world();
   for (const segments of [[], ["camille-abcdef"], ["studio", "x"], ["Studio"], [""], ["../studio"]]) {
     const page = await def.page(base, { segments });
@@ -92,7 +92,11 @@ test("nothing is public: /card and /card/<anything> are the 404 of the site; onl
   const other = world();
   assert.equal((await def.page(other.as(LUNE), { segments: ["studio"] })).blocks[0].html, html);
   assert.equal(manifest.basePath, "card");
-  assert.ok(!("publish" in def.adminActions) && !Object.keys(def.routes).some((r) => /publi|public|card\/|go|view/i.test(r)), "no publication, no public route");
+  assert.deepEqual(Object.keys(def.routes).sort(), ["file/:slug", "image", "save", "studio-data"], "the only public route is the picture of a published card");
+  const w2 = world();
+  await act(w2.as(CAMILLE), "create", { name: "Camille" });
+  const fresh = (await rows(w2))[0].card;
+  assert.deepEqual(await def.page(w2.base, { segments: [fresh.slug] }), { notFound: true }, "a card that was never published has no page");
 });
 
 // ───────────────────────── rights ─────────────────────────
@@ -143,10 +147,10 @@ test("rights: cards.all sees every card (with an Owner column), previews and del
   const tables = (await def.adminPanel(admin, { query: {} })).filter((b) => b.type === "table");
   const table = tables[tables.length - 1]; // the second table: other people's cards
   assert.equal(table.rows.length, 1);
-  assert.deepEqual(table.columns.length, 3, "Card, Owner, Changed on");
+  assert.deepEqual(table.columns.length, 4, "Card, Owner, Published, Changed on");
   assert.equal(table.rows[0][1], "Camille");
   const mine = (await def.adminPanel(camille, { query: {} })).find((b) => b.type === "table");
-  assert.equal(mine.columns.length, 2, "no Owner column for a person who sees only their own");
+  assert.equal(mine.columns.length, 3, "no Owner column for a person who sees only their own: Card, Published, Changed on");
   const refused = await act(admin, "open", { id });
   assert.match(refused.error, /Camille/);
   assert.equal(refused.redirect, undefined);
@@ -171,7 +175,7 @@ test("R35: the studio is offered on your own cards only: two tables, and the sec
   const only = await tablesOf(lune);
   assert.equal(only.length, 1);
   assert.deepEqual(only[0].rowIds, [idOf(LUNE)]);
-  assert.equal(only[0].columns.length, 2);
+  assert.equal(only[0].columns.length, 3);
   assert.ok(only[0].rowActions.some((a) => a.action === "open"));
   assert.deepEqual(await headings(lune), []);
   assert.ok(!JSON.stringify(await def.adminPanel(lune, { query: {} })).includes(idOf(CAMILLE)));
@@ -179,10 +183,10 @@ test("R35: the studio is offered on your own cards only: two tables, and the sec
   const [first, second] = await tablesOf(admin);
   assert.deepEqual(first.rowIds, [idOf(ADMIN)]);
   assert.ok(first.rowActions.some((a) => a.action === "open"));
-  assert.equal(first.columns.length, 2);
+  assert.equal(first.columns.length, 3);
   assert.deepEqual([...second.rowIds].sort(), [idOf(CAMILLE), idOf(LUNE)].sort());
-  assert.equal(second.columns.length, 3);
-  assert.deepEqual(second.rowActions.map((a) => a.action ?? "preview"), ["preview", "remove"]);
+  assert.equal(second.columns.length, 4);
+  assert.deepEqual(second.rowActions.map((a) => a.action ?? "preview"), ["preview", "unpublish", "remove"]);
   assert.ok(second.rowActions.every((a) => a.action !== "open"));
   assert.ok(second.rowActions.every((a) => a.inMenu || a.danger), "nothing is drawn on the row: the menu holds both");
   assert.equal(second.rowActions.find((a) => a.action === "remove").confirm, messages.en["admin.removeConfirm"]);
@@ -215,7 +219,7 @@ test("R35: a person who may only look (cards.all without cards.create) sees one 
   const blocks = await def.adminPanel(viewer, { query: {} });
   const tables = blocks.filter((b) => b.type === "table");
   assert.equal(tables.length, 1);
-  assert.equal(tables[0].columns.length, 3);
+  assert.equal(tables[0].columns.length, 4);
   assert.ok(tables[0].rowActions.every((a) => a.action !== "open"));
   assert.ok(!blocks.some((b) => b.type === "heading" || b.type === "links"));
 });
@@ -611,7 +615,7 @@ test("the pictures live in their own collection, never in the row of the card", 
   assert.ok(JSON.stringify(await def.adminPanel(w.as(ADMIN, ["open", "cards.all"]), { query: { preview: card.slug } })).includes("base64"));
   assert.ok(JSON.stringify(await def.adminPanel(w.as(CAMILLE, ["open"]), { query: { preview: card.slug } })).indexOf("base64") === -1, "no right, no preview");
   // the preview is not a route either: nothing in the routes serves a picture
-  assert.deepEqual(Object.keys(def.routes).sort(), ["image", "save", "studio-data"]);
+  assert.deepEqual(Object.keys(def.routes).sort(), ["file/:slug", "image", "save", "studio-data"]);
 });
 
 /** Counts what is read from the store, by collection: `list`, `page`, `listByKey` and `getByKey`. The faux store is replaced by a spy for the context. */
@@ -678,7 +682,7 @@ test("a save writes the draft ONLY; the published picture is the same, byte for 
   assert.equal(Object.keys(row.draft).sort().join(), "back,front");
   assert.equal(row.bytes, 40 + 2 * PNG.length, "the draft counts, the published picture keeps its own weight");
   assert.equal((await readCounters(w.base)).bytes, row.bytes);
-  assert.ok(!("publish" in def.adminActions) && !("publish" in def.routes), "there is no way to publish in this version");
+  assert.ok(!("publish" in def.routes), "a route never publishes: publication is an action of the administration, with the right checked again");
 });
 
 // ───────────────────────── the daily task ─────────────────────────
