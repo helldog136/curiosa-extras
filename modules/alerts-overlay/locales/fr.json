@@ -481,6 +481,7 @@
   "rx_pick_random": "Au hasard",
   "rx_pick_rotate": "À tour de rôle",
   "rx_f_text": "Phrase",
+  "rx_f_text_media": "Phrase pour la voix et le texte placé",
   "rx_f_text_help": "Les mots entre accolades sont remplacés.",
   "rx_f_sound": "Son proposé",
   "rx_sound_none": "Aucun son",
