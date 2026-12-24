@@ -52,6 +52,10 @@ test("groups: 8 groups, at most 5 fields open in a group, at most 10 chips in a 
   for (const g of groups) { const s = studio.summary(g, r, t); assert.ok(s.length > 0 && s.length < 80, `${g.id}: "${s}"`); }
   assert.equal(studio.summary(groups[0], r, t), "Camille");
   assert.equal(studio.summary(groups[1], r, t), "Classic");
+  // a choice that would read alone ("Medium") says what it is about
+  for (const [id, expected] of [["text", /^Titles : .+ · Text : .+ · Size : Medium$/], ["logo", /^Show the logo : Yes · Size : Medium · Position : Top left$/], ["qr", /^Show the QR code : Yes · Position : Bottom right$/]]) {
+    assert.match(studio.summary(groups.find((g) => g.id === id), r, t), expected, id);
+  }
 });
 
 test("groups: the choices offered are exactly the ones the server accepts, and every key of a field is a key of the recipe", () => {

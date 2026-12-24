@@ -16,10 +16,10 @@
     { id: "identity", fields: [{ key: "name", type: "text" }, { key: "role", type: "text" }, { key: "sub", type: "text" }] },
     { id: "template", fields: [{ key: "template", type: "choice", options: ["classic", "centered", "band", "poster"] }] },
     { id: "colors", fields: [{ key: "colors", type: "palette", roles: ["bg", "fg", "accent"], max: 10 }] },
-    { id: "text", fields: [{ key: "fonts.title", type: "choice", options: FONT }, { key: "fonts.text", type: "choice", options: FONT }, { key: "fonts.size", type: "choice", options: SIZE }] },
-    { id: "logo", fields: [{ key: "logo.show", type: "bool" }, { key: "logo.size", type: "choice", options: SIZE }, { key: "logo.pos", type: "choice", options: POS }] },
+    { id: "text", fields: [{ key: "fonts.title", short: true, type: "choice", options: FONT }, { key: "fonts.text", short: true, type: "choice", options: FONT }, { key: "fonts.size", short: true, type: "choice", options: SIZE }] },
+    { id: "logo", fields: [{ key: "logo.show", type: "bool" }, { key: "logo.size", short: true, type: "choice", options: SIZE }, { key: "logo.pos", short: true, type: "choice", options: POS }] },
     { id: "back", fields: [{ key: "back", type: "choice", options: ["plain", "gradient", "band"], labels: { band: "bandBack" } }] },
-    { id: "qr", fields: [{ key: "qr.on", type: "bool" }, { key: "qr.pos", type: "choice", options: POS }] },
+    { id: "qr", fields: [{ key: "qr.on", type: "bool" }, { key: "qr.pos", short: true, type: "choice", options: POS }] },
     { id: "print", fields: [{ key: "print.sides", type: "choice", options: ["front", "both"] }, { key: "print.bleed", type: "bool" }, { key: "print.format", type: "choice", options: ["pdf", "png"] }] }
   ];
 
@@ -27,7 +27,7 @@
   function setPath(o, path, v) { var p = path.split("."), last = p.pop(), t = p.reduce(function (a, k) { return a[k]; }, o); t[last] = v; }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
-  /** The one line of a folded group: what is chosen, in the words of the person. `t` gives a text from its key. */
+  /** The one line of a folded group: what is chosen, in the words of the person; a choice that would read alone ("Medium") says what it is about ("Size : Medium"). `t` gives a text from its key. */
   function summary(group, recipe, t) {
     var yes = function (v) { return t("studio.o." + (v ? "yes" : "no")); };
     var label = function (f, v) { return t("studio.o." + ((f.labels && f.labels[v]) || v)); };
@@ -35,7 +35,7 @@
       var v = getPath(recipe, f.key);
       if (f.type === "palette") return t("studio.summary.colors");
       if (f.type === "bool") return t("studio.f." + f.key) + " : " + yes(v);
-      if (f.type === "choice") return label(f, v);
+      if (f.type === "choice") return (f.short ? t("studio.s." + f.key) + " : " : "") + label(f, v);
       return v ? String(v) : "";
     }).filter(Boolean).slice(0, 3).join(" · ");
   }
