@@ -170,7 +170,13 @@ test("without a mail setting nothing is sent and no try is used up; when it come
   assert.equal(waiting.length, 1); assert.equal(waiting[0].data.attempts, 0);
   assert.equal((await M.flush(on, t + 2 * MIN)).sent, 1);
 });
-test("the owner gets one digest per hour at most, with order numbers only", async () => {
+/** Order numbers end with 4 random digits (orders.mjs `newNumber`): two orders of one run could draw the same one, and the digest lists each number once. This test fixes them, distinct. */
+async function withDistinctOrderNumbers(run) {
+  const real = Math.random; let k = 0;
+  Math.random = () => ((k++ % 90) * 0.011) + 0.001;   // 90 steps of ~99 numbers: never twice the same 4 digits within one run
+  try { return await run(); } finally { Math.random = real; }
+}
+test("the owner gets one digest per hour at most, with order numbers only", () => withDistinctOrderNumbers(async () => {
   const ctx = mk();
   const p = await product(ctx);
   const t0 = Date.now(), burst = [];
@@ -196,7 +202,7 @@ test("the owner gets one digest per hour at most, with order numbers only", asyn
   await M.settle();
   assert.equal(sent(off).filter((m) => m.to === "owner").length, 0, "switched off");
   assert.equal((await off.api.store.count("mailevents")), 0, "and nothing piles up");
-});
+}));
 test("payment, shipping and cancellation each write one message; only the first one holds the tracking link", async () => {
   const ctx = mk();
   const p = await product(ctx);
