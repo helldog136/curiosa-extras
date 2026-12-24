@@ -31,9 +31,9 @@ function alertOf(types) {
   const r = tw.alertFor({ id: "a", type: "follow", name: "Camille", at: new Date().toISOString(), test: true }, { config, text: (k) => messages[`tw_text_${k}`] ?? k, title: () => "", pick: () => 0 });
   return r.alert;
 }
-const feedPage = async (ctx, alert) => {
+const feedPage = async (ctx, alert, { clearAfterMs = 0 } = {}) => {
   const o = await def.overlay(ctx, { query: new URLSearchParams({ "ov-w": "640", "ov-h": "360", "ov-fit": "scale", "ov-lang": "en" }) });
-  const stub = `<script>window.fetch=function(){return Promise.resolve({ok:true,json:function(){return Promise.resolve({cursor:1,events:[${JSON.stringify(alert)}],ctl:{}})}})};</script>`;
+  const stub = `<script>window.fetch=function(){return Promise.resolve({ok:true,json:function(){return Promise.resolve({cursor:1,events:${clearAfterMs ? `(window.__t0=window.__t0||Date.now(),Date.now()-window.__t0>${clearAfterMs}?[{control:"clear",queued:false}]:(window.__sent?[]:(window.__sent=1,[${JSON.stringify(alert)}])))` : `[${JSON.stringify(alert)}]`},ctl:{}})}})};</script>`;
   return `<!doctype html><meta charset="utf-8"><style>${o.css}</style>${stub}${o.html}<script>${o.script}</script>`;
 };
 
@@ -79,7 +79,9 @@ test("real browser: the sound waits `audioDelay` seconds after the card and goes
   const sound = U(4, "mp3");
   assert.ok((await rx.set(ctx, "follow", { variants: [GIF], audio: sound })).ok);   // the page only carries the code of a sound file when a type of the site has one
   const mk = (cfg) => alertOf({ variants: [GIF], audio: sound, ...cfg });
-  const pages = { delayed: await feedPage(ctx, mk({ audioDelay: 1.5 })), now: await feedPage(ctx, mk({})) };
+  // "clear the queue" is read at the next poll (1.5 s), before the 3 s delay ends: the scene empties and the waiting sound must not play
+  const clearing = await feedPage(ctx, mk({ audioDelay: 3 }), { clearAfterMs: 300 });
+  const pages = { delayed: await feedPage(ctx, mk({ audioDelay: 1.5 })), now: await feedPage(ctx, mk({})), clearing };
   const server = http.createServer((req, res) => { res.setHeader("content-type", "text/html; charset=utf-8"); res.end(pages[req.url.slice(1)] ?? ""); });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const browser = await pw.chromium.launch({ executablePath: pw.path, args: pw.args });
@@ -94,7 +96,7 @@ test("real browser: the sound waits `audioDelay` seconds after the card and goes
       const t0 = await p.evaluate(() => performance.now());
       await p.waitForTimeout(700);
       const early = await p.evaluate(() => window.__plays.length);
-      await p.waitForTimeout(1500);
+      await p.waitForTimeout(k === "clearing" ? 3200 : 1500);
       const late = await p.evaluate(() => window.__plays.slice());
       seen[k] = { early, plays: late.length, at: late.length ? Math.round(late[0] - t0) : null };
       await p.close();
@@ -104,5 +106,6 @@ test("real browser: the sound waits `audioDelay` seconds after the card and goes
   assert.equal(seen.delayed.early, 0, "nothing yet before the delay");
   assert.equal(seen.delayed.plays, 1, "played once after the delay");
   assert.ok(seen.delayed.at >= 1000 && seen.delayed.at <= 2300, `plays about 1.5 s after the card (${seen.delayed.at} ms)`);
+  assert.equal(seen.clearing.plays, 0, "clear before the end of the delay: the waiting sound never plays");
   assert.equal(seen.now.plays, 1); assert.ok(seen.now.at < 700, "no delay: at once");
 });
