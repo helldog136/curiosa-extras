@@ -262,7 +262,7 @@ test("reaction window of a reward: its title, the gallery with the preview follo
   await enableRedeem(s);
   const blocks = await tab(s, { reaction: HYD });
   const f = dialogOf(blocks);
-  assert.equal(f.title, "Reaction to “Hydrate”"); assert.equal(f.cancelHref, "?tab=rewards"); assert.equal(f.tab, "rewards");
+  assert.equal(f.title, "“Hydrate” · 500 points"); assert.ok(!f.fields.some((x) => x.name === "min"), "\"smallest cost shown\" means nothing for ONE reward"); assert.equal(f.cancelHref, "?tab=rewards"); assert.equal(f.tab, "rewards");
   const hidden = Object.fromEntries(f.fields.filter((x) => x.kind === "hidden").map((x) => [x.name, x.value]));
   assert.deepEqual([hidden.id, hidden.reward, hidden.rewardTitle, hidden.rewardCost], ["redeem", HYD, "Hydrate", "500"]);
   const g = f.fields.find((x) => x.kind === "gallery");
@@ -281,6 +281,7 @@ test("reaction window of a reward: its title, the gallery with the preview follo
   const others = dialogOf(await tab(s, { reaction: "*" }));
   assert.equal(others.title, evEn.rx_title_others);
   assert.ok(!others.fields.some((x) => x.name === "reward"));
+  assert.ok(others.fields.some((x) => x.name === "min"), "the type \"other rewards\" keeps its smallest cost");
   const fromTypes = dialogOf((await evMod.adminPanel(s.ev, { query: { tab: "twitch", reaction: "redeem" } })).filter((b) => b.tab === "twitch"));
   assert.equal(fromTypes.title, evEn.rx_title_others);
 });
