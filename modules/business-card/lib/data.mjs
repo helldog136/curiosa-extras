@@ -222,6 +222,9 @@ export async function sweepExpired(ctx, now = Date.now()) {
   return gone;
 }
 
+/** What a row of pictures really weighs: its draft and its public pictures, counted from the pictures themselves (the `bytes` of the row is only a note of it). */
+const weigh = (d) => ["front", "back"].reduce((n, k) => n + b64Bytes(d?.draft?.[k]), 0) + b64Bytes(d?.published?.front);
+
 const IMAGE_PAGE = 10; // rows of pictures read at a time by the clean-up: a row can weigh 4 MB
 
 /**
@@ -232,7 +235,7 @@ export async function recount(ctx) {
   const seen = []; // what each row says about itself, never its pictures
   let page = await ctx.api.store.page("images", { limit: IMAGE_PAGE });
   for (;;) {
-    for (const r of page.items) seen.push({ id: r.id, cardId: r.data?.cardId, gone: r.data?.gone === true, bytes: Number(r.data?.bytes) || 0, public: r.data?.published != null });
+    for (const r of page.items) seen.push({ id: r.id, cardId: r.data?.cardId, gone: r.data?.gone === true, bytes: weigh(r.data), public: r.data?.published != null });
     if (!page.next) break;
     page = await ctx.api.store.page("images", { limit: IMAGE_PAGE, cursor: page.next });
   }

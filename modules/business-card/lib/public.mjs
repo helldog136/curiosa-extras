@@ -69,7 +69,7 @@ export async function publicPage(ctx, raw) {
   const alt = altText({ name: pub.name, role: pub.role, phrase: pub.phrase }, ctx.locale);
   const src = `/m/${ctx.instance.key}/file/${card.slug}?v=${Number(pub.at) || 0}`;
   const size = sizeOf(pub.front);
-  const t = Object.fromEntries(["public.working", "public.ready", "public.failed", "public.noBrowser", "public.pdf"].map((k) => [k, ctx.t(k)]));
+  const t = Object.fromEntries(["public.working", "public.ready", "public.failed", "public.noBrowser"].map((k) => [k, ctx.t(k)]));
   const html = STYLE
     + `<div class="cp" id="card-public" data-src="${esc(src)}" data-file="${esc(`carte-${card.slug}`)}" data-t="${esc(JSON.stringify(t))}">`
     + `<figure><img class="cp-card" src="${esc(src)}" alt="${esc(alt)}"${size ? ` width="${size.w}" height="${size.h}"` : ""}></figure>`
