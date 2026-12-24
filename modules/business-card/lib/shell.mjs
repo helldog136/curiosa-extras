@@ -11,8 +11,10 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 
 const STYLE = `<style>
 .cs{display:grid;gap:1rem;max-width:72rem;margin-inline:auto}.cs>*{min-width:0}.cs p{margin:0}.cs [hidden]{display:none!important}
-.cs-main{display:grid;gap:1.25rem}
-@media(min-width:56rem){.cs-main{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}.cs-view{position:sticky;top:1rem}}
+.cs-main{display:grid;gap:1.25rem}.cs-ctl{display:grid;gap:.75rem}
+.cs-ctl{grid-area:ctl}.cs-view{grid-area:view}.cs-groups{grid-area:grp}
+.cs-main{grid-template-areas:"ctl" "view" "grp"}
+@media(min-width:56rem){.cs-main{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-areas:"view ctl" "view grp";grid-template-rows:auto auto;align-content:start;align-items:start}.cs-view{position:sticky;top:1rem}}
 .cs-view{display:grid;gap:.5rem}
 .cs-canvas{display:block;width:100%;height:auto;border:1px solid var(--v-line,#888);border-radius:.4rem;background:#fff}
 .cs-sides{display:flex;gap:.5rem;flex-wrap:wrap}
@@ -29,7 +31,7 @@ const STYLE = `<style>
 .cs-notes li{border-left:4px solid var(--v-warning,var(--v-accent));padding:.4rem .75rem;background:var(--v-surface)}
 .cs-groups{display:grid;gap:.5rem}
 .cs details{border:1px solid var(--v-line,#888);border-radius:var(--sk-radius-card,.6rem);padding:0 .75rem}
-.cs summary{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;min-height:44px;cursor:pointer;font-weight:600}
+.cs summary{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;min-height:44px;padding-block:.35rem;box-sizing:border-box;cursor:pointer;font-weight:600}
 .cs summary .cs-sum{font-weight:400;color:var(--v-muted,inherit);font-size:.9em}
 .cs details[open]{padding-bottom:.75rem}.cs details>.cs-body{display:grid;gap:.9rem;padding-top:.25rem}
 .cs-seg{display:flex;flex-wrap:wrap;gap:.35rem;border:0;margin:0;padding:0;min-width:0}
@@ -37,7 +39,8 @@ const STYLE = `<style>
 .cs-chip input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
 .cs-chip span{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:.25rem .8rem;border:1px solid var(--v-line,#888);border-radius:var(--sk-radius-button,.6rem)}
 .cs-chip input:checked+span{background:var(--v-accent,#e8a23b);color:var(--v-accent-fg,#111);border-color:var(--v-accent,#e8a23b);font-weight:700}
-.cs-sw span{padding:0;width:44px;border-radius:50%}
+.cs-sw span{padding:0;width:44px;border-radius:50%;border-color:rgba(128,128,128,.8)}
+.cs-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .cs-sw input:checked+span{box-shadow:0 0 0 3px var(--v-bg,#fff),0 0 0 6px var(--v-fg,#000)}
 .cs-check{display:inline-flex;align-items:center;gap:.6rem;min-height:44px;cursor:pointer}.cs-check input{width:1.25rem;height:1.25rem;margin:0;accent-color:var(--v-accent)}
 .cs-probes{position:fixed;left:-30000px;top:0;width:10px;height:10px;overflow:hidden;visibility:hidden;pointer-events:none}

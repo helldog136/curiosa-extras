@@ -1,0 +1,99 @@
+// A real site for the studio, small enough for a test: a node server that serves the page shell of the module in a page with the look of a site
+// (colours, fonts: set by the query of the address), the three scripts of the page, a logo, and the three routes of the module on top of the SAME store.
+// Used by tests/business-card-browser.test.mjs and by the captures. Names are invented (Etoile Nord, Camille).
+import http from "node:http";
+import fs from "node:fs";
+import { Readable } from "node:stream";
+import { createRequire } from "node:module";
+import { inflateSync } from "node:zlib";
+import { def } from "./businessCardWorld.mjs";
+import { makePng } from "./business-card-make-png.mjs";
+
+const DIR = new URL("../../modules/business-card/", import.meta.url);
+const THEMES = {
+  light: { bg: "#fbf7f0", surface: "#f1e9dc", fg: "#1d2433", muted: "#5a6272", line: "#c9bfae", accent: "#b4472b", accent2: "#2a6f77" },
+  dark: { bg: "#10151f", surface: "#1a2231", fg: "#eef1f6", muted: "#a5afc0", line: "#34405a", accent: "#f2b84b", accent2: "#5fc2cc" }
+};
+
+function logoPng() { return makePng({ width: 240, height: 80, gradient: true, channels: 3, level: 6 }); }
+
+/** Starts the site. `world`: from businessCardWorld. Returns { url, requests, close }. */
+export async function startSite(world, { ctx = world.base } = {}) {
+  // The real QR service of the core (the fake context only draws a stand-in): `qrcode` is a dependency of the core, found from the core folder the tests run in.
+  const QRCode = createRequire(`${process.env.CURIOSA_DIR ?? process.cwd()}/package.json`)("qrcode");
+  ctx.api.qr = async (text) => QRCode.toString(String(text).slice(0, 2000), { type: "svg", margin: 0, errorCorrectionLevel: "L", color: { dark: "#000000", light: "#0000" } });
+  const requests = [];
+  const logo = logoPng();
+  const server = http.createServer(async (req, res) => {
+    const u = new URL(req.url, "http://localhost");
+    requests.push({ method: req.method, url: req.url });
+    const send = (status, type, body, headers = {}) => { res.writeHead(status, { "Content-Type": type, ...headers }); res.end(body); };
+    try {
+      if (u.pathname === "/card/studio") {
+        const page = await def.page(ctx, { segments: ["studio"] });
+        const theme = THEMES[u.searchParams.get("theme")] ?? THEMES.light;
+        const heading = u.searchParams.get("heading") || '"DejaVu Serif", serif';
+        const text = u.searchParams.get("text") || '"Inter", sans-serif';
+        const vars = Object.entries({ bg: theme.bg, surface: theme.surface, fg: theme.fg, muted: theme.muted, line: theme.line, accent: theme.accent, accent2: theme.accent2, "accent-fg": theme.bg, font: text }).map(([k, v]) => `--v-${k}:${v}`).join(";");
+        const scripts = page.scripts.map((s) => `<script src="/m/business-card/page-script/${s}" defer></script>`).join("");
+        return send(200, "text/html; charset=utf-8", `<!doctype html><html lang="${ctx.locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${page.title}</title>`
+          + `<style>:root{${vars};--sk-font-heading:${heading};color-scheme:${u.searchParams.get("theme") === "dark" ? "dark" : "light"}}body{margin:0;padding:1rem;font-family:var(--v-font);background:var(--v-bg);color:var(--v-fg)}h1{font-family:var(--sk-font-heading)}</style></head>`
+          + `<body><main><h1>${page.title}</h1>${page.blocks[0].html}</main>${scripts}</body></html>`);
+      }
+      const script = /^\/m\/business-card\/page-script\/([a-z.]+\.js)$/.exec(u.pathname);
+      if (script) return send(200, "text/javascript", fs.readFileSync(new URL(`scripts/${script[1]}`, DIR)));
+      if (u.pathname === "/favicon.ico") return send(204, "image/x-icon", "");
+      if (u.pathname === "/uploads/etoile-nord.png") return send(200, "image/png", logo);
+      const route = /^\/m\/business-card\/([a-z-]+)$/.exec(u.pathname);
+      if (route && def.routes[route[1]]) {
+        const body = ["GET", "HEAD"].includes(req.method) ? undefined : Readable.toWeb(req);
+        const request = new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers: req.headers, body, duplex: "half" });
+        const out = await def.routes[route[1]](request, ctx);
+        return send(out.status, out.headers.get("content-type") ?? "text/plain", Buffer.from(await out.arrayBuffer()), Object.fromEntries([...out.headers].filter(([k]) => k !== "content-type")));
+      }
+      send(404, "text/plain", "not found");
+    } catch (e) { send(500, "text/plain", String(e?.stack ?? e)); }
+  });
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  return { url: `http://127.0.0.1:${server.address().port}`, requests, close: () => new Promise((ok) => server.close(ok)) };
+}
+
+/** Pixels of a PNG (colour type 2 or 6, 8 bits) as { width, height, rgb } (alpha dropped). Test-side decoder. */
+export function decodePng(buf) {
+  let pos = 8, w = 0, h = 0, ctype = 2; const idat = [];
+  while (pos < buf.length) {
+    const len = buf.readUInt32BE(pos), type = buf.toString("latin1", pos + 4, pos + 8);
+    if (type === "IHDR") { w = buf.readUInt32BE(pos + 8); h = buf.readUInt32BE(pos + 12); ctype = buf[pos + 17]; }
+    if (type === "IDAT") idat.push(buf.subarray(pos + 8, pos + 8 + len));
+    pos += 12 + len;
+  }
+  return unfilter(inflateSync(Buffer.concat(idat)), w, h, ctype === 6 ? 4 : 3);
+}
+export function unfilter(raw, w, h, bpp) {
+  const stride = w * bpp, out = Buffer.alloc(h * stride);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)], src = y * (stride + 1) + 1, dst = y * stride;
+    for (let x = 0; x < stride; x++) {
+      const a = x >= bpp ? out[dst + x - bpp] : 0, b = y ? out[dst - stride + x] : 0, c = x >= bpp && y ? out[dst - stride + x - bpp] : 0;
+      const p = f === 0 ? 0 : f === 1 ? a : f === 2 ? b : f === 3 ? (a + b) >> 1 : (() => { const q = a + b - c, pa = Math.abs(q - a), pb = Math.abs(q - b), pc = Math.abs(q - c); return pa <= pb && pa <= pc ? a : pb <= pc ? b : c; })();
+      out[dst + x] = (raw[src + x] + p) & 255;
+    }
+  }
+  if (bpp === 3) return { width: w, height: h, rgb: out };
+  const rgb = Buffer.alloc(w * h * 3);
+  for (let i = 0, j = 0; i < out.length; i += 4) { rgb[j++] = out[i]; rgb[j++] = out[i + 1]; rgb[j++] = out[i + 2]; }
+  return { width: w, height: h, rgb };
+}
+
+/** The pages of a PDF made by pdf.js: [{ width, height, rgb }] and the boxes of the first page. Test-side reader. */
+export function readPdf(buf) {
+  const text = buf.toString("latin1");
+  const boxes = /\/MediaBox (\[[^\]]+\]) \/TrimBox (\[[^\]]+\]) \/BleedBox (\[[^\]]+\])/.exec(text);
+  const pages = [];
+  const re = /\/Subtype \/Image \/Width (\d+) \/Height (\d+)[^>]*\/Length (\d+) >>\nstream\n/g;
+  for (let m; (m = re.exec(text));) {
+    const start = m.index + m[0].length;
+    pages.push({ width: Number(m[1]), height: Number(m[2]), rgb: inflateSync(buf.subarray(start, start + Number(m[3]))) });
+  }
+  return { head: text.slice(0, 8), media: boxes?.[1], trim: boxes?.[2], bleed: boxes?.[3], pages };
+}
