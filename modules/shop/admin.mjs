@@ -1,4 +1,4 @@
-// Shop (EXPERIMENTAL prototype): administration. Views of one panel: the state of the shop with its pause and the setup assistant (first), then products (a list with search, filter, on-sale switch and windows),
+// Shop: administration. Views of one panel: the state of the shop with its pause and the setup assistant (first), then products (a list with search, filter, on-sale switch and windows),
 // orders, shipping; the tab "Promo codes" (promoadmin.mjs); the variants of one product (`?variants=<product>`, one window per variant), the sheet of one order.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const { esc, formatMoney, currencyOf, idOk, num, ORDER_STATES, NEXT_STATES, mailReady, labelOf, dayCellText, clipText } = await import(`./lib.mjs${v}`);

@@ -1,4 +1,4 @@
-// Shop (EXPERIMENTAL prototype): stock by reservations.
+// Shop: stock by reservations.
 //
 // The store has no atomic increment and no compare-and-set. So buyers never write a counter:
 //   available = onHand (written by the seller only) - quantity of the ACCEPTED reservation documents.

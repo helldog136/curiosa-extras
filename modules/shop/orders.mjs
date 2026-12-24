@@ -1,5 +1,5 @@
-// Shop (EXPERIMENTAL prototype): checkout with the manual payment provider, and the order life cycle.
-// Real payment providers are NOT in this prototype: "paid" is set by the seller (bank transfer, cash on pickup).
+// Shop: checkout with the manual payment provider, and the order life cycle.
+// Online payment goes through a payment module (payments.mjs); with the manual provider, "paid" is set by the seller (bank transfer, cash on pickup).
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const { LIMITS, withLock, NEXT_STATES, manualHoldMs, currencyOf, clean, validEmail, newToken, isToken, labelOf, personName, hasNameParts } = await import(`./lib.mjs${v}`);
 const D = await import(`./data.mjs${v}`);

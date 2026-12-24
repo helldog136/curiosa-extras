@@ -1,4 +1,4 @@
-// Shop (EXPERIMENTAL prototype): shared tools. No storage and no network here.
+// Shop: shared tools. No storage and no network here.
 // Money is always an integer in the smallest currency unit (cents) plus the shop currency.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
