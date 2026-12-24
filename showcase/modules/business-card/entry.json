@@ -19,11 +19,11 @@
     "en": "A studio draws the card in your browser with your site's look, ready for the printer.",
     "fr": "Un atelier dessine la carte dans votre navigateur avec l'allure de votre site, prête pour l'imprimeur."
   },
-  "since": "0.1.0",
-  "moduleVersion": "0.1.0",
+  "since": "1.0.0",
+  "moduleVersion": "1.0.0",
   "requires": [],
   "worksWith": [],
-  "status": "beta",
+  "status": "stable",
   "screenshots": [],
   "sources": [
     "modules/business-card/module.json",
