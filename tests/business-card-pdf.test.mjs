@@ -1,9 +1,9 @@
 import { test } from "node:test";
+import { makeTempDir } from "./helpers/tmp.mjs";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { createRequire } from "node:module";
-import { readFileSync, statSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, statSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { deflateSync, inflateSync, crc32 as zcrc32 } from "node:zlib";
@@ -343,7 +343,7 @@ test("external readers open the PDF (pdfinfo, qpdf, pypdf when present)", async 
     dpi: 50,
     deflate,
   });
-  const dir = mkdtempSync(join(tmpdir(), "card-pdf-"));
+  const dir = makeTempDir("card-pdf-");
   const file = join(dir, "card.pdf");
   writeFileSync(file, pdf);
   const used = [];

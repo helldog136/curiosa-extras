@@ -5,7 +5,7 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import os from "node:os";
+import { makeTempDir } from "./helpers/tmp.mjs";
 import { browser, closeBrowser } from "./helpers/dockBrowser.mjs";
 import { world, act, openStudio, def, PEOPLE } from "./helpers/businessCardWorld.mjs";
 import { startSite, decodePng, readPdf } from "./helpers/businessCardBrowser.mjs";
@@ -16,8 +16,7 @@ after(closeBrowser);
 const [CAMILLE] = PEOPLE;
 const B = await browser();
 const skip = B ? false : "Chromium or Playwright is missing on this machine (CI of the team has them): the drawing, the files and the layout are only checked in node";
-const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "business-card-browser-"));
-after(() => fs.rmSync(TMP, { recursive: true, force: true }));
+const TMP = makeTempDir("business-card-browser-");
 
 async function studio({ lang = "en", query = "", viewport = { width: 1280, height: 900 }, save = true } = {}) {
   const w = world({ locale: lang });
