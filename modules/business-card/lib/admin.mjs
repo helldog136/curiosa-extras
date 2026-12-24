@@ -62,22 +62,35 @@ export async function panel(ctx, { query = {} } = {}) {
   if (query.new && maker) blocks.push(createForm(ctx));
   if (maker) blocks.push({ type: "links", touch: true, items: [{ label: ctx.t("admin.create"), href: "?new=1", presentation: "dialog" }] });
 
-  const all = !!viewerOf(ctx) && ctx.can("cards.all");
+  // Two tables, because the buttons of a table are the same on every row: the studio is offered on YOUR cards only, never drawn on another person's card (R35).
+  const me = viewerOf(ctx);
+  const all = !!me && ctx.can("cards.all");
   const cards = (await listCards(ctx)).map((c) => c.card).filter((c) => canSee(ctx, c)).sort((a, b) => b.updatedAt - a.updatedAt);
-  const names = all ? await namesById(ctx) : null;
+  const mine = maker ? cards.filter((c) => c.owner === me.id) : [];
+  const others = all ? cards.filter((c) => !mine.includes(c)) : [];
+  const names = others.length ? await namesById(ctx) : null;
   const owner = (c) => names.get(c.owner) ?? ctx.t("admin.owner.unknown");
-  blocks.push({
-    type: "table", searchable: true, touch: true, truncate: [0], pageSize: 50,
-    columns: [ctx.t("admin.col.card"), ...(all ? [ctx.t("admin.col.owner")] : []), ctx.t("admin.col.updated")],
-    rowIds: cards.map((c) => c.slug),
-    rows: cards.map((c) => [{ text: c.name || c.slug, title: c.name || c.slug }, ...(all ? [owner(c)] : []), dateOf(ctx, c.updatedAt)]),
-    rowActions: [
-      { label: ctx.t("admin.open"), action: "open" },
-      { label: ctx.t("admin.preview"), href: "?preview={id}", inMenu: true },
-      { label: ctx.t("admin.remove"), action: "remove", danger: true, confirm: ctx.t("admin.removeConfirm") }
-    ],
-    empty: ctx.t(maker ? "admin.empty" : "admin.emptyView")
-  });
+  const cell = (c) => ({ text: c.name || c.slug, title: c.name || c.slug });
+  const base = { type: "table", searchable: true, touch: true, truncate: [0], pageSize: 50 };
+  const previewLink = { label: ctx.t("admin.preview"), href: "?preview={id}", inMenu: true };
+  const remove = { label: ctx.t("admin.remove"), action: "remove", danger: true, confirm: ctx.t("admin.removeConfirm") };
+  if (maker && others.length) blocks.push({ type: "heading", text: ctx.t("admin.mine") });
+  if (maker || !others.length) {
+    blocks.push({
+      ...base, columns: [ctx.t("admin.col.card"), ctx.t("admin.col.updated")],
+      rowIds: mine.map((c) => c.slug), rows: mine.map((c) => [cell(c), dateOf(ctx, c.updatedAt)]),
+      rowActions: [{ label: ctx.t("admin.open"), action: "open" }, previewLink, remove],
+      empty: ctx.t(maker ? "admin.empty" : "admin.emptyView")
+    });
+  }
+  if (others.length) {
+    if (maker) blocks.push({ type: "heading", text: ctx.t("admin.others") }); // two tables: say which is which; a single one needs no title
+    blocks.push({
+      ...base, columns: [ctx.t("admin.col.card"), ctx.t("admin.col.owner"), ctx.t("admin.col.updated")],
+      rowIds: others.map((c) => c.slug), rows: others.map((c) => [cell(c), owner(c), dateOf(ctx, c.updatedAt)]),
+      rowActions: [previewLink, remove]
+    });
+  }
   return blocks;
 }
 

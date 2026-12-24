@@ -1,5 +1,7 @@
 {
   "admin.create": "Create my card",
+  "admin.mine": "My cards",
+  "admin.others": "Other people's cards",
   "admin.col.card": "Card",
   "admin.col.owner": "Owner",
   "admin.col.updated": "Changed on",

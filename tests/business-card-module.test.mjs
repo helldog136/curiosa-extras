@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { world, act, openStudio, def, manifest, PEOPLE, SITE } from "./helpers/businessCardWorld.mjs";
+import { world, act, openStudio, def, manifest, messages, PEOPLE, SITE } from "./helpers/businessCardWorld.mjs";
 import { makePng } from "./helpers/business-card-make-png.mjs";
 import { LIMITS, ENUMS, defaultRecipe, parseRecipe, isCard, makeSlug, slugBase, cardBytes } from "../modules/business-card/lib/schema.mjs";
 import { adjust, readCounters, createCard, saveDraftImage, getImages, listCards, findToken, issueToken, TOKEN_SAVES, TOKEN_IMAGES } from "../modules/business-card/lib/data.mjs";
@@ -140,7 +140,8 @@ test("rights: cards.all sees every card (with an Owner column), previews and del
   const camille = w.as(CAMILLE), admin = w.as(ADMIN, ["open", "cards.create", "cards.all"]);
   await act(camille, "create", { name: "Camille" });
   const id = (await rows(w))[0].card.slug;
-  const table = (await def.adminPanel(admin, { query: {} })).find((b) => b.type === "table");
+  const tables = (await def.adminPanel(admin, { query: {} })).filter((b) => b.type === "table");
+  const table = tables[tables.length - 1]; // the second table: other people's cards
   assert.equal(table.rows.length, 1);
   assert.deepEqual(table.columns.length, 3, "Card, Owner, Changed on");
   assert.equal(table.rows[0][1], "Camille");
@@ -153,6 +154,70 @@ test("rights: cards.all sees every card (with an Owner column), previews and del
   assert.equal(JSON.stringify(await def.adminPanel(admin, { query: { preview: id } })).includes("admin.previewNone"), false);
   assert.ok((await act(admin, "remove", { id })).ok);
   assert.equal((await rows(w)).length, 0);
+});
+
+const tablesOf = async (ctx) => (await def.adminPanel(ctx, { query: {} })).filter((b) => b.type === "table");
+const headings = async (ctx) => (await def.adminPanel(ctx, { query: {} })).filter((b) => b.type === "heading").map((b) => b.text);
+
+test("R35: the studio is offered on your own cards only: two tables, and the second one (other people's cards) has no studio action at all", async () => {
+  const w = world();
+  const camille = w.as(CAMILLE), lune = w.as(LUNE, ["open", "cards.create"]), admin = w.as(ADMIN, ["open", "cards.create", "cards.all"]);
+  await act(camille, "create", { name: "Camille" });
+  await act(lune, "create", { name: "Lune douce" });
+  await act(admin, "create", { name: "Etoile Nord" });
+  const all = await rows(w);
+  const idOf = (person) => all.find((c) => c.card.owner === person.id).card.slug;
+  // a role with the one right cards.create: one table, only their own card, no heading, no Owner column, the studio on it; nothing of anybody else's
+  const only = await tablesOf(lune);
+  assert.equal(only.length, 1);
+  assert.deepEqual(only[0].rowIds, [idOf(LUNE)]);
+  assert.equal(only[0].columns.length, 2);
+  assert.ok(only[0].rowActions.some((a) => a.action === "open"));
+  assert.deepEqual(await headings(lune), []);
+  assert.ok(!JSON.stringify(await def.adminPanel(lune, { query: {} })).includes(idOf(CAMILLE)));
+  // cards.all: the two tables; the first holds yours only, the second holds the others', without the studio action
+  const [first, second] = await tablesOf(admin);
+  assert.deepEqual(first.rowIds, [idOf(ADMIN)]);
+  assert.ok(first.rowActions.some((a) => a.action === "open"));
+  assert.equal(first.columns.length, 2);
+  assert.deepEqual([...second.rowIds].sort(), [idOf(CAMILLE), idOf(LUNE)].sort());
+  assert.equal(second.columns.length, 3);
+  assert.deepEqual(second.rowActions.map((a) => a.action ?? "preview"), ["preview", "remove"]);
+  assert.ok(second.rowActions.every((a) => a.action !== "open"));
+  assert.ok(second.rowActions.every((a) => a.inMenu || a.danger), "nothing is drawn on the row: the menu holds both");
+  assert.equal(second.rowActions.find((a) => a.action === "remove").confirm, messages.en["admin.removeConfirm"]);
+  assert.ok(first.searchable && second.searchable);
+  assert.equal(second.rowIds.includes(idOf(ADMIN)), false);
+  assert.deepEqual(await headings(admin), ["My cards", "Other people's cards"]);
+  // the second table only exists when there is a card of somebody else; without any, a single table and no heading
+  const alone = world();
+  await act(alone.as(ADMIN, ["open", "cards.create", "cards.all"]), "create", { name: "Etoile Nord" });
+  assert.equal((await tablesOf(alone.as(ADMIN, ["open", "cards.create", "cards.all"]))).length, 1);
+  assert.deepEqual(await headings(alone.as(ADMIN, ["open", "cards.create", "cards.all"])), []);
+  // the server still refuses on a forged request: the studio, on the card of another person, even with cards.all
+  const forged = await act(admin, "open", { id: idOf(CAMILLE) });
+  assert.ok(forged.error);
+  assert.equal(forged.redirect, undefined);
+  assert.equal(await openStudio(admin, idOf(CAMILLE)), null);
+  assert.ok((await act(lune, "remove", { id: idOf(CAMILLE) })).error);
+  assert.equal((await rows(w)).length, 3);
+});
+
+test("R35: the titles of the two tables exist in English and French, in plain words", () => {
+  assert.deepEqual([messages.en["admin.mine"], messages.en["admin.others"]], ["My cards", "Other people's cards"]);
+  assert.deepEqual([messages.fr["admin.mine"], messages.fr["admin.others"]], ["Mes cartes", "Cartes des autres"]);
+});
+
+test("R35: a person who may only look (cards.all without cards.create) sees one table of other people's cards, with no studio and no Create button", async () => {
+  const w = world();
+  await act(w.as(CAMILLE), "create", { name: "Camille" });
+  const viewer = w.as(ADMIN, ["open", "cards.all"]);
+  const blocks = await def.adminPanel(viewer, { query: {} });
+  const tables = blocks.filter((b) => b.type === "table");
+  assert.equal(tables.length, 1);
+  assert.equal(tables[0].columns.length, 3);
+  assert.ok(tables[0].rowActions.every((a) => a.action !== "open"));
+  assert.ok(!blocks.some((b) => b.type === "heading" || b.type === "links"));
 });
 
 test("rights: without any right the page offers nothing, and the server refuses every action", async () => {

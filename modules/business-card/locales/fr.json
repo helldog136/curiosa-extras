@@ -1,5 +1,7 @@
 {
   "admin.create": "Créer ma carte",
+  "admin.mine": "Mes cartes",
+  "admin.others": "Cartes des autres",
   "admin.col.card": "Carte",
   "admin.col.owner": "Propriétaire",
   "admin.col.updated": "Modifiée le",
