@@ -4,6 +4,14 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.133.1 — 2026-12-22
+
+*In short: the logo of a premium partner is now always shown whole on the plate of the "Premium partners" element, whatever its shape. Only Sponsor ticker (1.9.1) changes.*
+
+### Fixed
+
+- **The logo of a premium partner is always shown whole on the plate, whatever its shape.** It was allowed a little more height than the plate leaves it once its padding is taken out, so a tall logo could run into the padding. It is now scaled down to the room the plate leaves it, never cut, never stretched and never enlarged. The name written out when the image fails to load, the tagline, the command, the pace and the size of the frame are unchanged.
+
 ## 1.133.0 — 2026-12-22
 
 *In short: premium partners. Partnerships can mark a partner as premium, give it a tagline and a chat command and share the screen time between premium partners, and Sponsor ticker gets a new overlay element "Premium partners" that shows them one after the other. Nothing appears on stream until you add the element to an overlay page.*
