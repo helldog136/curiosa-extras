@@ -226,17 +226,22 @@ const productTable = (blocks) => blocks.find((b) => b.type === "table" && b.colu
 const SHEET = { offered: "on", zone: "10, 10, 80, 80", material: "Organic cotton", care: "Wash at 30 degrees", manufacturer: "Atelier Lune Douce" };
 const saveOffer = (ctx, id, over = {}) => def.adminActions.saveSupplierProduct.run(ctx, { id, ...SHEET, ...over });
 
-test("the line's menu offers the product window only while the workshop is on and only to people with the right; the product window has 3 fields in view and the sheet folded", async () => {
+test("the products table carries no workshop action (T4-3); the offer lives in the tab Workshop, only while the workshop is on and only for people with the right; the product window has 3 fields in view and the sheet folded", async () => {
   const ctx = mk();
   const p = await product(ctx);
   assert.deepEqual(productTable(await panel(ctx)).rowActions.map((a) => a.label), ["Edit", "Variants"], "workshop off: nothing new on the line");
+  assert.ok(!JSON.stringify(inTab(await panel(ctx))).includes(en.workshopOfferAdd), "workshop off: no way to offer a product");
   assert.equal(form(await panel(ctx, { supplier: p.id }), "saveSupplierProduct"), undefined, "workshop off: the window is not drawn, whatever the address says");
   assert.ok((await saveWorkshop(ctx)).ok);
-  const actions = productTable(await panel(ctx)).rowActions;
-  assert.deepEqual(actions.map((a) => a.label), ["Edit", "Variants", "For other shops"]);
-  assert.deepEqual(actions[2], { label: "For other shops", href: "?supplier={id}", presentation: "dialog", inMenu: true }, "a menu entry: at most two actions in view (R16)");
+  // T4-3 (replaces the menu entry « For other shops » of the products table): the table of the shop carries no workshop action; the tab Workshop has its own way
+  assert.deepEqual(productTable(await panel(ctx)).rowActions.map((a) => a.label), ["Edit", "Variants"], "the products table of the shop: no workshop action any more");
+  const links = inTab(await panel(ctx)).filter((b) => b.type === "links").flatMap((b) => b.items);
+  assert.deepEqual(links, [{ label: "Offer a product", href: "?tab=workshop&offer=1" }], "the tab: one way to offer a product");
+  const pick = await panel(ctx, { offer: "1" });
+  const candidates = pick.find((b) => b.type === "table");
+  assert.deepEqual([candidates.searchable, candidates.rows.map((r) => r[0].text), candidates.rowActions], [true, ["Plush fox"], [{ label: "Offer", href: "?tab=workshop&supplier={id}", presentation: "dialog" }]], "a page of the products not offered yet, with a live search and one button a row");
   const f = form(await panel(ctx, { supplier: p.id }), "saveSupplierProduct");
-  assert.equal(f.title, "Plush fox for other shops"); assert.equal(f.submitLabel, "Save the offer"); assert.equal(f.presentation, "dialog"); assert.equal(f.cancelHref, "?");
+  assert.equal(f.title, "Plush fox for other shops"); assert.equal(f.submitLabel, "Save the offer"); assert.equal(f.presentation, "dialog"); assert.equal(f.cancelHref, "?tab=workshop"); assert.equal(f.tab, "workshop", "the window belongs to the tab it came from");
   assert.deepEqual(visible(f).map((x) => [x.name, x.kind]), [["offered", "switch"], ["template", "gallery"], ["zone", undefined]], "three fields in view");
   assert.deepEqual(f.fields.filter((x) => x.folded).map((x) => x.name), ["material", "care", "manufacturer"]);
   assert.deepEqual(f.fields.filter((x) => x.kind === "gallery").map((x) => [x.accept, x.max]), [[["image"], 1]], "one image, no video");
@@ -327,14 +332,15 @@ test("without the right nothing is drawn, nothing is saved, and the refusal says
   assert.equal((await D.getProduct(ctx, p.id)).supplier, undefined);
   const allowed = mk({ rights: ["supplier.manage"], store: ctx.api.store });
   assert.ok(card(await panel(allowed)), "the right alone draws the tab");
-  assert.equal(productTable(await panel(allowed)).rowActions.map((a) => a.label).join(), "For other shops");
+  assert.equal(productTable(await panel(allowed)).rowActions.map((a) => a.label).join(), "", "the products table has no workshop action; the right alone draws the card and the tab");
+  assert.deepEqual(await panel(denied, { offer: "1" }), [{ type: "banner", tone: "warning", text: en.noRightWorkshop }, { type: "links", touch: true, items: [{ label: en.back, href: "?tab=workshop" }] }], "the page of the products to offer: a refusal that names who can help");
 });
 
 // ── 5. The texts ───────────────────────────────────────────────────────────────────────────
 const NEW_KEYS = Object.keys(en).filter((k) => /workshop|Workshop|supplier|Supplier|^(fDelayDays|days|fReturns|returns_|fReturnCostBy|returnCostBy_|fReprint|reprint_|fArtwork|artwork_|fOffered|fTemplate|templateHelp|fZone|zoneHelp|fMaterial|exMaterial|fCare|exCare|fManufacturer|exManufacturer)/.test(k));
-const LABELS = NEW_KEYS.filter((k) => /^(f[A-Z]|workshopTitle|workshopSetUp|saveWorkshop|saveSupplierProduct|supplierAction|returns_|returnCostBy_|workshopVat_|reprint_|artwork_)/.test(k));
+const LABELS = NEW_KEYS.filter((k) => /^(f[A-Z]|workshopTitle|workshopSetUp|saveWorkshop|saveSupplierProduct|workshopOffersTitle|workshopOfferAdd|workshopOfferPick|workshopOfferChoose|returns_|returnCostBy_|workshopVat_|reprint_|artwork_)/.test(k));
 const HELPS = NEW_KEYS.filter((k) => /Help$/.test(k));
-const SENTENCES = NEW_KEYS.filter((k) => /^(workshopIntro|workshopOff|workshopNoTerms|errWorkshop_|errSupplier_|noRightWorkshop|workshopOffError)/.test(k));
+const SENTENCES = NEW_KEYS.filter((k) => /^(workshopIntro|workshopOff|workshopNoTerms|errWorkshop_|errSupplier_|noRightWorkshop|workshopOffError|workshopOfferNone)/.test(k));
 
 test("texts: the new keys exist in both languages with the same {variables}; labels, helps and messages follow the rules of the kit (length, no colon, no code words, tone)", () => {
   assert.ok(NEW_KEYS.length >= 50 && LABELS.length >= 25 && HELPS.length === 2 && SENTENCES.length >= 15, `${NEW_KEYS.length} keys, ${LABELS.length} labels, ${HELPS.length} helps, ${SENTENCES.length} sentences`);

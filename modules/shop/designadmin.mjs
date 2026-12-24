@@ -8,7 +8,7 @@
 //  - refused or validated: « Change the design » opens a window (the visual and the note); a validated design says, right above it and always visible, what a
 //    change loses: the product goes off sale (or must be validated again before the sale).
 // « See the messages » leads to the design's ticket (desk.mjs: the thread, plain text) for the people who may read the messages (right network.orders).
-// The workshop (right `network.orders`): a section « Designs » on the main page, ONE table (live search, a filter on the state, the shop, the product, the version,
+// The workshop (right `network.orders`): the table « Designs to validate » of the tab Workshop (T-088 T4-3), ONE table (live search, a filter on the state, the shop, the product, the version,
 // « Open »), and a page per design (`?design=<row>`): one sentence of purpose, the shop's visual as a link opened in a new tab, the product, option and placement,
 // the shop's note; « Validate the design » is the one main button; « Ask for a change » (ideas required) and « Refuse » (a reason and ideas, a red button that says
 // what it does) open a window each. An error is said once, under its field (the core draws the action's `errors`).

@@ -95,14 +95,14 @@ const SITES = {
   "netcatalog.workshop.mjs": { offerList: ["catalog"], offerRead: ["quote"], quoteCount: ["quote"], shipping: ["quote"], settings: ["quote", "consumeQuote"], signQuote: ["quote"] },
   "netorder.workshop.mjs": { fetchArtwork: ["accept"], settings: ["order", "retention"], offerRead: ["order"], ticket: ["order"], notifyOwner: ["order"], send: ["move", "erase"], flush: ["move", "erase", "retention"], pairingRead: ["production", "accept"], ticketErase: ["erase"] },
   "netdesign.workshop.mjs": { offerRead: ["submit", "answer", "order"], ticket: ["submit"], notifyOwner: ["submit"], send: ["answer"], flush: ["answer"] },
-  "netorderadmin.workshop.mjs": { pairingRead: ["screens"] },
+  "netorderadmin.workshop.mjs": { pairingRead: ["screens"], pairingList: ["screens"] },
   "designadmin.workshop.mjs": { pairingList: ["designScreens"], offerRead: ["designScreens"], ticketRef: ["designScreens"] },
-  "supplieradmin.mjs": { offerRead: ["workshopScreens"], offerWrite: ["workshopScreens"], shopState: ["workshopScreens"] },
+  "supplieradmin.mjs": { offerRead: ["workshopScreens"], offerWrite: ["workshopScreens"], shopState: ["workshopScreens"], pairingList: ["workshopScreens"], offerList: ["workshopScreens"], offerCandidates: ["workshopScreens", "workshopScreens"] },
   "workshop.internal.mjs": {},
 };
 const SCENARIOS = new Set(["catalog", "quote", "consumeQuote", "accept", "order", "retention", "move", "erase", "production", "submit", "answer", "screens", "designScreens", "workshopScreens"]);
 
-test("T4-2 call sites: every place a workshop file calls the host is listed with the test that makes it fail; the methods it never calls are the four said", () => {
+test("T4-2 call sites: every place a workshop file calls the host is listed with the test that makes it fail; the methods it never calls are the three said", () => {
   const used = new Set();
   for (const f of FILES.filter((x) => x !== "workshop.lib.mjs")) {
     const text = fs.readFileSync(path.join(SHOP, f), "utf8");
@@ -111,7 +111,7 @@ test("T4-2 call sites: every place a workshop file calls the host is listed with
     assert.deepEqual(counts, Object.fromEntries(Object.entries(SITES[f]).map(([m, s]) => [m, s.length])), `${f}: the call sites of the host`);
     for (const [m, list] of Object.entries(SITES[f])) { used.add(m); for (const s of list) assert.ok(SCENARIOS.has(s), s); }
   }
-  assert.deepEqual(H.METHODS.filter((m) => !used.has(m)).sort(), ["availability", "exportWorkshopData", "offerCandidates", "stockState"]);
+  assert.deepEqual(H.METHODS.filter((m) => !used.has(m)).sort(), ["availability", "exportWorkshopData", "stockState"]);
   assert.ok(fs.readFileSync(path.join(dir, "netorder.workshop.mjs"), "utf8").includes("./host.mjs"), "the copies read the stand-in host");
 });
 
@@ -341,6 +341,35 @@ test("T4-2 one method down — the workshop's screens (designadmin.workshop.mjs,
   const vat = async (plan) => (await withHost({ plan }, async () => X.sa.workshopBlocks(bare.ctx, { workshop: "1" }))).find((b) => b.action === "saveWorkshop").fields.find((f) => f.name === "vatStatus").value;
   assert.equal(await vat({ shopState: "down" }), "");
   assert.equal(await vat({ shopState: [(r) => ({ ...r, vatStatus: "charged" })] }), "charged", "up: the shop's VAT answer");
+});
+
+test("T4-3 one method down — the tab Workshop (supplieradmin.mjs, netorderadmin.workshop.mjs): pairingList, offerList, offerCandidates; the tab is drawn, never an exception", async () => {
+  const w = await world();
+  const tab = (blocks) => blocks.filter((b) => b.tab === "workshop");
+  const make = (blocks) => blocks.filter((b) => b.type === "table" && b.columns.includes(EN.netColOrder));
+  const up = await withHost({}, async () => X.sa.workshopBlocks(w.S.ctx, {}));
+  const offered = (blocks) => tab(blocks).some((b) => b.type === "heading" && b.text === EN.workshopOffersTitle);
+  const addLink = (blocks) => blocks.some((b) => b.type === "links" && b.items.some((i) => i.href === "?tab=workshop&offer=1"));
+  assert.ok(offered(up), "up: the products offered");
+  assert.equal(make(up).length, 1, "up: the orders to make");
+  // pairingList down and nothing to show yet: the pairing is not seen, so no empty table is drawn
+  assert.deepEqual(make(await withHost({ plan: { pairingList: "down" } }, async () => X.sa.workshopBlocks(w.S.ctx, {}))), [], "pairingList down, no order: no table");
+  await buy(w); await sync(w);
+  // the shops' names are read through pairingList: down, the tables are drawn with an empty shop column
+  const noNames = await withHost({ plan: { pairingList: "down" } }, async () => X.sa.workshopBlocks(w.S.ctx, {}));
+  assert.equal(tab(noNames).length > 0 && make(noNames).length, 1, "pairingList down: the tab and its table are still drawn");
+  assert.ok(make(noNames)[0].rows.every((r) => r[1] === ""), "no shop name read: the column stays empty");
+  assert.equal((await withHost({ plan: { pairingList: "down" } }, async () => X.noa.ordersToMake(w.S.ctx))).filter((b) => b.type === "table").length, 1, "the orders to make alone: the table, no throw");
+  // no pairing seen and no order: nothing is drawn (the host that does not answer says nothing)
+  const bare = shop("camille", "camille.example.test", { workshop: true });
+  const none = await withHost({ all: true, reason: "unavailable" }, async () => X.sa.workshopBlocks(bare.ctx, {}));
+  assert.deepEqual(make(none), [], "host down, no order: no table");
+  // the offer list: a host that does not answer gives no offered products and no way to add one; the card stays
+  const noList = await withHost({ plan: { offerList: "down" } }, async () => X.sa.workshopBlocks(w.S.ctx, {}));
+  assert.ok(noList.some((b) => b.type === "connection") && !offered(noList), "offerList down: the card, no table of products offered");
+  const noCandidates = await withHost({ plan: { offerCandidates: "down" } }, async () => X.sa.workshopBlocks(w.S.ctx, {}));
+  assert.ok(noCandidates.some((b) => b.type === "connection") && offered(noCandidates) && !addLink(noCandidates), "offerCandidates down: the products offered, no way to add one");
+  assert.deepEqual(await withHost({ plan: { offerCandidates: "down" } }, async () => X.sa.offerPage(w.S.ctx)).then((b) => b.find((x) => x.type === "table").rows), [], "the page of the candidates: none read, none shown");
 });
 
 test("T4-2 suspended pairing (Colette N-T4-3): the visual is not read, nothing leaves, the order is not refused for a « changed » visual", async () => {

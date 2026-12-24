@@ -9,10 +9,12 @@ const v = new URL(import.meta.url).search;   // the module's version travels to 
 const Sup = await import(`./workshop.lib.mjs${v}`);   // the workshop's plain tools (copies of lib.mjs and supplier.mjs: T-088 T4-2)
 const { idOk, clipText } = Sup;
 const host = (await import(`./host.mjs${v}`)).host;   // the offer of a product is read and written through the contract shop.network (host.mjs offerRead, offerWrite, T-088 T4-1)
+const NOA = await import(`./netorderadmin.workshop.mjs${v}`);   // the table « Orders to make » (T-088 T4-3)
+const DA = await import(`./designadmin.workshop.mjs${v}`);   // the table « Designs to validate » (T-088 T4-3)
 
 export const TAB = "workshop", RIGHT = "supplier.manage";
 export const HERE = `?tab=${TAB}`;
-const can = (ctx) => typeof ctx.can === "function" && ctx.can(RIGHT) === true;
+const can = (ctx, right = RIGHT) => typeof ctx.can === "function" && ctx.can(right) === true;
 const one = (x) => (typeof x === "string" ? x : Array.isArray(x) ? String(x[0] ?? "") : "");
 const fail = (ctx, key) => ({ error: ctx.t(key) });
 const segmented = (ctx, prefix, list) => list.map((x) => ({ value: x, label: ctx.t(`${prefix}_${x}`) }));
@@ -20,20 +22,70 @@ const segmented = (ctx, prefix, list) => list.map((x) => ({ value: x, label: ctx
 /** One line that says what the terms are, for the card: the delay and what returns the workshop takes. */
 const summaryOf = (ctx, t) => ctx.t("workshopSummary", { days: t.delayDays, returns: ctx.t(`workshopSumReturns_${t.returns}`) });
 
-/** The blocks of the tab (and its window). Only for the people with the right: for the others nothing is drawn, not even in the main tab. */
+/**
+ * The blocks of the tab « Workshop » (and its windows). The tab groups what the workshop side of the shop does, each part for ITS right (R35): the card of the terms and the
+ * list of the products offered for `supplier.manage`; the two tables « Orders to make » and « Designs to validate » (a customer's name and address are one click away)
+ * for `network.orders`, once a shop is paired or there is something to show. For a person with none of these nothing is drawn, so the tab disappears.
+ */
 export async function workshopBlocks(ctx, query) {
-  if (!can(ctx)) return [];
+  const manage = can(ctx), orders = can(ctx, "network.orders");
+  if (!manage && !orders) return [];
   const q = query && typeof query === "object" ? query : {};
-  const [enabled, terms] = [await Sup.isEnabled(ctx), await Sup.readTerms(ctx)];
   const blocks = [];
-  if (one(q.workshop) === "1") blocks.push(await workshopDialog(ctx, enabled, terms));
-  blocks.push({ type: "markdown", text: ctx.t("workshopIntro"), tab: TAB });
-  const card = { type: "connection", id: "workshop", tab: TAB, title: ctx.t("fWorkshopEnabled") };
-  if (enabled && terms) blocks.push({ ...card, state: "configured", summary: summaryOf(ctx, terms), edit: { href: `${HERE}&workshop=1` } });
-  // On with no terms saved (the terms were damaged or never written): degraded, with the way to write them.
-  else if (enabled) blocks.push({ ...card, state: "degraded", summary: "", reason: ctx.t("workshopNoTerms"), primary: { label: ctx.t("workshopSetUp"), href: `${HERE}&workshop=1`, presentation: "dialog" }, edit: { href: `${HERE}&workshop=1` } });
-  else blocks.push({ ...card, state: "notConfigured", summary: "", reason: ctx.t("workshopOff"), primary: { label: ctx.t("workshopSetUp"), href: `${HERE}&workshop=1`, presentation: "dialog" } });
+  let enabled = false;
+  if (manage) {
+    const [on, terms] = [await Sup.isEnabled(ctx), await Sup.readTerms(ctx)];
+    enabled = on;
+    if (one(q.workshop) === "1") blocks.push(await workshopDialog(ctx, enabled, terms));
+    blocks.push({ type: "markdown", text: ctx.t("workshopIntro"), tab: TAB });
+    const card = { type: "connection", id: "workshop", tab: TAB, title: ctx.t("fWorkshopEnabled") };
+    if (enabled && terms) blocks.push({ ...card, state: "configured", summary: summaryOf(ctx, terms), edit: { href: `${HERE}&workshop=1` } });
+    // On with no terms saved (the terms were damaged or never written): degraded, with the way to write them.
+    else if (enabled) blocks.push({ ...card, state: "degraded", summary: "", reason: ctx.t("workshopNoTerms"), primary: { label: ctx.t("workshopSetUp"), href: `${HERE}&workshop=1`, presentation: "dialog" }, edit: { href: `${HERE}&workshop=1` } });
+    else blocks.push({ ...card, state: "notConfigured", summary: "", reason: ctx.t("workshopOff"), primary: { label: ctx.t("workshopSetUp"), href: `${HERE}&workshop=1`, presentation: "dialog" } });
+  }
+  if (orders) {
+    // the shops paired to this workshop: their names for both tables, and the reason to show them while they are still empty (a host that does not answer: none)
+    const list = await host.pairingList(ctx);
+    const items = list?.ok === true && Array.isArray(list.items) ? list.items : [];
+    const names = new Map(items.map((p) => [p.id, Sup.clean(p.peerName || p.host, Sup.LIMITS.name)]));
+    blocks.push(...(await NOA.ordersToMake(ctx, names, items.length > 0)), ...(await DA.workshopSection(ctx, names, items.length > 0)));
+  }
+  if (manage && enabled) blocks.push(...(await offeredBlocks(ctx)));
   return blocks;
+}
+
+/**
+ * The products offered to other shops (the workshop is on): one table, live search, ONE « Edit » a row (the window of the offer), and the way to offer one more (a page
+ * of the products not offered yet, with a search). Nothing while no product is offered and none can be (a host that does not answer: nothing).
+ */
+async function offeredBlocks(ctx) {
+  const [offered, candidates] = [await host.offerList(ctx), await host.offerCandidates(ctx)];
+  const items = offered?.ok === true && Array.isArray(offered.items) ? offered.items : [];
+  const more = candidates?.ok === true && Array.isArray(candidates.items) && candidates.items.length > 0;
+  if (!items.length && !more) return [];
+  const blocks = [{ type: "heading", text: ctx.t("workshopOffersTitle"), tab: TAB }];
+  if (items.length) blocks.push({
+    type: "table", touch: true, tab: TAB, columns: [ctx.t("designColProduct")], searchable: true, truncate: [0], pageSize: 50, rowIds: items.map((p) => p.id),
+    rows: items.map((p) => [{ text: clipText(p.title, 80), title: p.title }]),
+    rowActions: [{ label: ctx.t("edit"), href: `${HERE}&supplier={id}`, presentation: "dialog" }],
+  });
+  if (more) blocks.push({ type: "links", touch: true, tab: TAB, items: [{ label: ctx.t("workshopOfferAdd"), href: `${HERE}&offer=1` }] });
+  return blocks;
+}
+
+/** `?offer=1`: the products not offered yet, a page of its own (a window holds a form only): live search, ONE button a row that opens the window of the offer. */
+export async function offerPage(ctx) {
+  const back = { type: "links", touch: true, items: [{ label: ctx.t("back"), href: HERE }] };
+  if (!can(ctx)) return [{ type: "banner", tone: "warning", text: ctx.t("noRightWorkshop") }, back];
+  if (!(await Sup.isEnabled(ctx))) return [{ type: "banner", tone: "warning", text: ctx.t("workshopOffError") }, back];
+  const r = await host.offerCandidates(ctx);
+  const items = r?.ok === true && Array.isArray(r.items) ? r.items : [];
+  return [{ type: "heading", text: ctx.t("workshopOfferPick") }, back, {
+    type: "table", touch: true, columns: [ctx.t("designColProduct")], searchable: true, truncate: [0], pageSize: 50, empty: ctx.t("workshopOfferNone"), rowIds: items.map((p) => p.id),
+    rows: items.map((p) => [{ text: clipText(p.title, 80), title: p.title }]),
+    rowActions: [{ label: ctx.t("workshopOfferChoose"), href: `${HERE}&supplier={id}`, presentation: "dialog" }],
+  }];
 }
 
 /**
@@ -71,7 +123,7 @@ export async function productDialog(ctx, id) {
   if (!p) return [{ type: "banner", tone: "warning", text: ctx.t("notFound") }];
   const s = Sup.supplierOf(p) ?? { offered: false, templateUrl: "", zone: null, gpsr: { material: "", care: "", manufacturer: "" } };
   return [{
-    type: "adminForm", touch: true, presentation: "dialog", action: "saveSupplierProduct", cancelHref: "?", title: ctx.t("supplierProductTitle", { name: clipText(p.title, 14) }), submitLabel: ctx.t("saveSupplierProduct"),
+    type: "adminForm", touch: true, presentation: "dialog", action: "saveSupplierProduct", cancelHref: HERE, tab: TAB, title: ctx.t("supplierProductTitle", { name: clipText(p.title, 14) }), submitLabel: ctx.t("saveSupplierProduct"),
     fields: [
       { name: "id", kind: "hidden", value: p.id },
       { name: "offered", label: ctx.t("fOffered"), kind: "switch", value: s.offered ? "on" : "" },
@@ -83,9 +135,6 @@ export async function productDialog(ctx, id) {
     ],
   }];
 }
-
-/** The line action of the products list: only for the people with the right, and only while the workshop is on. */
-export const rowAction = (ctx, enabled) => (enabled && can(ctx) ? [{ label: ctx.t("supplierAction"), href: "?supplier={id}", presentation: "dialog", inMenu: true }] : []);
 
 export const actions = {
   /** The switch and the terms. Turned off: only the switch changes (the terms stay for later). Turned on: the terms are checked, and the version goes up only when an answer changed. */
