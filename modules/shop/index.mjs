@@ -1,4 +1,4 @@
-// Shop (EXPERIMENTAL prototype, not for release): catalogue, stock by reservations, cart with a 5-minute timer, manual orders.
+// Shop: catalogue, stock by reservations, cart with a 5-minute timer, manual orders.
 // Read in this order: lib → stock → data → cart → orders → routes → public → admin. See docs/ideas/BOUTIQUE.md.
 const v = new URL(import.meta.url).search;
 const L = await import(`./lib.mjs${v}`);

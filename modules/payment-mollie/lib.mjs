@@ -1,4 +1,4 @@
-// Mollie payments (EXPERIMENTAL prototype): small shared tools. No storage and no network here.
+// Mollie payments: small shared tools. No storage and no network here.
 /** An address a provider can reach: https, a real domain name (no IP address, no localhost, no internal name), default port. Same rule as the Twitch activity module. */
 export function isPublicSite(url) {
   let u;

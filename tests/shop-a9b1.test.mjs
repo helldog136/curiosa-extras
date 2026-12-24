@@ -74,7 +74,7 @@ test("#13 three steps, each with its own button; a step that is done says what i
   assert.deepEqual(after.map((s) => [s.id, s.state]), [["step-seller", "configured"], ["step-payment", "configured"], ["step-legal", "notConfigured"]]);
   assert.ok(after.slice(0, 2).every((s) => s.summary && s.edit?.href), "configured: one summary line and « Edit »");
   assert.ok(after[2].primary.label, "the legal step has its own button too");
-  assert.equal(manifest.minCore, "0.59.0", "a beta module needs the core that reads catalogue/beta-index.json (the cards of the setup steps need 0.36.0 at least)");
+  assert.equal(manifest.minCore, "0.62.0", "a beta module needs the core that reads catalogue/beta-index.json (the cards of the setup steps need 0.36.0 at least; the stock, the uses of a code and the nonces use conditional writes: 0.62.0)");
 });
 
 test("#14 no sentence, label or state of the page contains a colon, in English and in French, with each shipping mode and when closed", async () => {

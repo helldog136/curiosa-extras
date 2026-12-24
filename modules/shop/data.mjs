@@ -1,4 +1,4 @@
-// Shop (EXPERIMENTAL prototype): products, carts, orders in ctx.api.store.
+// Shop: products, carts, orders in ctx.api.store.
 // Collections: products, reservations (see stock.mjs), carts, orders.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory
 const { LIMITS, hashToken, clean, num, idOk, parseMoney, DEFAULT_LABEL } = await import(`./lib.mjs${v}`);
@@ -16,7 +16,7 @@ export async function getProduct(ctx, id) {
   const r = await ctx.api.store.get(id);
   return r && r.data && Array.isArray(r.data.variants) && r.data.title !== undefined ? view(r) : null;
 }
-/** Validate and normalise what the seller typed. Returns { value } or { errors }. Only kind "physical" is enabled in this prototype. */
+/** Validate and normalise what the seller typed. Returns { value } or { errors }. Only kind "physical" is enabled. */
 const UPLOAD = /^\/uploads\/[0-9a-f-]{36}\.(?:png|jpg|webp|gif)$/;
 /** The gallery field posts a JSON list of { src, label }. Only the site's own uploaded images are accepted (the core checks too, but an action never trusts its input). */
 export function parsePhotos(text) {

@@ -1,4 +1,4 @@
-// Shop (EXPERIMENTAL prototype): public routes /m/<instance>/<name>. The cart cookie holds a random token (160 bits);
+// Shop: public routes /m/<instance>/<name>. The cart cookie holds a random token (160 bits);
 // only its hash is stored. A public page cannot read cookies, so the cart is read through GET `cart` by scripts/shop.js.
 // Protections: method check, honeypot, per-visitor and global limits, bounded sizes, same answer for unknown things.
 const v = new URL(import.meta.url).search;   // the module's version travels to the neighbour files, so an update never keeps old code in memory

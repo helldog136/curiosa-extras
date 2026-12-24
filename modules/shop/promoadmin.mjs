@@ -70,13 +70,12 @@ function datesText(ctx, promo, zone) {
   }
   return oneLineText(first ? ctx.t("promoFrom", { date: dayText(ctx, first, zone) }) : last ? ctx.t("promoUntil", { date: dayText(ctx, last, zone) }) : "");
 }
-/** active | paused | ended | upcoming | used_up | off_server: the one word a code that is not simply working carries. */
+/** active | paused | ended | upcoming | used_up: the one word a code that is not simply working carries. */
 export function statusOf(ctx, promo, used, now) {
   if (!promo.enabled) return "paused";
   if (promo.endsAt && now >= promo.endsAt) return "ended";
   if (promo.startsAt && now < promo.startsAt) return "upcoming";
   if (promo.maxUses != null && used >= promo.maxUses) return "used_up";
-  if (Promo.isLimited(promo) && !Promo.singleServer(ctx)) return "off_server";
   return "active";
 }
 
@@ -92,7 +91,6 @@ export async function promoBlocks(ctx, query, now = Date.now()) {
   const id = one(q.promo);
   if (id === "new" || idOk(id)) blocks.push(...(await promoDialog(ctx, id, codes, products, zone, currency)));
   blocks.push({ type: "markdown", text: ctx.t("promoIntro"), tab: TAB });
-  if (can(ctx, "setup") && !Promo.singleServer(ctx) && codes.some(Promo.isLimited)) blocks.push({ type: "banner", tone: "warning", text: ctx.t("promoOneServerBanner"), href: "?tab=settings", tab: TAB });
   blocks.push({ type: "links", items: [{ label: ctx.t("promoAdd"), href: `${HERE}&promo=new`, presentation: "dialog" }], tab: TAB, touch: true });
   // The "Dates" column exists only while at least one code has dates (an empty column on every line is noise); a code without dates shows a dash among the others.
   const all = codes.map((c) => promoRow(ctx, c, name, zone, currency, now)), dated = all.some((r) => r[2] !== "");
@@ -130,7 +128,6 @@ function promoRow(ctx, promo, name, zone, currency, now) {
 async function promoDialog(ctx, id, codes, products, zone, currency) {
   const promo = id === "new" ? null : codes.find((c) => c.id === id);
   if (id !== "new" && !promo) return [{ type: "banner", tone: "warning", text: ctx.t("notFound"), tab: TAB }];
-  const off = !Promo.singleServer(ctx);
   const targets = promo?.productIds ?? null;
   const productOptions = [{ value: "", label: ctx.t("promoAllProducts") }, ...products.map((p) => ({ value: p.id, label: p.title }))];
   if (targets && (targets.length > 1 || !products.some((p) => p.id === targets[0]))) productOptions.push({ value: "keep", label: ctx.t("promoKeepProducts", { n: targets.length }) });
@@ -147,8 +144,8 @@ async function promoDialog(ctx, id, codes, products, zone, currency) {
       { name: "kind", label: ctx.t("promoFKind"), kind: "segmented", required: true, value: percent ? "percent" : "fixed", options: [{ value: "percent", label: ctx.t("promoKindPercent") }, { value: "fixed", label: ctx.t("promoKindFixed", { currency }) }] },
       { name: "value", label: ctx.t("promoFValue"), required: true, value: valueText, example: "20" },
       { name: "period", label: ctx.t("promoFPeriod"), kind: "period", openEnded: true, folded: true, value: periodValue(promo, zone), help: ctx.t("promoPeriodHelp") },
-      { name: "maxUses", label: ctx.t("promoFMaxUses"), kind: "number", min: 1, max: Promo.PROMO_LIMITS.uses, step: 1, unit: ctx.t("promoUsesUnit"), folded: true, value: promo?.maxUses != null ? String(promo.maxUses) : "", example: "100", help: off ? ctx.t("promoNeedsServerHelp") : ctx.t("promoEmptyUnlimited") },
-      { name: "perPerson", label: ctx.t("promoFPerPerson"), kind: "switch", folded: true, value: promo?.perPerson ? "on" : "", help: `${off ? `${ctx.t("promoNeedsServerHelp")} ` : ""}${ctx.t("promoPerPersonHelp")}` },
+      { name: "maxUses", label: ctx.t("promoFMaxUses"), kind: "number", min: 1, max: Promo.PROMO_LIMITS.uses, step: 1, unit: ctx.t("promoUsesUnit"), folded: true, value: promo?.maxUses != null ? String(promo.maxUses) : "", example: "100", help: ctx.t("promoEmptyUnlimited") },
+      { name: "perPerson", label: ctx.t("promoFPerPerson"), kind: "switch", folded: true, value: promo?.perPerson ? "on" : "", help: ctx.t("promoPerPersonHelp") },
       { name: "minOrder", label: ctx.t("promoFMinOrder"), folded: true, value: promo?.minOrderCents ? centsToText(promo.minOrderCents) : "", example: "20.00", help: ctx.t("promoEmptyNoMinimum") },
       { name: "product", label: ctx.t("promoFProduct"), kind: "select", folded: true, value: target, options: productOptions },
       { name: "confirmFull", label: ctx.t("promoFConfirmFull"), kind: "switch", folded: true, value: promo && coversAll(promo, products) ? "on" : "", help: ctx.t("promoConfirmFullHelp") },
@@ -213,7 +210,7 @@ export async function readWindow(ctx, values, existing, { preview = false } = {}
 
 /** The words of what `savePromo` refused, under the field the person can change. */
 function refusal(ctx, errors, input) {
-  const out = {}, limitField = input.maxUses != null ? "maxUses" : "perPerson";
+  const out = {};
   for (const [field, why] of Object.entries(errors)) {
     if (field === "code") out.code = ctx.t(why === "taken" ? "promoErrTaken" : why === "limit" ? "promoErrLimit" : "promoErrCode", { max: Promo.PROMO_LIMITS.codes });
     else if (field === "value") out[why === "full" ? "confirmFull" : "value"] = ctx.t(why === "full" ? "promoErrFull" : input.kind === "fixed" ? "promoErrFixed" : "promoErrPercent");
@@ -221,7 +218,6 @@ function refusal(ctx, errors, input) {
     else if (field === "maxUses") out.maxUses = ctx.t("promoErrMaxUses", { max: Promo.PROMO_LIMITS.uses });
     else if (field === "minOrderCents") out.minOrder = ctx.t("promoErrMinOrder");
     else if (field === "productIds") out.product = ctx.t("promoErrProduct");
-    else if (field === "enabled") out[limitField] = ctx.t("promoErrOneServer");
     else out.code = ctx.t("promoErrCode");
   }
   return out;
@@ -267,14 +263,14 @@ export const actions = {
     return { ok: ctx.t(asked > price ? "promoPreviewCapped" : "promoPreview", { ...vars, amount: money(given) }) };
   },
 
-  /** The switch of a line: the action says the state wanted, it never flips. Turning on a code with limited uses is refused until the site says it runs on one server. */
+  /** The switch of a line: the action says the state wanted, it never flips. */
   async setPromoEnabled(ctx, values) {
     if (!can(ctx, "manage") || !idOk(values.id)) return fail(ctx, "noRight");
     const one = (await Promo.listPromos(ctx)).find((c) => c.id === values.id);
     if (one?.endsAt && Date.now() >= one.endsAt && values.enabled === "1") return fail(ctx, "promoErrEnded");   // the period is over: turning it on would change nothing, the dates are what to edit
     const r = await Promo.setEnabled(ctx, values.id, values.enabled === "1");
     if (r.ok) return { ok: ctx.t("saved") };
-    return r.reason === "single_server" ? fail(ctx, "promoErrOneServer") : fail(ctx, "notFound");
+    return fail(ctx, "notFound");
   },
 
   async deletePromoCode(ctx, values) {
