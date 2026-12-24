@@ -111,6 +111,7 @@ test("the preview says what becomes public, shows the draft, and carries the one
   assert.equal(done.redirect, `?preview=${camille.card.slug}`);
   const after = await def.adminPanel(camille.ctx, { query: { preview: camille.card.slug } });
   assert.ok(!after.some((b) => b.type === "adminForm"), "nothing to publish: the public card is the drawing");
+  assert.ok(!after.some((b) => b.type === "markdown"), "and nothing to say about it");
   assert.ok(after.find((b) => b.type === "links").items.some((i) => i.href === `/card/${camille.card.slug}`));
   // a new drawing: the button says it replaces the public card, and the page says the public one is older
   await saveDraftImage(w.base, camille.card.slug, "front", new Uint8Array(PNG2));

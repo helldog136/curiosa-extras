@@ -48,12 +48,10 @@ async function preview(ctx, id) {
   const alt = altText(asPublic ? { name: pub.name, role: pub.role, phrase: pub.phrase } : { name: card.name, role: card.role, phrase: card.phrase }, ctx.locale);
   const blocks = [{ type: "html", html: `<img src="data:image/png;base64,${front}" alt="${esc(alt)}" style="display:block;max-width:100%;height:auto;border:1px solid var(--v-line,#888);border-radius:.4rem">` }];
   const same = images.row.published?.front === front;
-  if (canEdit(ctx, card)) {
+  if (canEdit(ctx, card) && (!card.published || !same)) { // something to publish: say what becomes public, then the one button. Nothing to publish: nothing to say.
     blocks.push({ type: "markdown", text: ctx.t("admin.pub.line") });
-    if (card.published && !same) blocks.push({ type: "markdown", text: ctx.t("admin.pub.stale") });
-    if (!card.published || !same) {
-      blocks.push({ type: "adminForm", action: "publish", submitLabel: ctx.t(card.published ? "admin.pub.republish" : "admin.pub.publish"), fields: [{ name: "id", kind: "hidden", value: card.slug }] });
-    }
+    if (card.published) blocks.push({ type: "markdown", text: ctx.t("admin.pub.stale") });
+    blocks.push({ type: "adminForm", action: "publish", submitLabel: ctx.t(card.published ? "admin.pub.republish" : "admin.pub.publish"), fields: [{ name: "id", kind: "hidden", value: card.slug }] });
   }
   const links = [];
   if (card.published) links.push({ label: ctx.t("admin.pub.open"), href: `/${ctx.instance.basePath || "card"}/${card.slug}` });
