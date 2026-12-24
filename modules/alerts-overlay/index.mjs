@@ -127,6 +127,10 @@ const AUDIO_SCRIPT = `
         var fileSnd=null;
         function stopFile(){try{if(fileSnd){fileSnd.pause();fileSnd=null}}catch(x){}}
         function playFile(e){stopFile();var vol=e.own?c.mvol:c.volume;if(!e.audio||!vol||!${UPLOAD("mp3|ogg|wav|m4a|aac")}.test(e.audio))return;try{var a=new Audio(e.audio);a.volume=vol/100;fileSnd=a;var p=a.play();if(p&&p.catch)p.catch(function(){})}catch(x){}}`;
+/** (1.26.0) A sound that starts `audioDelay` seconds after the card (never the voice); the wait is cancelled when the card goes (next alert, skip, clear). */
+const LATER_SCRIPT = `
+        var sndT=null;
+        function later(e,f){var d=Number(e.audioDelay);if(d>0)sndT=setTimeout(f,d*1000);else f()}`;
 const PICTURE_SCRIPT = (ov) => `if(e.image&&${UPLOAD("png|jpg|webp|gif")}.test(e.image)){var im=document.createElement("img");${ov ? 'im.setAttribute("data-ov-part","image");' : 'im.className="al-img";'}im.src=e.image;im.alt="";card.append(im)}`;
 /**
  * The voice: the browser's own speech synthesis (Web Speech API), no service, no key. What is read comes from the server (`e.say`, already moderated); whether it is read, and how, comes from
@@ -572,13 +576,13 @@ ${ctx.overlay.composeCss()}
       // Sans « Actions du live YouTube » : le script d'avant, à l'identique. Avec : une file (50 au plus, la plus vieille part la première) pour que plusieurs dons de suite
       // s'affichent l'un après l'autre au lieu de se remplacer ; les alertes poussées (push) remplacent toujours la carte à l'écran, comme avant.
       script: (cmp ? ctx.overlay.composeScript() + "\n" : "") + (queued ? `(function(){var c=${json},stage=document.getElementById("al-stage"),timer,q=[],busy=false;
-        stage.style.setProperty("--al-dur",c.duration+"s");${fxScript}${cmp ? VIDEO_CLOCK : ""}${sounds || media ? SOUND_SCRIPT : ""}${audioOn ? AUDIO_SCRIPT : ""}${tx ? VOICE_SCRIPT : ""}
-        function draw(e){${node("card", "card", "al-card", `+(c.neon?" neon":"")`)}${tx ? ANIM_SCRIPT(fx) : ""}${sounds || media ? "if(e.sound)beep(e.sound,e.own);" : ""}${audioOn ? "playFile(e);" : ""}${media ? SOUND_ONLY : ""}${tx ? "speak(e);" : ""}
+        stage.style.setProperty("--al-dur",c.duration+"s");${fxScript}${cmp ? VIDEO_CLOCK : ""}${sounds || media ? SOUND_SCRIPT : ""}${audioOn ? AUDIO_SCRIPT : ""}${sounds || media || audioOn ? LATER_SCRIPT : ""}${tx ? VOICE_SCRIPT : ""}
+        function draw(e){${node("card", "card", "al-card", `+(c.neon?" neon":"")`)}${tx ? ANIM_SCRIPT(fx) : ""}${sounds || media ? "if(e.sound)later(e,function(){beep(e.sound,e.own)});" : ""}${audioOn ? "later(e,function(){playFile(e)});" : ""}${media ? SOUND_ONLY : ""}${tx ? "speak(e);" : ""}
           ${tx ? `${cmp ? COMPOSE_DRAW : ""}if(e.present==="media"&&(e.video||e.image)){${MEDIA_SCRIPT(ov)}}else{${PICTURE_SCRIPT(ov)}` : ""}${node("k", "kind", "al-kind")}k.textContent=${tx ? "e.title||" : ""}c.labels[e.kind]||c.labels.alert;
           ${node("m", "message", "al-msg")}m.textContent=e.message;card.append(k,m);
           if(e.detail){${node("d", "detail", "al-detail")}d.textContent=e.detail;card.append(d)}${tx ? "}" : ""}
           ${tx ? "var secs=e.duration||c.duration;" : ""}stage.replaceChildren(card);${cmp ? composeMount(fx) : ""}${fx ? `fx(card,"in");hold(card,done${tx ? ",secs" : ""})` : `clearTimeout(timer);timer=setTimeout(done,${tx ? "secs" : "c.duration"}*1000)`}}
-        ${tx ? `function done(){if(typeof stopFile==='function')stopFile();shownCard=null;${cmp ? COMPOSE_DONE : ""}stage.replaceChildren();if(c.between>0){setTimeout(function(){busy=false;next()},c.between)}else{busy=false;next()}}` : "function done(){stage.replaceChildren();busy=false;next()}"}
+        ${tx ? `function done(){${sounds || media || audioOn ? "clearTimeout(sndT);" : ""}if(typeof stopFile==='function')stopFile();shownCard=null;${cmp ? COMPOSE_DONE : ""}stage.replaceChildren();if(c.between>0){setTimeout(function(){busy=false;next()},c.between)}else{busy=false;next()}}` : "function done(){stage.replaceChildren();busy=false;next()}"}
         ${cmp ? NEXT_AHEAD : "function next(){if(busy)return;var e=q.shift();if(e){busy=true;draw(e)}}"}
         ${tx ? `function show(e){if(e.control==="clear"){q=[];clearTimeout(timer);${cmp ? "clk++;" : ""}${audioOn ? "if(typeof stopFile==='function')stopFile();" : ""}stage.replaceChildren();busy=false;return}if(e.queued!==false){` : "function show(e){if(e.queued){"}if(q.length>=c.queueMax)q.shift();q.push(e);next()}else{busy=true;draw(e)}}
 ${ov ? `        var cur="now",gap=c.feedMs;function poll(){fetch(c.feedUrl+"?after="+encodeURIComponent(cur)+(c.feedPull?"&pull=1":"")${tx ? '+"&ctl=1"' : ""},{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(d){cur=d.cursor;gap=c.feedMs;${tx ? "applyCtl(d.ctl);" : ""}d.events.forEach(function(e){if(${tx ? "e.control||" : ""}!c.only||c.only.indexOf(e.kind)>=0)show(e)})}).catch(function(){gap=15000}).then(function(){setTimeout(poll,gap)})}

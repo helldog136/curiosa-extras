@@ -64,6 +64,7 @@ async function viewOf(ctx, type, c, videos) {
   return {
     type, enabled: c.on, media, order: c.pick === "rotate" ? "round_robin" : "random", text: c.template || null, defaultText: ctx.t(`tw_text_${type}`),
     durationSeconds: c.seconds || null, sound: c.audio ? (soundFile?.name ?? "a sound file") : c.sound === "none" ? "off" : c.sound, videoSound: c.videoSound === true,
+    ...(c.audioDelay > 0 ? { audioDelaySeconds: c.audioDelay } : {}),
   };
 }
 
@@ -151,13 +152,14 @@ export function tools(emit) {
       if (a.text !== undefined) patch.text = a.text;
       if (a.durationSeconds !== undefined) patch.seconds = a.durationSeconds;
       if (a.videoSound !== undefined) patch.videoSound = a.videoSound;
+      if (a.audioDelaySeconds !== undefined) patch.audioDelay = a.audioDelaySeconds;
       if (a.sound !== undefined) {
         const s = String(a.sound).trim();
         if (s === "off" || s === "") { patch.sound = ""; patch.audio = ""; }
         else if (tw.SOUNDS.includes(s)) { patch.sound = s; patch.audio = ""; }
         else { patch.audio = find(lib, s, ["sound"], "sound").url; patch.sound = ""; }
       }
-      if (!Object.keys(patch).length && a.enabled === undefined) throw expose("Give at least one of: media, order, text, durationSeconds, sound, videoSound, enabled.");
+      if (!Object.keys(patch).length && a.enabled === undefined) throw expose("Give at least one of: media, order, text, durationSeconds, sound, videoSound, audioDelaySeconds, enabled.");
       if (reward && a.enabled !== undefined) patch.on = a.enabled === true;
       if (Object.keys(patch).length) {
         const r = reward ? await rx.setReward(ctx, reward.rid, {}, patch) : await rx.set(ctx, a.type, patch);

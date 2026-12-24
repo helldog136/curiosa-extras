@@ -72,3 +72,37 @@ test("real browser: a media reaction stands alone, a text reaction shows its sen
   assert.deepEqual([seen.text.media, seen.text.msg, seen.text.kind], [0, ["Thanks Camille"], 1]);
   assert.equal(seen.placed.kind, 0); assert.deepEqual(seen.placed.msg, []);
 });
+
+test("real browser: the sound waits `audioDelay` seconds after the card and goes with it; no delay plays at once", { skip: pw ? false : "Chromium or playwright not found", timeout: 90000 }, async () => {
+  tw.resetTwitchState(); cp.resetComposeCache();
+  const ctx = evWorld({ locale: "en", settings: { twitchSounds: true, soundVolume: 80 }, uploads: [{ url: GIF, by: "u1" }, { url: U(4, "mp3"), by: "u1" }] }).ctx;
+  const sound = U(4, "mp3");
+  assert.ok((await rx.set(ctx, "follow", { variants: [GIF], audio: sound })).ok);   // the page only carries the code of a sound file when a type of the site has one
+  const mk = (cfg) => alertOf({ variants: [GIF], audio: sound, ...cfg });
+  const pages = { delayed: await feedPage(ctx, mk({ audioDelay: 1.5 })), now: await feedPage(ctx, mk({})) };
+  const server = http.createServer((req, res) => { res.setHeader("content-type", "text/html; charset=utf-8"); res.end(pages[req.url.slice(1)] ?? ""); });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const browser = await pw.chromium.launch({ executablePath: pw.path, args: pw.args });
+  const seen = {};
+  try {
+    for (const k of Object.keys(pages)) {
+      const p = await browser.newPage({ viewport: { width: 640, height: 360 } });
+      // a fake Audio that records when it is asked to play, in ms since the card appeared
+      await p.addInitScript(() => { window.__plays = []; window.Audio = function (src) { this.src = src; this.volume = 1; this.play = () => { window.__plays.push(performance.now()); return Promise.resolve(); }; this.pause = () => {}; }; });
+      await p.goto(`http://127.0.0.1:${server.address().port}/${k}`);
+      await p.waitForSelector("#al-stage > *", { timeout: 8000 });
+      const t0 = await p.evaluate(() => performance.now());
+      await p.waitForTimeout(700);
+      const early = await p.evaluate(() => window.__plays.length);
+      await p.waitForTimeout(1500);
+      const late = await p.evaluate(() => window.__plays.slice());
+      seen[k] = { early, plays: late.length, at: late.length ? Math.round(late[0] - t0) : null };
+      await p.close();
+    }
+  } finally { await browser.close(); server.close(); }
+  console.log(JSON.stringify(seen));
+  assert.equal(seen.delayed.early, 0, "nothing yet before the delay");
+  assert.equal(seen.delayed.plays, 1, "played once after the delay");
+  assert.ok(seen.delayed.at >= 1000 && seen.delayed.at <= 2300, `plays about 1.5 s after the card (${seen.delayed.at} ms)`);
+  assert.equal(seen.now.plays, 1); assert.ok(seen.now.at < 700, "no delay: at once");
+});

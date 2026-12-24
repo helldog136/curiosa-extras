@@ -48,7 +48,7 @@ export async function get(ctx, type, reward = "") {
   const cfg = await tw.loadConfig(ctx), c = cfg.types[type], videos = tw.videosOf(ctx.setting);
   return {
     ok: true, type, max: LIMITS.variants, words: tw.VARS, variants: variantsOf(c, videos).filter((u) => !(c.present === "video" && !c.variants?.length)).map((src) => ({ src })), legacyVideo: c.present === "video" && !c.variants?.length && !!c.video,
-    pick: c.pick ?? "random", text: c.template, textDefault: ctx.t(`tw_text_${type}`), sound: c.sound === "none" ? "" : c.sound, audio: c.audio, seconds: c.seconds, videoSound: c.videoSound, ...summaryOf(c, videos), editPath: ctx.instance.basePath,
+    pick: c.pick ?? "random", text: c.template, textDefault: ctx.t(`tw_text_${type}`), sound: c.sound === "none" ? "" : c.sound, audio: c.audio, seconds: c.seconds, videoSound: c.videoSound, ...(c.audioDelay > 0 ? { audioDelay: c.audioDelay } : {}), ...summaryOf(c, videos), editPath: ctx.instance.basePath,
     compose: true, ...(cp.videoReady(ctx) ? { composeVideo: true } : {}), compositions: await cp.forPlace(ctx, `event:${type}`),
     ...moreOf(ctx, type, c),
   };
@@ -77,7 +77,7 @@ export async function getReward(ctx, rid) {
   return {
     ok: true, type: "redeem", reward: rid, title: row?.title ?? "", cost: row?.cost ?? 0, own: !!row?.cfg, on: row ? row.on : true, max: LIMITS.variants, words: tw.VARS,
     variants: variantsOf(c, videos).map((src) => ({ src })), legacyVideo: false, pick: c.pick ?? "random", text: c.template, textDefault: ctx.t("tw_text_redeem"), sound: c.sound === "none" ? "" : c.sound, audio: c.audio,
-    seconds: c.seconds, videoSound: c.videoSound, ...summaryOf(c, videos), editPath: ctx.instance.basePath,
+    seconds: c.seconds, videoSound: c.videoSound, ...(c.audioDelay > 0 ? { audioDelay: c.audioDelay } : {}), ...summaryOf(c, videos), editPath: ctx.instance.basePath,
     compose: true, ...(cp.videoReady(ctx) ? { composeVideo: true } : {}), compositions: await cp.forPlace(ctx, place), ...moreOf(ctx, "redeem", c),
   };
 }
@@ -160,7 +160,7 @@ export async function copyReaction(ctx, { from, to = "", info = {}, base } = {})
   const place = m?.[1] === "reward" ? tw.rewardPlace(m[2]) : `event:${m?.[1] === "type" ? m[2] : "redeem"}`;
   const files = variantsOf(src, videos), placedHere = await cp.forPlace(ctx, place);
   const patch = {
-    variants: files, pick: src.pick ?? "random", text: src.template ?? "", sound: src.sound === "none" ? "" : src.sound, audio: src.audio ?? "", seconds: src.seconds ? String(src.seconds) : "", videoSound: src.videoSound === true,
+    variants: files, pick: src.pick ?? "random", text: src.template ?? "", sound: src.sound === "none" ? "" : src.sound, audio: src.audio ?? "", seconds: src.seconds ? String(src.seconds) : "", videoSound: src.videoSound === true, audioDelay: src.audioDelay ? String(src.audioDelay) : "",
     compositions: Object.fromEntries(files.filter((u) => placedHere[u]).map((u) => [u, placedHere[u]])),
   };
   const r = to ? await setReward(ctx, to, info, patch) : await set(ctx, "redeem", patch);
@@ -202,6 +202,10 @@ export function validate(ctx, type, patch, cur) {
     if (n !== 0 && (!Number.isInteger(n) || n < tw.LIMITS.seconds.min || n > tw.LIMITS.seconds.max)) errors.seconds = "range"; else next.seconds = n;
   }
   if (patch.videoSound !== undefined) next.videoSound = patch.videoSound === true;
+  if (patch.audioDelay !== undefined) {
+    const raw = String(patch.audioDelay ?? "").trim(), n = raw === "" ? 0 : Number(raw);
+    if (!Number.isFinite(n) || n < 0 || n > tw.LIMITS.audioDelay) errors.audioDelay = "range"; else if (n > 0) next.audioDelay = Math.round(n * 10) / 10; else delete next.audioDelay;
+  }
   if (patch.on !== undefined) next.on = patch.on === true;   // (version 3) the switch of the type (the Rewards tab's "all the other rewards")
   // (version 2) what only the "Twitch events" tab used to edit
   if (patch.min !== undefined && tw.MINIMUM[type]) {

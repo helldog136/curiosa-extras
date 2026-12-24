@@ -444,7 +444,10 @@ test("public contracts: the same tools (names and inputs) as the two modules of 
   assert.deepEqual(names(manifest), [...names(OLD.alMan), ...names(OLD.evMan)], "every tool keeps its name (now under the overlay's key)");
   for (const t of manifest.mcp) {
     const was = [...OLD.alMan.mcp, ...OLD.evMan.mcp].find((x) => x.name === t.name);
-    assert.deepEqual([t.input, t.readOnly, t.default, t.destructive, t.uploads], [was.input, was.readOnly, was.default, was.destructive, was.uploads], t.name);
+    // (1.26.0, T-133) reaction_set gains ONE optional property, added last (the sound delay); everything else is the input of 1.94.0
+    let input = t.input;
+    if (t.name === "reaction_set") { const { audioDelaySeconds, ...properties } = t.input.properties; assert.equal(Object.keys(t.input.properties).at(-1), "audioDelaySeconds"); assert.ok(!(t.input.required ?? []).includes("audioDelaySeconds")); input = { ...t.input, properties }; }
+    assert.deepEqual([input, t.readOnly, t.default, t.destructive, t.uploads], [was.input, was.readOnly, was.default, was.destructive, was.uploads], t.name);
     assert.equal(typeof def.mcp[t.name], "function", t.name);
   }
   const offer = (m, s) => m.offers.find((o) => o.service === s);

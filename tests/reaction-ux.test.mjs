@@ -242,3 +242,41 @@ test("the sentence is labelled for what it does: voice and placed text once the 
   assert.equal(alFr.rx_f_text_placed, "Phrase pour le texte placé");
   assert.equal(alFr.rx_f_text_media, "Phrase pour la voix et le texte placé");
 });
+
+test("(1.26.0) sound delay: a folded number of the window, 0 to 10 seconds, kept only when above 0; old reactions are byte for byte the same; copy and MCP carry it", async () => {
+  const w = both({ uploads: [{ url: G(1), by: "u1" }, { url: WAV, by: "u1" }] });
+  const open = async () => form(await evMod.adminPanel(w.ev, { query: { tab: "twitch", reaction: "follow" } }));
+  const f = (await open()).fields.find((x) => x.name === "audioDelay");
+  assert.ok(f && f.folded && f.kind === "number" && f.min === 0 && f.max === 10, "folded number 0..10");
+  const names = (await open()).fields.map((x) => x.name);
+  assert.equal(names.indexOf("audioDelay"), names.indexOf("sound") + 1, "right after the built-in sound");
+  // old reaction: nothing written
+  assert.ok((await evMod.adminActions.saveReaction(w.ev, { ...val("follow", { variants: gal(G(1), WAV) }) })).ok);
+  assert.ok(!("audioDelay" in (await tw.loadConfig(w.ev)).types.follow), "unset stays absent");
+  // saved, read back, shown in the window
+  assert.ok((await evMod.adminActions.saveReaction(w.ev, { ...val("follow", { variants: gal(G(1), WAV), audioDelay: "1.5" }) })).ok);
+  assert.equal((await tw.loadConfig(w.ev)).types.follow.audioDelay, 1.5);
+  assert.equal((await rx.get(w.al, "follow")).audioDelay, 1.5);
+  assert.equal((await open()).fields.find((x) => x.name === "audioDelay").value, 1.5);
+  // the alert carries it only with a sound
+  const mk = (cfg) => tw.alertFor({ id: "a", type: "follow", name: "Camille", at: new Date().toISOString(), test: true }, { config: tw.normaliseConfig({ types: { follow: cfg } }), text: (k) => alEn[`tw_text_${k}`] ?? k, title: () => "", pick: () => 0 }).alert;
+  assert.equal(mk({ variants: [G(1)], audio: WAV, audioDelay: 1.5 }).audioDelay, 1.5);
+  assert.equal(mk({ sound: "chime", audioDelay: 2 }).audioDelay, 2);
+  assert.ok(!("audioDelay" in mk({ variants: [G(1)], audio: WAV })), "no delay set: the alert is unchanged");
+  assert.ok(!("audioDelay" in mk({ variants: [G(1)], audioDelay: 3 })), "no sound: nothing to delay");
+  // bounds
+  for (const bad of ["-1", "11", "abc"]) {
+    const r = await evMod.adminActions.saveReaction(w.ev, { ...val("follow", { variants: gal(G(1)), audioDelay: bad }) });
+    assert.deepEqual(Object.keys(r.errors), ["audioDelay"], bad);
+    assert.match(r.errors.audioDelay, /0 to 10.*1\.5/);
+  }
+  assert.equal((await tw.loadConfig(w.ev)).types.follow.audioDelay, 1.5, "a refused save changes nothing");
+  // empty or 0 clears it
+  assert.ok((await evMod.adminActions.saveReaction(w.ev, { ...val("follow", { variants: gal(G(1), WAV), audioDelay: "" }) })).ok);
+  assert.ok(!("audioDelay" in (await tw.loadConfig(w.ev)).types.follow));
+  // the config is clamped when read
+  assert.equal(tw.normaliseConfig({ types: { follow: { audioDelay: 99, audio: WAV } } }).types.follow.audioDelay, 10);
+  // FR/EN
+  for (const k of ["rx_f_audio_delay", "rx_f_audio_delay_default", "rx_err_audio_delay"]) assert.ok(alEn[k] && alFr[k], k);
+  assert.ok(alEn.rx_f_audio_delay.length <= 60 && !alEn.rx_f_audio_delay.includes(":"));
+});
