@@ -52,6 +52,28 @@ function newForm(ctx, values = {}) {
   });
 }
 
+/** The name a person knows a source by: its type, "all the other rewards", or its reward. */
+const sourceName = (ctx, x) => (x.reward ? x.title || ctx.t("rw_others") : x.from === "others" ? ctx.t("rw_others") : ctx.t(`type_${x.type}`));
+
+/** (1.26.0) "Copy a reaction": ONE field (where from) and, when the destination already has its own reaction, the box that names what is replaced. */
+async function copyForm(ctx, dest, list) {
+  const t = ctx.t, rid = dest.others ? "" : dest.it.id;
+  const sources = await rx.call(ctx, "sources", { reward: rid }), base = await rx.call(ctx, "stamp", { reward: rid });
+  if (!Array.isArray(sources) || base === null) return null;
+  const name = dest.others ? t("rw_others") : dest.it.title;
+  const own = dest.others ? ((list.others?.images ?? 0) + (list.others?.videos ?? 0) > 0 || !!list.others?.sound) : !!dest.it.row?.own;
+  return at({
+    type: "adminForm", presentation: "dialog", action: "copyReaction", cancelHref: `?tab=${TAB}`, title: t("rx_copy_title", { name: name.length > 30 ? `${name.slice(0, 29)}…` : name }), submitLabel: t("rx_copy_btn"),
+    fields: [
+      { name: "id", kind: "hidden", label: "id", value: dest.others ? rw.OTHERS : dest.it.id },
+      { name: "base", kind: "hidden", label: "base", value: String(base) },
+      { name: "from", kind: "select", label: t("rx_copy_from"), value: "", required: true, help: t("rx_copy_kept"),
+        options: [{ value: "", label: t("rx_copy_pick") }, ...sources.map((x) => ({ value: x.from, label: `${sourceName(ctx, x)} · ${rx.summaryText(ctx, x)}` }))] },
+      ...(own ? [{ name: "replace", kind: "checkbox", label: t("rx_copy_replace", { name: name.length > 20 ? `${name.slice(0, 19)}…` : name }), required: true }] : []),
+    ],
+  });
+}
+
 /** The blocks of the tab. `query.reaction`: a reward id (its window) or "*" (all the other rewards); `query.new`: the creation window. */
 export async function blocks(ctx, { query = {}, ready, enabled }) {
   const t = ctx.t;
@@ -73,6 +95,11 @@ export async function blocks(ctx, { query = {}, ready, enabled }) {
     if (d) out.push(d);
   }
   if (query.new === "1" && c.can) out.push(newForm(ctx));
+  if (typeof query.copy === "string" && query.copy) {
+    const dest = await target(ctx, { id: query.copy });
+    const d = dest ? await copyForm(ctx, dest, list) : null;
+    if (d) out.push(d);
+  }
   const rows = list.items.map((it) => [
     { text: it.title, ...(it.enabled === false || it.paused ? { title: t(it.paused ? "rw_paused_title" : "rw_disabled_title") } : {}) },
     it.cost ? num(ctx, it.cost) : "—",
@@ -87,6 +114,7 @@ export async function blocks(ctx, { query = {}, ready, enabled }) {
     searchable: true, searchPlaceholder: t("rw_search"), truncate: [0, 2], pageSize: 50, empty: t("rw_empty"),
     rowActions: [
       { label: t("rx_edit_btn"), href: `?tab=${TAB}&reaction={id}`, presentation: "dialog" },
+      { label: t("rx_copy_btn_row"), href: `?tab=${TAB}&copy={id}`, presentation: "dialog", inMenu: true },
       { label: t("test_btn"), action: "testReward", inMenu: true },
       { label: t("rw_forget_btn"), action: "forgetReward", inMenu: true, danger: true, confirm: t("rw_forget_confirm") },
     ],
@@ -130,6 +158,29 @@ export const actions = {
     const r = await rx.service(ctx, "forget", { reward: x.it.id });
     if (!r?.ok || !r.value?.ok) return unavailable(ctx);
     return { ok: ctx.t("rw_forgotten", { reward: x.it.title }) };
+  },
+  /** (1.26.0) Copies the reaction of a type or of another reward onto this reward (or all the other rewards). A moved destination is refused; the new reaction opens to be adjusted. */
+  async copyReaction(ctx, values) {
+    const t = ctx.t, x = await target(ctx, values);
+    if (!x) return { error: t("rw_err_unknown") };
+    const rid = x.others ? "" : x.it.id;
+    const own = x.others ? null : !!x.it.row?.own;
+    const list = await rw.list(ctx);
+    const has = x.others ? ((list.others?.images ?? 0) + (list.others?.videos ?? 0) > 0 || !!list.others?.sound) : own;
+    if (!String(values.from ?? "")) return { errors: { from: t("rx_copy_pick_err") } };
+    if (has && values.replace !== "on") return { errors: { replace: t("rx_copy_replace_err") } };
+    const names = await rx.call(ctx, "sources", { reward: rid });
+    const src = Array.isArray(names) ? names.find((y) => y.from === String(values.from)) : null;
+    const r = await rx.service(ctx, "copy", { from: String(values.from), to: rid, ...(x.others ? {} : { title: x.it.title, cost: x.it.cost }), ...(values.base !== undefined ? { base: String(values.base) } : {}) });
+    if (!r?.ok) return unavailable(ctx);
+    const v2 = r.value ?? {};
+    if (!v2.ok) {
+      if (v2.code === "changed") return { error: t("rx_copy_changed") };
+      if (v2.errors) return { error: Object.values(rx.errorsOf(ctx, v2.errors))[0] };
+      return { error: t(v2.code === "full" ? "rw_err_full" : "rx_copy_err_source") };
+    }
+    try { await ctx.api.log?.write?.({ action: "reaction.copied", target: rid || rw.OTHERS, data: { from: src ? sourceName(ctx, src) : "", to: x.others ? t("rw_others") : x.it.title } }); } catch { /* the log never breaks a copy */ }
+    return { redirect: `?tab=${TAB}&reaction=${encodeURIComponent(rid || rw.OTHERS)}` };
   },
   /** "Add a reward": the Twitch bot creates it on Twitch (its own checks and limits, the person's right carried); the reaction window of the new reward opens. */
   async createReward(ctx, values) {

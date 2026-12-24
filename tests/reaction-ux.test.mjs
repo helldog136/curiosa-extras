@@ -236,6 +236,9 @@ test("the sentence is labelled for what it does: voice and placed text once the 
   const label = async () => form(await evMod.adminPanel(w.ev, { query: { tab: "twitch", reaction: "follow" } })).fields.find((x) => x.name === "text").label;
   assert.equal(await label(), "Sentence");
   await rx.set(w.al, "follow", { variants: [{ src: G(1) }] });
+  assert.equal(await label(), "Sentence for the placed text", "the voice is off: it does not read the sentence");
+  await rx.set(w.al, "follow", { tts: "sentence" });
   assert.equal(await label(), "Sentence for the voice and placed text");
+  assert.equal(alFr.rx_f_text_placed, "Phrase pour le texte placé");
   assert.equal(alFr.rx_f_text_media, "Phrase pour la voix et le texte placé");
 });
