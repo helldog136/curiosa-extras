@@ -118,48 +118,68 @@ export function composeOptionOf(ctx, id, cur, reward = null) {
   };
 }
 
-/** The window of one type. `null` when the type is unknown or the overlay does not answer. */
-export async function dialog(ctx, id, { reward = null } = {}) {
-  const t = ctx.t;
-  if (!es.typeOf(id)) return null;
-  // (1.12.0) the window of ONE reward (`reward`: { id, title, cost }), from the Rewards tab; the type `redeem` alone is "all the other rewards"
-  const own = id === "redeem" && reward?.id ? reward : null;
-  const [cur, media] = await Promise.all([call(ctx, "get", { type: id, ...(own ? { reward: own.id } : {}) }), call(ctx, "media", {})]);
-  if (!cur?.ok || (own && cur.reward !== own.id)) return null;
-  const sounds = ["", ...(media?.tones ?? [])];
+const loadWindow = async (ctx, id, rewardId = "") => {
+  const [cur, media] = await Promise.all([call(ctx, "get", { type: id, ...(rewardId ? { reward: rewardId } : {}) }), call(ctx, "media", {})]);
+  return cur?.ok ? { cur, media } : null;
+};
+
+/** What the window of a type and the window of a reward have in common: the files (with the sound), the order and the folded options. `own`: the reward, or null. */
+function sharedFields(ctx, id, cur, media, own = null) {
+  const t = ctx.t, sounds = ["", ...(media?.tones ?? [])];
   // (1.25.0) The sound is a tile, which counts in the 12 files of the gallery. A reaction that already holds 12 pictures and a sound keeps the sound out of the tile (a hidden field carries it): opening and saving never loses it or fails.
-  const full = (cur?.variants?.length ?? 0) >= (cur?.max ?? MAX), soundTile = SOUND_SRC.test(String(cur?.audio ?? "")) && !full;
-  const tab = reward ? "rewards" : "twitch";
-  const title = own ? (own.cost > 0 ? t("rx_title_reward_cost", { reward: own.title, cost: new Intl.NumberFormat(ctx.locale).format(own.cost) }) : t("rx_title_reward", { reward: own.title })) : id === "redeem" ? t("rx_title_others") : t("rx_title", { type: t(`type_${id}`) });
-  return {
-    type: "adminForm", tab, presentation: "dialog", action: "saveReaction", cancelHref: `?tab=${tab}`, title, submitLabel: t("rx_save_btn"),
-    extraActions: [{ label: t("rx_test_btn"), action: "testReaction" }],
-    fields: [
-      { name: "id", kind: "hidden", label: "id", value: id },
-      ...(full && SOUND_SRC.test(String(cur.audio ?? "")) ? [{ name: "audioKept", kind: "hidden", label: "audioKept", value: cur.audio }] : []),
-      ...(own ? [{ name: "reward", kind: "hidden", label: "reward", value: own.id }, { name: "rewardTitle", kind: "hidden", label: "rewardTitle", value: own.title }, { name: "rewardCost", kind: "hidden", label: "rewardCost", value: String(own.cost ?? 0) }] : []),
-      { name: "variants", kind: "gallery", accept: ["image", "video", "audio"], max: cur.max ?? MAX, label: t("rx_f_files"), value: JSON.stringify([...(cur.variants ?? []).map((x) => ({ src: x.src, ...(cur.compositions?.[x.src] ? { compose: cur.compositions[x.src] } : {}) })), ...(soundTile ? [{ src: cur.audio }] : [])]), library: [...(media?.pictures ?? []), ...(media?.sounds ?? [])].slice(0, 500),
-        // "Place the text" on the pictures (core 0.19.0; an older core ignores the key): only when the alerts overlay can keep placed texts
-        ...(cur.compose === true ? { compose: composeOptionOf(ctx, id, cur, own) } : {}) },
-      { name: "pick", kind: "segmented", label: t("rx_f_pick"), value: cur.pick === "rotate" ? "rotate" : "random", options: [{ value: "random", label: t("rx_pick_random") }, { value: "rotate", label: t("rx_pick_rotate") }] },
-      { name: "text", folded: true, label: t("rx_f_text"), value: cur.text ?? "", placeholder: cur.textDefault ?? "", example: cur.textDefault ?? "", help: t("rx_f_text_help") },
-      { name: "sound", kind: "select", folded: true, label: t("rx_f_sound"), value: cur.sound ?? "", options: sounds.map((x) => ({ value: x, label: x ? t(`rx_tone_${x}`) : t("rx_sound_none") })) },
-      { name: "videoSound", kind: "switch", folded: true, label: t("rx_f_video_sound"), value: cur.videoSound ? "on" : "" },
-      { name: "seconds", kind: "number", folded: true, label: t("rx_f_seconds"), min: 2, max: 60, step: 1, unit: t("rx_unit_seconds"), value: cur.seconds || "", placeholder: t("rx_f_seconds_default") },
-      ...moreFields(ctx, id, cur, { own: !!own }),
-    ],
-  };
+  const full = (cur.variants?.length ?? 0) >= (cur.max ?? MAX), hasSound = SOUND_SRC.test(String(cur.audio ?? "")), soundTile = hasSound && !full;
+  return [
+    { name: "id", kind: "hidden", label: "id", value: id },
+    ...(hasSound && full ? [{ name: "audioKept", kind: "hidden", label: "audioKept", value: cur.audio }] : []),
+    { name: "variants", kind: "gallery", accept: ["image", "video", "audio"], max: cur.max ?? MAX, label: t("rx_f_files"), value: JSON.stringify([...(cur.variants ?? []).map((x) => ({ src: x.src, ...(cur.compositions?.[x.src] ? { compose: cur.compositions[x.src] } : {}) })), ...(soundTile ? [{ src: cur.audio }] : [])]), library: [...(media?.pictures ?? []), ...(media?.sounds ?? [])].slice(0, 500),
+      // "Place the text" on the pictures (core 0.19.0; an older core ignores the key): only when the alerts overlay can keep placed texts
+      ...(cur.compose === true ? { compose: composeOptionOf(ctx, id, cur, own) } : {}) },
+    { name: "pick", kind: "segmented", label: t("rx_f_pick"), value: cur.pick === "rotate" ? "rotate" : "random", options: [{ value: "random", label: t("rx_pick_random") }, { value: "rotate", label: t("rx_pick_rotate") }] },
+    { name: "text", folded: true, label: t("rx_f_text"), value: cur.text ?? "", placeholder: cur.textDefault ?? "", example: cur.textDefault ?? "", help: t("rx_f_text_help") },
+    { name: "sound", kind: "select", folded: true, label: t("rx_f_sound"), value: cur.sound ?? "", options: sounds.map((x) => ({ value: x, label: x ? t(`rx_tone_${x}`) : t("rx_sound_none") })) },
+    { name: "videoSound", kind: "switch", folded: true, label: t("rx_f_video_sound"), value: cur.videoSound ? "on" : "" },
+    { name: "seconds", kind: "number", folded: true, label: t("rx_f_seconds"), min: 2, max: 60, step: 1, unit: t("rx_unit_seconds"), value: cur.seconds || "", placeholder: t("rx_f_seconds_default") },
+  ];
 }
+const formOf = (ctx, { tab, title, fields }) => ({
+  type: "adminForm", tab, presentation: "dialog", action: "saveReaction", cancelHref: `?tab=${tab}`, title, submitLabel: ctx.t("rx_save_btn"),
+  extraActions: [{ label: ctx.t("rx_test_btn"), action: "testReaction" }], fields,
+});
+
+/** The window of an event type (or of "all the other rewards", from either tab). `null` when the type is unknown or the overlay does not answer. */
+export async function typeDialog(ctx, id, { tab = "twitch" } = {}) {
+  if (!es.typeOf(id)) return null;
+  const w = await loadWindow(ctx, id);
+  if (!w) return null;
+  const t = ctx.t, title = id === "redeem" ? t("rx_title_others") : t("rx_title", { type: t(`type_${id}`) });
+  return formOf(ctx, { tab, title, fields: [...sharedFields(ctx, id, w.cur, w.media), ...moreFields(ctx, id, w.cur)] });
+}
+
+/** (1.12.0) The window of ONE channel point reward (`reward`: { id, title, cost }), from the Rewards tab. `null` when the reward is unknown or the overlay does not answer. */
+export async function rewardDialog(ctx, reward) {
+  const w = reward?.id ? await loadWindow(ctx, "redeem", reward.id) : null;
+  if (!w || w.cur.reward !== reward.id) return null;
+  const t = ctx.t, title = reward.cost > 0 ? t("rx_title_reward_cost", { reward: reward.title, cost: new Intl.NumberFormat(ctx.locale).format(reward.cost) }) : t("rx_title_reward", { reward: reward.title });
+  return formOf(ctx, { tab: "rewards", title, fields: [
+    ...sharedFields(ctx, "redeem", w.cur, w.media, reward),
+    { name: "reward", kind: "hidden", label: "reward", value: reward.id }, { name: "rewardTitle", kind: "hidden", label: "rewardTitle", value: reward.title }, { name: "rewardCost", kind: "hidden", label: "rewardCost", value: String(reward.cost ?? 0) },
+    // "smallest cost shown" means nothing for ONE reward: only the type "other rewards" keeps it
+    ...moreFields(ctx, "redeem", w.cur, { min: false }),
+  ] });
+}
+
+/** The window asked by the Types tab (`id`) or the Rewards tab (`reward`: one reward, or `{ id: "" }` for all the others). Kept for its callers; the two windows are above. */
+export const dialog = (ctx, id, { reward = null } = {}) => (id === "redeem" && reward?.id ? rewardDialog(ctx, reward) : typeDialog(ctx, id, { tab: reward ? "rewards" : "twitch" }));
 
 /**
  * (1.10.0) What only the "Twitch events" tab of the alerts overlay used to edit (minimum, animation, voice, viewer text): here when the overlay offers version 2 of the service,
  * so this window is the only editor of a type. All folded (R7). An older overlay gives none of it: nothing is shown and nothing is sent.
  */
-export function moreFields(ctx, id, cur, { own = false } = {}) {
+export function moreFields(ctx, id, cur, { min = true } = {}) {
   if (!(Number(cur?.version) >= 2)) return [];
   const t = ctx.t, out = [{ name: "more", kind: "hidden", label: "more", value: "2" }];
   // (1.25.0) "Smallest cost shown" means nothing in the window of ONE reward: only the type "other rewards" keeps it
-  if (!own && cur.min !== null && cur.min !== undefined) out.push({ name: "min", kind: "number", folded: true, label: t(`rx_f_min_${id}`), min: 0, max: cur.minMax ?? 1000000, step: 1, value: cur.min || "", placeholder: t("rx_f_min_default"), help: t("rx_f_min_help") });
+  if (min && cur.min !== null && cur.min !== undefined) out.push({ name: "min", kind: "number", folded: true, label: t(`rx_f_min_${id}`), min: 0, max: cur.minMax ?? 1000000, step: 1, value: cur.min || "", placeholder: t("rx_f_min_default"), help: t("rx_f_min_help") });
   const anims = (Array.isArray(cur.anims) ? cur.anims : []).filter((x) => ANIMS.includes(x));
   if (anims.length) out.push({ name: "anim", kind: "select", folded: true, label: t("rx_f_anim"), value: anims.includes(cur.anim) ? cur.anim : "", options: anims.map((x) => ({ value: x, label: t(`rx_anim_${x || "module"}`) })) });
   const modes = (Array.isArray(cur.ttsModes) ? cur.ttsModes : []).filter((x) => TTS.includes(x));
