@@ -1671,7 +1671,7 @@
       "repo": "https://github.com/helldog136/curiosa-extras",
       "subdir": "modules/live-status",
       "ref": "v1.133.1",
-      "version": "1.6.1",
+      "version": "1.7.0",
       "platform": "twitch",
       "apiVersion": 2,
       "author": "Helldog136",
@@ -1686,6 +1686,10 @@
         },
         {
           "service": "youtube.live",
+          "optional": true
+        },
+        {
+          "service": "planning.next",
           "optional": true
         }
       ],
@@ -2028,13 +2032,16 @@
       "repo": "https://github.com/helldog136/curiosa-extras",
       "subdir": "modules/planning",
       "ref": "v1.133.1",
-      "version": "2.12.2",
+      "version": "2.13.0",
       "apiVersion": 2,
       "author": "Helldog136",
       "icon": "📅",
       "requires": {
         "core": "0.63.0"
       },
+      "offers": [
+        "planning.next"
+      ],
       "needs": [
         {
           "service": "game.cover",

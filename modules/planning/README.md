@@ -133,6 +133,10 @@ Le Planning est un **lecteur** : il *consomme* le sujet `planning.slot` (voir le
 
 Migration 1 → 2 (`dataVersion` 2, **temporaire, à retirer en 0.3.0**) : `seeds` désigne `calendar-ical` ; `migrations[2]` demande au cœur (`ctx.seedInstance`, une seule fois par adresse grâce à `seedKey`) une instance d'« Agenda en ligne » avec `{ url, timezone }` (fuseau choisi, sinon `UTC`, comme le lisait l'ancien Planning), puis efface `icsUrl` par `ctx.legacy.clear` (`icsUrl` est dans `legacySettings` : jamais affiché, lu par `ctx.legacy.get`). `dataVersion` 3 : `migrations[3]` rejoue la même reprise (idempotente) pour un site déjà en version 2 qui aurait gardé une adresse. Le lien avec la cible est un sujet (`consumes` / `provides`) et non une dépendance (`requires`) : cela demande Curiosa 0.2.0 (`ctx.legacy`).
 
+## Service `planning.next` (version 2.13.0)
+
+Le Planning offre en lecture seule le **prochain stream** aux modules qui veulent l'annoncer (pour l'instant le **Statut du live**) : `next()` répond `{ ok: true, next: null }` ou `{ ok: true, next: { title, start, allDay, game?, timeZone } }`. Même règle que la carte d'accueil : jamais un stream annulé, jamais un stream déjà commencé ; 30 jours au plus. **Titre et premier jeu seulement** : aucun partenaire, note ni lien. Aucun effet de bord (pas de lecture de Contacts, pas de jeux joués) et jamais d'erreur : un agenda muet donne `next: null`.
+
 ## Visuels de la fiche
 
 Depuis la version 2.5.1, la fiche du module montre des captures de ce qu'il ajoute à votre site (données inventées, aucune donnée réelle).

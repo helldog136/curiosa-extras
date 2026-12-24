@@ -6,6 +6,16 @@ Shows a "live" banner and your player on the home page when you are live **on Tw
 
 The Twitch player shows a big white "offline" panel when offline. As soon as the site is linked to Twitch, the player therefore appears **only when live** (setting "When to show the player": "Only when live" by default, or "Always"). **Without a Twitch application** (in the Twitch connector) or without a channel (in My Twitch channel), there is no way to know whether you are live: the player is **not shown** (no more white "offline" panel), unless you choose "Always". The admin page of this module says so and links to the right page. If Twitch does not answer, there is neither banner nor player.
 
+## Next stream when offline (version 1.7.0)
+
+While nobody is live, the banner announces your next stream: "Next stream: Thursday, December 24 at 08:00 PM GMT+1 · Zelda" in English, "Prochain stream : jeudi 24 décembre à 20:00 UTC+1 · Zelda" in French (a link to the planning page). It comes from the optional service `planning.next` of the **Stream schedule** module (installed or not, Live status works the same).
+
+- **Only what is certain**: a stream still to come, not cancelled, within 30 days. Title and partners are never shown, only the day, the hour and the first game.
+- **Nothing** when the schedule is empty, does not answer within 2.5 seconds, or the Stream schedule module is not installed (no message, no card on the admin page).
+- **Setting** "Announce the next stream when offline" (on by default): off, the module behaves exactly as before.
+- **Time zone (known limit)**: the hour is written in the time zone of the schedule (the one of your calendars, or the one chosen in Stream schedule), with its name ("UTC+1"), in the language of the visitor. The visitor's own time zone is not known without a script on their side, and the module adds none.
+- **Cost**: the answer is kept 60 seconds, whatever the number of visitors; nothing runs in the background.
+
 ## YouTube (version 1.4.0)
 
 Install **YouTube channel** (module `youtube-channel`, 1.4.0 or later, with the key of the YouTube connector): Live status uses it by itself, with no setting. Both sources, Twitch and YouTube, are **optional**: one is enough. With neither, the admin page says so ("Install My Twitch channel or YouTube channel") and offers to install them.

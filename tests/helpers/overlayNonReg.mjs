@@ -22,6 +22,7 @@ const manifestRest = (m, extraPermission) => {
     rest.settings = rest.settings.filter((x) => !["hide", "addPlayedGames", "showPartnerPhotos"].includes(x.key) && !x.key.startsWith("discord"));   // 2.7.0 : deux réglages de plus (jeux joués, photos des partenaires)
     rest.requires = rest.requires.filter((r) => !["contact.book", "game.played", "discord.api"].includes(r.service));   // 2.10.0: the optional Discord connector
     rest.permissions = (rest.permissions ?? []).filter((p) => p !== "storage");   // 2.7.0 : la copie locale des photos de partenaires
+    delete rest.offers;   // 2.13.0: the read-only service `planning.next` (next stream, for Live status) is an addition
     delete rest.privacy;   // deux phrases de plus sur les partenaires (la référence 1.25.0 est comparée sans cette clé, voir planningGolden)
     rest.mcp = rest.mcp.map(({ description, ...x }) => x);
   }
@@ -44,7 +45,7 @@ export async function planningSnapshot(root) {
     vevent("4", hours(75), hours(77), "Défis de la communauté", ["DESCRIPTION:Jeu: Sky Ferry"]),
   );
   const ctxWith = (settings = {}) => fakeCtx({ key: "planning", settings: { days: 7, timezone: "Europe/Brussels", ...settings }, topics: feedTopics(() => feed), messages, locale: "fr", rawgConfigured: true, rawgCover: ({ title } = {}) => ({ status: "found", url: `https://media.example.test/${encodeURIComponent(String(title))}.jpg` }), basePath: "planning" });
-  const out = { manifest: manifestRest(readJson(root, "planning", "module.json")), keys: { sections: Object.keys(mod.sections).sort(), routes: Object.keys(mod.routes).filter((k) => k !== "element/:slug" && k !== "photo/:slug").sort(), top: Object.keys(mod).filter((k) => k !== "overlayElements" && k !== "adminActions" && k !== "tasks").sort() }, scenes: {} };
+  const out = { manifest: manifestRest(readJson(root, "planning", "module.json")), keys: { sections: Object.keys(mod.sections).sort(), routes: Object.keys(mod.routes).filter((k) => k !== "element/:slug" && k !== "photo/:slug").sort(), top: Object.keys(mod).filter((k) => k !== "overlayElements" && k !== "adminActions" && k !== "tasks" && k !== "services").sort() }, scenes: {} };
   for (const appearance of ["original", "classic", "alternating", "week", "timeline", "posters", "hero"]) {
     const settings = { appearance, hourFormat: appearance === "week" ? "12" : "24" };
     out.scenes[appearance] = json({

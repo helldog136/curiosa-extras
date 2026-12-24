@@ -8,6 +8,7 @@ const { liveSources, setupGap, CHANNEL_RE } = await import(new URL(`./source.mjs
 const { adoptLegacy } = await import(new URL(`./adopt.mjs${q}`, import.meta.url).href);
 const { bannerHtml, playersHtml, youtubeClickHtml } = await import(new URL(`./view.mjs${q}`, import.meta.url).href);
 const { youtubeLives, watchUrl, embedUrl } = await import(new URL(`./youtube.mjs${q}`, import.meta.url).href);
+const { nextStream, whenLabel } = await import(new URL(`./next.mjs${q}`, import.meta.url).href);
 
 const playerSrc = (ctx, channel) => `https://player.twitch.tv/?channel=${channel}&parent=${new URL(ctx.api.siteUrl).hostname}&muted=true`;
 
@@ -25,6 +26,14 @@ async function twitchPlayer(ctx) {
     return [{ type: "html", html: playersHtml(shown.map((s) => ({ name: s.name, channel: s.channel, src: playerSrc(ctx, s.channel), title: title(s) })), ctx.instance.key, ctx.t("playerChoice")) }];
 }
 
+// Nobody is live: the next stream of the Stream schedule, if there is one (service `planning.next`, optional). Nothing without the module, without a stream to come, or when turned off.
+async function nextBanner(ctx) {
+    if (ctx.setting("announceNext") === false) return null;
+    const n = await nextStream(ctx);
+    if (!n) return null;
+    return [{ type: "banner", tone: "info", href: "/planning", text: ctx.t(n.game ? "nextGame" : "next", { when: whenLabel(n, ctx.locale), game: n.game }) }];
+}
+
 export default ({
     slots: {
         // Une chaîne Twitch en direct et rien d'autre : la bannière d'avant, à l'identique. Plusieurs : une ligne par chaîne (nom, titre, jeu, spectateurs, « Regarder »).
@@ -35,7 +44,7 @@ export default ({
             const n = (s) => Number.isFinite(s.status?.viewers) ? s.status.viewers : null;
             const labels = () => ({ live: ctx.t("liveMany"), watch: ctx.t("watch"), viewers: (c) => ctx.t(c === 1 ? "viewersOne" : "viewersMany", { count: c }) });
             if (!yt.lives.length) {
-                if (!live.length) return null;
+                if (!live.length) return nextBanner(ctx);
                 if (live.length === 1) return [{ type: "banner", tone: "success", text: ctx.t("live", { channel: live[0].channel }), href: `https://twitch.tv/${live[0].channel}` }];
                 return [{ type: "html", html: bannerHtml(live.map((s) => ({ name: s.name, channel: s.channel, title: s.status?.title, game: s.status?.game, viewers: n(s) })), labels()) }];
             }

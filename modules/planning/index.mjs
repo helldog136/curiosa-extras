@@ -578,6 +578,28 @@ export default {
     },
   },
 
+  services: {
+    "planning.next": {
+      /**
+       * The next stream, for a module that only announces it (Live status): { ok: true, next: null } or { ok: true, next: { title, start (ISO), allDay, game?, timeZone } }.
+       * Same rule as the home card (`nextSlot`): not cancelled, not started, duplicates merged. Public data only: title and first game, never partners, notes or links.
+       * Never throws; a calendar that does not answer in time gives `next: null`. No side effect (no partner lookup, no "played" sync).
+       */
+      async next(ctx) {
+        try {
+          const now = Date.now();
+          const { items } = await collectSlots(ctx, new Date(now), new Date(now + 30 * DAY));
+          const timeZone = displayZone(ctx.setting("timezone"), items);
+          const s = nextSlot(toSlots(items, timeZone), new Date(now), timeZone);
+          if (!s) return { ok: true, next: null };
+          const clean = (v, max) => String(v ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+          const game = clean(gamesOf(s)[0], 60);
+          return { ok: true, next: { title: clean(s.title, 100), start: s.start.toISOString(), allDay: s.allDay, ...(game ? { game } : {}), timeZone } };
+        } catch { return { ok: true, next: null }; }
+      },
+    },
+  },
+
   async page(ctx) {
     const days = clampDays(ctx.setting("days"));
     const { slots, timeZone } = await loadSlots(ctx, days, { cancelled: wantsCancelled(ctx) });
