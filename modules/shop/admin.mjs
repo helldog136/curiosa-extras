@@ -43,6 +43,7 @@ export async function adminPanel(ctx, { query } = {}) {
   if (idOk(one(q.preview))) return NM.previewPage(ctx, one(q.preview), { change: one(q.change) === "1", place: one(q.place) === "1", custom: one(q.custom) === "1" });
   if (idOk(one(q.design))) return DA.workshopPage(ctx, one(q.design), one(q.answer));
   if (idOk(one(q.art))) return NOA.artworkPage(ctx, one(q.art));
+  if (one(q.offer) === "1") return SA.offerPage(ctx);   // the products that can be offered to other shops: a page of the tab « Workshop »
   if (idOk(one(q.ticket))) return Desk.ticketPage(ctx, one(q.ticket), { closing: one(q.close) === "1" });
   // A network order whose next step is a page: the payment of an order (way of settling « paylink »).
   const netPage = idOk(one(q.no)) ? await NOA.pageOf(ctx, one(q.no)) : null;
@@ -98,7 +99,7 @@ async function overview(ctx, q = {}) {
     filters: [{ column: mixed ? 1 : 3 }], truncate: [0], pageSize: 50,
     rowIds: products.map((p) => p.id),
     rows: products.map((p) => { const r = productRow(ctx, p, stockOf, currency, manage, low); return mixed ? [r[0], origin(p), ...r.slice(1)] : r; }),
-    rowActions: [...(manage ? [{ label: ctx.t("edit"), href: "?edit={id}", presentation: "dialog" }, { label: ctx.t("variantsAction"), href: "?variants={id}", inMenu: true }] : []), ...SA.rowAction(ctx, await Sup.isEnabled(ctx))],
+    rowActions: [...(manage ? [{ label: ctx.t("edit"), href: "?edit={id}", presentation: "dialog" }, { label: ctx.t("variantsAction"), href: "?variants={id}", inMenu: true }] : [])],   // the offer of a product to other shops is no action of this table: it lives in the tab « Workshop » (supplieradmin.mjs, T-088 T4-3)
   });
   }
 
@@ -118,8 +119,7 @@ async function overview(ctx, q = {}) {
       ...(can(ctx, "manage") ? [{ label: ctx.t("resendLink"), action: "resendLink", inMenu: true, confirm: ctx.t("resendLinkConfirm") }, { label: ctx.t("markPaid"), action: "markPaid", inMenu: true, confirm: ctx.t("markPaidConfirm") }] : [])],
   });
   }
-  blocks.push(...(await DA.workshopSection(ctx)));   // the designs shops sent to this workshop (right network.orders), once there is one
-  blocks.push(...(await NOA.sectionBlocks(ctx)));   // the orders between shops (right network.orders), once there is one
+  blocks.push(...(await NOA.sectionBlocks(ctx)));   // the orders this shop placed with workshops (right network.orders), once there is one; the orders to make and the designs to validate are tables of the tab « Workshop »
   blocks.push(...(await Desk.sectionBlocks(ctx, q)));   // the messages with the paired shops (right network.orders), once there is a ticket or a paired shop
   blocks.push(...(await shippingSection(ctx, manage, currency)));
   if (setupRight && setup.complete) blocks.push(...(await paymentBlocks(ctx, setup, ctx.t("step_payment"), "payment")));   // once set up, the choice stays one card with the core's « Edit » (during the setup it is step 2)
