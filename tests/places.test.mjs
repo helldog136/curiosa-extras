@@ -277,6 +277,8 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     const { places, version, minCore: nowCore, ...rest } = now;
     if (id === "faq") rest.settings = rest.settings.map((f) => { if (!["votes", "fallback", "markup", "notify", "footerLink"].includes(f.key)) return f; const { rare, ...o } = f; return o; }); // 1.3.0 (T-048 C): five settings are folded under "More options" (rare)
     if (id === "planning") rest.settings = rest.settings.map((f) => { if (!["density", "showRelative", "showCovers"].includes(f.key)) return f; const { advanced, ...o } = f; return o; }); // 2.11.0 (T-048 C): three look settings are advanced
+    if (id === "planning") delete rest.offers;   // 2.13.0: the read-only service `planning.next` (next stream, for Live status)
+    if (id === "live-status") { rest.requires = rest.requires.filter((r) => r.service !== "planning.next"); rest.settings = rest.settings.filter((x) => x.key !== "announceNext"); }   // 1.7.0: the optional next-stream announcement
     if (id === "planning") { rest.requires = rest.requires.filter((r) => r.service !== "discord.api"); rest.settings = rest.settings.filter((s) => !s.key.startsWith("discord")); }   // 2.10.0: the optional Discord connector
     const { version: oldVersion, minCore: oldCore, ...oldRest } = old;
     assert.ok(nowCore === oldCore || nowCore === "0.36.0" || (id === "contacts" && nowCore === "0.38.0") || LIVE_SEARCH_CORE[id] === nowCore || BRIDGE_CORE[id] === nowCore || (RIGHTS_CORE.has(id) && nowCore === "0.63.0") || (id === "sponsor-ticker" && nowCore === "0.57.0"), `${id}: minCore only moves for the connection block (0.36.0), the live search (0.6.0) or the rights of the assistant tools (0.63.0)`);

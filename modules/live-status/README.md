@@ -8,7 +8,7 @@ The Twitch player shows a big white "offline" panel when offline. As soon as the
 
 ## Next stream when offline (version 1.7.0)
 
-While nobody is live, the banner announces your next stream: "Next stream: Thursday 24 December, 20:00 UTC+1 · Zelda" (a link to the planning page). It comes from the optional service `planning.next` of the **Stream schedule** module (installed or not, Live status works the same).
+While nobody is live, the banner announces your next stream: "Next stream: Thursday, December 24 at 08:00 PM GMT+1 · Zelda" in English, "Prochain stream : jeudi 24 décembre à 20:00 UTC+1 · Zelda" in French (a link to the planning page). It comes from the optional service `planning.next` of the **Stream schedule** module (installed or not, Live status works the same).
 
 - **Only what is certain**: a stream still to come, not cancelled, within 30 days. Title and partners are never shown, only the day, the hour and the first game.
 - **Nothing** when the schedule is empty, does not answer within 2.5 seconds, or the Stream schedule module is not installed (no message, no card on the admin page).
