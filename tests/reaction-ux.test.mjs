@@ -212,3 +212,21 @@ test("(1.25.0) the sound is a tile of the gallery: dropped there it becomes the 
   const lib = (await open()).fields.find((x) => x.kind === "gallery").library;
   assert.ok(Array.isArray(lib));
 });
+
+test("(1.25.0) 12 pictures and a sound: the sound stays out of the full gallery and is kept on save; with room it is a tile", async () => {
+  const files = Array.from({ length: 12 }, (_, i) => G(i + 1));
+  const w = both({ uploads: [...files, WAV].map((url) => ({ url, by: "u1" })) });
+  assert.ok((await rx.set(w.al, "follow", { variants: files.map((src) => ({ src })), audio: WAV })).ok, "the service counts pictures and videos only");
+  const f = form(await evMod.adminPanel(w.ev, { query: { tab: "twitch", reaction: "follow" } }));
+  const g = f.fields.find((x) => x.kind === "gallery");
+  assert.equal(JSON.parse(g.value).length, 12, "no 13th tile");
+  assert.equal(f.fields.find((x) => x.name === "audioKept")?.value, WAV);
+  const values = { ...val("follow", { variants: g.value, audioKept: WAV }) };
+  assert.ok((await evMod.adminActions.saveReaction(w.ev, values)).ok);
+  assert.equal((await rx.get(w.al, "follow")).audio, WAV, "saved unchanged: the sound is still there");
+  // room again: the sound is a tile, nothing hidden
+  await rx.set(w.al, "follow", { variants: files.slice(0, 3).map((src) => ({ src })), audio: WAV });
+  const f2 = form(await evMod.adminPanel(w.ev, { query: { tab: "twitch", reaction: "follow" } }));
+  assert.ok(!f2.fields.some((x) => x.name === "audioKept"));
+  assert.equal(JSON.parse(f2.fields.find((x) => x.kind === "gallery").value).length, 4);
+});

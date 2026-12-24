@@ -69,7 +69,7 @@ export function patchOf(values) {
   const files = list.map((x) => ({ src: String(typeof x === "string" ? x : x?.src ?? "") })).filter((x) => /^\/uploads\/[0-9a-f-]{36}\.[a-z0-9]{3,4}$/.test(x.src)).slice(0, 60);
   // (1.25.0) The sound is one tile of the gallery: it leaves the list of pictures and videos. A caller that still sends `audio` (no sound in the gallery) keeps working.
   const variants = files.filter((x) => !SOUND_SRC.test(x.src)), sound = files.find((x) => SOUND_SRC.test(x.src))?.src;
-  const patch = { variants, pick: values.pick === "rotate" ? "rotate" : "random", text: String(values.text ?? ""), sound: String(values.sound ?? ""), audio: sound ?? String(values.audio ?? ""), seconds: String(values.seconds ?? ""), videoSound: values.videoSound === "on" };
+  const patch = { variants, pick: values.pick === "rotate" ? "rotate" : "random", text: String(values.text ?? ""), sound: String(values.sound ?? ""), audio: sound ?? String(values.audioKept ?? values.audio ?? ""), seconds: String(values.seconds ?? ""), videoSound: values.videoSound === "on" };
   // Placed texts: only when the core's window could place them (it says so with `variants__compose`); otherwise an older core sent none and nothing changes.
   if (values.variants__compose === "1") patch.compositions = Object.fromEntries(list.filter((x) => x && typeof x === "object").map((x) => [String(x.src ?? ""), x.compose && typeof x.compose === "object" ? x.compose : null]).filter(([src]) => variants.some((v) => v.src === src)));
   if (/^\/uploads\/[0-9a-f-]{36}\.[a-z0-9]{3,4}$/.test(String(values.variants__composeFor ?? ""))) patch.composeFor = String(values.variants__composeFor);
@@ -127,6 +127,8 @@ export async function dialog(ctx, id, { reward = null } = {}) {
   const [cur, media] = await Promise.all([call(ctx, "get", { type: id, ...(own ? { reward: own.id } : {}) }), call(ctx, "media", {})]);
   if (!cur?.ok || (own && cur.reward !== own.id)) return null;
   const sounds = ["", ...(media?.tones ?? [])];
+  // (1.25.0) The sound is a tile, which counts in the 12 files of the gallery. A reaction that already holds 12 pictures and a sound keeps the sound out of the tile (a hidden field carries it): opening and saving never loses it or fails.
+  const full = (cur?.variants?.length ?? 0) >= (cur?.max ?? MAX), soundTile = SOUND_SRC.test(String(cur?.audio ?? "")) && !full;
   const tab = reward ? "rewards" : "twitch";
   const title = own ? (own.cost > 0 ? t("rx_title_reward_cost", { reward: own.title, cost: new Intl.NumberFormat(ctx.locale).format(own.cost) }) : t("rx_title_reward", { reward: own.title })) : id === "redeem" ? t("rx_title_others") : t("rx_title", { type: t(`type_${id}`) });
   return {
@@ -134,8 +136,9 @@ export async function dialog(ctx, id, { reward = null } = {}) {
     extraActions: [{ label: t("rx_test_btn"), action: "testReaction" }],
     fields: [
       { name: "id", kind: "hidden", label: "id", value: id },
+      ...(full && SOUND_SRC.test(String(cur.audio ?? "")) ? [{ name: "audioKept", kind: "hidden", label: "audioKept", value: cur.audio }] : []),
       ...(own ? [{ name: "reward", kind: "hidden", label: "reward", value: own.id }, { name: "rewardTitle", kind: "hidden", label: "rewardTitle", value: own.title }, { name: "rewardCost", kind: "hidden", label: "rewardCost", value: String(own.cost ?? 0) }] : []),
-      { name: "variants", kind: "gallery", accept: ["image", "video", "audio"], max: cur.max ?? MAX, label: t("rx_f_files"), value: JSON.stringify([...(cur.variants ?? []).map((x) => ({ src: x.src, ...(cur.compositions?.[x.src] ? { compose: cur.compositions[x.src] } : {}) })), ...(SOUND_SRC.test(String(cur.audio ?? "")) ? [{ src: cur.audio }] : [])]), library: [...(media?.pictures ?? []), ...(media?.sounds ?? [])].slice(0, 500),
+      { name: "variants", kind: "gallery", accept: ["image", "video", "audio"], max: cur.max ?? MAX, label: t("rx_f_files"), value: JSON.stringify([...(cur.variants ?? []).map((x) => ({ src: x.src, ...(cur.compositions?.[x.src] ? { compose: cur.compositions[x.src] } : {}) })), ...(soundTile ? [{ src: cur.audio }] : [])]), library: [...(media?.pictures ?? []), ...(media?.sounds ?? [])].slice(0, 500),
         // "Place the text" on the pictures (core 0.19.0; an older core ignores the key): only when the alerts overlay can keep placed texts
         ...(cur.compose === true ? { compose: composeOptionOf(ctx, id, cur, own) } : {}) },
       { name: "pick", kind: "segmented", label: t("rx_f_pick"), value: cur.pick === "rotate" ? "rotate" : "random", options: [{ value: "random", label: t("rx_pick_random") }, { value: "rotate", label: t("rx_pick_rotate") }] },
