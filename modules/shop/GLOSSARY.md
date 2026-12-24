@@ -8,6 +8,6 @@ Until its rows are copied there, the words below are the ones the shop may show 
 |---|---|---|
 | directory | annuaire | a service, run by Curiosa, where workshops and shops that sell can list themselves and be introduced to each other; optional: a shop with no directory configured shows nothing of it |
 | introduction | mise en relation | the signed statement of the directory that two shops were introduced to each other; a pairing that comes from one is « introduced », a pairing made by a direct link is not |
-| Curiosa share | part Curiosa | what a workshop owes the directory for the orders of an introduced pairing, shown only to the workshop and to the shop that sells, never to a customer; the rule is written by the directory and read by the shop, never fixed in the shop's code |
+| Curiosa share | part Curiosa | what a workshop owes the directory for the lucrative use of an introduced pairing (its shipped orders), shown only to the workshop and to the shop that sells, never to a customer; the rule is written by the directory and read by the shop, never fixed in the shop's code |
 
 A customer of a shop never sees any of these words, nor the share, nor how it is worked out.
