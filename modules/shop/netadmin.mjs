@@ -34,7 +34,7 @@ export const actions = {
     const r = await Pair.previewInvite(ctx, values.link, values.code || undefined);
     if (!r.ok) return { errors: { link: why(ctx, r).error } };
     const token = PA.newToken();
-    PA.stashPut(ctx, "join", token, { link: String(values.link ?? ""), code: values.code || undefined, preview: { name: r.name, termsVersion: r.termsVersion, terms: r.terms, modes: r.modes } });
+    PA.stashPut(ctx, "join", token, { link: String(values.link ?? ""), code: values.code || undefined, preview: { name: r.name, termsVersion: r.termsVersion, terms: r.terms, modes: r.modes, base: r.base } });
     return { ok: ctx.t("netPreviewRead", { name: r.name, version: r.termsVersion }), redirect: `${PA.HERE}&join=${token}` };
   },
   /**
@@ -87,7 +87,7 @@ export const actions = {
     const r = await Pair.readPeerTerms(ctx, id(values));
     if (!r.ok) return why(ctx, r);
     const token = PA.newToken();
-    PA.stashPut(ctx, "terms", token, { pairing: id(values), preview: { name: r.name, termsVersion: r.termsVersion, terms: r.terms, modes: r.modes } });
+    PA.stashPut(ctx, "terms", token, { pairing: id(values), preview: { name: r.name, termsVersion: r.termsVersion, terms: r.terms, modes: r.modes, base: r.base } });
     return { ok: ctx.t("netPreviewRead", { name: r.name, version: r.termsVersion }), redirect: `${PA.HERE}&terms=${token}` };
   },
   /** Accept THE version that was shown (only from the page's form: its token); the quotes of that workshop are then asked again. */

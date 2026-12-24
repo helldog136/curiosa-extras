@@ -277,6 +277,7 @@ test("rights: each action asks for a right the module declares; managing keeps t
   assert.equal(def.adminActions.saveSeller.right, "setup"); assert.equal(def.adminActions.saveLegal.right, "setup", "the legal pages reuse the right to set up the shop");
   assert.equal(def.adminActions.savePayment.right, "setup", "choosing the payment method is part of the setup");
   for (const name of ["saveProduct", "saveStock", "saveVariant", "deleteVariant", "setPublished", "deleteProduct", "addExample", "saveShipping", "markPaid", "resendLink", "setState", "saveOrder", "pauseShop", "reopenShop"]) assert.equal(def.adminActions[name].right, "manage", name);
+  assert.equal(def.adminActions.feeRefresh.right, "setup", "the optional directory card is for the people who set the shop up");
   for (const name of ["refund", "eraseNow"]) assert.equal(def.adminActions[name].right, "setup", `${name}: money out and erasing customer data are for the Administration by default`);
   const setup = manifest.rights.find((r) => r.id === "setup");
   assert.deepEqual(setup.default, { admin: true, editor: false }); assert.equal(setup.sensitive, true);
@@ -287,8 +288,8 @@ test("rights: each action asks for a right the module declares; managing keeps t
   for (const name of Object.keys(def.adminActions)) assert.equal(may(editor, name), false, `Editorial role without the rights: ${name}`);
   for (const name of Object.keys(def.adminActions)) assert.equal(may(reader, name), false, `a custom role with only the right to open: ${name}`);
   const pairing = (name) => ["network.pair", "network.orders"].includes(def.adminActions[name].right);   // the shop network: its own sensitive rights (tests/shop-pairing.test.mjs, tests/shop-net-orders.test.mjs)
-  for (const name of Object.keys(def.adminActions)) assert.equal(may(manager, name), ![...SUPPLIER, "saveSeller", "savePayment", "saveLegal", "refund", "eraseNow"].includes(name) && !pairing(name), `a custom role with the single right « manage »: ${name}`);
-  for (const name of Object.keys(def.adminActions)) assert.equal(may(setter, name), ["saveSeller", "savePayment", "saveLegal", "refund", "eraseNow"].includes(name), `a custom role with the single right « set up »: ${name}`);
+  for (const name of Object.keys(def.adminActions)) assert.equal(may(manager, name), ![...SUPPLIER, "saveSeller", "savePayment", "saveLegal", "refund", "eraseNow", "feeRefresh", "feeInspect", "feeJoin", "feeAccept"].includes(name) && !pairing(name), `a custom role with the single right « manage »: ${name}`);
+  for (const name of Object.keys(def.adminActions)) assert.equal(may(setter, name), ["saveSeller", "savePayment", "saveLegal", "refund", "eraseNow", "feeRefresh", "feeInspect", "feeJoin", "feeAccept"].includes(name), `a custom role with the single right « set up »: ${name}`);
 });
 test("rights: the page shows each person only what they can use, and a refusal says who can help", async () => {
   const full = await blocksOf(mk());
