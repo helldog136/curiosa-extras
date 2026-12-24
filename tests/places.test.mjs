@@ -276,6 +276,8 @@ test(`upgrade from the real ${tagsUsed.join(" / ")} manifests: an older core see
     assert.ok(old, `${id} exists at ${BEFORE(id)}`);
     const { places, version, minCore: nowCore, ...rest } = now;
     if (id === "faq") rest.settings = rest.settings.map((f) => { if (!["votes", "fallback", "markup", "notify", "footerLink"].includes(f.key)) return f; const { rare, ...o } = f; return o; }); // 1.3.0 (T-048 C): five settings are folded under "More options" (rare)
+    if (id === "commissions") { rest.requires = rest.requires.filter((r) => r.service !== "testimonials.invite"); rest.settings = rest.settings.filter((x) => x.key !== "reviewAsk"); }   // 1.3.0: the optional review link in the delivery e-mail
+    if (id === "testimonials") delete rest.offers;   // 1.8.0: the read-only service `testimonials.invite`
     if (id === "planning") rest.settings = rest.settings.map((f) => { if (!["density", "showRelative", "showCovers"].includes(f.key)) return f; const { advanced, ...o } = f; return o; }); // 2.11.0 (T-048 C): three look settings are advanced
     if (id === "planning") { rest.requires = rest.requires.filter((r) => r.service !== "discord.api"); rest.settings = rest.settings.filter((s) => !s.key.startsWith("discord")); }   // 2.10.0: the optional Discord connector
     const { version: oldVersion, minCore: oldCore, ...oldRest } = old;
