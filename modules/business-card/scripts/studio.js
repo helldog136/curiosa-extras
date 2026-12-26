@@ -1,8 +1,6 @@
 /* Business cards: the studio. Classic browser script, no import/export. Needs pdf.js and render.js (loaded before it).
- * One screen: the preview (large, sticky), three pickers with thumbnails (layout, theme, fonts), three text fields, ONE main button (Download the card), Save as a quiet button,
- * and everything else folded under "More options". The interface is built from ONE description of data (START, MORE), exported for the tests
- * (globalThis.CardStudio, module.exports under Node). The key of the studio comes in the address fragment (#t=...&c=...): it is read once, removed from the address bar,
- * and kept in memory only. */
+ * One screen: the sticky preview, three pickers with thumbnails, three text fields, ONE main button, Save as a quiet one, the rest folded under "More options". The interface is built
+ * from ONE description of data (START, MORE), exported for the tests (globalThis.CardStudio). The key comes in the address fragment (#t=...&c=...): read once, taken off, kept in memory. */
 (function () {
   "use strict";
 
@@ -23,37 +21,15 @@
     { id: "logo", fields: [{ key: "logo.show", type: "bool" }, { key: "logo.size", type: "choice", options: SIZE }, { key: "logo.pos", type: "choice", options: POS }] },
     { id: "qr", fields: [{ key: "qr.on", type: "bool" }, { key: "qr.pos", type: "choice", options: POS }] },
     { id: "back", fields: [{ key: "back", type: "choice", options: ["plain", "gradient", "band"] }] },
-    { id: "print", fields: [{ key: "print.sides", type: "choice", options: ["front", "both"] }, { key: "print.bleed", type: "bool" }, { key: "print.format", type: "choice", options: ["pdf", "png"] }] }
+    { id: "print", fields: [{ key: "print.sides", type: "choice", options: ["front", "both"] }, { key: "print.bleed", type: "bool" }, { key: "print.format", type: "choice", options: ["pdf", "png"] }] },
+    { id: "view", fields: [{ key: "view.safe", type: "bool", ui: true }, { key: "view.bleed", type: "bool", ui: true }] } // aids on the preview only (ui: not a setting of the card, nothing is saved)
   ];
+  var BG_BUDGET = 1150000, PNG_MAX = 1400000; // bytes: what the background alone may weigh, and a whole card (the server refuses 1.5 MB)
 
   function getPath(o, path) { return path.split(".").reduce(function (a, k) { return a == null ? a : a[k]; }, o); }
   function setPath(o, path, v) { var p = path.split("."), last = p.pop(), t = p.reduce(function (a, k) { return a[k]; }, o); t[last] = v; }
 
-  // ───────── the PNG a canvas gives: only the chunks the server accepts ─────────
-  var KEEP = { IHDR: 1, pHYs: 1, IDAT: 1, IEND: 1 };
-  function onlyKnownChunks(png) {
-    var out = [png.subarray(0, 8)], pos = 8;
-    while (pos + 12 <= png.length) {
-      var len = ((png[pos] << 24) | (png[pos + 1] << 16) | (png[pos + 2] << 8) | png[pos + 3]) >>> 0;
-      var type = String.fromCharCode(png[pos + 4], png[pos + 5], png[pos + 6], png[pos + 7]);
-      if (KEEP[type]) out.push(png.subarray(pos, pos + 12 + len));
-      pos += 12 + len;
-    }
-    var n = out.reduce(function (a, p) { return a + p.length; }, 0), res = new Uint8Array(n), at = 0;
-    out.forEach(function (p) { res.set(p, at); at += p.length; });
-    return res;
-  }
-
-  /** The recipe of a card kept by version 1.0 knows nothing of themes: it is the "site" theme while it still wears the colours it was made with, else the theme it matches, else free colours. */
-  function themeOf(recipe, themes) {
-    if (recipe.theme) return recipe.theme;
-    var c = recipe.colors;
-    if (c.bg === "#ffffff" && c.fg === "#111111" && c.accent === "#e8a23b") return "site";
-    var hit = themes.filter(function (t) { return t.bg === c.bg && t.fg === c.fg && t.accent === c.accent; })[0];
-    return hit ? hit.id : "custom";
-  }
-
-  var api = { START: START, MORE: MORE, BUDGET: BUDGET, getPath: getPath, setPath: setPath, onlyKnownChunks: onlyKnownChunks, themeOf: themeOf };
+  var api = { START: START, MORE: MORE, BUDGET: BUDGET, getPath: getPath, setPath: setPath };
   globalThis.CardStudio = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (typeof document === "undefined" || !document.getElementById("card-studio")) return;
@@ -78,7 +54,7 @@
   try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* the key stays in memory anyway */ }
   if (!/^[0-9a-f]{32}$/.test(KEY) || !CARD) { stop("studio.m.noKey"); return; }
 
-  var state = { recipe: null, site: null, qr: null, logo: null, view: "front", busy: false, fontsReplaced: [], notes: {}, fresh: false };
+  var state = { recipe: null, site: null, qr: null, logo: null, view: "front", busy: false, fontsReplaced: [], notes: {}, fresh: false, bg: null, rasters: [], steps: {}, libFonts: [], ui: { view: { safe: false, bleed: false } } };
   var els = {}, syncs = [];
 
   function api2(path, init) {
@@ -100,7 +76,7 @@
   function skin() {
     var cs = getComputedStyle(document.documentElement), bs = getComputedStyle(document.body), vb = function (n, d) { var x = cs.getPropertyValue(n) || bs.getPropertyValue(n); return x ? color(x, d) : d; };
     var accent = vb("--v-accent", "#e8a23b");
-    return { bg: vb("--v-bg", "#ffffff"), surface: vb("--v-surface", "#f4f4f5"), fg: vb("--v-fg", "#111111"), muted: vb("--v-muted", "#666666"), accent: accent, accent2: vb("--v-accent2", accent) };
+    return { bg: vb("--v-bg", "#ffffff"), surface: vb("--v-surface", "#f4f4f5"), fg: vb("--v-fg", "#111111"), muted: vb("--v-muted", "#666666"), line: vb("--v-line", "#888888"), accent: accent, accent2: vb("--v-accent2", accent) };
   }
   function siteStacks() {
     var cs = getComputedStyle(document.body), text = (cs.getPropertyValue("--v-font") || cs.fontFamily || "sans-serif").trim();
@@ -125,15 +101,16 @@
     ["title", "text"].forEach(function (k) { var kind = recipe.fonts[k]; if (kind !== "system" && used.indexOf(kind) < 0) used.push(kind); });
     for (var i = 0; i < used.length; i++) {
       var stack = stacks[used[i]], fam = firstFamily(stack);
-      try { if (document.fonts && fam && !GENERIC.test(fam)) await Promise.all([document.fonts.load('400 40px "' + fam + '"'), document.fonts.load('700 40px "' + fam + '"')]); } catch (e) { /* judged just below */ }
+      try { if (document.fonts && fam && !GENERIC.test(fam)) { await globalThis.CardFonts.family(state.libFonts, fam); await Promise.all([document.fonts.load('400 40px "' + fam + '"'), document.fonts.load('700 40px "' + fam + '"')]); } } catch (e) { /* judged just below */ }
       if (!haveFamily(stack)) { replaced.push(fam); out[used[i]] = "system-ui, sans-serif"; }
     }
     state.fontsReplaced = replaced;
     return out;
   }
-  function loadImage(src) { return new Promise(function (ok) { var im = new Image(); im.onload = function () { ok(im); }; im.onerror = function () { ok(null); }; im.src = src; }); }
+  var loadImage = function (src) { return globalThis.CardBackground.load(src); };
   async function loadAssets() {
     var s = state.site;
+    if (state.bg && state.bg.layers.length) { var look = await globalThis.CardBackground.pictures(state.bg.layers); state.bg.info = look.info; state.bg.imgs = look.imgs; }
     state.logo = s.logo ? await loadImage(s.logo) : null;
     state.qr = null;
     if (s.qrSvg) {
@@ -145,22 +122,43 @@
 
   // ───────── drawing, PNG, PDF ─────────
   function envFor(side, fonts, extra) {
-    return Object.assign({ site: { name: state.site.name, address: state.site.address }, skin: skin(), fonts: fonts, side: side, measure: width,
+    return Object.assign({ site: { name: state.site.name, address: state.site.address }, skin: skin(), fonts: fonts, side: side, measure: width, bg: state.bg,
       logo: state.logo ? { w: state.logo.naturalWidth, h: state.logo.naturalHeight } : null, qr: state.qr ? { modules: state.qr.modules } : null }, extra || {});
   }
-  async function drawSide(recipe, side, canvas) {
-    var fonts = await ensureFonts(recipe), D = R.dims(recipe.print.bleed);
+  /** Draws one side. exact (a file): the palette step that keeps the background light is worked out first; the preview looks for it afterwards (fitSoon). */
+  async function drawSide(recipe, side, canvas, exact) {
+    var fonts = await ensureFonts(recipe), D = R.dims(recipe.print.bleed), BG = globalThis.CardBackground, env = envFor(side, fonts);
     canvas.width = D.w; canvas.height = D.h;
-    var L = R.layout(recipe, envFor(side, fonts));
-    R.paint(canvas.getContext("2d"), L, { logo: state.logo, qr: state.qr && state.qr.img });
+    var L = R.layout(recipe, env), site = L.ops.filter(function (o) { return o.k === "site"; })[0], images = { logo: state.logo, qr: state.qr && state.qr.img };
+    if (site) {
+      var rk = JSON.stringify([site.layers, site.skin]);
+      if (state.rastersFor !== rk) { state.rasters = await BG.rasters(site.layers, site.skin, state.bg.imgs); state.rastersFor = rk; }
+      images.rasters = state.rasters;
+      var id = BG.key(site), step = state.steps[id];
+      if (step === undefined && exact) step = state.steps[id] = await BG.fit(site, images.rasters, BG_BUDGET);
+      else if (step === undefined) fitSoon(id, site, images.rasters);
+      if (step) { env.bgStep = step; L = R.layout(recipe, env); }
+    }
+    R.paint(canvas.getContext("2d"), L, images);
     return L;
+  }
+  var fitting = {};
+  function fitSoon(id, site, rs) { // the preview shows the background as it is, then lighter if the file would be too heavy
+    if (fitting[id]) return;
+    fitting[id] = globalThis.CardBackground.fit(site, rs, BG_BUDGET).then(function (st) { state.steps[id] = st; delete fitting[id]; if (st) changed(); });
   }
   function blobOf(canvas) { return new Promise(function (ok, no) { canvas.toBlob(function (b) { b ? ok(b) : no(new Error("png")); }, "image/png"); }); }
   async function pngOf(recipe, side) {
-    var canvas = document.createElement("canvas");
-    await drawSide(recipe, side, canvas);
-    var bytes = new Uint8Array(await (await blobOf(canvas)).arrayBuffer());
-    return { png: globalThis.CardPdf.withPhys(onlyKnownChunks(bytes), 600), canvas: canvas };
+    var canvas = document.createElement("canvas"), BG = globalThis.CardBackground, bytes, L, site;
+    for (;;) { // a card over 1.4 MB would be refused by the server: the background goes one step lighter until it fits
+      L = await drawSide(recipe, side, canvas, true);
+      bytes = new Uint8Array(await (await blobOf(canvas)).arrayBuffer());
+      site = L.ops.filter(function (o) { return o.k === "site"; })[0];
+      if (bytes.length <= PNG_MAX || !site || !BG.more(site.step)) break;
+      state.steps[BG.key(site)] = BG.more(site.step);
+    }
+    if (site && site.step) changed();
+    return { png: globalThis.CardPdf.withPhys(globalThis.CardPdf.onlyKnownChunks(bytes), 600), canvas: canvas };
   }
   function fileName(ext, back) {
     var addr = String(state.site.address || "card").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "card";
@@ -212,7 +210,7 @@
     busy(false);
   }
 
-  // ───────── the preview, its notes and the thumbnails ─────────
+  // ───────── the preview and its notes ─────────
   var drawing = 0, timer = 0, thumbs = [];
   async function redraw() {
     var turn = ++drawing, r = state.recipe;
@@ -220,8 +218,9 @@
     els.sides.hidden = r.print.sides !== "both";
     var L = await drawSide(r, side, els.canvas);
     if (turn !== drawing) return;
-    state.notes = { contrast: L.notes.indexOf("contrast") >= 0, veil: L.notes.indexOf("busy") >= 0, small: L.notes.indexOf("qr-small") >= 0, cut: L.notes.indexOf("cut") >= 0, logo: !!r.logo.show && !state.logo, qr: !!r.qr.on && !state.qr };
-    renderNotes();
+    var has = function (n) { return L.notes.indexOf(n) >= 0; }, site = L.ops.filter(function (o) { return o.k === "site"; })[0];
+    state.notes = { contrast: has("contrast"), bg: Object.keys(BG_NOTES).filter(has).concat(site && site.step ? ["light"] : []), small: has("qr-small"), cut: has("cut"), cutPhrase: has("cut-phrase"), logo: !!r.logo.show && !state.logo, qr: !!r.qr.on && !state.qr };
+    renderNotes(); drawGuides();
     els.canvas.setAttribute("aria-label", t("studio.preview") + " (" + t("studio.side." + side) + ")");
     var fonts = await ensureFonts(r);
     thumbs.forEach(function (th) { // the thumbnails show the card with the current theme and fonts, drawn by the same engine
@@ -232,18 +231,27 @@
     });
     syncs.forEach(function (f) { f(); });
   }
+  // said under the switch of the background of the site
+  var BG_NOTES = { "bg-external": "studio.m.bgExternal", "bg-load": "studio.m.bgLoad", "bg-small": "studio.m.bgSmall", "bg-limit": "studio.m.bgLimit", busy: "studio.m.veil", light: "studio.m.bgLight" };
   function renderNotes() {
-    while (els.notes.firstChild) els.notes.removeChild(els.notes.firstChild);
+    [els.notes, els.bgNotes].forEach(function (ul) { while (ul.firstChild) ul.removeChild(ul.firstChild); });
     var add = function (s) { els.notes.appendChild(el("li", { text: s })); };
+    (state.notes.bg || []).forEach(function (n) { els.bgNotes.appendChild(el("li", { text: t(BG_NOTES[n]) })); });
+    els.cutNote.textContent = state.notes.cutPhrase ? t("studio.m.cutPhrase") : "";
     if (state.fontsReplaced.length) add(t("studio.m.fontReplaced", { fonts: state.fontsReplaced.join(", ") }));
     if (state.notes.contrast) add(t("studio.m.contrast"));
-    if (state.notes.veil) add(t("studio.m.veil"));
     if (state.notes.small) add(t("studio.m.qrSmall"));
     if (state.notes.cut) add(t("studio.m.cut"));
     if (state.notes.logo) add(t("studio.m.logoMissing"));
     if (state.notes.qr) add(t("studio.m.qrMissing"));
   }
   function changed() { clearTimeout(timer); timer = setTimeout(redraw, 60); }
+  /** The marks of the printer over the preview (a second canvas, never in the file). */
+  function drawGuides() {
+    var v = state.ui.view, D = R.dims(state.recipe.print.bleed), g = els.guides;
+    if (g.width !== D.w) { g.width = D.w; g.height = D.h; }
+    R.guides(g.getContext("2d"), D, { safe: v.safe, bleed: v.bleed && !!D.bleed });
+  }
 
   // ───────── the interface ─────────
   var uid = 0;
@@ -299,11 +307,15 @@
       input.addEventListener("input", function () { setPath(state.recipe, key, input.value); changed(); });
       wrapEl.appendChild(el("label", { for: id, text: t("studio.f." + key) }));
       wrapEl.appendChild(input);
+      if (key === "phrase") { // said right under the field, above its example: the card shows less than was typed
+        els.cutNote = el("span", { class: "cs-example cs-cutnote", id: id + "-cut", role: "status", "aria-live": "polite" });
+        input.setAttribute("aria-describedby", id + "-cut"); wrapEl.appendChild(els.cutNote);
+      }
       wrapEl.appendChild(el("span", { class: "cs-example", text: t("studio.example", { value: t("studio.f." + key + "Example") }) }));
     } else if (f.type === "bool") {
-      var cb = el("input", { type: "checkbox", id: id });
-      cb.addEventListener("change", function () { setPath(state.recipe, key, cb.checked); changed(); });
-      syncs.push(function () { cb.checked = !!getPath(state.recipe, key); }); cb.checked = !!getPath(state.recipe, key);
+      var cb = el("input", { type: "checkbox", id: id, role: f.ui ? "switch" : false }), where = f.ui ? state.ui : state.recipe; // ui: an aid of the preview, not a setting of the card
+      cb.addEventListener("change", function () { setPath(where, key, cb.checked); if (f.ui) drawGuides(); else changed(); });
+      syncs.push(function () { cb.checked = !!getPath(where, key); if (key === "view.bleed") wrapEl.hidden = !state.recipe.print.bleed; }); cb.checked = !!getPath(where, key);
       wrapEl.appendChild(el("label", { class: "cs-check", for: id }, [cb, el("span", { text: t("studio.f." + key) })]));
     } else if (f.type === "choice") {
       var set = el("fieldset", { class: "cs-seg" }, [el("legend", { class: alone ? "cs-vh" : "", text: t("studio.f." + key) })]), radios = []; // alone: the title of the section says it already
@@ -336,7 +348,7 @@
   function siteBackdrop() { // "Background of the page": on a site with a second colour; the site theme only
     var id = "cs-f" + (++uid), cb = el("input", { type: "checkbox", id: id, role: "switch" });
     cb.addEventListener("change", function () { state.recipe.back = cb.checked ? "site" : "plain"; changed(); });
-    var box = el("div", { class: "cs-field", "data-for": "site" }, [el("label", { class: "cs-check", for: id, title: t("studio.f.back.siteHelp") }, [cb, el("span", { text: t("studio.f.back.site") })])]);
+    var box = el("div", { class: "cs-field", "data-for": "site" }, [el("label", { class: "cs-check", for: id, title: t("studio.f.back.siteHelp") }, [cb, el("span", { text: t("studio.f.back.site") })]), els.bgNotes]);
     syncs.push(function () { box.hidden = state.recipe.theme !== "site"; cb.checked = state.recipe.back === "site"; });
     return box;
   }
@@ -347,7 +359,9 @@
     els.download.addEventListener("click", onDownload); els.save.addEventListener("click", onSave);
     els.status = el("p", { class: "cs-status", role: "status", "aria-live": "polite" });
     els.notes = el("ul", { class: "cs-notes" });
+    els.bgNotes = el("ul", { class: "cs-notes" });
     els.canvas = el("canvas", { class: "cs-canvas", role: "img" });
+    els.guides = el("canvas", { class: "cs-guides", "aria-hidden": "true" });
     els.sides = el("div", { class: "cs-sides", hidden: true });
     ["front", "back"].forEach(function (s, i) {
       var radio = el("input", { type: "radio", name: "cs-side", value: s }); radio.checked = i === 0;
@@ -365,7 +379,7 @@
       more, els.status,
       el("div", { class: "cs-bar" }, [el("div", { class: "cs-actions" }, [els.download, els.save])])
     ]);
-    root.appendChild(el("div", { class: "cs-main" }, [el("div", { class: "cs-view" }, [els.canvas, els.sides, els.notes]), panel]));
+    root.appendChild(el("div", { class: "cs-main" }, [el("div", { class: "cs-view" }, [el("div", { class: "cs-frame" }, [els.canvas, els.guides]), els.sides, els.notes]), panel]));
     // a keyboard that takes the screen (a phone): the preview shrinks to leave room
     var kb = function (on) { root.classList.toggle("cs-kb", on); };
     panel.addEventListener("focusin", function (e) { if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName) && e.target.type === "text") kb(true); });
@@ -387,11 +401,14 @@
     var body = await res.json().catch(function () { return null; });
     if (!res.ok || !body || !body.ok) { stop(res.status === 429 ? "studio.m.slow" : "studio.m.expired"); return; }
     state.recipe = R.normalize(body.recipe); state.site = Object.assign({}, body.site, { qrSvg: body.qrSvg });
+    state.bg = body.background && body.background.layers.length ? { layers: body.background.layers, info: [], imgs: [] } : null; // absent on an older core, empty on a site with no background
+    state.libFonts = Array.isArray(body.fonts) ? body.fonts : [];
+    Object.keys(R.PAIRS).forEach(function (k) { globalThis.CardFonts.family(state.libFonts, firstFamily(R.PAIRS[k].heading), true); }); // the thumbnails of the pairings show their own font
     var r = state.recipe;
-    r.theme = themeOf(r, R.THEMES);
+    r.theme = R.themeOf(r);
     if (r.theme === "site") setTheme("site"); // the card follows the colours of the site, today's
     var sk = skin();
-    if (body.fresh && r.theme === "site" && sk.accent2 !== sk.accent && R.veil(sk.bg, [sk.fg, sk.accent])) r.back = "site"; // a new card on a site with two colours starts with its look
+    if (body.fresh && r.theme === "site" && (sk.accent2 !== sk.accent || state.bg) && R.veil(sk.bg, [sk.fg, sk.accent])) r.back = "site"; // a new card on a site with two colours starts with its look
     if (r.back === "site" && r.theme !== "site") r.back = "plain";
     if (!r.phrase) r.phrase = String(body.site.tagline || "").slice(0, 80);
     await loadAssets();

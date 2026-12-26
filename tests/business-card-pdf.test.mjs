@@ -309,11 +309,11 @@ for (const [label, lib] of loaders) {
 
 // ------------------------------------------------------------------ the script itself
 
-test("loading the script in a bare context defines CardPdf and leaves no module", () => {
+test("loading the script in a bare context defines CardPdf (and the background engine and the font loader of the same file) and leaves no module", () => {
   const ctx = {};
   vm.runInNewContext(source, ctx);
-  assert.deepEqual(Object.keys(ctx), ["CardPdf"]);
-  assert.deepEqual(Object.keys(ctx.CardPdf).sort(), ["build", "canMakePdf", "contrastRatio", "pdfFromPngs", "px", "pxPerMm", "readableOn", "withPhys"]);
+  assert.deepEqual(Object.keys(ctx), ["CardPdf", "CardBackground", "CardFonts"]);
+  assert.deepEqual(Object.keys(ctx.CardPdf).sort(), ["build", "canMakePdf", "contrastRatio", "onlyKnownChunks", "pdfFromPngs", "px", "pxPerMm", "readableOn", "withPhys"]);
 });
 
 test("script is classic: no import/export, parses as a script, under the size budget", () => {
@@ -321,8 +321,10 @@ test("script is classic: no import/export, parses as a script, under the size bu
   assert.ok(!/^\s*(import|export)\s/m.test(source), "no import/export statements");
   assert.ok(!/\bimport\s*\(/.test(source), "no dynamic import");
   assert.doesNotThrow(() => new vm.Script(source));
-  assert.ok(size < 12 * 1024, `pdf.js is ${size} bytes, budget is 12288`);
-  assert.ok(size < 32 * 1024);
+  // the PDF library itself stays under 12 KB; the file also holds the engine of the background of the site (a page may load 3 scripts of 32 KB at most), below it
+  const pdfPart = Buffer.byteLength(source.slice(0, source.indexOf("/* ───────────── the background of the site")));
+  assert.ok(pdfPart > 1000 && pdfPart < 12 * 1024, `the PDF part of pdf.js is ${pdfPart} bytes, budget is 12288`);
+  assert.ok(size < 32 * 1024, `pdf.js is ${size} bytes: the core ignores a script over 32 KB`);
 });
 
 // ------------------------------------------------------------------ external readers

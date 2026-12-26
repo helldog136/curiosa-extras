@@ -14,6 +14,7 @@ const { LIMITS, parseRecipe, recipeOf } = await import(`./schema.mjs${v}`);
 const { validatePng } = await import(`./png.mjs${v}`);
 const { findToken, getCard, saveRecipe, saveDraftImage, useToken } = await import(`./data.mjs${v}`);
 const { personExists } = await import(`./access.mjs${v}`);
+const { readBackground, readFonts } = await import(`./background.mjs${v}`);
 
 const NO_STORE = Object.freeze({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
 const DENIED = JSON.stringify({ ok: false, error: "denied" });
@@ -80,10 +81,11 @@ export function studioRoutes() {
       const site = await ctx.api.site(ctx.locale);
       const siteUrl = String(ctx.api.siteUrl ?? "").replace(/\/+$/, "");
       const qrSvg = siteUrl ? await ctx.api.qr(siteUrl) : "";
+      const background = readBackground(ctx), fonts = readFonts(ctx); // both absent on a core that does not give them: the card then keeps its plain colours and the system fonts
       return reply(200, {
         ok: true, recipe: recipeOf(g.card), card: { id: g.card.slug }, fresh: g.card.createdAt === g.card.updatedAt, // fresh: never saved yet
         site: { name: site?.name ?? "", address: siteUrl.replace(/^https?:\/\//, ""), tagline: site?.tagline ?? "", logo: typeof site?.logo === "string" && /^\/(?!\/)/.test(site.logo) ? site.logo : null },
-        qrSvg
+        qrSvg, ...(background ? { background } : {}), ...(fonts ? { fonts } : {})
       });
     },
 

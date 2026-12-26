@@ -2,9 +2,9 @@
  * layout() is pure: it turns a recipe and what the page knows (colours, fonts, text measures, logo and QR sizes) into a list of drawing orders in pixels;
  * paint() runs those orders on a 2D canvas context. Nothing here reads the page: studio.js gathers the page's look and hands it over.
  * 600 dpi: 2150 x 1441 px with a 3 mm bleed (91 x 61 mm), 2008 x 1299 px without (85 x 55 mm). Safe zone: 5 mm inside the trimmed card (the margin used is 6 mm).
- * Rules of the printer (checked by tests/business-card-render.test.mjs): text 7 pt at least, 8 pt and weight 500 for a light text on a dark zone (relative luminance < 0.18,
- * decided on the ZONE of the text, not on the theme), 9 pt for Cormorant; text 4.5:1, accent that carries text 4.5:1; QR tile of 20 mm, code 15 mm at least up to 33 modules,
- * module of a whole number of pixels, the background never touches a module. */
+ * Rules of the printer (tests/business-card-render.test.mjs): text 7 pt at least, 8 pt and weight 500 for a light text on a dark ZONE (luminance < 0.18), 9 pt for Cormorant; text and
+ * accent that carries text 4.5:1; QR tile of 20 mm, code 15 mm at least up to 33 modules, a module is a whole number of pixels, the background never touches a module.
+ * "My site": the background of the site (see pdf.js) is drawn under a veil that keeps the text and the accent readable on the worst pixel under it. */
 (function () {
   "use strict";
 
@@ -14,8 +14,11 @@
   var SCALE = { s: 0.88, m: 1, l: 1.14 };
   var TILE = 20, QUIET = 4, CODE_MIN = 15, MIN_MODULE_MM = 0.41; // QR: tile of 20 mm, code of 15 mm, a module of 0.41 mm is the smallest a phone reads
   var M = 6, GAP = 1, GAP_QR = 1.5, GAP_LOGO = 2, W = 85, H = 55, BAND_MM = 26; // GAP_QR, GAP_LOGO: the room (mm) between a text and the QR tile, and the logo, beside it
+  var LINES = 3; // lines of the sentence at most, on every layout (a longer one is cut with "…" and said)
   var DARK = 0.18, VEIL_MIN = 4.8, VEIL_FROM = 55, VEIL_TO = 92; // 4.8 = 4.5 plus a margin
   var CORNERS = ["tl", "tr", "bl", "br"];
+  /** The engine of the background of the site (second part of pdf.js); absent where it is not loaded: the card then keeps the look of version 1.1. */
+  function backdrop() { return globalThis.CardBackground || (typeof require === "function" ? require("./pdf.js").background : null); }
 
   /** The 8 ready-made themes (background, text, one accent; every pair is checked by the tests) and the 3 font pairings (families of the library of the core). */
   var THEMES = [
@@ -71,6 +74,12 @@
     return list.filter(function (c) { c = String(c).toLowerCase(); if (!/^#[0-9a-f]{6}$/.test(c) || seen[c]) return false; seen[c] = 1; return true; }).slice(0, 10).map(function (c) { return c.toLowerCase(); });
   }
 
+  /** The theme of a card of version 1.0 (it knows none): "site" while it wears the colours it was made with, else the ready-made theme it matches, else "custom". */
+  function themeOf(recipe) {
+    if (recipe.theme) return recipe.theme;
+    var c = recipe.colors, hit = THEMES.filter(function (t) { return t.bg === c.bg && t.fg === c.fg && t.accent === c.accent; })[0];
+    return c.bg === "#ffffff" && c.fg === "#111111" && c.accent === "#e8a23b" ? "site" : hit ? hit.id : "custom";
+  }
   /** A recipe kept by version 1.0 lacks the keys of 1.1: the same blanks are filled everywhere (here and in the studio). */
   function normalize(r) {
     var o = JSON.parse(JSON.stringify(r));
@@ -111,7 +120,7 @@
     }
     if (cur) lines.push(cur);
     var cut = lines.length > maxLines;
-    if (cut) { lines = lines.slice(0, maxLines); lines[maxLines - 1] = lines[maxLines - 1] + "…"; }
+    if (cut) { lines = lines.slice(0, maxLines); lines[maxLines - 1] = lines[maxLines - 1].replace(/[\s.,;:!?]+$/, "") + "…"; }
     return { lines: lines, cut: cut };
   }
 
@@ -157,13 +166,20 @@
     }
 
     // ── the ground and the colour of the text
-    var zones, ground = [];
+    var zones, ground = [], flat = function (fill) { return { k: "rect", x: 0, y: 0, w: D.w, h: D.h, fill: fill }; };
     if (r.back === "site") {
-      var vl = env.thumb ? null : veil(c.bg, [c.fg, c.accent]);
-      if (vl) {
+      var vl = env.thumb ? null : veil(c.bg, [c.fg, c.accent]), BG = backdrop(), bg = !env.thumb && BG && env.bg && env.bg.layers && env.bg.layers.length ? env.bg : null, jd = bg && BG.judge(bg.layers, bg.info);
+      if (jd && jd.mode === "plain") { notes.push(jd.note); zones = [c.bg]; ground.push(flat(c.bg)); } // a picture that cannot be drawn: the plain colour, said
+      else if (jd && vl) {
+        // the background of the site under the veil; the worst pixel under the veil is a white one or a black one (both are checked by veil())
+        zones = ["#ffffff", "#000000"].map(function (e) { return mix(e, c.bg, vl.alpha / 100); });
+        var tokens = {}; ["bg", "fg", "accent", "accent2", "surface", "muted", "line"].forEach(function (k) { tokens[k] = env.skin && env.skin[k] || (k === "accent2" ? c.accent : c[k] || "#808080"); });
+        ground.push({ k: "site", x: 0, y: 0, w: D.w, h: D.h, off: mm(3) - B, base: c.bg, layers: bg.layers, skin: tokens, veil: { color: c.bg, alpha: vl.alpha }, step: env.bgStep || 0, zones: zones });
+        jd.notes.forEach(function (n) { notes.push(n); });
+      } else if (vl && !jd) {
         var a = vl.alpha / 100, from = mix(c.accent, c.bg, a), to = mix(env.skin && env.skin.accent2 || c.accent, c.bg, a);
-        zones = [from, to]; ground.push(from === to ? { k: "rect", x: 0, y: 0, w: D.w, h: D.h, fill: from } : { k: "grad", x: 0, y: 0, w: D.w, h: D.h, from: from, to: to });
-      } else { if (!env.thumb) notes.push("busy"); zones = [c.bg]; ground.push({ k: "rect", x: 0, y: 0, w: D.w, h: D.h, fill: c.bg }); }
+        zones = [from, to]; ground.push(from === to ? flat(from) : { k: "grad", x: 0, y: 0, w: D.w, h: D.h, from: from, to: to });
+      } else { if (!env.thumb) notes.push("busy"); zones = [c.bg]; ground.push(flat(c.bg)); }
     } else if (r.back === "gradient") {
       zones = [c.bg, mix(c.bg, c.accent, 0.32)]; ground.push(env.thumb ? { k: "rect", x: 0, y: 0, w: D.w, h: D.h, fill: c.bg } : { k: "grad", x: 0, y: 0, w: D.w, h: D.h, from: zones[0], to: zones[1] });
     } else { zones = [c.bg]; ground.push({ k: "rect", x: 0, y: 0, w: D.w, h: D.h, fill: c.bg }); }
@@ -236,23 +252,24 @@
       var pad = function (v) { return Math.round(mm(v) * Math.min(1, fit + 0.2)); };
       if (r.template === "poster") {
         var soft = mix(ink, zones[0], 0.25);
-        out.push({ runs: [{ text: nm, weight: 700, color: ink }, { text: role && !roleBelow ? " · " + role : "", weight: wt(400, titleDark), color: soft }], caps: true, ls: 0.06, size: sz(7, textFont, titleDark), font: textFont, gap: pad(sub ? 1 : 3) });
-        if (sub) out.push({ text: sub, size: sz(7, textFont, titleDark), font: textFont, weight: wt(400, titleDark), color: ink, gap: pad(3), lines: 1 });
-        if (phrase) out.push({ text: phrase, size: sz(19, titleFont, false, fit, 10), font: titleFont, weight: 700, color: aText, lh: 1.1, lines: Math.min(3, lines + 1), gap: roleBelow ? pad(2) : 0, shrink: true, min: wideLogo && logoTop ? Math.max(mm(15), logoArea.y1) : mm(15) });
-        if (roleBelow && role) out.push({ text: role, size: sz(7, textFont, titleDark), font: textFont, weight: wt(400, titleDark), color: soft, caps: true, ls: 0.06, lh: 1.25, lines: 1, gap: 0 });
+        if (!zones.every(function (z) { return ratio(z, soft) >= 4.5; })) soft = ink; // a softer ink only where it still reads on every zone
+        out.push({ id: "name", runs: [{ text: nm, weight: 700, color: ink }, { text: role && !roleBelow ? " · " + role : "", weight: wt(400, titleDark), color: soft }], caps: true, ls: 0.06, size: sz(7, textFont, titleDark), font: textFont, gap: pad(sub ? 1 : 3) });
+        if (sub) out.push({ id: "sub", text: sub, size: sz(7, textFont, titleDark), font: textFont, weight: wt(400, titleDark), color: ink, gap: pad(3), lines: 1 });
+        if (phrase) out.push({ id: "phrase", text: phrase, size: sz(19, titleFont, false, fit, 10), font: titleFont, weight: 700, color: aText, lh: 1.1, lines: Math.min(LINES, lines + 1), gap: roleBelow ? pad(2) : 0, shrink: true, min: wideLogo && logoTop ? Math.max(mm(15), logoArea.y1) : mm(15) });
+        if (roleBelow && role) out.push({ id: "role", text: role, size: sz(7, textFont, titleDark), font: textFont, weight: wt(400, titleDark), color: soft, caps: true, ls: 0.06, lh: 1.25, lines: 1, gap: 0 });
         return out;
       }
       var accentRole = centered, ruleC = centered ? mix(zones[0], ink, 0.35) : aText;
-      if (nm) out.push({ text: nm, size: sz(15, titleFont, false, fit, 10), font: titleFont, weight: 700, color: ink, lh: 1.08, lines: 1, gap: pad(r.template === "classic" ? 2.4 : 1.6), shrink: true });
+      if (nm) out.push({ id: "name", text: nm, size: sz(15, titleFont, false, fit, 10), font: titleFont, weight: 700, color: ink, lh: 1.08, lines: 1, gap: pad(r.template === "classic" ? 2.4 : 1.6), shrink: true });
       if (r.template === "classic") out.push({ rule: true, w: mm(8), h: Math.max(5, Math.round(0.45 * MM / 4)), color: aText, gap: pad(2.4) });
-      if (role) out.push({ text: role, size: sz(7, tcol, titleDark), font: tcol, weight: 700, color: accentRole ? aText : ink, caps: true, ls: centered ? 0.14 : 0.06, lh: 1.25, lines: 1, gap: pad(centered ? 3 : 2) });
-      if (sub) out.push({ text: sub, size: sz(7, tcol, titleDark), font: tcol, weight: wt(400, titleDark), color: ink, lh: 1.3, lines: 1, gap: pad(2) });
+      if (role) out.push({ id: "role", text: role, size: sz(7, tcol, titleDark), font: tcol, weight: 700, color: accentRole ? aText : ink, caps: true, ls: centered ? 0.14 : 0.06, lh: 1.25, lines: 1, gap: pad(centered ? 3 : 2) });
+      if (sub) out.push({ id: "sub", text: sub, size: sz(7, tcol, titleDark), font: tcol, weight: wt(400, titleDark), color: ink, lh: 1.3, lines: 1, gap: pad(2) });
       if (centered) out.push({ rule: true, w: mm(10), h: Math.max(4, Math.round(0.3 * MM / 4)), color: ruleC, gap: pad(3), center: true });
-      if (phrase) out.push({ text: phrase, size: sz(7.5, tcol, titleDark), font: tcol, weight: wt(400, titleDark), color: ink, lh: 1.35, lines: lines, grow: true, gap: 0, maxW: mm(centered ? 31 : band ? 60 : 44) });
+      if (phrase) out.push({ id: "phrase", text: phrase, size: sz(7.5, tcol, titleDark), font: tcol, weight: wt(400, titleDark), color: ink, lh: 1.35, lines: lines, grow: true, gap: 0, maxW: mm(centered ? 31 : band ? 60 : 44) });
       return out;
     }
     function flow(list, col, align, last) {
-      var y = topY, out = [], cutText = false, anyCut = false, lostRole = false;
+      var y = topY, out = [], cutText = false, anyCut = false, lostRole = false, cuts = {};
       list.forEach(function (b) {
         if (b.rule) { var rw = b.w, rx = b.center ? axisX - Math.round(rw / 2) : col.l; out.push({ rect: true, x: rx, y: y, w: rw, h: b.h, color: b.color }); y += b.h + b.gap; return; }
         var lh = Math.round(b.size * (b.lh || 1.22)), start = y;
@@ -262,7 +279,7 @@
           var cl = clear(y, lh, col, "left"); y = cl.y;
           var w1 = meas(b.font, b.size, up(b.runs[0].text), 700, b.ls), w2 = b.runs[1].weight;
           var first = up(b.runs[0].text), second = up(b.runs[1].text);
-          while (first.length > 1 && w1 + meas(b.font, b.size, second, w2, b.ls) > cl.s.w) { if (second) { second = ""; lostRole = true; } else { first = first.slice(0, -2) + "…"; anyCut = true; } w1 = meas(b.font, b.size, first, 700, b.ls); }
+          while (first.length > 1 && w1 + meas(b.font, b.size, second, w2, b.ls) > cl.s.w) { if (second) { second = ""; lostRole = true; } else { first = first.slice(0, -2) + "…"; anyCut = true; cuts.name = true; } w1 = meas(b.font, b.size, first, 700, b.ls); }
           out.push({ x: cl.s.l, y: y, text: first, size: b.size, font: b.font, weight: 700, color: b.runs[0].color, ls: b.ls });
           if (second) out.push({ x: cl.s.l + w1, y: y, text: second, size: b.size, font: b.font, weight: w2, color: b.runs[1].color, ls: b.ls });
           y += lh + b.gap; if (!text) y = start; return;
@@ -275,27 +292,27 @@
           if (ok || !b.shrink || size <= Math.round(Math.max(floorPt(b.font, false), 10) * PT)) break;
           size = Math.round(size * 0.94); lh = Math.round(size * (b.lh || 1.22)); k++;
         }
-        cutText = cutText || (res.cut && !!b.grow); anyCut = anyCut || res.cut;
+        cutText = cutText || (res.cut && !!b.grow); anyCut = anyCut || res.cut; if (res.cut) cuts[b.id] = true;
         res.lines.forEach(function (ln, idx) {
           var cl = clear(y, lh, col, align); y = cl.y;
-          while (ln.length > 1 && meas(b.font, size, ln, b.weight, b.ls) > Math.min(cl.s.w, b.maxW || 1e9)) { ln = ln.replace(/…$/, "").slice(0, -1).replace(/\s+$/, "") + "…"; anyCut = true; }
+          while (ln.length > 1 && meas(b.font, size, ln, b.weight, b.ls) > Math.min(cl.s.w, b.maxW || 1e9)) { ln = ln.replace(/…$/, "").slice(0, -1).replace(/\s+$/, "") + "…"; anyCut = true; cuts[b.id] = true; }
           out.push({ x: align === "center" ? axisX : cl.s.l, y: y, text: ln, size: size, font: b.font, weight: b.weight, color: b.color, ls: b.ls, align: align === "center" ? "center" : "left" });
           y += lh;
         });
         y += b.gap;
       });
-      return { items: out, cut: anyCut, lostRole: lostRole, bad: y - (list.length ? list[list.length - 1].gap || 0 : 0) > limit || (cutText && !last) };
+      return { items: out, cut: anyCut, cuts: cuts, lostRole: lostRole, bad: y - (list.length ? list[list.length - 1].gap || 0 : 0) > limit || (cutText && !last) };
     }
     var align = centered ? "center" : "left", plan = null, col = { l: full.l, r: full.r }, addrCut = false;
     if (!centered) obs.forEach(function (o) { if (o.x0 + o.x1 < 2 * axisX && o.y1 > topY && o.y0 < limit) col.l = Math.max(col.l, o.x1); }); // something on the left of the text: the whole text starts after it
-    var tries = [[2, 1], [3, 1], [1, 1]]; // lines of the sentence, with the subtitle; shrink the name before giving up a line; last: one line, no subtitle, cut with "…"
+    var tries = [[LINES - 1, 1], [LINES, 1], [1, 1]]; // lines of the sentence, with the subtitle; shrink the name before giving up a line; last: one line, no subtitle, cut with "…"
     function search(roleBelow) {
       var p = null;
       outer: for (var fit = 1; fit >= 0.6; fit -= 0.1) for (var t = 0; t < tries.length; t++) {
         p = flow(blocks(fit, tries[t][0], tries[t][1], roleBelow), col, align);
         if (!p.bad) break outer;
       }
-      for (var q = 3; p.bad && q >= 1; q--) p = flow(blocks(0.6, q, 0, roleBelow), col, align, true); // nothing fits whole: the sentence is cut with "…", on as many lines as there is room for
+      for (var q = LINES; p.bad && q >= 1; q--) p = flow(blocks(0.6, q, 0, roleBelow), col, align, true); // nothing fits whole: the sentence is cut with "…", on as many lines as there is room for
       return p;
     }
     plan = search(false);
@@ -315,7 +332,9 @@
       while (txt2.length > 2 && meas(textFont, size, txt2, 700) > s2.w) { txt2 = txt2.slice(0, -2) + "…"; addrCut = true; }
       ops.push({ k: "text", x: tx(s2.l), y: tx(bottomY - Math.round(size * 1.22)), s: size, font: textFont, weight: 700, fill: adColor, align: "left", base: "top", ls: 0, text: txt2 });
     }
-    if (plan.cut || addrCut) notes.push("cut");
+    // "cut-phrase": the sentence was shortened (said under its field); "cut": another text was (name, role, subtitle, address)
+    if (plan.cuts.phrase) notes.push("cut-phrase");
+    if (addrCut || plan.cuts.name || plan.cuts.role || plan.cuts.sub) notes.push("cut");
     return { w: D.w, h: D.h, bleed: B, ops: ops, notes: notes, fits: !over };
   }
 
@@ -341,12 +360,13 @@
     k.globalCompositeOperation = "source-in"; k.fillStyle = o.tint; k.fillRect(0, 0, o.w, o.h);
     return cv;
   }
-  /** Runs the orders on a 2D context. images: { logo, qr } (drawable pictures). */
+  /** Runs the orders on a 2D context. images: { logo, qr, rasters } (drawable pictures, and the pictures the background of the site needs). */
   function paint(g, L, images) {
     g.save();
     L.ops.forEach(function (o) {
       if (o.k === "rect") { g.fillStyle = o.fill; g.fillRect(o.x, o.y, o.w, o.h); }
       else if (o.k === "grad") gradient(g, o);
+      else if (o.k === "site") g.putImageData(backdrop().image(o, images && images.rasters), o.x, o.y); // computed once for a stack, kept by background.js
       else if (o.k === "pill") { g.fillStyle = o.fill; roundRect(g, o.x, o.y, o.w, o.h, o.r); g.fill(); }
       else if (o.k === "img") { var im = images && images[o.which]; if (im) { g.imageSmoothingEnabled = o.which !== "qr"; g.imageSmoothingQuality = "high"; g.drawImage(o.tint ? tinted(im, o) : im, o.x, o.y, o.w, o.h); } }
       else if (o.k === "text") { g.font = o.weight + " " + o.s + "px " + o.font; g.fillStyle = o.fill; g.textAlign = o.align; g.textBaseline = o.base; if ("letterSpacing" in g) g.letterSpacing = (o.ls || 0) + "px"; g.fillText(o.text, o.x, o.y); }
@@ -354,8 +374,19 @@
     if ("letterSpacing" in g) g.letterSpacing = "0px";
     g.restore();
   }
+  /** The marks of the printer over the PREVIEW (never in the file): the bleed (3 mm outside the cut, tinted), the cut and the safe zone (5 mm inside, dashed). g: a 2D context the size of the card. */
+  function guides(g, D, show) {
+    var b = D.bleed, cut = { x: b, y: b, w: mm(85), h: mm(55) }, safe = { x: b + mm(5), y: b + mm(5), w: mm(75), h: mm(45) }, line = function (r, color, dash) {
+      g.setLineDash(dash || []); g.lineWidth = 7; g.strokeStyle = "#ffffff"; g.strokeRect(r.x, r.y, r.w, r.h); g.lineWidth = 3; g.strokeStyle = color; g.strokeRect(r.x, r.y, r.w, r.h);
+    };
+    g.save(); g.clearRect(0, 0, D.w, D.h);
+    if (show.bleed && b) { g.fillStyle = "rgba(214,0,110,0.3)"; g.beginPath(); g.rect(0, 0, D.w, D.h); g.rect(cut.x, cut.y, cut.w, cut.h); g.fill("evenodd"); }
+    if (show.bleed || show.safe) line(b ? cut : { x: 2, y: 2, w: D.w - 4, h: D.h - 4 }, "#d6006e");
+    if (show.safe) line(safe, "#0a6cff", [24, 14]);
+    g.restore();
+  }
 
-  var api = { DPI: DPI, mm: mm, dims: dims, layout: layout, paint: paint, palette: palette, readable: readable, ratio: ratio, lum: lum, mix: mix, veil: veil, qrGeom: qrGeom, qrColors: qrColors, normalize: normalize,
+  var api = { DPI: DPI, mm: mm, dims: dims, layout: layout, paint: paint, palette: palette, readable: readable, guides: guides, ratio: ratio, lum: lum, mix: mix, veil: veil, qrGeom: qrGeom, qrColors: qrColors, normalize: normalize, themeOf: themeOf,
     THEMES: THEMES, PAIRS: PAIRS, TPL: TPL, QR_MM: TILE, QUIET: QUIET, CORNERS: CORNERS, DARK: DARK };
   globalThis.CardRender = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
