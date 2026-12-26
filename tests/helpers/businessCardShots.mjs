@@ -59,5 +59,17 @@ test("captures", { timeout: 300000 }, async () => {
     }
   }
   await s.done();
+  // "My site" with the page background, on a site where a veil works (neon), a bright one (vivid) and the trap (no veil can work: the plain colour, said)
+  for (const site of ["neon", "vivid", "trap"]) {
+    const t = await open(B, { lang: "fr", theme: site, viewport: { width: 1280, height: 900 } });
+    for (const [tid, label] of [["classic", "Classique"], ["centered", "Centré"], ["band", "Bandeau"], ["poster", "Affiche"]]) {
+      await t.page.click(`.cs-pick-template [role="radio"][aria-label="${label}"]`);
+      await t.page.locator('[data-for="site"] input').setChecked(true);
+      await t.page.waitForTimeout(250);
+      await (await t.page.$("canvas.cs-canvas")).screenshot({ path: path.join(OUT, `site-${site}-${tid}.png`) });
+    }
+    await t.page.screenshot({ path: path.join(OUT, `site-${site}-screen.png`) });
+    await t.done();
+  }
   await closeBrowser();
 });
