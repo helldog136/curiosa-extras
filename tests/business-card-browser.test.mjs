@@ -59,7 +59,7 @@ test("studio: the key leaves the address, the preview is drawn, three texts, thu
     assert.equal(await s.page.$$eval("#card-studio .cs-btn-main", (l) => l.length), 1, "ONE main button");
     assert.equal(await s.page.inputValue(await s.page.getAttribute('label:text-is("Sentence on the card")', "for").then((f) => `#${f}`)), "Des histoires pour les nuits calmes");
     assert.equal(await s.page.$eval("details.cs-more", (d) => d.open), false);
-    assert.equal(await s.page.$eval("details.cs-more > summary", (d) => d.textContent), "More optionsColours, logo, QR code, printing", "\"More options\" says what it holds");
+    assert.equal(await s.page.$eval("details.cs-more > summary", (d) => d.textContent), "More optionsColours, logo, QR code, printing, preview", "\"More options\" says what it holds");
     assert.deepEqual(await radios(s.page, "theme"), [["My site", "true", 0], ...["Ivory", "Ink", "Sage", "Ocean", "Plum", "Pure white", "Graphite", "Powder rose"].map((n) => [n, "false", -1])]);
     assert.deepEqual(s.errors, []);
   } finally { await s.done(); }

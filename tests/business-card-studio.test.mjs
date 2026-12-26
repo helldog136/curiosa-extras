@@ -27,14 +27,16 @@ test("scripts: each of the three weighs less than 32 KB (the core ignores a bigg
   }
 });
 
-test("screen: three texts, three pickers with thumbnails, the main button and Save at the start; the rest is folded under \"More options\" in 6 sections of 5 fields at most", () => {
+test("screen: three texts, three pickers with thumbnails, the main button and Save at the start; the rest is folded under \"More options\" in 7 sections of 5 fields at most", () => {
   const { START, MORE, BUDGET } = studio;
   assert.deepEqual(START.fields, ["name", "role", "phrase"]);
   assert.equal(START.fields.length, BUDGET.textFields, "three text fields visible at most");
   assert.deepEqual(START.pickers.map((p) => p.key), ["template", "theme", "fonts.pair"]);
   assert.deepEqual([START.primary, START.secondary, START.more], ["download", "save", "more"]);
   assert.deepEqual(BUDGET, { textFields: 3, fieldsPerSection: 5, chipsPerGroup: 10 });
-  assert.deepEqual(MORE.map((g) => g.id), ["text", "colors", "logo", "qr", "back", "print"]);
+  assert.deepEqual(MORE.map((g) => g.id), ["text", "colors", "logo", "qr", "back", "print", "view"]);
+  // the last section holds aids of the preview only (the cut, the safe zone, the bleed), not settings of the card: two switches, nothing is saved
+  assert.deepEqual(MORE.at(-1).fields, [{ key: "view.safe", type: "bool", ui: true }, { key: "view.bleed", type: "bool", ui: true }]);
   for (const g of MORE) {
     assert.ok(g.fields.length >= 1 && g.fields.length <= BUDGET.fieldsPerSection, `${g.id}: ${g.fields.length} fields`);
     for (const f of g.fields) {
@@ -49,7 +51,7 @@ test("screen: three texts, three pickers with thumbnails, the main button and Sa
 
 test("screen: the choices offered are exactly the ones the server accepts, and every key of a field is a key of the recipe", () => {
   const offered = {}, keys = [];
-  for (const g of studio.MORE) for (const f of g.fields) { keys.push(f.key); if (f.options) offered[f.key] = f.options; }
+  for (const g of studio.MORE) for (const f of g.fields) { if (!f.ui) keys.push(f.key); if (f.options) offered[f.key] = f.options; }
   for (const p of studio.START.pickers) offered[p.key] = p.options;
   assert.deepEqual(offered.template, ENUMS.template);
   assert.deepEqual(offered.theme, ENUMS.theme.filter((t) => t !== "custom"), "the free colours are a theme of their own, chosen by picking a colour");
@@ -72,10 +74,10 @@ test("screen: the choices offered are exactly the ones the server accepts, and e
   }
   // a card of version 1.0 has no theme: the studio finds it (the colours it was made with are "My site", a ready-made theme is itself, else free colours)
   const old = { colors: { bg: "#ffffff", fg: "#111111", accent: "#e8a23b" } };
-  assert.equal(studio.themeOf(old, render.THEMES), "site");
-  assert.equal(studio.themeOf({ colors: { bg: "#14161f", fg: "#f2efe8", accent: "#e8a23b" } }, render.THEMES), "ink");
-  assert.equal(studio.themeOf({ colors: { bg: "#000000", fg: "#ffffff", accent: "#ff0000" } }, render.THEMES), "custom");
-  assert.equal(studio.themeOf({ theme: "plum", colors: old.colors }, render.THEMES), "plum");
+  assert.equal(render.themeOf(old), "site");
+  assert.equal(render.themeOf({ colors: { bg: "#14161f", fg: "#f2efe8", accent: "#e8a23b" } }), "ink");
+  assert.equal(render.themeOf({ colors: { bg: "#000000", fg: "#ffffff", accent: "#ff0000" } }), "custom");
+  assert.equal(render.themeOf({ theme: "plum", colors: old.colors }), "plum");
 });
 
 test("words: every text the studio asks for exists in both languages, FR and EN have the same keys and the same {variables}, in neutral wording", () => {
@@ -163,7 +165,7 @@ test("PNG from a canvas: only the chunks the server accepts are kept, and the re
   const png = makePng({ width: 2008, height: 1299 });
   const noisy = assemble([chunk("IHDR", png.subarray(16, 29)), chunk("sRGB", Buffer.from([0])), chunk("gAMA", Buffer.from([0, 1, 0, 0])), ...(() => { const out = []; let pos = 8; while (pos < png.length) { const len = png.readUInt32BE(pos), type = png.toString("latin1", pos + 4, pos + 8); if (type === "IDAT") out.push(png.subarray(pos, pos + 12 + len)); pos += 12 + len; } return out; })(), chunk("IEND")]);
   assert.equal(validatePng(new Uint8Array(noisy)).ok, false, "the extra chunks are refused by the server");
-  const clean = pdf.withPhys(studio.onlyKnownChunks(new Uint8Array(noisy)), 600);
+  const clean = pdf.withPhys(pdf.onlyKnownChunks(new Uint8Array(noisy)), 600);
   const v = validatePng(clean);
   assert.deepEqual([v.ok, v.width, v.height, v.hasPhys], [true, 2008, 1299, true]);
 });
