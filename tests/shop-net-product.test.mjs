@@ -257,6 +257,13 @@ test("fees setting empty: the draft is created, but « Put on sale » is replace
   assert.deepEqual(problems(page), []);
 });
 
+// The workshop price « 40.00 » as a whole amount (not inside a longer number or a clock reading with milliseconds). It still finds a real leak.
+const WORKSHOP_PRICE = /(?<![0-9A-Za-z])40[.,]00(?![0-9])/;
+test("the workshop price is found as an amount and not in a clock reading", () => {
+  for (const leak of ["40.00", "40,00", "Price: 40.00 EUR", '{"price":"40.00"}', "40,00€"]) assert.ok(WORKSHOP_PRICE.test(leak), leak);
+  for (const clock of ["2026-12-26T13:26:40.000Z", "2026-12-26T13:26:40.004Z", "2026-12-26T13:26:40.009Z", "140.00", "40.001"]) assert.ok(!WORKSHOP_PRICE.test(clock), clock);
+});
+
 // ── 4. Preview, putting on sale, « by <name> » everywhere, nothing private ───────────────────────────────────
 test("preview, then « Put on sale »; « by etoile_nord » on the shop page, in the cart, on the order page and in the e-mail; no workshop price, quote or cost reaches them", async () => {
   const { S, C, c, visual } = await world();
@@ -292,7 +299,9 @@ test("preview, then « Put on sale »; « by etoile_nord » on the shop page, in
   const surfaces = { export: JSON.stringify(await X.customerData(C.ctx, placed.orderId)), track, mails, shop: shopHtml, journal: JSON.stringify(C.ctx.dumpLog()) };
   const q = D.netOf(await D.getProduct(C.ctx, id)).quote;
   // the pairing id is this shop's own line id: the journal names it by design (« paired »), every other surface never does
-  for (const [where, text] of Object.entries(surfaces)) { for (const x of ["40.00", "40,00", q.quoteId, q.sig, "netQuotes", "templateUrl", ...(where === "journal" ? [] : [c])]) assert.ok(!text.includes(String(x)), `${where} carries « ${String(x).slice(0, 12)} »`);
+  for (const [where, text] of Object.entries(surfaces)) { for (const x of [q.quoteId, q.sig, "netQuotes", "templateUrl", ...(where === "journal" ? [] : [c])]) assert.ok(!text.includes(String(x)), `${where} carries « ${String(x).slice(0, 12)} »`);
+    /* the workshop price is searched as a whole amount: a clock reading such as « 13:26:40.004Z » (seconds 40, milliseconds 00x) holds the same characters (T-163) */
+    assert.ok(!WORKSHOP_PRICE.test(text), `${where} carries the workshop price`);
     /* the workshop's private numbers are searched as whole numbers: random ids may contain these digits by chance */
     assert.ok(!/(^|[^0-9A-Za-z_-])(777|1234)([^0-9A-Za-z_-]|$)/.test(text), `${where} carries a private number`); }
 });
