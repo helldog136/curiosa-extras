@@ -192,12 +192,22 @@
     g.beginPath(); g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r); g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
     g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r); g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath();
   }
+  /** The gradient from the top left corner to the bottom right one, pixel by pixel. A gradient of the canvas adds noise (dithering) to every pixel: the eye does not see it,
+   *  but the PNG of the card then weighs 2 to 3 MB and the server refuses it. Same colours without the noise: less than 0.5 MB. Pixels are written as they are: under everything else. */
+  function gradient(g, o) {
+    var img = g.createImageData(o.w, o.h), d = img.data, a = rgb(o.from), b = rgb(o.to), len = o.w * o.w + o.h * o.h, i = 0;
+    for (var y = 0; y < o.h; y++) for (var x = 0; x < o.w; x++, i += 4) {
+      var t = ((x + 0.5) * o.w + (y + 0.5) * o.h) / len;
+      d[i] = a[0] + (b[0] - a[0]) * t; d[i + 1] = a[1] + (b[1] - a[1]) * t; d[i + 2] = a[2] + (b[2] - a[2]) * t; d[i + 3] = 255; // a clamped array rounds by itself
+    }
+    g.putImageData(img, o.x, o.y);
+  }
   /** Runs the orders on a 2D context. images: { logo, qr } (drawable pictures). */
   function paint(g, L, images) {
     g.save();
     L.ops.forEach(function (o) {
       if (o.k === "rect") { g.fillStyle = o.fill; g.fillRect(o.x, o.y, o.w, o.h); }
-      else if (o.k === "grad") { var gr = g.createLinearGradient(o.x, o.y, o.x + o.w, o.y + o.h); gr.addColorStop(0, o.from); gr.addColorStop(1, o.to); g.fillStyle = gr; g.fillRect(o.x, o.y, o.w, o.h); }
+      else if (o.k === "grad") gradient(g, o);
       else if (o.k === "pill") { g.fillStyle = o.fill; roundRect(g, o.x, o.y, o.w, o.h, o.r); g.fill(); }
       else if (o.k === "img") { var im = images && images[o.which]; if (im) { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"; g.drawImage(im, o.x, o.y, o.w, o.h); } }
       else if (o.k === "text") { g.font = o.weight + " " + o.s + "px " + o.font; g.fillStyle = o.fill; g.textAlign = o.align; g.textBaseline = o.base; g.fillText(o.text, o.x, o.y); }
