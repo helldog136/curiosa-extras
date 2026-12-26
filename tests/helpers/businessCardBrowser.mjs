@@ -12,7 +12,8 @@ import { makePng } from "./business-card-make-png.mjs";
 const DIR = new URL("../../modules/business-card/", import.meta.url);
 const THEMES = {
   light: { bg: "#fbf7f0", surface: "#f1e9dc", fg: "#1d2433", muted: "#5a6272", line: "#c9bfae", accent: "#b4472b", accent2: "#2a6f77" },
-  dark: { bg: "#10151f", surface: "#1a2231", fg: "#eef1f6", muted: "#a5afc0", line: "#34405a", accent: "#f2b84b", accent2: "#5fc2cc" }
+  dark: { bg: "#10151f", surface: "#1a2231", fg: "#eef1f6", muted: "#a5afc0", line: "#34405a", accent: "#f2b84b", accent2: "#5fc2cc" },
+  vivid: { bg: "#fff200", surface: "#ffe000", fg: "#12002e", muted: "#4a2a6a", line: "#c0a000", accent: "#5a00d6", accent2: "#d6005a" }
 };
 
 function logoPng() { return makePng({ width: 240, height: 80, gradient: true, channels: 3, level: 6 }); }
