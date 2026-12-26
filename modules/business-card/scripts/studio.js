@@ -307,11 +307,11 @@
       input.addEventListener("input", function () { setPath(state.recipe, key, input.value); changed(); });
       wrapEl.appendChild(el("label", { for: id, text: t("studio.f." + key) }));
       wrapEl.appendChild(input);
-      wrapEl.appendChild(el("span", { class: "cs-example", text: t("studio.example", { value: t("studio.f." + key + "Example") }) }));
-      if (key === "phrase") { // said right under the field: the card shows less than was typed
+      if (key === "phrase") { // said right under the field, above its example: the card shows less than was typed
         els.cutNote = el("span", { class: "cs-example cs-cutnote", id: id + "-cut", role: "status", "aria-live": "polite" });
         input.setAttribute("aria-describedby", id + "-cut"); wrapEl.appendChild(els.cutNote);
       }
+      wrapEl.appendChild(el("span", { class: "cs-example", text: t("studio.example", { value: t("studio.f." + key + "Example") }) }));
     } else if (f.type === "bool") {
       var cb = el("input", { type: "checkbox", id: id, role: f.ui ? "switch" : false }), where = f.ui ? state.ui : state.recipe; // ui: an aid of the preview, not a setting of the card
       cb.addEventListener("change", function () { setPath(where, key, cb.checked); if (f.ui) drawGuides(); else changed(); });
