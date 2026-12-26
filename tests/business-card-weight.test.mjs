@@ -19,7 +19,8 @@ const B = await browser();
 const skip = B ? false : "Chromium or Playwright is missing on this machine: the weight of a picture drawn by a real browser cannot be measured";
 const TMP = makeTempDir("business-card-weight-");
 const MAX = 1_500_000; // written here on purpose: raising the limit of the server must not make this test pass
-const THEMES = ["light", "dark", "vivid"];
+const THEMES = ["light", "dark", "vivid", "mono", "neon", "trap"]; // "neon": a veil that works, under two colours; "trap": no veil can work (the plain colour is drawn and said)
+const MODELS = ["Classic", "Centred", "Band", "Poster"];
 
 async function studio(theme) {
   const w = world({ locale: "en" }), me = w.as(PEOPLE[0]);
@@ -29,47 +30,56 @@ async function studio(theme) {
   const page = await context.newPage();
   await page.goto(`${site.url}/card/studio?theme=${theme}${link.link.replace("/card/studio", "")}`);
   await page.waitForSelector("#card-studio[data-ready]", { timeout: 15000 });
-  await page.evaluate(() => { for (const d of document.querySelectorAll("details[data-group]")) d.open = true; });
-  await page.click('details[data-group="print"] label:has-text("PNG")');
+  await page.evaluate(() => { document.querySelector("details.cs-more").open = true; });
+  await page.click('section[data-section="print"] label:has-text("PNG")');
   return { w, card, page, done: async () => { await context.close(); await site.close(); } };
 }
 
 for (const theme of THEMES) {
-  test(`weight, ${theme} site: every background, with and without the bleed, makes a PNG of 1.5 MB at most that the server accepts; the gradient card is saved`, { skip, timeout: 180000 }, async (t) => {
-    const s = await studio(theme), bad = [];
+  test(`weight, ${theme} site: every layout x every background (plain, gradient, band, the look of the site), with and without the bleed, makes a PNG of 1.5 MB at most that the server accepts; the card is saved for real`, { skip, timeout: 300000 }, async (t) => {
+    const s = await studio(theme), bad = [], seen = [];
     try {
-      const offered = await s.page.$$eval('details[data-group="back"] input[type=radio]', (l) => l.map((x) => x.value));
-      assert.deepEqual(offered, ENUMS.back, "every background the studio offers is measured");
+      const offered = await s.page.$$eval('section[data-section="back"] input[type=radio]', (l) => l.map((x) => x.value));
+      assert.deepEqual(offered, ENUMS.back.filter((b) => b !== "site"), "every background the studio offers is measured");
+      const backs = [...offered, "site"];
       for (const bleed of [true, false]) {
-        await s.page.locator('details[data-group="print"] input[type=checkbox]').setChecked(bleed);
-        for (const back of offered) {
-          await s.page.locator(`details[data-group="back"] input[value="${back}"]`).check({ force: true });
-          const [d] = await Promise.all([s.page.waitForEvent("download", { timeout: 30000 }), s.page.click("button.cs-btn-main")]);
-          const file = path.join(process.env.CARD_WEIGHT_DIR || TMP, `${theme}-${back}-${bleed ? "bleed" : "trim"}.png`);
-          await d.saveAs(file);
-          await s.page.waitForFunction(() => !document.querySelector("button.cs-btn-main").disabled);
-          const bytes = fs.readFileSync(file), v = validatePng(new Uint8Array(bytes)), name = `${back}, ${bleed ? "with" : "without"} bleed: ${(bytes.length / 1e6).toFixed(2)} MB`;
-          t.diagnostic(`${theme}, ${name}`);
-          if (bytes.length > MAX || !v.ok) { bad.push(`${name} (${v.reason ?? "accepted"})`); continue; }
-          assert.deepEqual([v.width, v.height, v.bleed, v.hasPhys], bleed ? [2150, 1441, true, true] : [2008, 1299, false, true], name);
-          if (back === "gradient") {
-            // still a gradient over the whole picture: the two far corners differ, and one step along an edge is never visible
-            const p = decodePng(bytes), at = (x, y) => [...p.rgb.subarray((y * p.width + x) * 3, (y * p.width + x) * 3 + 3)];
-            const far = at(0, 0).map((c, i) => Math.abs(c - at(p.width - 1, p.height - 1)[i]));
-            assert.ok(Math.max(...far) > 20, `the corners differ: ${far}`);
-            for (let x = 1; x < p.width; x++) { const a = at(x - 1, 0), b = at(x, 0); assert.ok(a.every((c, i) => Math.abs(c - b[i]) <= 1), `step at ${x}: ${a} -> ${b}`); }
+        await s.page.locator('section[data-section="print"] input[type=checkbox]').setChecked(bleed);
+        for (const model of MODELS) {
+          await s.page.click(`.cs-pick-template [role="radio"][aria-label="${model}"]`);
+          for (const back of backs) {
+            if (back === "site") { const sw = s.page.locator('[data-for="site"] input'); await sw.setChecked(true); }
+            else await s.page.locator(`section[data-section="back"] input[value="${back}"]`).check({ force: true });
+            const [d] = await Promise.all([s.page.waitForEvent("download", { timeout: 30000 }), s.page.click("button.cs-btn-main")]);
+            const file = path.join(process.env.CARD_WEIGHT_DIR || TMP, `${theme}-${model}-${back}-${bleed ? "bleed" : "trim"}.png`);
+            await d.saveAs(file);
+            await s.page.waitForFunction(() => !document.querySelector("button.cs-btn-main").disabled);
+            const bytes = fs.readFileSync(file), v = validatePng(new Uint8Array(bytes)), name = `${model}, ${back}, ${bleed ? "with" : "without"} bleed: ${(bytes.length / 1e6).toFixed(2)} MB`;
+            seen.push(bytes.length);
+            t.diagnostic(`${theme}, ${name}`);
+            if (bytes.length > MAX || !v.ok) { bad.push(`${name} (${v.reason ?? "accepted"})`); continue; }
+            assert.deepEqual([v.width, v.height, v.bleed, v.hasPhys], bleed ? [2150, 1441, true, true] : [2008, 1299, false, true], name);
+            if (back === "gradient" || (back === "site" && theme === "neon")) {
+              // still a gradient over the whole picture: the two far corners differ, and one step along the top edge is never visible (no dither, nothing but a smooth ramp)
+              const p = decodePng(bytes), at = (x, y) => [...p.rgb.subarray((y * p.width + x) * 3, (y * p.width + x) * 3 + 3)];
+              const far = at(0, 0).map((c, i) => Math.abs(c - at(p.width - 1, p.height - 1)[i]));
+              assert.ok(Math.max(...far) > (back === "site" ? 8 : 20), `${name}: the corners differ: ${far}`);
+              if (model !== "Band") for (let x = 1; x < p.width; x++) { const a = at(x - 1, 0), b = at(x, 0); assert.ok(a.every((c, i) => Math.abs(c - b[i]) <= 1), `${name}: step at ${x}: ${a} -> ${b}`); }
+            }
           }
         }
       }
       assert.deepEqual(bad, [], "too heavy or refused");
-      // and the whole way: Save, the server keeps the picture
-      await s.page.locator('details[data-group="print"] input[type=checkbox]').setChecked(true);
-      await s.page.locator('details[data-group="back"] input[value="gradient"]').check({ force: true });
-      await s.page.click("button.cs-btn:not(.cs-btn-main)");
-      await s.page.waitForFunction(() => /cs-bad/.test(document.querySelector("#card-studio .cs-status").className) || document.querySelector("#card-studio .cs-status").textContent === "Saved.", null, { timeout: 30000 });
-      assert.equal(await s.page.textContent("#card-studio .cs-status"), "Saved.");
-      assert.equal((await listCards(s.w.base))[0].card.back, "gradient");
-      assert.equal(validatePng(new Uint8Array(Buffer.from((await getImages(s.w.base, s.card.slug)).row.draft.front, "base64"))).ok, true);
+      t.diagnostic(`${theme}: ${seen.length} pictures, heaviest ${(Math.max(...seen) / 1e6).toFixed(2)} MB`);
+      // and the whole way: Save, the server keeps the picture, for the look of the site and for the gradient
+      for (const back of ["gradient", "site"]) {
+        await s.page.locator('section[data-section="print"] input[type=checkbox]').setChecked(true);
+        if (back === "site") await s.page.locator('[data-for="site"] input').setChecked(true); else await s.page.locator('section[data-section="back"] input[value="gradient"]').check({ force: true });
+        await s.page.click("button.cs-btn-quiet");
+        await s.page.waitForFunction(() => /cs-bad/.test(document.querySelector("#card-studio .cs-status").className) || document.querySelector("#card-studio .cs-status").textContent === "Saved.", null, { timeout: 30000 });
+        assert.equal(await s.page.textContent("#card-studio .cs-status"), "Saved.");
+        assert.equal((await listCards(s.w.base))[0].card.back, back);
+        assert.equal(validatePng(new Uint8Array(Buffer.from((await getImages(s.w.base, s.card.slug)).row.draft.front, "base64"))).ok, true);
+      }
     } finally { await s.done(); }
   });
 }

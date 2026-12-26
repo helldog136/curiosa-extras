@@ -491,7 +491,8 @@ test("studio-data: gives the recipe, the card, the site and the QR of the site a
   assert.equal(res.headers.get("cache-control"), "no-store");
   assert.equal(res.headers.get("x-content-type-options"), "nosniff");
   const body = await json(res);
-  assert.deepEqual(Object.keys(body).sort(), ["card", "ok", "qrSvg", "recipe", "site"]);
+  assert.deepEqual(Object.keys(body).sort(), ["card", "fresh", "ok", "qrSvg", "recipe", "site"]);
+  assert.equal(body.fresh, true, "a card never saved is fresh: the studio then starts it with the look of the site");
   assert.deepEqual(body.card, { id: card.slug });
   assert.equal(body.recipe.name, "Camille");
   assert.ok(!("owner" in body.recipe) && !("slug" in body.recipe));

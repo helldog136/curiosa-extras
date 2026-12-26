@@ -81,7 +81,7 @@ export function studioRoutes() {
       const siteUrl = String(ctx.api.siteUrl ?? "").replace(/\/+$/, "");
       const qrSvg = siteUrl ? await ctx.api.qr(siteUrl) : "";
       return reply(200, {
-        ok: true, recipe: recipeOf(g.card), card: { id: g.card.slug },
+        ok: true, recipe: recipeOf(g.card), card: { id: g.card.slug }, fresh: g.card.createdAt === g.card.updatedAt, // fresh: never saved yet
         site: { name: site?.name ?? "", address: siteUrl.replace(/^https?:\/\//, ""), tagline: site?.tagline ?? "", logo: typeof site?.logo === "string" && /^\/(?!\/)/.test(site.logo) ? site.logo : null },
         qrSvg
       });

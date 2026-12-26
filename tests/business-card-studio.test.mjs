@@ -27,58 +27,55 @@ test("scripts: each of the three weighs less than 32 KB (the core ignores a bigg
   }
 });
 
-test("groups: 8 groups, at most 5 fields open in a group, at most 10 chips in a group, ONE field visible at the start", () => {
-  const { groups, START, BUDGET } = studio;
-  assert.equal(groups.length, 8);
-  assert.deepEqual(groups.map((g) => g.id), ["identity", "template", "colors", "text", "logo", "back", "qr", "print"]);
-  assert.deepEqual(BUDGET, { groups: 8, fieldsPerGroup: 5, chipsPerGroup: 10 });
-  for (const g of groups) {
-    assert.ok(g.fields.length >= 1 && g.fields.length <= 5, `${g.id}: ${g.fields.length} fields`);
-    const chips = g.fields.reduce((n, f) => n + (f.type === "palette" ? f.max : f.type === "choice" ? f.options.length : 0), 0);
-    // R19: never more than 10 chips in one group. The colour group is one palette of 10 (a role switch picks background, text or accent).
-    assert.ok(chips - (g.id === "colors" ? 0 : 0) <= 10 || g.id === "text", `${g.id}: ${chips} chips`);
+test("screen: three texts, three pickers with thumbnails, the main button and Save at the start; the rest is folded under \"More options\" in 6 sections of 5 fields at most", () => {
+  const { START, MORE, BUDGET } = studio;
+  assert.deepEqual(START.fields, ["name", "role", "phrase"]);
+  assert.equal(START.fields.length, BUDGET.textFields, "three text fields visible at most");
+  assert.deepEqual(START.pickers.map((p) => p.key), ["template", "theme", "fonts.pair"]);
+  assert.deepEqual([START.primary, START.secondary, START.more], ["download", "save", "more"]);
+  assert.deepEqual(BUDGET, { textFields: 3, fieldsPerSection: 5, chipsPerGroup: 10 });
+  assert.deepEqual(MORE.map((g) => g.id), ["text", "colors", "logo", "qr", "back", "print"]);
+  for (const g of MORE) {
+    assert.ok(g.fields.length >= 1 && g.fields.length <= BUDGET.fieldsPerSection, `${g.id}: ${g.fields.length} fields`);
     for (const f of g.fields) {
       assert.ok(["text", "choice", "palette", "bool"].includes(f.type));
-      if (f.type === "choice") assert.ok(f.options.length >= 2 && f.options.length <= 10);
-      if (f.type === "palette") assert.ok(f.max <= 10);
+      if (f.type === "choice") assert.ok(f.options.length >= 2 && f.options.length <= BUDGET.chipsPerGroup, `${f.key}: ${f.options.length} chips`);
+      if (f.type === "palette") assert.ok(f.max <= BUDGET.chipsPerGroup);
     }
   }
-  const perGroupChips = (g) => g.fields.filter((f) => f.type === "choice").reduce((m, f) => Math.max(m, f.options.length), 0);
-  assert.ok(groups.every((g) => perGroupChips(g) <= 10));
-  assert.deepEqual(START, { fields: ["phrase"], primary: "download", secondary: "save" });
-  // each group says what is chosen in one short line
-  const t = (k) => locales.en[k] ?? k;
-  const r = defaultRecipe({ name: "Camille" });
-  for (const g of groups) { const s = studio.summary(g, r, t); assert.ok(s.length > 0 && s.length < 80, `${g.id}: "${s}"`); }
-  assert.equal(studio.summary(groups[0], r, t), "Camille");
-  assert.equal(studio.summary(groups[1], r, t), "Classic");
-  // a choice that would read alone ("Medium") says what it is about
-  for (const [id, expected] of [["text", /^Titles : .+ · Text : .+ · Size : Medium$/], ["logo", /^Show the logo : Yes · Size : Medium · Position : Top left$/], ["qr", /^Show the QR code : Yes · Position : Bottom right$/]]) {
-    assert.match(studio.summary(groups.find((g) => g.id === id), r, t), expected, id);
-  }
+  // R19: no group of more than 10 chips; the nine themes and the four pairings are thumbnails of a group of their own
+  for (const p of START.pickers) assert.ok(p.options.length <= BUDGET.chipsPerGroup, p.key);
 });
 
-test("groups: the choices offered are exactly the ones the server accepts, and every key of a field is a key of the recipe", () => {
-  const offered = {};
-  const keys = [];
-  for (const g of studio.groups) for (const f of g.fields) { keys.push(f.key); if (f.options) offered[f.key] = f.options; }
+test("screen: the choices offered are exactly the ones the server accepts, and every key of a field is a key of the recipe", () => {
+  const offered = {}, keys = [];
+  for (const g of studio.MORE) for (const f of g.fields) { keys.push(f.key); if (f.options) offered[f.key] = f.options; }
+  for (const p of studio.START.pickers) offered[p.key] = p.options;
   assert.deepEqual(offered.template, ENUMS.template);
+  assert.deepEqual(offered.theme, ENUMS.theme.filter((t) => t !== "custom"), "the free colours are a theme of their own, chosen by picking a colour");
+  assert.deepEqual(offered["fonts.pair"], ENUMS.pair);
   assert.deepEqual(offered["fonts.title"], ENUMS.font);
   assert.deepEqual(offered["fonts.text"], ENUMS.font);
   assert.deepEqual(offered["fonts.size"], ENUMS.size);
   assert.deepEqual(offered["logo.size"], ENUMS.size);
   assert.deepEqual(offered["logo.pos"], ENUMS.pos);
   assert.deepEqual(offered["qr.pos"], ENUMS.pos);
-  assert.deepEqual(offered.back, ENUMS.back);
+  assert.deepEqual(offered.back, ENUMS.back.filter((b) => b !== "site"), "the background of the page is a switch of the theme My site, not a chip");
   assert.deepEqual(offered["print.sides"], ENUMS.sides);
   assert.deepEqual(offered["print.format"], ENUMS.format);
+  assert.deepEqual(studio.START.pickers.find((p) => p.key === "theme").options.slice(1), render.THEMES.map((t) => t.id), "My site, then the eight themes");
   const r = defaultRecipe({ name: "Camille", phrase: "x" });
-  for (const k of keys) assert.notEqual(studio.getPath(r, k), undefined, k);
-  // every option can be applied to the default recipe and the server still accepts it
-  for (const g of studio.groups) for (const f of g.fields) for (const o of f.options ?? []) {
-    const c = JSON.parse(JSON.stringify(r)); studio.setPath(c, f.key, o);
-    assert.equal(parseRecipe(c).ok, true, `${f.key}=${o}`);
+  for (const k of [...keys, ...studio.START.fields, "theme", "fonts.pair"]) assert.notEqual(studio.getPath(r, k), undefined, k);
+  for (const [key, list] of Object.entries(offered)) for (const o of list) {
+    const c = JSON.parse(JSON.stringify(r)); studio.setPath(c, key, o);
+    assert.equal(parseRecipe(c).ok, true, `${key}=${o}`);
   }
+  // a card of version 1.0 has no theme: the studio finds it (the colours it was made with are "My site", a ready-made theme is itself, else free colours)
+  const old = { colors: { bg: "#ffffff", fg: "#111111", accent: "#e8a23b" } };
+  assert.equal(studio.themeOf(old, render.THEMES), "site");
+  assert.equal(studio.themeOf({ colors: { bg: "#14161f", fg: "#f2efe8", accent: "#e8a23b" } }, render.THEMES), "ink");
+  assert.equal(studio.themeOf({ colors: { bg: "#000000", fg: "#ffffff", accent: "#ff0000" } }, render.THEMES), "custom");
+  assert.equal(studio.themeOf({ theme: "plum", colors: old.colors }, render.THEMES), "plum");
 });
 
 test("words: every text the studio asks for exists in both languages, FR and EN have the same keys and the same {variables}, in neutral wording", () => {
@@ -88,19 +85,28 @@ test("words: every text the studio asks for exists in both languages, FR and EN 
   for (const k of Object.keys(en)) { assert.equal(vars(en[k]), vars(fr[k]), k); assert.ok(en[k].trim() && fr[k].trim(), k); }
   const src = read("scripts/studio.js");
   const used = new Set([...src.matchAll(/\bt\("([A-Za-z0-9_.]+)"/g)].map((m) => m[1]));
-  for (const g of studio.groups) {
+  for (const g of studio.MORE) {
     used.add(`studio.g.${g.id}`);
-    for (const f of g.fields) { used.add(`studio.f.${f.key}`); for (const o of f.options ?? []) used.add(`studio.o.${(f.labels && f.labels[o]) || o}`); if (f.roles) for (const r of f.roles) used.add(`studio.f.colors.${r}`); }
+    for (const f of g.fields) { used.add(`studio.f.${f.key}`); if (f.type === "text") used.add(`studio.f.${f.key}Example`); for (const o of f.options ?? []) used.add(`studio.o.${o}`); if (f.roles) for (const r of f.roles) used.add(`studio.f.colors.${r}`); }
   }
-  for (const k of ["studio.o.yes", "studio.o.no", "studio.side.front", "studio.side.back"]) used.add(k);
+  for (const k of studio.START.fields) { used.add(`studio.f.${k}`); used.add(`studio.f.${k}Example`); }
+  for (const p of studio.START.pickers) { const name = p.key === "fonts.pair" ? "pair" : p.key; used.add(`studio.g.${name}`); for (const o of p.options) used.add(`studio.p.${name}.${o}`); }
+  for (const k of ["studio.side.front", "studio.side.back", "studio.f.back.site", "studio.f.back.siteHelp", "studio.m.veil", "studio.m.qrSmall"]) used.add(k);
   for (const k of [...used].filter((k) => !k.endsWith("."))) assert.ok(k in en, `missing in the language files: ${k}`);
   for (const text of Object.values(en).concat(Object.values(fr))) assert.ok(!/!|Veuillez|\b[A-Z]{4,}\b/.test(text.replace(/\bPDF\b|\bPNG\b|\bQR\b|JavaScript/g, "")), text);
+  // the accessible names of the thumbnails: the study's names, short, no colon
+  assert.deepEqual(["site", "ivory", "ink", "sage", "ocean", "plum", "white", "graphite", "rose"].map((k) => fr[`studio.p.theme.${k}`]), ["Mon site", "Ivoire", "Encre", "Sauge", "Océan", "Prune", "Blanc net", "Graphite", "Rose poudré"]);
+  assert.equal(en["studio.p.theme.site"], "My site");
+  for (const k of Object.keys(en).filter((k) => k.startsWith("studio.p."))) assert.ok(en[k].length <= 20 && fr[k].length <= 20 && !/:/.test(en[k] + fr[k]), k);
+  // neutral wording in the whole module: "person who visits", never "visitor" for a person in French, never "author" or "autrice/auteur" for the person who made the card
+  const everything = [read("README.md"), read("module.json"), ...Object.values(fr)].join("\n");
+  assert.ok(!/visiteu|auteur|autrice/i.test(everything), "French wording stays neutral");
 });
 
 test("drawing plan: a front is made of the ground, the text and the QR code, inside the safe zone, with the right size", () => {
   const measure = (_f, size, text) => text.length * size * 0.55;
   const base = { site: { name: "Etoile Nord", address: "etoile-nord.example" }, skin: {}, fonts: { heading: "serif", text: "sans-serif", system: "sans-serif" }, measure, logo: { w: 240, h: 80 }, qr: { modules: 29 }, side: "front" };
-  const r = defaultRecipe({ name: "Camille", phrase: "Des histoires pour les nuits calmes" });
+  const r = { ...defaultRecipe({ name: "Camille", phrase: "Des histoires pour les nuits calmes" }), role: "Illustratrice" };
   const L = render.layout(r, base);
   assert.deepEqual([L.w, L.h, L.bleed], [2150, 1441, 71]);
   const L2 = render.layout({ ...r, print: { ...r.print, bleed: false } }, base);
@@ -108,9 +114,9 @@ test("drawing plan: a front is made of the ground, the text and the QR code, ins
   const safe = { x0: 71 + render.mm(5), y0: 71 + render.mm(5), x1: 71 + render.mm(80), y1: 71 + render.mm(50) };
   for (const o of L.ops.filter((o) => o.k === "img" || o.k === "pill")) assert.ok(o.x >= safe.x0 && o.y >= safe.y0 && o.x + o.w <= safe.x1 + 1 && o.y + o.h <= safe.y1 + 1, JSON.stringify(o));
   const qr = L.ops.find((o) => o.k === "pill");
-  assert.equal(qr.w, render.mm(17), "17 mm square");
+  assert.equal(qr.w, render.mm(20), "20 mm square");
   const img = L.ops.find((o) => o.which === "qr");
-  assert.ok(img.w < qr.w && img.w >= Math.floor(qr.w * 29 / 37) - 1, "4 modules of silence on each side");
+  assert.ok(img.w < qr.w && img.w >= render.mm(15) && img.w % 29 === 0, "the code is 15 mm at least, a whole number of pixels per module, with its silence");
   assert.equal(L.ops[0].w, L.w, "the ground reaches the edge of the bleed");
   // no overlap between the logo, the QR code and the text, for every template and every pair of corners
   for (const template of ENUMS.template) for (const lp of ENUMS.pos) for (const qp of ENUMS.pos) for (const size of ENUMS.size) {

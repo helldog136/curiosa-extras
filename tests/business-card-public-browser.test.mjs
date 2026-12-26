@@ -31,9 +31,9 @@ async function published({ lang = "en" } = {}) {
   const studio = await author.newPage();
   await studio.goto(`${site.url}/card/studio${link.link.replace("/card/studio", "")}`);
   await studio.waitForSelector("#card-studio[data-ready]", { timeout: 15000 });
-  await studio.fill('input[name="phrase"], #cs-phrase, .cs-input', "Des histoires pour les nuits calmes");
+  await studio.getByLabel(/Sentence on the card|Phrase sur la carte/).fill("Des histoires pour les nuits calmes");
   const authorPdf = await dl(studio, () => studio.click("button.cs-btn-main"));
-  await studio.click("button.cs-btn:not(.cs-btn-main)");
+  await studio.click("button.cs-btn-quiet");
   await studio.waitForFunction(() => /^(Saved\.|Enregistré\.)$/.test(document.querySelector("#card-studio .cs-status")?.textContent ?? ""), null, { timeout: 30000 });
   await author.close();
   const done = await act(me, "publish", { id: card.slug });
