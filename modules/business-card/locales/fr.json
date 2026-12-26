@@ -123,7 +123,7 @@
   "public.notFound": "Introuvable.",
   "public.slowDown": "Trop de demandes. Réessayez plus tard.",
   "studio.more": "Plus d'options",
-  "studio.moreSum": "Couleurs, logo, QR code, impression",
+  "studio.moreSum": "Couleurs, logo, QR code, impression, aperçu",
   "studio.g.template": "Modèle",
   "studio.g.theme": "Thème",
   "studio.g.pair": "Polices",
@@ -164,5 +164,14 @@
   "studio.m.veil": "Fond de la page trop chargé : la couleur unie est utilisée.",
   "studio.m.qrSmall": "Le QR code est trop fin pour être lu sans erreur. Raccourcissez l'adresse.",
   "studio.m.cut": "Un texte est trop long pour la carte : il est coupé.",
-  "studio.c.swatch": "Couleur {hex}"
+  "studio.c.swatch": "Couleur {hex}",
+  "studio.g.view": "Aperçu",
+  "studio.f.view.safe": "Afficher la zone de sécurité",
+  "studio.f.view.bleed": "Afficher le fond perdu",
+  "studio.m.cutPhrase": "Phrase raccourcie sur la carte (3 lignes au plus).",
+  "studio.m.bgExternal": "Le fond du site utilise une image d'un autre site : la couleur unie est utilisée.",
+  "studio.m.bgLoad": "Une image du fond du site ne s'est pas chargée : la couleur unie est utilisée.",
+  "studio.m.bgSmall": "L'image de fond est trop petite pour bien s'imprimer (1000 × 650 px au moins) : la couleur unie est utilisée.",
+  "studio.m.bgLimit": "Résolution limite pour l'impression : l'image de fond peut paraître floue.",
+  "studio.m.bgLight": "Fond simplifié pour tenir dans la limite de poids."
 }

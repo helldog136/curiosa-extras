@@ -123,7 +123,7 @@
   "public.notFound": "Not found.",
   "public.slowDown": "Too many requests. Try again later.",
   "studio.more": "More options",
-  "studio.moreSum": "Colours, logo, QR code, printing",
+  "studio.moreSum": "Colours, logo, QR code, printing, preview",
   "studio.g.template": "Layout",
   "studio.g.theme": "Theme",
   "studio.g.pair": "Fonts",
@@ -164,5 +164,14 @@
   "studio.m.veil": "Page background too busy: the plain colour is used.",
   "studio.m.qrSmall": "The QR code is too fine to scan well. Use a shorter address.",
   "studio.m.cut": "A text is too long for the card: it was cut.",
-  "studio.c.swatch": "Colour {hex}"
+  "studio.c.swatch": "Colour {hex}",
+  "studio.g.view": "Preview",
+  "studio.f.view.safe": "Show the safe zone",
+  "studio.f.view.bleed": "Show the bleed",
+  "studio.m.cutPhrase": "Sentence shortened on the card (3 lines at most).",
+  "studio.m.bgExternal": "The site background uses a picture from another site: the plain colour is used.",
+  "studio.m.bgLoad": "A picture of the site background did not load: the plain colour is used.",
+  "studio.m.bgSmall": "The background picture is too small to print well (1000 × 650 px at least): the plain colour is used.",
+  "studio.m.bgLimit": "Borderline resolution for printing: the background picture may look soft.",
+  "studio.m.bgLight": "Background simplified to stay within the size limit."
 }
