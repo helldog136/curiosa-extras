@@ -310,7 +310,7 @@ test("a long sentence (80 characters) and long names: never closer than 1.5 mm t
     assert.ok(text(plan).some((o) => o.text.toLocaleUpperCase().includes("ILLUSTRATION")), `${where}: the role is kept`);
     const sentence = text(plan).filter((o) => sentence80.startsWith(o.text.replace(/…$/, "").slice(0, 12)) || sentence80.includes(o.text.replace(/…$/, "")));
     assert.ok(sentence.length <= 3, `${where}: ${sentence.length} lines`);
-    if (sentence.some((o) => o.text.endsWith("…"))) assert.ok(plan.notes.includes("cut"), `${where}: a cut is said`);
+    if (sentence.some((o) => o.text.endsWith("…"))) assert.ok(plan.notes.includes("cut-phrase"), `${where}: a cut sentence is said (under its field)`);
     if (template === "poster") for (const o of sentence) assert.ok(o.s >= Math.round(10 * PT), where);
   }
   // the poster with a wide logo: the sentence starts under the logo (2 mm), the line spacing is 1.1
