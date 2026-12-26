@@ -50,7 +50,7 @@ const MOTIFS = [
 ];
 
 /** A studio on a site with the given look. background: { layers, skin } as ctx.theme.background; fonts: the families of the library (undefined: a core without it). */
-async function studio({ theme = "neon", background, fonts, lang = "en", viewport = { width: 1280, height: 900 }, query = "", fresh = true } = {}) {
+async function studio({ theme = "neon", background, fonts, lang = "en", viewport = { width: 1280, height: 900 }, query = "", before } = {}) {
   const w = world({ locale: lang }), me = w.as(PEOPLE[0]);
   if (background) w.base.theme = { ...w.base.theme, background };
   if (fonts) w.base.api.fonts = { library: () => fonts };
@@ -60,6 +60,7 @@ async function studio({ theme = "neon", background, fonts, lang = "en", viewport
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  if (before) await before(page);
   await page.goto(`${site.url}/card/studio?theme=${theme}${query}${link.link.replace("/card/studio", "")}`);
   await page.waitForSelector("#card-studio[data-ready], #cs-boot.cs-bad", { timeout: 30000 });
   return { w, me, card, site, page, errors, done: async () => { await context.close(); await site.close(); } };
@@ -185,6 +186,24 @@ test("the engine draws what the page draws: the same layers painted by the core'
       else assert.ok(meanErr < tol, `${name}: ${meanErr.toFixed(2)} levels apart on average (at most ${tol})`);
     }
   } finally { t.diagnostic(report.join("\n")); await context.close(); await site.close(); }
+});
+
+test("the studio itself only fetches pictures of this site: a layer that names another address (told by a server gone wrong) is never requested, the plain colour is used and said", { skip }, async () => {
+  const asked = [];
+  const s = await studio({ before: async (page) => {
+    page.on("request", (r) => { if (!r.url().startsWith("http://127.0.0.1")) asked.push(r.url()); });
+    await page.route("**/studio-data*", async (route) => {
+      const response = await route.fetch(), body = await response.json();
+      body.background = { layers: [{ type: "image", opacity: 100, src: "https://other.example/photo.png", fit: "cover", position: "center" }, { type: "image", opacity: 100, src: "//other.example/photo2.png", fit: "cover", position: "center" }] };
+      await route.fulfill({ response, json: body });
+    });
+  } });
+  try {
+    await switchOn(s); await settle(s);
+    assert.deepEqual(asked, [], "nothing asked of another site");
+    assert.deepEqual(await bgNotes(s), ["A picture of the site background did not load: the plain colour is used."]);
+    near(px(await pixels(s), 1075, 20), [10, 6, 18], 0, "the plain colour");
+  } finally { await s.done(); }
 });
 
 // ───────────── what is said when a picture cannot be used ─────────────
