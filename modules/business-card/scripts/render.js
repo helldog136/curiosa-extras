@@ -13,7 +13,7 @@
   var LOGO_MM = { s: 8, m: 11, l: 14 };
   var SCALE = { s: 0.88, m: 1, l: 1.14 };
   var TILE = 20, QUIET = 4, CODE_MIN = 15, MIN_MODULE_MM = 0.41; // QR: tile of 20 mm, code of 15 mm, a module of 0.41 mm is the smallest a phone reads
-  var M = 6, GAP = 1, W = 85, H = 55, BAND_MM = 26; // GAP: the room between a text and a picture beside it (mm)
+  var M = 6, GAP = 1, GAP_QR = 1.5, GAP_LOGO = 2, W = 85, H = 55, BAND_MM = 26; // GAP_QR, GAP_LOGO: the room (mm) between a text and the QR tile, and the logo, beside it
   var DARK = 0.18, VEIL_MIN = 4.8, VEIL_FROM = 55, VEIL_TO = 92; // 4.8 = 4.5 plus a margin
   var CORNERS = ["tl", "tr", "bl", "br"];
 
@@ -31,7 +31,7 @@
   };
   /** Where each layout puts the logo and the QR code when the card says "auto" ("tc": on the axis), and what it does with them. */
   var TPL = {
-    classic: { logo: "tl", qr: "br", gap: 5 }, centered: { logo: "tc", qr: "br", gap: 3.5 },
+    classic: { logo: "tl", qr: "br", gap: 5 }, centered: { logo: "tc", qr: "br", gap: 2.5 },
     band: { logo: "tr", qr: "br", beside: true }, poster: { logo: "tr", qr: "br", beside: true }
   };
 
@@ -80,7 +80,7 @@
 
   // ───────── QR code ─────────
   /** The module (in pixels) is a whole number: the code is exactly modules x pixels and sits in the middle of a tile of 20 mm. 4 modules of silence when the code is 15 mm
-   *  or more that way, else 3 (25 and 29 modules). small: a module under 0.41 mm (an address of about 80 characters or more): said to the person. */
+   *  or more that way, else 3 (25 and 29 modules). small: a module under 0.41 mm (41 modules: an address of about 107 characters or more with the lightest error correction): said to the person. */
   function qrGeom(n, tile) {
     tile = tile || mm(TILE);
     var m = Math.floor(tile / (n + 2 * QUIET));
@@ -193,17 +193,18 @@
     }
     if (qrR) qrOps(mm(qrR.x0), mm(qrR.y0), c.bg, ink);
     if (lgR) logoOp(lbox, mm(lgR.x0), mm(lgR.y0), titleFont, band && mm(lgR.y1) > bandTop ? bandInk : aText);
-    var cutArea = function (o) { return { x0: mm(o.x0 - GAP), y0: mm(o.y0 - 0.3), x1: mm(o.x1 + GAP), y1: mm(o.y1 + 0.3) }; };
+    var cutArea = function (o, g) { return { x0: mm(o.x0 - g), y0: mm(o.y0 - g), x1: mm(o.x1 + g), y1: mm(o.y1 + g) }; };
     var obs = [], obsAddr = [], logoTop = lgR && lgR.y0 < H / 2, capY = 1e9; // obs: what the lines of the text go round; obsAddr: the same for the address line
-    if (qrR) { obs.push(cutArea(qrR)); obsAddr.push(cutArea(qrR)); }
+    if (qrR) { obs.push(cutArea(qrR, GAP_QR)); obsAddr.push(cutArea(qrR, GAP_QR)); }
+    var logoArea = lgR && cutArea(lgR, GAP_LOGO), wideLogo = lgR && lgR.x1 - lgR.x0 > 20;
     if (lgR) {
-      obsAddr.push(cutArea(lgR));
-      if (logoTop) { if (T.beside) obs.push(cutArea(lgR)); } else if (!band) capY = cutArea(lgR).y0; // a logo at the foot: the text stops above it, the address goes beside it
+      obsAddr.push(logoArea);
+      if (logoTop) { if (T.beside) obs.push(logoArea); } else if (!band) capY = logoArea.y0; // a logo at the foot: the text stops above it, the address goes beside it
     }
 
     // ── the text. Sizes in pt, whole pixels; a light text on a dark zone is 8 pt and weight 500 at least; Cormorant is 9 pt at least.
     var floorPt = function (font, dark) { return Math.max(7, dark ? 8 : 0, /cormorant/i.test(font) ? 9 : 0); };
-    var sz = function (base, font, dark, fit) { return Math.round(Math.max(base * scale * (fit || 1), floorPt(font, dark)) * PT); };
+    var sz = function (base, font, dark, fit, min) { return Math.round(Math.max(base * scale * (fit || 1), floorPt(font, dark), min || 0) * PT); };
     var wt = function (w, dark) { return dark ? Math.max(w, 500) : w; };
     var axisX = mm(W / 2), full = { l: mm(M), r: mm(W - M) };
     var centered = r.template === "centered";
@@ -229,18 +230,20 @@
     }
 
     var items = [], over = false;
-    function blocks(fit, lines, withSub) {
+    function blocks(fit, lines, withSub, roleBelow) {
       var out = [], tcol = textFont;
       var nm = r.name, role = r.role, sub = withSub ? r.sub : "", phrase = r.phrase, titleDark = low(ink);
       var pad = function (v) { return Math.round(mm(v) * Math.min(1, fit + 0.2)); };
       if (r.template === "poster") {
-        out.push({ runs: [{ text: nm, weight: 700, color: ink }, { text: role ? " · " + role : "", weight: 400, color: mix(ink, zones[0], 0.25) }], caps: true, ls: 0.06, size: sz(7, textFont, titleDark), font: textFont, gap: pad(sub ? 1 : 3) });
-        if (sub) out.push({ text: sub, size: sz(7, textFont, titleDark), font: textFont, weight: 400, color: ink, gap: pad(3), lines: 1 });
-        if (phrase) out.push({ text: phrase, size: sz(19, titleFont, false, fit), font: titleFont, weight: 700, color: aText, lh: 1.05, lines: lines + 1, gap: 0, shrink: true, min: mm(15) });
+        var soft = mix(ink, zones[0], 0.25);
+        out.push({ runs: [{ text: nm, weight: 700, color: ink }, { text: role && !roleBelow ? " · " + role : "", weight: wt(400, titleDark), color: soft }], caps: true, ls: 0.06, size: sz(7, textFont, titleDark), font: textFont, gap: pad(sub ? 1 : 3) });
+        if (sub) out.push({ text: sub, size: sz(7, textFont, titleDark), font: textFont, weight: wt(400, titleDark), color: ink, gap: pad(3), lines: 1 });
+        if (phrase) out.push({ text: phrase, size: sz(19, titleFont, false, fit, 10), font: titleFont, weight: 700, color: aText, lh: 1.1, lines: Math.min(3, lines + 1), gap: roleBelow ? pad(2) : 0, shrink: true, min: wideLogo && logoTop ? Math.max(mm(15), logoArea.y1) : mm(15) });
+        if (roleBelow && role) out.push({ text: role, size: sz(7, textFont, titleDark), font: textFont, weight: wt(400, titleDark), color: soft, caps: true, ls: 0.06, lh: 1.25, lines: 1, gap: 0 });
         return out;
       }
       var accentRole = centered, ruleC = centered ? mix(zones[0], ink, 0.35) : aText;
-      if (nm) out.push({ text: nm, size: sz(15, titleFont, false, fit), font: titleFont, weight: 700, color: ink, lh: 1.08, lines: 1, gap: pad(r.template === "classic" ? 2.4 : 1.6), shrink: true });
+      if (nm) out.push({ text: nm, size: sz(15, titleFont, false, fit, 10), font: titleFont, weight: 700, color: ink, lh: 1.08, lines: 1, gap: pad(r.template === "classic" ? 2.4 : 1.6), shrink: true });
       if (r.template === "classic") out.push({ rule: true, w: mm(8), h: Math.max(5, Math.round(0.45 * MM / 4)), color: aText, gap: pad(2.4) });
       if (role) out.push({ text: role, size: sz(7, tcol, titleDark), font: tcol, weight: 700, color: accentRole ? aText : ink, caps: true, ls: centered ? 0.14 : 0.06, lh: 1.25, lines: 1, gap: pad(centered ? 3 : 2) });
       if (sub) out.push({ text: sub, size: sz(7, tcol, titleDark), font: tcol, weight: wt(400, titleDark), color: ink, lh: 1.3, lines: 1, gap: pad(2) });
@@ -249,7 +252,7 @@
       return out;
     }
     function flow(list, col, align, last) {
-      var y = topY, out = [], cutText = false;
+      var y = topY, out = [], cutText = false, anyCut = false, lostRole = false;
       list.forEach(function (b) {
         if (b.rule) { var rw = b.w, rx = b.center ? axisX - Math.round(rw / 2) : col.l; out.push({ rect: true, x: rx, y: y, w: rw, h: b.h, color: b.color }); y += b.h + b.gap; return; }
         var lh = Math.round(b.size * (b.lh || 1.22)), start = y;
@@ -257,11 +260,11 @@
         if (b.runs) {
           var text = (b.runs[0].text + b.runs[1].text), up = b.caps ? function (s) { return s.toLocaleUpperCase(); } : function (s) { return s; };
           var cl = clear(y, lh, col, "left"); y = cl.y;
-          var w1 = meas(b.font, b.size, up(b.runs[0].text), 700, b.ls);
+          var w1 = meas(b.font, b.size, up(b.runs[0].text), 700, b.ls), w2 = b.runs[1].weight;
           var first = up(b.runs[0].text), second = up(b.runs[1].text);
-          while (first.length > 1 && w1 + meas(b.font, b.size, second, 400, b.ls) > cl.s.w) { if (second) second = ""; else { first = first.slice(0, -2) + "…"; } w1 = meas(b.font, b.size, first, 700, b.ls); }
+          while (first.length > 1 && w1 + meas(b.font, b.size, second, w2, b.ls) > cl.s.w) { if (second) { second = ""; lostRole = true; } else { first = first.slice(0, -2) + "…"; anyCut = true; } w1 = meas(b.font, b.size, first, 700, b.ls); }
           out.push({ x: cl.s.l, y: y, text: first, size: b.size, font: b.font, weight: 700, color: b.runs[0].color, ls: b.ls });
-          if (second) out.push({ x: cl.s.l + w1, y: y, text: second, size: b.size, font: b.font, weight: 400, color: b.runs[1].color, ls: b.ls });
+          if (second) out.push({ x: cl.s.l + w1, y: y, text: second, size: b.size, font: b.font, weight: w2, color: b.runs[1].color, ls: b.ls });
           y += lh + b.gap; if (!text) y = start; return;
         }
         var txt = b.caps ? b.text.toLocaleUpperCase() : b.text, size = b.size, res;
@@ -272,25 +275,31 @@
           if (ok || !b.shrink || size <= Math.round(Math.max(floorPt(b.font, false), 10) * PT)) break;
           size = Math.round(size * 0.94); lh = Math.round(size * (b.lh || 1.22)); k++;
         }
-        cutText = cutText || (res.cut && !!b.grow);
+        cutText = cutText || (res.cut && !!b.grow); anyCut = anyCut || res.cut;
         res.lines.forEach(function (ln, idx) {
           var cl = clear(y, lh, col, align); y = cl.y;
-          while (ln.length > 1 && meas(b.font, size, ln, b.weight, b.ls) > Math.min(cl.s.w, b.maxW || 1e9)) ln = ln.replace(/…$/, "").slice(0, -1).replace(/\s+$/, "") + "…";
+          while (ln.length > 1 && meas(b.font, size, ln, b.weight, b.ls) > Math.min(cl.s.w, b.maxW || 1e9)) { ln = ln.replace(/…$/, "").slice(0, -1).replace(/\s+$/, "") + "…"; anyCut = true; }
           out.push({ x: align === "center" ? axisX : cl.s.l, y: y, text: ln, size: size, font: b.font, weight: b.weight, color: b.color, ls: b.ls, align: align === "center" ? "center" : "left" });
           y += lh;
         });
         y += b.gap;
       });
-      return { items: out, bad: y - (list.length ? list[list.length - 1].gap || 0 : 0) > limit || (cutText && !last) };
+      return { items: out, cut: anyCut, lostRole: lostRole, bad: y - (list.length ? list[list.length - 1].gap || 0 : 0) > limit || (cutText && !last) };
     }
-    var align = centered ? "center" : "left", plan = null, col = { l: full.l, r: full.r };
+    var align = centered ? "center" : "left", plan = null, col = { l: full.l, r: full.r }, addrCut = false;
     if (!centered) obs.forEach(function (o) { if (o.x0 + o.x1 < 2 * axisX && o.y1 > topY && o.y0 < limit) col.l = Math.max(col.l, o.x1); }); // something on the left of the text: the whole text starts after it
     var tries = [[2, 1], [3, 1], [1, 1]]; // lines of the sentence, with the subtitle; shrink the name before giving up a line; last: one line, no subtitle, cut with "…"
-    outer: for (var fit = 1; fit >= 0.6; fit -= 0.1) for (var t = 0; t < tries.length; t++) {
-      plan = flow(blocks(fit, tries[t][0], tries[t][1]), col, align);
-      if (!plan.bad) break outer;
+    function search(roleBelow) {
+      var p = null;
+      outer: for (var fit = 1; fit >= 0.6; fit -= 0.1) for (var t = 0; t < tries.length; t++) {
+        p = flow(blocks(fit, tries[t][0], tries[t][1], roleBelow), col, align);
+        if (!p.bad) break outer;
+      }
+      for (var q = 3; p.bad && q >= 1; q--) p = flow(blocks(0.6, q, 0, roleBelow), col, align, true); // nothing fits whole: the sentence is cut with "…", on as many lines as there is room for
+      return p;
     }
-    for (var q = 3; plan.bad && q >= 1; q--) plan = flow(blocks(0.6, q, 0), col, align, true); // nothing fits whole: the sentence is cut with "…", on as many lines as there is room for
+    plan = search(false);
+    if (plan.lostRole && r.role) { var again = search(true); if (!again.bad || plan.bad) plan = again; } // no room for the role beside the name (a wide logo): it goes under the sentence, never lost
     over = plan.bad;
     plan.items.forEach(function (it) {
       if (it.rect) ops.push({ k: "rect", x: tx(it.x), y: tx(it.y), w: it.w, h: it.h, fill: it.color });
@@ -303,9 +312,10 @@
       around = obsAddr;
       var y2 = bottomY - lh2, s2 = span(y2, lh2, full, "left"), txt2 = address;
       while (size > Math.round(floorPt(textFont, adDark) * PT) && meas(textFont, size, txt2, 700) > s2.w) size -= 1;
-      while (txt2.length > 2 && meas(textFont, size, txt2, 700) > s2.w) txt2 = txt2.slice(0, -2) + "…";
+      while (txt2.length > 2 && meas(textFont, size, txt2, 700) > s2.w) { txt2 = txt2.slice(0, -2) + "…"; addrCut = true; }
       ops.push({ k: "text", x: tx(s2.l), y: tx(bottomY - Math.round(size * 1.22)), s: size, font: textFont, weight: 700, fill: adColor, align: "left", base: "top", ls: 0, text: txt2 });
     }
+    if (plan.cut || addrCut) notes.push("cut");
     return { w: D.w, h: D.h, bleed: B, ops: ops, notes: notes, fits: !over };
   }
 

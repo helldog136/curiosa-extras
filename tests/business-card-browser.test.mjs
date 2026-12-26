@@ -265,3 +265,45 @@ for (const lang of ["en", "fr"]) {
     } finally { await s.done(); }
   });
 }
+
+for (const [lang, names] of [["en", { site: "My site", themes: ["Ivory", "Ink", "Sage", "Ocean", "Plum", "Pure white", "Graphite", "Powder rose"], swatch: /^Colour #[0-9a-f]{6}$/ }], ["fr", { site: "Mon site", themes: ["Ivoire", "Encre", "Sauge", "Océan", "Prune", "Blanc net", "Graphite", "Rose poudré"], swatch: /^Couleur #[0-9a-f]{6}$/ }]]) {
+  test(`accessible names (${lang}): by role and name, every theme thumbnail, "${names.site}", every colour swatch and every other control has one`, { skip }, async () => {
+    const s = await studio({ lang });
+    try {
+      await openMore(s.page);
+      for (const n of [names.site, ...names.themes]) assert.equal(await s.page.getByRole("radio", { name: n, exact: true }).count(), 1, n);
+      assert.equal(await s.page.getByRole("radio", { name: names.swatch }).count(), 10, "the ten colour swatches");
+      // nothing without a name: every radio, text field, button and switch of the studio
+      const total = (sel) => s.page.locator(`#card-studio ${sel}:visible`).count();
+      const named = (role) => s.page.locator("#card-studio").getByRole(role, { name: /\S/ }).count();
+      assert.equal(await named("radio"), (await total('[role="radio"]')) + (await total('input[type="radio"]')));
+      assert.equal(await named("textbox"), await total('input[type="text"]'));
+      assert.equal(await named("button"), await total("button:not([role])"));
+      assert.equal(await named("checkbox") + await named("switch"), await total('input[type="checkbox"]'));
+      assert.equal(await s.page.locator('#card-studio').getByRole("switch", { name: lang === "en" ? "Use the site background" : "Utiliser le fond du site" }).count(), 1);
+    } finally { await s.done(); }
+  });
+}
+
+for (const viewport of [{ width: 390, height: 800 }, { width: 1280, height: 700 }]) {
+  test(`the fixed bar hides neither an error message nor the last field (${viewport.width} px, More options open)`, { skip }, async () => {
+    const s = await studio({ viewport });
+    try {
+      const { adjust } = await import("../modules/business-card/lib/data.mjs");
+      await openMore(s.page);
+      await s.page.evaluate(() => window.scrollTo(0, 0));
+      const rects = () => s.page.evaluate(() => { const r = (q) => { const b = document.querySelector(q).getBoundingClientRect(); return { top: b.top, bottom: b.bottom }; }; return { status: r(".cs-status"), bar: r(".cs-bar"), height: innerHeight }; });
+      await adjust(s.w.base, { bytes: 299_999_000 });
+      await s.page.click("button.cs-btn-quiet");
+      await s.page.waitForSelector(".cs-status.cs-bad");
+      await s.page.waitForTimeout(500);
+      const m = await rects();
+      assert.ok(m.status.top >= 0 && m.status.bottom <= m.bar.top + 1 && m.bar.bottom <= m.height + 1, `the message is whole and above the bar: ${JSON.stringify(m)}`);
+      // the last field, reached with the keyboard, is not under the bar either
+      await s.page.locator('section[data-section="print"] input[value="png"]').focus();
+      await s.page.waitForTimeout(300);
+      const last = await s.page.evaluate(() => ({ field: document.querySelector('section[data-section="print"] input[value="png"]').closest("label").getBoundingClientRect().bottom, bar: document.querySelector(".cs-bar").getBoundingClientRect().top }));
+      assert.ok(last.field <= last.bar + 1, JSON.stringify(last));
+    } finally { await s.done(); }
+  });
+}

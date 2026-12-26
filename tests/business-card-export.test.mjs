@@ -64,28 +64,31 @@ for (const model of ["Classic", "Band", "Poster"]) {
   });
 }
 
-test("390 px: nothing scrolls sideways for any layout and theme, the preview stays in view while the settings scroll, and it shrinks when a text field takes the keyboard", { skip, timeout: 120000 }, async () => {
+test("390 px: nothing scrolls sideways for any layout and theme, the preview is 358 px wide at the start, shrinks once it sticks to the top, and shrinks more when a text field takes the keyboard", { skip, timeout: 120000 }, async () => {
   const s = await studio({ width: 390, height: 800 });
   try {
+    const size = () => s.page.$eval("canvas.cs-canvas", (c) => { const r = c.getBoundingClientRect(); return { top: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; });
+    const start = await size();
+    assert.ok(start.w >= 355 && start.w <= 360, `at the start the preview is as wide as the screen: ${start.w} px`);
     const wide = () => s.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
     for (const model of ["Classic", "Centred", "Band", "Poster"]) for (const theme of ["My site", "Ink", "Pure white", "Powder rose"]) {
       await s.page.click(`.cs-pick-template [role="radio"][aria-label="${model}"]`); await s.page.click(`[role="radio"][aria-label="${theme}"]`);
       assert.equal(await wide(), true, `${model} ${theme}`);
     }
-    const top = () => s.page.$eval("canvas.cs-canvas", (c) => { const r = c.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; });
-    const [t0, h0] = await top();
-    await s.page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    const [t1] = await top();
-    assert.ok(t1 >= 0 && t1 <= 60, `the preview is stuck at the top: ${t1}`); assert.ok(t0 >= 0);
-    assert.ok(h0 <= 800 * 0.3, `the preview takes ${h0} px of 800 at most 30 %`);
-    // the keyboard: a text field takes the focus, the preview is smaller
+    await s.page.evaluate(() => window.scrollTo(0, 0)); await s.page.waitForTimeout(300);
+    await s.page.evaluate(() => window.scrollTo(0, 700));
+    await s.page.waitForTimeout(400);
+    const stuck = await size();
+    assert.ok(stuck.top >= 0 && stuck.top <= 60, `the preview is stuck at the top: ${stuck.top}`);
+    assert.ok(stuck.w <= 280 && stuck.w >= 240 && stuck.h <= 185, `once stuck it shrinks (${stuck.w} x ${stuck.h} px)`);
+    // the keyboard: a text field takes the focus, the preview is smaller still
     await s.page.evaluate(() => window.scrollTo(0, 0));
+    await s.page.waitForTimeout(300);
+    assert.ok((await size()).w >= 355, "back to the top: the whole width again");
     await s.page.focus('input[type="text"]');
     assert.equal(await s.page.$eval("#card-studio", (e) => e.classList.contains("cs-kb")), true);
-    const [, h1] = await top();
     await s.page.waitForTimeout(350);
-    const [, h2] = await top();
-    assert.ok(h2 < h0 * 0.7, `${h2} < ${h0}`); void h1;
+    assert.ok((await size()).w < start.w * 0.5, `with the keyboard: ${(await size()).w} px`);
     await s.page.evaluate(() => document.activeElement.blur());
     await s.page.waitForFunction(() => !document.getElementById("card-studio").classList.contains("cs-kb"));
   } finally { await s.done(); }

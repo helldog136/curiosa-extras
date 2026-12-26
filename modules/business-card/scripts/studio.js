@@ -92,7 +92,7 @@
     if (body && body.error === "recipe") return t("studio.m.recipe", { field: body.field || "" });
     return t(FAIL[body && body.error] || "studio.m.network");
   }
-  function say(text, bad) { els.status.textContent = text || ""; els.status.className = "cs-status" + (bad ? " cs-bad" : ""); }
+  function say(text, bad) { els.status.textContent = text || ""; els.status.className = "cs-status" + (bad ? " cs-bad" : ""); if (bad) els.status.scrollIntoView({ block: "nearest" }); } // an error comes into view, above the bar (scroll-margin)
 
   // ───────── what the page looks like ─────────
   var colorProbe = document.createElement("canvas").getContext("2d");
@@ -220,7 +220,7 @@
     els.sides.hidden = r.print.sides !== "both";
     var L = await drawSide(r, side, els.canvas);
     if (turn !== drawing) return;
-    state.notes = { contrast: L.notes.indexOf("contrast") >= 0, veil: L.notes.indexOf("busy") >= 0, small: L.notes.indexOf("qr-small") >= 0, logo: !!r.logo.show && !state.logo, qr: !!r.qr.on && !state.qr };
+    state.notes = { contrast: L.notes.indexOf("contrast") >= 0, veil: L.notes.indexOf("busy") >= 0, small: L.notes.indexOf("qr-small") >= 0, cut: L.notes.indexOf("cut") >= 0, logo: !!r.logo.show && !state.logo, qr: !!r.qr.on && !state.qr };
     renderNotes();
     els.canvas.setAttribute("aria-label", t("studio.preview") + " (" + t("studio.side." + side) + ")");
     var fonts = await ensureFonts(r);
@@ -239,6 +239,7 @@
     if (state.notes.contrast) add(t("studio.m.contrast"));
     if (state.notes.veil) add(t("studio.m.veil"));
     if (state.notes.small) add(t("studio.m.qrSmall"));
+    if (state.notes.cut) add(t("studio.m.cut"));
     if (state.notes.logo) add(t("studio.m.logoMissing"));
     if (state.notes.qr) add(t("studio.m.qrMissing"));
   }
@@ -291,7 +292,7 @@
   }
   function setThemeOn(v, id) { var c = themeColors(id); v.theme = id; if (c) v.colors = { bg: c.bg, fg: c.fg, accent: c.accent }; }
 
-  function field(f) {
+  function field(f, alone) {
     var id = "cs-f" + (++uid), key = f.key, wrapEl = el("div", { class: "cs-field" });
     if (f.type === "text") {
       var input = el("input", { class: "cs-input", id: id, type: "text", maxlength: "80", autocomplete: "off", value: getPath(state.recipe, key) || "" });
@@ -305,7 +306,7 @@
       syncs.push(function () { cb.checked = !!getPath(state.recipe, key); }); cb.checked = !!getPath(state.recipe, key);
       wrapEl.appendChild(el("label", { class: "cs-check", for: id }, [cb, el("span", { text: t("studio.f." + key) })]));
     } else if (f.type === "choice") {
-      var set = el("fieldset", { class: "cs-seg" }, [el("legend", { text: t("studio.f." + key) })]), radios = [];
+      var set = el("fieldset", { class: "cs-seg" }, [el("legend", { class: alone ? "cs-vh" : "", text: t("studio.f." + key) })]), radios = []; // alone: the title of the section says it already
       f.options.forEach(function (opt) {
         var radio = el("input", { type: "radio", name: id, value: opt });
         radio.addEventListener("change", function () { if (radio.checked) { setPath(state.recipe, key, opt); changed(); } });
@@ -319,7 +320,7 @@
         sw.firstChild.textContent = t("studio.f.colors." + role); swatches.forEach(function (x) { x.checked = state.recipe.colors[role] === x.value; });
       };
       R.palette(skin()).slice(0, f.max).forEach(function (hex) {
-        var radio = el("input", { type: "radio", name: id + "-sw", value: hex, "aria-label": hex });
+        var radio = el("input", { type: "radio", name: id + "-sw", value: hex, "aria-label": t("studio.c.swatch", { hex: hex }) });
         radio.addEventListener("change", function () { state.recipe.colors[role] = hex; state.recipe.theme = "custom"; changed(); });
         swatches.push(radio); sw.appendChild(el("label", { class: "cs-chip cs-sw" }, [radio, el("span", { style: "background:" + hex })]));
       });
@@ -355,20 +356,27 @@
     });
     var more = el("details", { class: "cs-more", "data-group": "more" }, [el("summary", {}, [el("span", { text: t("studio.more") }), el("span", { class: "cs-sum", text: t("studio.moreSum") })])]);
     var body = el("div", { class: "cs-moreBody" });
-    MORE.forEach(function (g) { body.appendChild(el("section", { class: "cs-sec", "data-section": g.id }, [el("h3", { text: t("studio.g." + g.id) })].concat(g.fields.map(field)))); });
+    MORE.forEach(function (g) { body.appendChild(el("section", { class: "cs-sec", "data-section": g.id }, [el("h3", { text: t("studio.g." + g.id) })].concat(g.fields.map(function (f) { return field(f, g.fields.length === 1 && f.type === "choice"); })))); });
     more.appendChild(body);
     var panel = el("div", { class: "cs-panel" }, [
       el("p", { class: "cs-lead", text: t("studio.lead") }),
       picker(START.pickers[0]), picker(START.pickers[1]), siteBackdrop(), picker(START.pickers[2]),
       el("div", { class: "cs-texts" }, START.fields.map(function (k) { return field({ key: k, type: "text" }); })),
-      more,
-      el("div", { class: "cs-bar" }, [el("div", { class: "cs-actions" }, [els.download, els.save]), els.status])
+      more, els.status,
+      el("div", { class: "cs-bar" }, [el("div", { class: "cs-actions" }, [els.download, els.save])])
     ]);
     root.appendChild(el("div", { class: "cs-main" }, [el("div", { class: "cs-view" }, [els.canvas, els.sides, els.notes]), panel]));
     // a keyboard that takes the screen (a phone): the preview shrinks to leave room
     var kb = function (on) { root.classList.toggle("cs-kb", on); };
     panel.addEventListener("focusin", function (e) { if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName) && e.target.type === "text") kb(true); });
     panel.addEventListener("focusout", function () { setTimeout(function () { if (!/^(INPUT|TEXTAREA)$/.test(document.activeElement && document.activeElement.tagName)) kb(false); }, 120); });
+    // a phone: the preview is as wide as the screen at the start, and shrinks only once it sticks to the top (hysteresis: no flicker)
+    var main = root.querySelector(".cs-main"), stuck = false;
+    window.addEventListener("scroll", function () {
+      var top = main.getBoundingClientRect().top + window.scrollY; // where the preview sticks from (the top of its container)
+      if (!stuck && window.scrollY > top + 30) stuck = true; else if (stuck && window.scrollY < 10) stuck = false;
+      root.classList.toggle("cs-stuck", stuck);
+    }, { passive: true });
     if (window.visualViewport) window.visualViewport.addEventListener("resize", function () { if (window.visualViewport.height > window.innerHeight * 0.8) kb(false); });
     syncs.forEach(function (f) { f(); });
   }
