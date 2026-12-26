@@ -65,7 +65,7 @@ test("the baseline only shrinks", (t) => {
 });
 
 test("a module that was translated keeps BOTH languages, and the French comes first (the visible summary is its first sentence)", () => {
-  for (const id of ["blog-cards"]) {
+  for (const id of ["blog-cards", "business-card"]) {
     const text = readme(id);
     assert.ok(frenchShare(text).share >= 0.4, `${id}: French part`);
     assert.ok(englishShare(text).share >= 0.4, `${id}: English part kept, nothing lost`);
