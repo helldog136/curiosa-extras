@@ -1597,6 +1597,25 @@
         "shop"
       ],
       "shots": 0
+    },
+    {
+      "id": "business-card",
+      "category": "tools",
+      "order": 240,
+      "title": {
+        "en": "Business cards",
+        "fr": "Cartes de visite"
+      },
+      "pitch": {
+        "en": "A studio draws the card in your browser with your site's look, ready for the printer.",
+        "fr": "Un atelier dessine la carte dans votre navigateur avec l'allure de votre site, prête pour l'imprimeur."
+      },
+      "tags": [
+        "business card",
+        "print",
+        "pdf"
+      ],
+      "shots": 0
     }
   ]
 }

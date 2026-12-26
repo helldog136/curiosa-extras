@@ -4,6 +4,28 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.135.0 — 2026-12-24
+
+*In short: a new module, Business cards. Each person makes a business card in the colours and fonts of the site, downloads it as a PDF for the printer or as a PNG, and can give its page on the site to anyone. Nothing changes on a site that does not install it.*
+
+### Improvements
+
+- **New module: Business cards.** One sentence and one button are enough: the card takes the colours, the fonts and the logo of the site and shows its address with a QR code. Eight folded groups hold the rest: identity, layout, colours, text, logo, background, QR code and printing (recto only or recto and verso, with or without bleed).
+- **The card is a PDF ready for the printer, or a PNG.** 85 x 55 mm with a 3 mm bleed, at 600 dpi; the PDF carries its trim and bleed boxes.
+- **Each person makes and keeps their own cards.** The right "create your own business card" is given to the Administration and to the Editors; "see and delete every business card" to the Administration. An editor still needs the module page opened to them (the site owner grants it to a role in one click).
+- **A card is private until its owner publishes it.** Then it has its own page, `/card/<name>-<6 signs>`, with the picture, "Download the image" and "Download as PDF"; a switch takes it off the site, and the Administration can do so for any card. Publishing says what becomes public: the picture you see, the name, the role, the sentence and the address of the site; never an e-mail or a phone number.
+
+### Known limits
+
+- The needed core is 0.66.0 or later.
+- The public page of a card has no limit of attempts per visitor (the core gives a page of the site no request); the address is a name plus 6 random signs among 32 (1,073,741,824 endings for one name) and nothing lists the cards, and the picture route limits the unknown addresses (30, then a refusal).
+- On a site with 200 login accounts or more, the card of a deleted account stays public until it is unpublished.
+
+### For developers
+
+- `business-card` 1.0.0 enters the stable catalogue, `minCore` 0.66.0; `catalogue/index.json` and `catalogue/beta-index.json` are pinned on `v1.135.0`; `catalogue/unpublished.json` lists only the shop and its settlement modules, `catalogue/beta.json` is unchanged.
+- The card is drawn in the visitor's browser (canvas, three page scripts of 32 KB at most) and checked by the server before it is kept (signature, CRC, allowed chunks, exact size). `ctx.viewer` (core 0.66.0) names the owner of a card.
+
 ## 1.134.0 — 2026-12-24
 
 *In short: premium sponsors are set on the Sponsoring page, the live banner announces your next stream while you are offline, the delivery e-mail of a commission can ask for a review, and the reaction window takes a sound, copies a reaction and delays the sound. Eight modules change; nothing changes on a site that does not use these features.*
