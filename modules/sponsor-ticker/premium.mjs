@@ -156,12 +156,13 @@ export const weightsOf = (items) => {
 
 /**
  * The pages of one partner, in order. The first page always exists: the logo, or the name written out when there is no logo. A tagline or a command that is empty is skipped, never shown blank.
- * `logoOnly`: a partner without a tagline shows its logo alone (the command page is skipped too).
+ * The command page depends on the command only, never on the tagline: a partner with a command and no tagline goes from its logo to its command (the page people type from).
+ * (Until 1.10.0 a partner without a tagline stayed on its logo, whatever its command, unless an element option was switched off; that option is gone, and an address that still carries it is ignored.)
  */
-export function pagesOf(item, logoOnly) {
+export function pagesOf(item) {
   var pages = ["logo"];
   if (item.hook) pages.push("hook");
-  if (item.command && !(logoOnly && !item.hook)) pages.push("command");
+  if (item.command) pages.push("command");
   return pages;
 }
 
@@ -197,10 +198,10 @@ export function fitStep(i, count) {
 }
 
 /** What the assistant tool reports: who is in the carousel, how often each comes, and what its turn shows. `d`: durations from `durations()`. */
-export function carousel(items, { logoOnly = true, d = durations() } = {}) {
+export function carousel(items, { d = durations() } = {}) {
   const weights = weightsOf(items), counts = frequency(items, 100);
   const partners = items.map((i) => {
-    const pages = pagesOf(i, logoOnly).map((p) => ({ page: p, seconds: Math.round((d[p] + 2 * MOTION_MS) / 100) / 10 }));
+    const pages = pagesOf(i).map((p) => ({ page: p, seconds: Math.round((d[p] + 2 * MOTION_MS) / 100) / 10 }));
     return { id: i.id, name: i.name, share: i.share, per100Turns: counts[i.id] ?? 0, shown: (counts[i.id] ?? 0) > 0, pages, hasLogo: !!i.logo, hasTagline: !!i.hook, command: i.command, commandFrom: i.commandFrom, source: i.source ?? null };
   });
   const live = partners.filter((p) => p.shown).length;
@@ -210,10 +211,10 @@ export function carousel(items, { logoOnly = true, d = durations() } = {}) {
 
 /**
  * The page of the element (a whole HTML document). Only what is shown is ever sent to it by the data route; it draws one partner at a time in a fixed frame.
- * `o`: { dataUrl, tokens (the `:root{--ov-…}` rules), motion (the core's `--ov-dur-*`/`--ov-ease-*` rules, may be empty), plate ("dark" or "light"), arrival, pulse, logoOnly, d (durations), demo, k0, locale }.
+ * `o`: { dataUrl, tokens (the `:root{--ov-…}` rules), motion (the core's `--ov-dur-*`/`--ov-ease-*` rules, may be empty), plate ("dark" or "light"), arrival, pulse, d (durations), demo, k0, locale }.
  */
 export function premiumPage(o) {
-  const cfg = { dataUrl: o.dataUrl, arrival: ARRIVALS.includes(o.arrival) ? o.arrival : "fade", pulse: o.pulse !== false, logoOnly: o.logoOnly !== false, d: o.d, ms: MOTION_MS, poll: LIMITS.poll, k0: Number.isFinite(o.k0) ? Math.trunc(o.k0) : 0, pulseMs: PULSE.ms };
+  const cfg = { dataUrl: o.dataUrl, arrival: ARRIVALS.includes(o.arrival) ? o.arrival : "fade", pulse: o.pulse !== false, d: o.d, ms: MOTION_MS, poll: LIMITS.poll, k0: Number.isFinite(o.k0) ? Math.trunc(o.k0) : 0, pulseMs: PULSE.ms };
   const json = JSON.stringify(cfg).replace(/</g, "\\u003c");
   const u = "var(--pm-u)";
   const css = `
@@ -279,7 +280,7 @@ function out(box){if(!box)return Promise.resolve();box.classList.remove("pm-in")
 function frame(on){if(on===visible)return Promise.resolve();visible=on;
   if(on){stage.hidden=false;void stage.offsetWidth;stage.classList.add("pm-on");return sleep(MS+20)}
   stage.classList.remove("pm-on");return sleep(MS+20).then(function(){if(!visible){view.replaceChildren();stage.hidden=true}})}
-async function turn(p,my){var pages=pagesOf(p,c.logoOnly),box=null;
+async function turn(p,my){var pages=pagesOf(p),box=null;
   for(var i=0;i<pages.length&&my===gen;i++){if(!has(p.id))break;if(box)await out(box);if(my!==gen)return;box=put(pages[i],p);await sleep(MS+c.d[pages[i]]);}
   if(box&&my===gen)await out(box)}
 async function run(){running=true;var my=++gen;await frame(true);

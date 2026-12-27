@@ -5,7 +5,7 @@
     "en": "Sponsors",
     "fr": "Sponsors"
   },
-  "version": "1.4.0",
+  "version": "1.4.1",
   "minCore": "0.63.0",
   "description": {
     "en": "Shows your sponsors and their promo codes on the site, with the mandatory partnership mention.",

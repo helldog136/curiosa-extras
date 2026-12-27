@@ -25,10 +25,10 @@ const data = async (ctx, q = "") => (await tk.routes["premium/data"](new Request
 
 /* ───────────── manifest: what is consumed (exact), the element, the settings, the tool ───────────── */
 
-test("manifest: 1.10.0, valid, no new core needed, the three topics read with their exact schemas", () => {
+test("manifest: 1.10.1, valid, no new core needed, the three topics read with their exact schemas", () => {
   const r = parseManifest(manifest);
   assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.deepEqual([manifest.version, manifest.minCore], ["1.10.0", "0.57.0"]);
+  assert.deepEqual([manifest.version, manifest.minCore], ["1.10.1", "0.57.0"]);
   const schema = (t) => manifest.consumes.find((c) => c.topic === t)?.schema?.map((f) => `${f.key}:${f.type}${f.required ? "!" : ""}`);
   assert.deepEqual(schema("partnership.partner"), ["id:string!", "title:string!", "tier:string!", "logo:string", "hook:string", "command:string", "share:number"]);
   assert.deepEqual(schema("sponsor.command"), ["sponsorId:string!", "name:string!"]);
@@ -41,10 +41,10 @@ test("manifest: 1.10.0, valid, no new core needed, the three topics read with th
 test("manifest: the premium element (320x88, follows the style, TV scale, test mode) and its options (5 simple, nothing required)", () => {
   const el = manifest.overlayElements.find((e) => e.id === "premium");
   assert.deepEqual([el.fit, el.size, el.followsStyle, el.tvScale, el.demo], ["scale", { width: 320, height: 88 }, true, true, true]);
-  assert.deepEqual(el.options.map((o) => o.id), ["rhythm", "arrival", "pulse", "logoOnly", "plate"]);
+  assert.deepEqual(el.options.map((o) => o.id), ["rhythm", "arrival", "pulse", "plate"]);
   assert.deepEqual(el.options[0].choices.map((c) => c.value), ["calm", "normal", "fast"]);
   assert.deepEqual(el.options[1].choices.map((c) => c.value), ["fade", "slide"]);
-  assert.deepEqual(el.options.map((o) => o.default), ["normal", "fade", true, true, "dark"]);
+  assert.deepEqual(el.options.map((o) => o.default), ["normal", "fade", true, "dark"]);
   assert.deepEqual(Object.keys(tk.overlayElements).sort(), manifest.overlayElements.map((e) => e.id).sort());
   for (const o of el.options) { assert.ok(o.label.en.length <= 60 && !/:\s*$/.test(o.label.en) && !/:\s*$/.test(o.label.fr)); if (o.help) assert.ok(o.help.en.length <= 60 && o.help.fr.length <= 60); }
 });
@@ -134,13 +134,14 @@ test("data route: test mode shows an invented sample when there is no premium pa
 
 /* ───────────── the pages of a partner ───────────── */
 
-test("pagesOf: logo, tagline, command in that order; an empty page is skipped; without a tagline the logo stays alone unless asked otherwise", () => {
+test("pagesOf: logo, tagline, command in that order; an empty page is skipped; a command is shown even without a tagline", () => {
   const full = { hook: "a", command: "!a" };
   assert.deepEqual(PM.pagesOf(full, true), ["logo", "hook", "command"]);
   assert.deepEqual(PM.pagesOf({ hook: "a", command: null }, true), ["logo", "hook"]);
-  assert.deepEqual(PM.pagesOf({ hook: null, command: "!a" }, true), ["logo"], "no tagline: the logo alone");
-  assert.deepEqual(PM.pagesOf({ hook: null, command: "!a" }, false), ["logo", "command"], "unless the option is off");
-  assert.deepEqual(PM.pagesOf({ hook: null, command: null }, false), ["logo"], "the first page always exists: the name is written out when there is no logo");
+  // The bug of the persistent frame of a sponsor that has a chat command but no tagline: the command page was skipped, so the frame stayed on the logo for ever.
+  assert.deepEqual(PM.pagesOf({ hook: null, command: "!a" }), ["logo", "command"], "no tagline: the logo, then the command");
+  assert.deepEqual(PM.pagesOf({ hook: null, command: "!a" }, true), ["logo", "command"], "an old caller that still passes the removed option gets the same answer");
+  assert.deepEqual(PM.pagesOf({ hook: null, command: null }),  ["logo"], "the first page always exists: the name is written out when there is no logo");
 });
 
 test("durations: 4 / 6 / 5 s by default, the pace scales them, the command is never under 5 s, bad values fall back", () => {
@@ -206,8 +207,19 @@ test("premium_carousel_read: who comes round and how often, what each turn shows
   assert.deepEqual(r.partners.map((p) => [p.name, p.share, p.per100Turns]), [["Etoile Nord", 50, 50], ["Lune Douce", 30, 30], ["Camille Outdoor", 20, 20]]);
   const lune = r.partners[1];
   assert.deepEqual(lune.pages.map((p) => [p.page, p.seconds]), [["logo", 4.4], ["hook", 6.4], ["command", 5.4]], "seconds on screen with the 220 ms in and out; the command is the bot's");
-  assert.deepEqual(r.partners[2].pages.map((p) => p.page), ["logo"], "no tagline: the logo alone");
+  assert.deepEqual(r.partners[2].pages.map((p) => p.page), ["logo", "command"], "no tagline but a command: the logo, then the command");
   assert.deepEqual([lune.commandFrom, r.partners[0].commandFrom], ["bot", "partner"]);
+});
+
+test("a sponsor with a chat command and NO tagline: the frame goes from its logo to its command (the persistent frame stayed on the logo for ever)", async () => {
+  const r = await tk.mcp.premium_carousel_read(make({ "sponsor.card": [{ id: "c1", name: "Etoile Nord", tier: "premium", share: 100, hook: "", command: "" }], "sponsor.command": [{ sponsorId: "c1", name: "!etoilenord" }], "partnership.partner": [] }));
+  assert.equal(r.state, "single");
+  assert.deepEqual([r.partners[0].hasTagline, r.partners[0].command], [false, "!etoilenord"]);
+  assert.deepEqual(r.partners[0].pages.map((p) => p.page), ["logo", "command"], "the logo, then the command people type from");
+  // the page plays the same pages: its own copy of pagesOf answers the same
+  const html = await pageHtml("opt-logoOnly=1");
+  const copy = html.match(/function pagesOf\(item[^)]*\)\s*\{[\s\S]*?return pages;\s*\}/)[0];
+  assert.deepEqual(new Function(`${copy}; return pagesOf({ hook: null, command: "!etoilenord" });`)(), ["logo", "command"]);
 });
 
 test("premium_carousel_read: hidden without a premium partner, single with one, a partner at 0 % is listed but never shown", async () => {
@@ -297,9 +309,11 @@ test("page: nothing is painted before there is something to show, and the data a
 
 test("page: the options come from the address and bad values take the default", async () => {
   const cfg = async (q) => JSON.parse((await pageHtml(q)).match(/var c=(\{.*?\}),stage/)[1]);
-  assert.deepEqual((({ arrival, pulse, logoOnly, d }) => ({ arrival, pulse, logoOnly, d }))(await cfg("")), { arrival: "fade", pulse: true, logoOnly: true, d: { logo: 4000, hook: 6000, command: 5000 } });
-  const o = await cfg("opt-arrival=slide&opt-pulse=0&opt-logoOnly=0&opt-rhythm=fast");
-  assert.deepEqual([o.arrival, o.pulse, o.logoOnly, o.d.command, o.d.logo], ["slide", false, false, 5000, 3200]);
+  assert.deepEqual((({ arrival, pulse, d }) => ({ arrival, pulse, d }))(await cfg("")), { arrival: "fade", pulse: true, d: { logo: 4000, hook: 6000, command: 5000 } });
+  // the removed option "Logo alone without a tagline" is not read any more: an address that still carries it (the core stored it when the element was added) changes nothing
+  assert.equal((await cfg("opt-logoOnly=1")).logoOnly, undefined);
+  const o = await cfg("opt-arrival=slide&opt-pulse=0&opt-logoOnly=1&opt-rhythm=fast");
+  assert.deepEqual([o.arrival, o.pulse, o.d.command, o.d.logo], ["slide", false, 5000, 3200]);
   const bad = await cfg("opt-arrival=spin&opt-rhythm=zzz&opt-pulse=maybe");
   assert.deepEqual([bad.arrival, bad.pulse, bad.d.logo], ["fade", true, 4000]);
   const set = await (async () => JSON.parse((await pageHtml("", make({}, { premiumLogoSeconds: 3, premiumHookSeconds: 8, premiumCommandSeconds: 2 }))).match(/var c=(\{.*?\}),stage/)[1]))();

@@ -193,5 +193,5 @@ test("sponsor.card (1.3.0) : `partner` porte l'id de la fiche liée, absent sans
   assert.equal(out[0].partner, "p-etoile");
   assert.ok(!("partner" in out[1]), "no key at all without a link");
   assert.equal(out[2].partner, undefined, "a value that is not a string is never passed on");
-    assert.equal(manifestJson.version, "1.4.0");
+    assert.equal(manifestJson.version, "1.4.1");
 });

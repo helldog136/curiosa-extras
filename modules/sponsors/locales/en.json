@@ -16,7 +16,7 @@
   "premiumUnset": "No longer premium.",
   "premiumDenied": "Reserved to the Administration. Ask the person who runs the site.",
   "hook": "Hook",
-  "hookHelp": "{n} characters at most, on one line. Empty: the logo alone.",
+  "hookHelp": "{n} characters at most, on one line. Empty: no page.",
   "exHook": "Games for every evening",
   "hookTooLong": "Write {n} characters at most, for example {example}.",
   "command": "Chat command",
