@@ -41,7 +41,7 @@ const cards = (ctx) => def.exports["sponsor.card"](ctx, { limit: 50 });
 test("manifest: 1.4.0, the right and the tool follow the rights model, the section and the tab exist, the public fields are untouched", () => {
   const r = parseManifest(manifest);
   assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.deepEqual([manifest.version, manifest.minCore], ["1.4.0", "0.63.0"]);
+  assert.deepEqual([manifest.version, manifest.minCore], ["1.4.1", "0.63.0"]);
   for (const p of ["storage", "admin", "mcp"]) assert.ok(manifest.permissions.includes(p), p);
   assert.deepEqual(manifest.rights.map((x) => x.id), ["premium.edit"]);
   assert.deepEqual(manifest.rights[0].default, { admin: true, editor: false });

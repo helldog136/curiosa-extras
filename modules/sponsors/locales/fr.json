@@ -16,7 +16,7 @@
   "premiumUnset": "N'est plus premium.",
   "premiumDenied": "Réservé à l'Administration. Demandez à la personne qui gère le site.",
   "hook": "Accroche",
-  "hookHelp": "{n} caractères au plus, sur une ligne. Vide : le logo seul.",
+  "hookHelp": "{n} caractères au plus, sur une ligne. Vide : pas de page.",
   "exHook": "Des jeux pour chaque soirée",
   "hookTooLong": "Écrivez {n} caractères au plus, par exemple {example}.",
   "command": "Commande de chat",
