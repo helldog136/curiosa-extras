@@ -18,4 +18,4 @@ Each person of your team makes a business card in the colours and fonts of your 
 
 ## Since version 1.0.0
 
-Available since version 1.0.0. Current version: 1.0.0.
+Available since version 1.0.0. Current version: 1.2.0.

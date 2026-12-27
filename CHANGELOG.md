@@ -4,6 +4,30 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.136.0 — 2026-12-27
+
+*In short: Business cards 1.2.0. The four cards are redrawn, the studio is one screen with a large preview, there are nine themes (the first is your site), and the card can take the whole background of your site under a veil that keeps the text readable. Nothing changes on a site that does not use the module.*
+
+### Improvements
+
+- **Business cards: four redrawn layouts and nine themes.** Classic, Centred, Band and Poster now differ by their composition. "My site" comes first (its colours, fonts and logo), then eight ready-made themes; every pair of colours is checked for contrast.
+- **Business cards: one screen.** The preview stays in view, you choose a layout, a theme and fonts on thumbnails, fill in three fields and click **Download the card**. "Save" is quiet; colours, logo, QR code and printing are folded under "More options". Cards already saved open as before.
+- **Business cards: the background of your site on the card.** With "Use the site background" the card is painted like your page (your background and the one of your skin), under a veil computed so that the text and the accent stay readable. On a core older than 0.68.0, or for a skin that does not describe its background, the card keeps the plain colour and says so.
+- **Business cards: pictures, weight and print checks.** A picture under 1000 × 650 px is refused, one under 1075 × 721 px is flagged as borderline for print, and a heavy picture is simplified (on the background only) to stay under the 1.5 MB limit. The preview can show the safe zone and the bleed.
+- **Business cards: a card with the "Gradient" background can be saved.** Its picture was too heavy and the site refused it; it is now five to seven times lighter and looks the same.
+- **Carousel cards: the French admin reads a French presentation.** Only the text of the module sheet changes; the module itself is the same.
+
+### Known limits
+
+- A card saved with Business cards 1.1.0 or later is not read by 1.0.x: do not roll the module back once a card has been saved with it.
+- The card needs core 0.66.0 or later. The background of a skin and the library fonts of the three pairings need core 0.68.0 or later; on an older core the card uses the plain colour and the system fonts.
+- Fine patterns are drawn at the scale of a 1280 px screen and can differ by a few pixels from the page; a skin background with a mask or a blend mode is approximated.
+
+### For developers
+
+- `business-card` 1.0.0 → 1.2.0 (`minCore` stays 0.66.0, no new permission, no new setting): see `docs/changelog-parts/business-card-gradient-weight.md`, `business-card-redesign.md` and `business-card-site-background.md`. `catalogue/index.json` is pinned on `v1.136.0`; `catalogue/unpublished.json` still lists only the shop modules and `catalogue/beta.json` the two payment modules.
+- The module reads `ctx.theme.background` and `ctx.api.fonts.library()` when the core gives them (core 0.68.0); the three page scripts stay under 32 KB (margins of 469, 472 and 691 bytes, guarded by tests).
+
 ## 1.135.0 — 2026-12-24
 
 *In short: a new module, Business cards. Each person makes a business card in the colours and fonts of the site, downloads it as a PDF for the printer or as a PNG, and can give its page on the site to anyone. Nothing changes on a site that does not install it.*
