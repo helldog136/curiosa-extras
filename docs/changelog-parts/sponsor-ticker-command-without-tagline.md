@@ -1,7 +1,7 @@
 ## Sponsor ticker 1.10.1 and Sponsors 1.4.1: a sponsor with a chat command and no tagline shows its command / Sponsor ticker 1.10.1 et Sponsors 1.4.1 : un sponsor avec une commande de chat et sans accroche montre sa commande
 
-*EN: In the "Premium partners" frame, a sponsor that has a chat command but no tagline now goes from its logo to its command, instead of staying on its logo for ever. Nothing else changes. Needs Curiosa 0.57.0 (unchanged).*
-*FR : dans le cadre « Partenaires premium », un sponsor qui a une commande de chat mais pas d'accroche passe maintenant de son logo à sa commande, au lieu de rester sur son logo. Rien d'autre ne change. Demande Curiosa 0.57.0 (inchangé).*
+*EN: In the "Premium partners" frame, a sponsor that has a chat command but no tagline now goes from its logo to its command, instead of staying on its logo for ever. Nothing else changes. Sponsor ticker needs Curiosa 0.57.0 and Sponsors 0.63.0 (both unchanged).*
+*FR : dans le cadre « Partenaires premium », un sponsor qui a une commande de chat mais pas d'accroche passe maintenant de son logo à sa commande, au lieu de rester sur son logo. Rien d'autre ne change. Sponsor ticker demande Curiosa 0.57.0 et Sponsors 0.63.0 (inchangés).*
 
 ### What changes for you / Ce qui change pour vous
 
