@@ -39,8 +39,8 @@ const manifest = read("module.json"), EN = read("locales/en.json"), FR = read("l
 const TERMS = { schema: 1, version: 1, reprintPolicy: "defects", delayDays: 7, returns: "defects", returnCostBy: "client", artworkResponsibility: "client", vatStatus: "notCharged", settlementModes: ["invoice"] };
 const HOSTS = { "etoile.example.test": PUBLIC_V4, "lune.example.test": PUBLIC_V6 };
 Addr.hooks.resolve = fakeResolver(HOSTS);
-/** Round test numbers only. */
-const FEES = "1.00 + 10 %";
+/** Invented fixtures: made-up, easy-to-spot numbers that stand for no real price, fee or cost (12.34, 3.45, 0.89 + 7 %, 321, 4321). */
+const FEES = "0.89 + 7 %";
 const TPL = "/uploads/00000000-0000-4000-8000-000000000001.png";
 const art = (ext = "png") => `/uploads/${crypto.randomUUID()}.${ext}`;
 
@@ -51,7 +51,7 @@ function shop(name, host, { supplier = false, settings = {}, uploads = [], local
   ctx.api.store = memStore({ start: Date.now() - 3_600_000 });
   ctx.api.store.seed([{ collection: "config", key: "seller", data: { ...SELLER, name } }]);
   if (supplier) ctx.api.store.seed([{ collection: "config", key: "supplier", data: { enabled: true } }, { collection: "config", key: "supplierTerms", data: TERMS },
-    { collection: "config", key: "shipping", data: { mode: "zones", homeCountry: "BE", prices: { home: 500, europe: 1000, world: null }, taxRate: 0, flat: 0, pickupInfo: "" } }]);
+    { collection: "config", key: "shipping", data: { mode: "zones", homeCountry: "BE", prices: { home: 123, europe: 345, world: null }, taxRate: 0, flat: 0, pickupInfo: "" } }]);
   if (supplier) plugInvoice(ctx);   // the way of settling the shops choose (shop.settlement): the real invoice module
   ctx.instance.id = `inst-${key}`;
   ctx.can = () => true;
@@ -85,9 +85,9 @@ async function pairUp(S, C) {
   return { s: pending.id, c: req.pairing };
 }
 /** A product of the workshop offered to other shops, with dormant cost fields that must never leave it. */
-async function offer(S, { title = "Tote", price = "40.00" } = {}) {
+async function offer(S, { title = "Tote", price = "12.34" } = {}) {
   const r = D.normaliseProduct({ title, price, stockMode: "unlimited", published: "on" });
-  return S.ctx.api.store.add("products", { ...r.value, costCents: 777, marginBp: 1234, supplier: { offered: true, templateUrl: TPL, zone: { x: 10, y: 12.5, w: 80, h: 75 }, gpsr: { material: "Cotton", care: "Wash cold", manufacturer: "Atelier Etoile" } } });
+  return S.ctx.api.store.add("products", { ...r.value, costCents: 321, marginBp: 4321, supplier: { offered: true, templateUrl: TPL, zone: { x: 10, y: 12.5, w: 80, h: 75 }, gpsr: { material: "Cotton", care: "Wash cold", manufacturer: "Atelier Etoile" } } });
 }
 const down = new Set();
 async function world({ fees = FEES, uploads = [art()], locale = "en" } = {}) {
@@ -113,8 +113,8 @@ async function choose(C, line = "0") {
   const page = await panel(C, qs(href));
   return { list, page, form: dialogOf(page), values: { ...Object.fromEntries(dialogOf(page)?.fields.map((f) => [f.name, f.value]) ?? []), rights: "on" } };
 }
-/** Floor of the test workshop product (40.00, shipping 10.00 to the worst zone, fees 1.00 + 10 %, no VAT). */
-const FLOOR = Money.floorCents({ unit: 4000, ship: 1000, fees: Money.parseFees(FEES), vat: 0 });
+/** Floor of the test workshop product (invented fixture: 12.34, shipping 3.45 to the worst zone, fees 0.89 + 7 %, no VAT). */
+const FLOOR = Money.floorCents({ unit: 1234, ship: 345, fees: Money.parseFees(FEES), vat: 0 });
 
 // ── 1. The way in ─────────────────────────────────────────────────────────────────────────────────────────────
 test("the way in: next to « Add a product » only while a workshop is paired with its terms accepted; otherwise one sentence and the way to Paired shops, for who can pair", async () => {
@@ -149,7 +149,7 @@ test("the list: the workshop's products in one table with a live search and the 
   const table = list.find((b) => b.type === "table");
   assert.equal(table.searchable, true); assert.equal(table.pageSize, 50);
   assert.deepEqual(table.columns, [EN.makeColProduct, EN.makeColPrice], "one workshop: no « Workshop » column (R14)");
-  assert.deepEqual(table.rows, [["Tote", L.formatMoney(4000, "EUR", "en")]]);
+  assert.deepEqual(table.rows, [["Tote", L.formatMoney(1234, "EUR", "en")]]);
   assert.equal(list.find((b) => b.type === "heading").text, EN.makeCreate);
   assert.deepEqual(problems(list), []);
   // the window
@@ -163,7 +163,7 @@ test("the list: the workshop's products in one table with a live search and the 
   assert.equal(values.margin, String(D.DEFAULT_MARGIN_BP / 100), "the margin starts at the existing default, editable");
   assert.equal(values.title, "Tote");
   // the price: the proposal (workshop price + margin, rounded up), never below the floor, and the sentence under it says the lowest price
-  const proposal = NM.proposedCents(4000, D.DEFAULT_MARGIN_BP);
+  const proposal = NM.proposedCents(1234, D.DEFAULT_MARGIN_BP);
   assert.equal(Math.round(Number(values.price) * 100), Math.max(proposal, FLOOR));
   const help = form.fields.find((f) => f.name === "price").help;
   assert.ok(help.startsWith("Not below ") && help.length <= 60, help);
@@ -186,19 +186,19 @@ test("happy path: one click creates a DRAFT attributed to the workshop, with the
   assert.equal(net.templateUrl, `https://etoile.example.test${TPL}`, "a reference to the workshop's template, not a copy");
   assert.deepEqual(net.zone, { x: 1000, y: 1250, w: 8000, h: 7500 });
   assert.equal(net.visual, visual);
-  assert.equal(net.quote.unitCents, 4000, "the last known workshop price: the signed quote (its rise pauses the product)");
+  assert.equal(net.quote.unitCents, 1234, "the last known workshop price: the signed quote (its rise pauses the product)");
   assert.equal(p.costCents, null, "the workshop's own cost never comes here");
-  assert.ok(!/[:\[,]\s*(777|1234)\s*[,}\]]/.test(JSON.stringify(p)), "nothing of the workshop's private fields (as JSON numbers: random ids may contain these digits)");
+  assert.ok(!/[:\[,]\s*(321|4321)\s*[,}\]]/.test(JSON.stringify(p)), "nothing of the workshop's private fields (as JSON numbers: random ids may contain these digits)");
   assert.deepEqual(C.ctx.dumpFiles().filter((f) => f.owner === "me").map((f) => f.url), [visual], "the visual is kept by the shop");
   // the existing pause on a rise of the workshop price works on it (the quote kept is the last known workshop price)
-  assert.equal((await Cat.applyQuote(C.ctx, id, { ...net.quote, unitCents: 5000 })).ok, false, "a changed quote is not signed: refused");
+  assert.equal((await Cat.applyQuote(C.ctx, id, { ...net.quote, unitCents: 2345 })).ok, false, "a changed quote is not signed: refused");
   const wp = await D.getProduct(S.ctx, pid);
-  await S.ctx.api.store.update(pid, { ...Object.fromEntries(Object.entries(wp).filter(([k]) => k !== "id" && k !== "at")), variants: [{ ...wp.variants[0], price: 4500 }] });
+  await S.ctx.api.store.update(pid, { ...Object.fromEntries(Object.entries(wp).filter(([k]) => k !== "id" && k !== "at")), variants: [{ ...wp.variants[0], price: 1734 }] });
   const risen = await Cat.askQuote(C.ctx, c, pid, "v1");
   assert.deepEqual(await Cat.applyQuote(C.ctx, id, risen.quote), { ok: true, paused: true }, "the workshop price went up: paused");
   assert.equal(D.netOf(await D.getProduct(C.ctx, id)).held, "price");
   // the window is the product's own window afterwards: saving keeps the references
-  const newFloor = Money.floorCents({ unit: 4500, ship: 1000, fees: Money.parseFees(FEES), vat: 0 });
+  const newFloor = Money.floorCents({ unit: 1734, ship: 345, fees: Money.parseFees(FEES), vat: 0 });
   const saved = await run(C, "saveProduct", { id, title: "Tote with a fox", price: (newFloor / 100).toFixed(2), stockMode: "unlimited" });
   assert.equal(saved.ok, EN.saved, JSON.stringify(saved));
   assert.equal(D.netOf(await D.getProduct(C.ctx, id)).visual, visual);
@@ -213,7 +213,7 @@ test("the margin: changed while the price is left as proposed, the price follows
   const { values } = await choose(C);
   const r = await run(C, "makeProduct", { ...values, visual: gallery(visual), margin: "50" });
   const p = await D.getProduct(C.ctx, qs(r.redirect).preview);
-  assert.equal(p.variants[0].price, NM.proposedCents(4000, 5000));
+  assert.equal(p.variants[0].price, NM.proposedCents(1234, 5000));
   assert.equal(p.marginBp, 5000);
   const { C: C2, visual: v2 } = await world();
   const w2 = (await choose(C2)).values;
@@ -257,11 +257,11 @@ test("fees setting empty: the draft is created, but « Put on sale » is replace
   assert.deepEqual(problems(page), []);
 });
 
-// The workshop price « 40.00 » as a whole amount (not inside a longer number or a clock reading with milliseconds). It still finds a real leak.
-const WORKSHOP_PRICE = /(?<![0-9A-Za-z])40[.,]00(?![0-9])/;
+// The workshop price « 12.34 » (an invented fixture) as a whole amount (not inside a longer number or a clock reading with milliseconds). It still finds a real leak.
+const WORKSHOP_PRICE = /(?<![0-9A-Za-z])12[.,]34(?![0-9])/;
 test("the workshop price is found as an amount and not in a clock reading", () => {
-  for (const leak of ["40.00", "40,00", "Price: 40.00 EUR", '{"price":"40.00"}', "40,00€"]) assert.ok(WORKSHOP_PRICE.test(leak), leak);
-  for (const clock of ["2026-12-26T13:26:40.000Z", "2026-12-26T13:26:40.004Z", "2026-12-26T13:26:40.009Z", "140.00", "40.001"]) assert.ok(!WORKSHOP_PRICE.test(clock), clock);
+  for (const leak of ["12.34", "12,34", "Price: 12.34 EUR", '{"price":"12.34"}', "12,34€"]) assert.ok(WORKSHOP_PRICE.test(leak), leak);
+  for (const clock of ["2026-12-26T13:26:12.340Z", "2026-12-26T13:26:12.341Z", "2026-12-26T13:26:12.349Z", "112.34", "12.341"]) assert.ok(!WORKSHOP_PRICE.test(clock), clock);
 });
 
 // ── 4. Preview, putting on sale, « by <name> » everywhere, nothing private ───────────────────────────────────
@@ -300,10 +300,10 @@ test("preview, then « Put on sale »; « by etoile_nord » on the shop page, in
   const q = D.netOf(await D.getProduct(C.ctx, id)).quote;
   // the pairing id is this shop's own line id: the journal names it by design (« paired »), every other surface never does
   for (const [where, text] of Object.entries(surfaces)) { for (const x of [q.quoteId, q.sig, "netQuotes", "templateUrl", ...(where === "journal" ? [] : [c])]) assert.ok(!text.includes(String(x)), `${where} carries « ${String(x).slice(0, 12)} »`);
-    /* the workshop price is searched as a whole amount: a clock reading such as « 13:26:40.004Z » (seconds 40, milliseconds 00x) holds the same characters (T-163) */
+    /* the workshop price is searched as a whole amount: a clock reading such as « 13:26:12.340Z » (seconds 12, milliseconds 34x) holds the same characters (T-163) */
     assert.ok(!WORKSHOP_PRICE.test(text), `${where} carries the workshop price`);
     /* the workshop's private numbers are searched as whole numbers: random ids may contain these digits by chance */
-    assert.ok(!/(^|[^0-9A-Za-z_-])(777|1234)([^0-9A-Za-z_-]|$)/.test(text), `${where} carries a private number`); }
+    assert.ok(!/(^|[^0-9A-Za-z_-])(321|4321)([^0-9A-Za-z_-]|$)/.test(text), `${where} carries a private number`); }
 });
 
 // ── 5. A workshop that does not answer ────────────────────────────────────────────────────────────────────────
