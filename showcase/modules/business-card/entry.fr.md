@@ -18,4 +18,4 @@ Chaque personne de votre équipe compose une carte de visite aux couleurs et aux
 
 ## Depuis la version 1.0.0
 
-Disponible depuis la version 1.0.0. Version actuelle : 1.0.0.
+Disponible depuis la version 1.0.0. Version actuelle : 1.2.0.
