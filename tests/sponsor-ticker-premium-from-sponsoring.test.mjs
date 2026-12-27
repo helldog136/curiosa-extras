@@ -22,10 +22,10 @@ const make = (topics = {}) => fakeCtx({ key: "ticker", name: "Sponsors", locale:
 const data = async (ctx) => (await tk.routes["premium/data"](new Request("https://x.test/m/ticker/premium/data"), ctx)).json();
 const shape = (i) => [i.name, i.hook, i.command, i.share];
 
-test("manifest: 1.10.0, valid, minCore kept, sponsor.card schema carries the premium fields", () => {
+test("manifest: 1.10.1, valid, minCore kept, sponsor.card schema carries the premium fields", () => {
   const r = parseManifest(manifest);
   assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.deepEqual([manifest.version, manifest.minCore], ["1.10.0", "0.57.0"]);
+  assert.deepEqual([manifest.version, manifest.minCore], ["1.10.1", "0.57.0"]);
   const card = manifest.consumes.find((c) => c.topic === "sponsor.card").schema.map((f) => `${f.key}:${f.type}`);
   for (const f of ["tier:string", "hook:string", "command:string", "share:number", "logo:url", "partner:string"]) assert.ok(card.includes(f), f);
   assert.ok(manifest.consumes.some((c) => c.topic === "partnership.partner"), "the fallback topic is still read");

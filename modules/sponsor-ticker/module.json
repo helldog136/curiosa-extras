@@ -5,7 +5,7 @@
     "en": "Sponsor ticker overlay (OBS)",
     "fr": "Overlay sponsors (OBS)"
   },
-  "version": "1.10.0",
+  "version": "1.10.1",
   "minCore": "0.57.0",
   "description": {
     "en": "A lower-third for OBS that periodically shows one of your sponsors with its promo code and a QR code.",
@@ -864,19 +864,6 @@
           "help": {
             "en": "Once, when the command appears.",
             "fr": "Une fois, quand la commande apparaît."
-          },
-          "default": true
-        },
-        {
-          "id": "logoOnly",
-          "type": "boolean",
-          "label": {
-            "en": "Logo alone without a tagline",
-            "fr": "Logo seul sans accroche"
-          },
-          "help": {
-            "en": "No tagline: the logo only, no command page.",
-            "fr": "Sans accroche : le logo seul, sans page de commande."
           },
           "default": true
         },

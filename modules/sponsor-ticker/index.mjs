@@ -215,7 +215,7 @@ const premiumTimes = (ctx, rhythm) => PM.durations({ logo: ctx.setting("premiumL
 /** The options of the element, read from its address and checked here (an unknown value takes the default). */
 function premiumOptions(query) {
   const one = (id, allowed, def) => (allowed.includes(query.get(`opt-${id}`)) ? query.get(`opt-${id}`) : def);
-  return { rhythm: one("rhythm", Object.keys(PM.RHYTHMS), "normal"), arrival: one("arrival", PM.ARRIVALS, "fade"), pulse: query.get("opt-pulse") !== "0", logoOnly: query.get("opt-logoOnly") !== "0", plate: one("plate", PM.PLATES, "dark") };
+  return { rhythm: one("rhythm", Object.keys(PM.RHYTHMS), "normal"), arrival: one("arrival", PM.ARRIVALS, "fade"), pulse: query.get("opt-pulse") !== "0", plate: one("plate", PM.PLATES, "dark") };
 }
 
 export default {
@@ -226,7 +226,7 @@ export default {
       const html = PM.premiumPage({
         dataUrl: `/m/${ctx.instance.key}/premium/data?lang=${encodeURIComponent(ctx.locale)}${query.get("ov-demo") === "1" ? "&demo=1" : ""}`,
         tokens: `:root{${elementTokens(query)};${tvTokens(tvOf(query))}}`, motion: ctx.overlay?.animateMotionCss?.() ?? "", plate: o.plate,
-        arrival: o.arrival, pulse: o.pulse, logoOnly: o.logoOnly, d: premiumTimes(ctx, o.rhythm), k0: Math.floor(Date.now() / 1000) % 100_000,
+        arrival: o.arrival, pulse: o.pulse, d: premiumTimes(ctx, o.rhythm), k0: Math.floor(Date.now() / 1000) % 100_000,
       });
       return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self'" } });
     },
@@ -305,7 +305,7 @@ export default {
     },
     // What the premium carousel holds right now: who comes round, how often, and what each turn shows (with the default options of the element). Read only; a partner changes in Partnerships.
     async premium_carousel_read(ctx) {
-      return PM.carousel(await premiumNow(ctx), { logoOnly: true, d: premiumTimes(ctx, "normal") });
+      return PM.carousel(await premiumNow(ctx), { d: premiumTimes(ctx, "normal") });
     },
   },
 
