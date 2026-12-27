@@ -18,8 +18,10 @@ export const ENUMS = Object.freeze({
   template: ["classic", "centered", "band", "poster"],
   size: ["s", "m", "l"],
   font: ["heading", "text", "system"],
-  pos: ["tl", "tr", "bl", "br"],
-  back: ["plain", "gradient", "band"],
+  pos: ["auto", "tl", "tr", "bl", "br"],            // "auto": the corner the layout itself has chosen (new in 1.1.0)
+  back: ["plain", "gradient", "band", "site"],      // "site": the look of the site behind a veil (new in 1.1.0)
+  theme: ["site", "ivory", "ink", "sage", "ocean", "plum", "white", "graphite", "rose", "custom"], // new in 1.1.0 (the colours stay in `colors`)
+  pair: ["site", "editorial", "clean", "poster"],   // the font pairing, new in 1.1.0
   sides: ["front", "both"],
   format: ["pdf", "png"]
 });
@@ -28,19 +30,24 @@ const HEX = /^#[0-9a-fA-F]{6}$/;
 const BAD_CHARS = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
 
-/** The recipe a new card starts from: a good-looking card without touching anything. */
+/** The recipe a new card starts from: a good-looking card without touching anything. The studio takes the colours and the fonts of the site ("site" theme and pairing);
+ *  the colours written here are those of the first ready-made theme, kept for the day the site gives none. */
 export function defaultRecipe({ name = "", phrase = "" } = {}) {
   return {
     v: 1, name, role: "", sub: "", phrase,
     template: "classic",
-    colors: { bg: "#ffffff", fg: "#111111", accent: "#e8a23b" },
-    fonts: { title: "heading", text: "text", size: "m" },
-    logo: { show: true, size: "m", pos: "tl" },
+    colors: { bg: "#f6f1e7", fg: "#1d1b18", accent: "#a8481f" },
+    fonts: { title: "heading", text: "text", size: "m", pair: "site" },
+    logo: { show: true, size: "s", pos: "auto" },
     back: "plain",
-    qr: { on: true, pos: "br" },
-    print: { sides: "front", bleed: true, format: "pdf" }
+    qr: { on: true, pos: "auto" },
+    print: { sides: "front", bleed: true, format: "pdf" },
+    theme: "site"
   };
 }
+
+/** What an older version wrote has no `theme`, no `fonts.pair`; what it means is told by this table (the studio fills the blanks the same way). */
+export const ABSENT = Object.freeze({ theme: "custom", pair: "site" });
 
 const text = (v) => {
   if (typeof v !== "string") return "type";
@@ -53,17 +60,21 @@ const oneOf = (list) => (v) => (list.includes(v) ? null : typeof v === "string" 
 const hex = (v) => (typeof v !== "string" ? "type" : HEX.test(v) ? null : "hex");
 const bool = (v) => (typeof v === "boolean" ? null : "type");
 
-// A tree of checks: a function for a leaf, an object for a level. Every key is required, nothing else is allowed.
+/** A leaf that may be absent (a card kept by version 1.0 has none of the keys added by 1.1). */
+const optional = (check) => Object.assign((v) => check(v), { optional: true });
+
+// A tree of checks: a function for a leaf, an object for a level. Every key is required unless marked optional(), nothing else is allowed.
 const SHAPE = {
   v: (v) => (v === 1 ? null : "version"),
   name: text, role: text, sub: text, phrase: text,
   template: oneOf(ENUMS.template),
   colors: { bg: hex, fg: hex, accent: hex },
-  fonts: { title: oneOf(ENUMS.font), text: oneOf(ENUMS.font), size: oneOf(ENUMS.size) },
+  fonts: { title: oneOf(ENUMS.font), text: oneOf(ENUMS.font), size: oneOf(ENUMS.size), pair: optional(oneOf(ENUMS.pair)) },
   logo: { show: bool, size: oneOf(ENUMS.size), pos: oneOf(ENUMS.pos) },
   back: oneOf(ENUMS.back),
   qr: { on: bool, pos: oneOf(ENUMS.pos) },
-  print: { sides: oneOf(ENUMS.sides), bleed: bool, format: oneOf(ENUMS.format) }
+  print: { sides: oneOf(ENUMS.sides), bleed: bool, format: oneOf(ENUMS.format) },
+  theme: optional(oneOf(ENUMS.theme))
 };
 
 function walk(shape, raw, path, out) {
@@ -71,7 +82,7 @@ function walk(shape, raw, path, out) {
   for (const key of Object.keys(raw)) if (!Object.hasOwn(shape, key)) return { field: path ? `${path}.${key}` : key, code: "unknown" };
   for (const [key, rule] of Object.entries(shape)) {
     const at = path ? `${path}.${key}` : key;
-    if (!Object.hasOwn(raw, key)) return { field: at, code: "missing" };
+    if (!Object.hasOwn(raw, key)) { if (rule.optional) continue; return { field: at, code: "missing" }; }
     if (typeof rule === "function") {
       const code = rule(raw[key]);
       if (code) return { field: at, code };
@@ -105,7 +116,7 @@ export function makeCard({ owner, recipe, slug, now }) {
 }
 
 /** The recipe part of a stored row. */
-export const recipeOf = (card) => Object.fromEntries(RECIPE_KEYS.map((k) => [k, card[k]]));
+export const recipeOf = (card) => Object.fromEntries(RECIPE_KEYS.filter((k) => card[k] !== undefined).map((k) => [k, card[k]]));
 
 /** True when `row` is a well-formed stored card (a row written by another version, or by hand, is not). */
 export function isCard(row) {

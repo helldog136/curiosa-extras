@@ -20,7 +20,7 @@
     "fr": "Un atelier dessine la carte dans votre navigateur avec l'allure de votre site, prête pour l'imprimeur."
   },
   "since": "1.0.0",
-  "moduleVersion": "1.0.0",
+  "moduleVersion": "1.2.0",
   "requires": [],
   "worksWith": [],
   "status": "stable",

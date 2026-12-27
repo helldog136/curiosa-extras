@@ -12,13 +12,29 @@ import { makePng } from "./business-card-make-png.mjs";
 const DIR = new URL("../../modules/business-card/", import.meta.url);
 const THEMES = {
   light: { bg: "#fbf7f0", surface: "#f1e9dc", fg: "#1d2433", muted: "#5a6272", line: "#c9bfae", accent: "#b4472b", accent2: "#2a6f77" },
-  dark: { bg: "#10151f", surface: "#1a2231", fg: "#eef1f6", muted: "#a5afc0", line: "#34405a", accent: "#f2b84b", accent2: "#5fc2cc" }
+  dark: { bg: "#10151f", surface: "#1a2231", fg: "#eef1f6", muted: "#a5afc0", line: "#34405a", accent: "#f2b84b", accent2: "#5fc2cc" },
+  vivid: { bg: "#fff200", surface: "#ffe000", fg: "#12002e", muted: "#4a2a6a", line: "#c0a000", accent: "#5a00d6", accent2: "#d6005a" },
+  mono: { bg: "#fbf7f0", surface: "#f1e9dc", fg: "#1d2433", muted: "#5a6272", line: "#c9bfae", accent: "#b4472b", accent2: "#b4472b" }, // a site with one colour only (no second accent)
+  // a site whose accent is dark on a dark background and whose text is light: the veil of "Page background" cannot make the accent read (the trap of the tests)
+  neonflat: { bg: "#0a0612", surface: "#150c22", fg: "#f5f0ff", muted: "#b9a8d6", line: "#3a2a5a", accent: "#ff5af2", accent2: "#ff5af2" }, // the same site with one colour only: a flat veil
+  neon: { bg: "#0a0612", surface: "#150c22", fg: "#f5f0ff", muted: "#b9a8d6", line: "#3a2a5a", accent: "#ff5af2", accent2: "#26e8ff" }, // a dark site with a veil that works (the study's first example)
+  feodal: { bg: "#d9d2c0", surface: "#cfc7b2", fg: "#1d1a2c", muted: "#4a4658", line: "#8a8266", accent: "#203f94", accent2: "#9d1e1e" }, // the light skin of the study (a veil of 88 %)
+  trap: { bg: "#10121c", surface: "#181b28", fg: "#f1f3fa", muted: "#a5afc0", line: "#34405a", accent: "#303a6b", accent2: "#5a2f6b" }
 };
+/** @font-face rules for the families of the library of the core (the font pairings of the studio), served from /fonts-lib/ by the test site. */
+const LIB_FONTS = ["cormorant-garamond", "inter", "dm-sans", "oswald", "work-sans"];
+/** The fonts of two public skins for the captures (`?skinfonts=retro|feodal`), read from $CARD_SKINS_DIR (a folder of skins): Press Start 2P + JetBrains Mono, Feodal Titre + Texte. */
+const SKIN_FACES = {
+  retro: [["Press Start 2P", 400, "retro-neon/fonts/press-start-2p.woff2"], ["JetBrains Mono", 400, "retro-neon/fonts/jetbrains-mono-400.woff2"], ["JetBrains Mono", 700, "retro-neon/fonts/jetbrains-mono-700.woff2"]],
+  feodal: [["Feodal Titre", "400 900", "feodal/fonts/titre-grave.woff2"], ["Feodal Texte", "400 800", "feodal/fonts/texte-romain.woff2"]]
+};
+const skinFaces = (k) => (SKIN_FACES[k] ?? []).map(([f, w, file]) => `@font-face{font-family:"${f}";font-weight:${w};src:url(/skin-fonts/${file})}`).join("");
+const LIB_FACES = LIB_FONTS.flatMap((f) => [400, 700].map((w) => `@font-face{font-family:"${f === "dm-sans" ? "DM Sans" : f.split("-").map((x) => x[0].toUpperCase() + x.slice(1)).join(" ")}";font-weight:${w};src:url(/fonts-lib/${f}-${w}-latin.woff2)}`)).join("");
 
 function logoPng() { return makePng({ width: 240, height: 80, gradient: true, channels: 3, level: 6 }); }
 
 /** Starts the site. `world`: from businessCardWorld. Returns { url, requests, close }. */
-export async function startSite(world, { ctx = world.base } = {}) {
+export async function startSite(world, { ctx = world.base, files = {} } = {}) {
   // The real QR service of the core (the fake context only draws a stand-in): `qrcode` is a dependency of the core, found from the core folder the tests run in.
   const QRCode = createRequire(`${process.env.CURIOSA_DIR ?? process.cwd()}/package.json`)("qrcode");
   ctx.api.qr = async (text) => QRCode.toString(String(text).slice(0, 2000), { type: "svg", margin: 0, errorCorrectionLevel: "L", color: { dark: "#000000", light: "#0000" } });
@@ -37,16 +53,24 @@ export async function startSite(world, { ctx = world.base } = {}) {
         const heading = u.searchParams.get("heading") || '"DejaVu Serif", serif';
         const text = u.searchParams.get("text") || '"Inter", sans-serif';
         const vars = Object.entries({ bg: theme.bg, surface: theme.surface, fg: theme.fg, muted: theme.muted, line: theme.line, accent: theme.accent, accent2: theme.accent2, "accent-fg": theme.bg, font: text }).map(([k, v]) => `--v-${k}:${v}`).join(";");
+        const faces = (u.searchParams.get("lib") ? LIB_FACES : "") + skinFaces(u.searchParams.get("skinfonts"));
         const scripts = page.scripts.map((s) => `<script src="/m/business-card/page-script/${s}" defer></script>`).join("");
         const robots = page.robots ? `<meta name="robots" content="${page.robots}, nofollow">` : "";
-        return send(200, "text/html; charset=utf-8", `<!doctype html><html lang="${ctx.locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${robots}<title>${page.title}</title>`
-          + `<style>:root{${vars};--sk-font-heading:${heading};color-scheme:${u.searchParams.get("theme") === "dark" ? "dark" : "light"}}body{margin:0;padding:1rem;font-family:var(--v-font);background:var(--v-bg);color:var(--v-fg)}h1{font-family:var(--sk-font-heading)}</style></head>`
+        return send(200, "text/html; charset=utf-8", `<!doctype html><html lang="${ctx.locale}"${theme.accent2 !== theme.accent ? " data-accent2=\"1\"" : ""}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${robots}<title>${page.title}</title>`
+          + `<style>${faces}:root{${vars};--sk-font-heading:${heading};color-scheme:${u.searchParams.get("theme") === "dark" ? "dark" : "light"}}body{margin:0;padding:1rem;font-family:var(--v-font);background:var(--v-bg);color:var(--v-fg)}h1{font-family:var(--sk-font-heading)}</style></head>`
           + `<body><main><h1>${page.title}</h1>${page.blocks[0].html}</main>${scripts}</body></html>`);
       }
       const script = /^\/m\/business-card\/page-script\/([a-z.]+\.js)$/.exec(u.pathname);
       if (script) return send(200, "text/javascript", fs.readFileSync(new URL(`scripts/${script[1]}`, DIR)));
+      const lib = /^\/fonts-lib\/([a-z-]+-\d+-latin\.woff2)$/.exec(u.pathname);
+      if (lib) { const f = `${process.env.CURIOSA_DIR ?? process.cwd()}/fonts/files/${lib[1]}`; return fs.existsSync(f) ? send(200, "font/woff2", fs.readFileSync(f)) : send(404, "text/plain", "no font"); }
+      const skinFont = /^\/skin-fonts\/([a-z-]+\/fonts\/[a-z0-9-]+\.woff2)$/.exec(u.pathname);
+      if (skinFont) { const f = `${process.env.CARD_SKINS_DIR ?? "/tmp/claude-0/skins-ro/skins"}/${skinFont[1]}`; return fs.existsSync(f) ? send(200, "font/woff2", fs.readFileSync(f)) : send(404, "text/plain", "no font"); }
       if (u.pathname === "/favicon.ico") return send(204, "image/x-icon", "");
       if (u.pathname === "/uploads/etoile-nord.png") return send(200, "image/png", logo);
+      if (files[u.pathname]) { const f = files[u.pathname]; return f.delayMs ? setTimeout(() => send(200, f.type, f.body), f.delayMs) : send(200, f.type, f.body); } // more pictures of the site: a person's upload, a file of a skin
+      const libFont = /^\/fonts\/([a-z0-9-]+-(?:400|700)-latin(?:-ext)?)\.[0-9a-f]{10}\.woff2$/.exec(u.pathname); // the library of the core, as ctx.api.fonts.library() names it
+      if (libFont) { const f = `${process.env.CURIOSA_DIR ?? process.cwd()}/fonts/files/${libFont[1]}.woff2`; return fs.existsSync(f) ? send(200, "font/woff2", fs.readFileSync(f)) : send(404, "text/plain", "no font"); }
       const fileOf = /^\/m\/business-card\/file\/([A-Za-z0-9_-]{1,80})$/.exec(u.pathname);
       if (fileOf) {
         const request = new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers: req.headers });
@@ -105,4 +129,14 @@ export function readPdf(buf) {
     pages.push({ width: Number(m[1]), height: Number(m[2]), rgb: inflateSync(buf.subarray(start, start + Number(m[3]))) });
   }
   return { head: text.slice(0, 8), media: boxes?.[1], trim: boxes?.[2], bleed: boxes?.[3], pages };
+}
+
+/** `ctx.api.fonts.library()` as the core gives it (the families of the library with their public addresses), read from the library of the core the tests run with. `only`: family names to keep. */
+export function libraryFonts(only) {
+  const dir = `${process.env.CURIOSA_DIR ?? process.cwd()}/fonts`;
+  const lib = JSON.parse(fs.readFileSync(`${dir}/library.json`, "utf8"));
+  return lib.fonts.filter((f) => !only || only.includes(f.name)).map((f) => ({
+    id: f.id, family: f.name, weights: [...new Set(f.files.map((x) => x.weight))].sort(),
+    files: f.files.map((x) => ({ weight: x.weight, subset: x.subset, url: `/fonts/${x.file.replace(/\.woff2$/, "")}.${x.sha256.slice(0, 10)}.woff2` }))
+  }));
 }

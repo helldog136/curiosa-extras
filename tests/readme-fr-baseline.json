@@ -1,0 +1,26 @@
+{
+  "$comment": "Published modules whose README.md has no French yet. The core shows README.md, and only it, as the Presentation of the module sheet: a French admin reads English there. This list can only shrink: write the French in the README (after or next to the English, French first so that the visible summary is French), then remove the id.",
+  "noFrench": [
+    "alerts-overlay",
+    "blog",
+    "chat-overlay",
+    "contacts",
+    "content-planner",
+    "cv",
+    "discord",
+    "discord-connector",
+    "live-status",
+    "mascot",
+    "mastodon",
+    "partnerships",
+    "payment-mollie",
+    "payment-sumup",
+    "press-kit",
+    "sponsor-ticker",
+    "stream-goals",
+    "stream-story",
+    "streamerbot",
+    "ticker-overlay",
+    "twitch-events"
+  ]
+}
