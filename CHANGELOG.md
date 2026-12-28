@@ -4,6 +4,24 @@ Ce que chaque version de ce dépôt change pour vous. Chaque version est une ét
 
 **Comment c'est écrit** : pour quelqu'un qui n'est pas technicien. Un point = une à trois phrases, qui disent ce que ça change pour vous.
 
+## 1.136.1 — 2026-12-27
+
+*In short: Sponsor ticker 1.10.1 and Sponsors 1.4.1. In the "Premium partners" frame, a sponsor that has a chat command but no tagline now goes from its logo to its command, instead of staying on its logo for ever. Nothing else changes.*
+
+### Improvements
+
+- **Premium partners: the command shows without a tagline.** A premium sponsor with a chat command (typed on its page, or the command of the Twitch bot) and no tagline used to show its logo only. It now shows its logo, then its command. This changes the frame of every premium sponsor that has a command and no tagline; a sponsor with neither still shows its logo alone, and the time of the command page is unchanged (5 seconds at least).
+- **The element option "Logo alone without a tagline" is removed.** It was on by default and hid the command page of a sponsor without a tagline. A value already stored by an element that used it is ignored: nothing to do in the overlay.
+- **Sponsors: the help of the tagline field says what an empty tagline does.** "Empty: no page."
+
+### Known limits
+
+- Sponsor ticker needs Curiosa 0.57.0 or later and Sponsors needs 0.63.0 or later (both unchanged).
+
+### For developers
+
+- `sponsor-ticker` 1.10.0 → 1.10.1 and `sponsors` 1.4.0 → 1.4.1 (`minCore` unchanged, no new permission, no new setting): see `docs/changelog-parts/sponsor-ticker-command-without-tagline.md`. `pagesOf(item)` adds the command page when the item has a command, whatever its tagline; `logoOnly` is gone from `module.json`, the page configuration and `premium_carousel_read`. `catalogue/index.json` is pinned on `v1.136.1`; `catalogue/unpublished.json` still lists only the shop modules and `catalogue/beta.json` the two payment modules.
+
 ## 1.136.0 — 2026-12-27
 
 *In short: Business cards 1.2.0. The four cards are redrawn, the studio is one screen with a large preview, there are nine themes (the first is your site), and the card can take the whole background of your site under a veil that keeps the text readable. Nothing changes on a site that does not use the module.*
