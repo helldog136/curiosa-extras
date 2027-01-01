@@ -822,7 +822,7 @@ test("page : UN bloc « connection » en haut (l'état est écrit par le cœur),
   const blocks = await A.panel(ctx, { query: {} });
   const c = connOf(blocks);
   assert.deepEqual([c.state, c.reason, c.primary], ["degraded", fr.conn_muted, { label: "Réactiver les réponses", action: "unmute" }]);
-  assert.match(c.since, /^2026-/);
+  assert.match(c.since, /^\d{4}-\d{2}-\d{2}T/);   // an ISO time (it used to say the year, and went red on 1 January)
   assert.ok(!stopOf(blocks), "coupé : la carte reprend, plus de second bouton");
   await S.updateState(ctx, (d) => { d.mutedBy = "remote"; });
   assert.equal(connOf(await A.panel(ctx, { query: {} })).reason, fr.conn_muted_remote);
