@@ -372,6 +372,10 @@ export default {
         /* TV type scale: the card fills the window, the text sizes are tokens, nothing is scaled down (the page script drops the least useful lines instead). */
         .ticker-slider{width:100%}
         .ticker-card{box-sizing:border-box;width:100%}
+        /* "Follows the skin": no slanted cut and no accent stripe of the module's own (the stripe stays as an empty margin: the QR frames rely on its width): the panel is the skin's (its radius, its border, its frame). The command and the "new" tag sit on the accent with ITS text colour (a pair the skin has checked; the accent alone is not a text colour on a dark card); the halo of the pill takes no room, the card keeps its size. */
+        .ticker-card.ticker-card--skin{clip-path:none;border-radius:var(--ov-radius,12px)}
+        .ticker-card--skin .ticker-bar{background:transparent;box-shadow:none}
+        .ticker-card--skin .ticker-code,.ticker-card--skin .ticker-new{color:var(--tk-on-accent);background:var(--ticker-accent);border-color:transparent;border-radius:.3em;box-shadow:0 0 0 .2em var(--ticker-accent)}
         .ticker-text-col{flex:1 1 auto;min-width:0;max-width:none}
         .ticker-badge{font-size:var(--ov-text-xs,24px);letter-spacing:.1em}
         .ticker-new{font-size:var(--ov-text-xs,24px);padding:0 8px}

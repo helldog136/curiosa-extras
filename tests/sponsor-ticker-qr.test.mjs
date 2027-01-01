@@ -94,8 +94,8 @@ test("QR code off: the page is exactly what it was before the full-height QR (ha
   // Nothing of the QR sizing or of any visual changed (the html and css parts are untouched, see tests/overlay-elements-regression.test.mjs).
   const h = (settings, q) => crypto.createHash("sha256").update(withoutBase(JSON.stringify(tk.overlay(makeCtx([], settings), { query: new URLSearchParams(q) })))).digest("hex").slice(0, 16);
   assert.equal(h({ showQr: false }, ""), "8f98c9d2c4bc9574");
-  assert.equal(h({}, "ov-w=720&ov-h=180&ov-tv=1&opt-qr=0&ov-text=light"), "57796a754e185e9f");
-  assert.equal(h({ showQr: false }, "ov-w=720&ov-h=180&ov-tv=2&ov-text=dark&ov-surface=soft"), "449afeec2adbae0d");
+  assert.equal(h({}, "ov-w=720&ov-h=180&ov-tv=1&opt-qr=0&ov-text=light"), "e72e81c94d9b5db8");
+  assert.equal(h({ showQr: false }, "ov-w=720&ov-h=180&ov-tv=2&ov-text=dark&ov-surface=soft"), "dd72192fb342d9de");
   assert.equal(h({ showQr: false, visual: "broadcast", accentColor: "#336699" }, ""), "d30485df08972055");
 });
 
