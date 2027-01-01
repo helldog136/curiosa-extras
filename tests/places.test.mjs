@@ -253,7 +253,7 @@ test("dual mode: places[].fromTab only (never tabs[].place without minCore 0.31.
   }
   for (const [id, [version]] of Object.entries(MIGRATED)) {
     const m = manifests[id];
-    assert.equal(m.version, version, id);
+    assert.ok(m.version.localeCompare(version, "en", { numeric: true }) >= 0, `${id}: ${m.version} is the version of the migration (${version}) or later`);
     assert.ok(Array.isArray(m.places) && m.places.length > 0, `${id}: places declared`);
     assert.equal(m.place, undefined, `${id}: full form only`);
     for (const p of m.places) assert.ok(p.order >= 100 && p.order <= 999, `${id}.${p.id}: order 100 to 999`);

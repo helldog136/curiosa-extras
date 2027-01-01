@@ -5,7 +5,7 @@
     "en": "Polls",
     "fr": "Sondages"
   },
-  "version": "1.10.2",
+  "version": "1.10.3",
   "menuGroup": "community",
   "minCore": "0.63.0",
   "description": {
