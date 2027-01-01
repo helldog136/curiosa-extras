@@ -74,7 +74,7 @@ test("manifeste : overlay avec route, sujets consommés (sponsor.card, core.entr
   const used = [...source.matchAll(/ctx\.setting\("([A-Za-z0-9_]+)"\)/g)].map((m) => m[1]);
   for (const k of keys) assert.ok(used.includes(k), `réglage ${k} déclaré mais jamais lu`);
   assert.equal(manifestJson.settings.find((s) => s.key === "devMode").default, false);
-  assert.deepEqual(manifestJson.settings.find((s) => s.key === "visual").options.map((o) => o.value), ["neon", "cine", "broadcast"]);
+  assert.deepEqual(manifestJson.settings.find((s) => s.key === "visual").options.map((o) => o.value), ["skin", "neon", "cine", "broadcast"]);
 });
 
 test("overlay : configuration par défaut", () => {

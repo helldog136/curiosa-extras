@@ -36,7 +36,7 @@ const reload = async (ctx, id) => (await data.listOrders(ctx)).find((x) => x.id 
 
 test("manifests: the need is optional, the setting is off by default and folded, the offer is read-only, versions bumped, FR/EN parity", () => {
   assert.ok(parseManifest(cmManifest).ok && parseManifest(tmManifest).ok);
-  assert.equal(cmManifest.version, "1.3.0"); assert.equal(tmManifest.version, "1.8.0");
+  assert.equal(cmManifest.version, "1.3.0"); assert.equal(tmManifest.version, "1.8.1");
   const need = cmManifest.requires.find((r) => r.service === "testimonials.invite");
   assert.equal(need.optional, true);
   const s = cmManifest.settings.find((x) => x.key === "reviewAsk");

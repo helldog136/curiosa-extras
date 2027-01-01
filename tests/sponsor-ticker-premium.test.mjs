@@ -28,7 +28,7 @@ const data = async (ctx, q = "") => (await tk.routes["premium/data"](new Request
 test("manifest: 1.10.1, valid, no new core needed, the three topics read with their exact schemas", () => {
   const r = parseManifest(manifest);
   assert.ok(r.ok, r.ok ? "" : r.error);
-  assert.deepEqual([manifest.version, manifest.minCore], ["1.10.1", "0.57.0"]);
+  assert.deepEqual([manifest.version, manifest.minCore], ["1.11.0", "0.57.0"]);
   const schema = (t) => manifest.consumes.find((c) => c.topic === t)?.schema?.map((f) => `${f.key}:${f.type}${f.required ? "!" : ""}`);
   assert.deepEqual(schema("partnership.partner"), ["id:string!", "title:string!", "tier:string!", "logo:string", "hook:string", "command:string", "share:number"]);
   assert.deepEqual(schema("sponsor.command"), ["sponsorId:string!", "name:string!"]);
@@ -44,7 +44,7 @@ test("manifest: the premium element (320x88, follows the style, TV scale, test m
   assert.deepEqual(el.options.map((o) => o.id), ["rhythm", "arrival", "pulse", "plate"]);
   assert.deepEqual(el.options[0].choices.map((c) => c.value), ["calm", "normal", "fast"]);
   assert.deepEqual(el.options[1].choices.map((c) => c.value), ["fade", "slide"]);
-  assert.deepEqual(el.options.map((o) => o.default), ["normal", "fade", true, "dark"]);
+  assert.deepEqual(el.options.map((o) => o.default), ["normal", "fade", true, "skin"]);
   assert.deepEqual(Object.keys(tk.overlayElements).sort(), manifest.overlayElements.map((e) => e.id).sort());
   for (const o of el.options) { assert.ok(o.label.en.length <= 60 && !/:\s*$/.test(o.label.en) && !/:\s*$/.test(o.label.fr)); if (o.help) assert.ok(o.help.en.length <= 60 && o.help.fr.length <= 60); }
 });
@@ -267,13 +267,16 @@ test("page: the plate is at least 80 % opaque and keeps 4.5:1 with its text over
   }
 });
 
-test("page: the plate is DARK by default whatever the page's text colour (a white logo stays readable); light only by the option; the panel carries the skin's part and the person's surface on top", async () => {
+test("page: the plate FOLLOWS THE SKIN by default (the text is the skin's, the dark plate is the starting point); dark and light are explicit choices; the panel carries the skin's part and the person's surface on top", async () => {
   for (const text of ["light", "dark"]) {
     const h = await pageHtml(`ov-text=${text}`);
-    assert.ok(h.includes(`--pm-plate:${PM.PLATE.dark.bg};--pm-fg:#ffffff`), `ov-text=${text}: dark plate, white text`);
+    assert.ok(h.includes(`--pm-plate:${PM.PLATE.dark.bg};--pm-fg:var(--ov-fg,#ffffff)`), `ov-text=${text}: the skin's text on the dark plate to start with`);
+    assert.ok(h.includes('"plate":"skin"') && h.includes(PM.PLATE.light.bg), `ov-text=${text}: the page script may switch to the light plate under dark text`);
+    const d = await pageHtml(`ov-text=${text}&opt-plate=dark`);
+    assert.ok(d.includes(`--pm-plate:${PM.PLATE.dark.bg};--pm-fg:#ffffff`), `ov-text=${text}: dark plate, white text by choice`);
   }
   assert.ok((await pageHtml("opt-plate=light")).includes(`--pm-plate:${PM.PLATE.light.bg};--pm-fg:#111111`), "the option");
-  assert.ok((await pageHtml("opt-plate=blue")).includes(`--pm-plate:${PM.PLATE.dark.bg}`), "an unknown value takes the default");
+  assert.ok((await pageHtml("opt-plate=blue")).includes(`--pm-plate:${PM.PLATE.dark.bg};--pm-fg:var(--ov-fg,#ffffff)`), "an unknown value takes the default");
   for (const h of [await pageHtml("ov-text=light"), await pageHtml("opt-plate=light")]) {
     assert.match(h, /data-ov-region="element"/);
     assert.match(h, /id="pm-panel" data-ov-part="panel"/);

@@ -5,7 +5,7 @@
     "en": "Sponsor ticker overlay (OBS)",
     "fr": "Overlay sponsors (OBS)"
   },
-  "version": "1.10.1",
+  "version": "1.11.0",
   "minCore": "0.57.0",
   "description": {
     "en": "A lower-third for OBS that periodically shows one of your sponsors with its promo code and a QR code.",
@@ -218,12 +218,19 @@
     {
       "key": "visual",
       "type": "select",
-      "default": "neon",
+      "default": "skin",
       "label": {
         "en": "Look",
         "fr": "Style"
       },
       "options": [
+        {
+          "value": "skin",
+          "label": {
+            "en": "Follows the skin",
+            "fr": "Suit le skin"
+          }
+        },
         {
           "value": "neon",
           "label": {
@@ -876,6 +883,13 @@
           },
           "choices": [
             {
+              "value": "skin",
+              "label": {
+                "en": "Follows the skin",
+                "fr": "Suit le skin"
+              }
+            },
+            {
               "value": "dark",
               "label": {
                 "en": "Dark",
@@ -890,7 +904,7 @@
               }
             }
           ],
-          "default": "dark"
+          "default": "skin"
         }
       ]
     }

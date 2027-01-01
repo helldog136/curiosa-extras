@@ -31,7 +31,7 @@ export const PULSE = { ms: 280, scale: 1.03 };
 /** The plate under the panel: at least 80 % opaque whatever the person chose for the background, so the text reads over any scene. Dark by default (a logo drawn in white stays readable);
  *  light only by the element option. `fg` is the text colour on that plate (a skin or the appearance kit may still set its own on the text parts). */
 export const PLATE = { dark: { bg: "rgba(16,18,24,.88)", fg: "#ffffff" }, light: { bg: "rgba(250,250,247,.88)", fg: "#111111" } };
-export const PLATES = ["dark", "light"];
+export const PLATES = ["skin", "dark", "light"];
 /** What comes in and goes out of the frame. */
 export const LIMITS = { partners: 30, hook: 60, name: 80, command: 40, poll: 30_000 };
 
@@ -211,15 +211,15 @@ export function carousel(items, { d = durations() } = {}) {
 
 /**
  * The page of the element (a whole HTML document). Only what is shown is ever sent to it by the data route; it draws one partner at a time in a fixed frame.
- * `o`: { dataUrl, tokens (the `:root{--ov-…}` rules), motion (the core's `--ov-dur-*`/`--ov-ease-*` rules, may be empty), plate ("dark" or "light"), arrival, pulse, d (durations), demo, k0, locale }.
+ * `o`: { dataUrl, tokens (the `:root{--ov-…}` rules), motion (the core's `--ov-dur-*`/`--ov-ease-*` rules, may be empty), plate ("skin", "dark" or "light"), arrival, pulse, d (durations), demo, k0, locale }.
  */
 export function premiumPage(o) {
-  const cfg = { dataUrl: o.dataUrl, arrival: ARRIVALS.includes(o.arrival) ? o.arrival : "fade", pulse: o.pulse !== false, d: o.d, ms: MOTION_MS, poll: LIMITS.poll, k0: Number.isFinite(o.k0) ? Math.trunc(o.k0) : 0, pulseMs: PULSE.ms };
+  const cfg = { plate: PLATES.includes(o.plate) ? o.plate : "skin", dataUrl: o.dataUrl, arrival: ARRIVALS.includes(o.arrival) ? o.arrival : "fade", pulse: o.pulse !== false, d: o.d, ms: MOTION_MS, poll: LIMITS.poll, k0: Number.isFinite(o.k0) ? Math.trunc(o.k0) : 0, pulseMs: PULSE.ms, light: PLATE.light.bg };
   const json = JSON.stringify(cfg).replace(/</g, "\\u003c");
   const u = "var(--pm-u)";
   const css = `
 ${o.tokens || ""}${o.motion || ""}
-:root{--pm-u:calc(1px*var(--ov-tv,1));--pm-ms:${MOTION_MS}ms;--pm-ease:var(--ov-ease-smooth,cubic-bezier(.2,0,0,1));--pm-dy:0px;--pm-plate:${PLATE[o.plate === "light" ? "light" : "dark"].bg};--pm-fg:${PLATE[o.plate === "light" ? "light" : "dark"].fg}}
+:root{--pm-u:calc(1px*var(--ov-tv,1));--pm-ms:${MOTION_MS}ms;--pm-ease:var(--ov-ease-smooth,cubic-bezier(.2,0,0,1));--pm-dy:0px;--pm-plate:${PLATE[o.plate === "light" ? "light" : "dark"].bg};--pm-fg:${o.plate === "light" || o.plate === "dark" ? PLATE[o.plate].fg : "var(--ov-fg,#ffffff)"}}
 .pm-slide{--pm-dy:calc(${SLIDE_PX}*${u})}
 html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;font-weight:600;letter-spacing:-.005em}
 #pm-stage{position:fixed;inset:0}
@@ -256,6 +256,8 @@ ${weightedPick.toString()}
 ${nextTurn.toString()}
 ${pagesOf.toString()}
 ${fitStep.toString()}
+/* "Follows the skin": the text is the skin's, and the plate under it is the skin's solid panel when it has one, else the dark plate under light text and the light plate under dark text (the text must stay readable over any scene). */
+if(c.plate==="skin"){try{var cs=getComputedStyle(document.documentElement),solid=cs.getPropertyValue("--ov-surface-solid").trim(),fgv=cs.getPropertyValue("--ov-fg").trim(),g=document.createElement("canvas").getContext("2d");g.fillStyle=fgv||"#ffffff";g.fillRect(0,0,1,1);var px=g.getImageData(0,0,1,1).data;if(solid)document.documentElement.style.setProperty("--pm-plate",solid);else if((0.2126*px[0]+0.7152*px[1]+0.0722*px[2])/255<0.5)document.documentElement.style.setProperty("--pm-plate",c.light)}catch(e){}}
 var calm=typeof matchMedia==="function"&&matchMedia("(prefers-reduced-motion: reduce)").matches,MS=calm?1:c.ms;
 function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
 function el(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n}

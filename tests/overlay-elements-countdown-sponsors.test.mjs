@@ -32,7 +32,7 @@ const initialOf = (out) => JSON.parse(out.script.match(/bootOverlay\(window,docu
 const get = (url) => new Request(`https://example.test${url}`);
 
 // ── Déclaration ─────────────────────────────────────────────────────────────────────────────────────────────────────
-for (const [name, manifest, def, id, minCore, version] of [["Compte à rebours", cdManifest, cd, "countdown", "0.63.0", "1.5.2"], ["Overlay sponsors", tkManifest, tk, "sponsors", "0.57.0", "1.10.1"]]) {
+for (const [name, manifest, def, id, minCore, version] of [["Compte à rebours", cdManifest, cd, "countdown", "0.63.0", "1.5.3"], ["Overlay sponsors", tkManifest, tk, "sponsors", "0.57.0", "1.11.0"]]) {
   test(`${name} : manifeste valide, minCore ${minCore}, un élément « ${id} » qui garde ses proportions`, () => {
     const r = parseManifest(manifest);
     assert.ok(r.ok, r.ok ? "" : r.error);
@@ -84,7 +84,7 @@ test("Compte à rebours : l'élément remplit son cadre, suit le style commun (-
 
 test("Compte à rebours : le style commun (texte sombre, fond doux, angles droits) devient les jetons", async () => {
   const out = await cd.overlay(cdCtx(), { query: new URLSearchParams("ov-w=300&ov-h=100&ov-text=dark&ov-surface=soft&ov-corners=square") });
-  assert.match(out.css, /--ov-fg:#111111;--ov-surface:rgba\(255,255,255,\.7\);--ov-radius:0px;--ov-border:rgba\(0,0,0,\.18\)/);
+  assert.match(out.css, /--ov-fg:#111111;--ov-surface:rgba\(255,255,255,0?\.7\);--ov-radius:0px;--ov-border:rgba\(0,0,0,\.18\)/);
   assert.match(out.css, /font-size:var\(--ov-text-md,32px\)/, "texte à l'échelle TV du cœur (jetons), plus de police d'après le cadre");
 });
 
@@ -140,12 +140,12 @@ test("Overlay sponsors : l'élément suit le style commun (--ov-*), marque ses m
   assert.match(out.html, /id="tk-stage" data-ov-region="element"/);
   assert.match(out.html, /--tk-bg:var\(--ov-surface,transparent\);--tk-fg:var\(--ov-fg,#fff\)/);
   assert.match(out.html, /--ticker-accent:#12abEF/);
-  assert.match(out.css, /:root\{--ov-fg:#ffffff;--ov-surface:transparent;--ov-radius:12px;--ov-border:transparent;--ov-tv:1;/);
+  assert.match(out.css, /:root\{--ov-fg:#ffffff;--ov-surface:transparent;--ov-radius:12px;--ov-border:transparent\}\s*:root\{--ov-tv:1;/);
   assert.match(out.css, /\[data-ov-part="panel"\]/);
   assert.match(out.script, /"ticker-card":"panel".*"ticker-qr":"qr"/s, "chaque morceau reçoit son data-ov-part");
   assert.ok(!/--sk-|data-skin|var\(--v-|<link|@import/.test(out.css + out.html + out.script), "aucun skin ni thème du site");
   const dark = tk.overlay(tkCtx(), { query: new URLSearchParams("ov-w=720&ov-h=180&ov-text=dark&ov-surface=soft&ov-corners=square") });
-  assert.match(dark.css, /--ov-fg:#111111;--ov-surface:rgba\(255,255,255,\.7\);--ov-radius:0px/);
+  assert.match(dark.css, /--ov-fg:#111111;--ov-surface:rgba\(255,255,255,0?\.7\);--ov-radius:0px/);
 });
 
 test("Overlay sponsors : l'élément reprend le rendu et les réglages du module (style, durées), mais pas la place", () => {

@@ -190,7 +190,7 @@ export default {
     const pick = element ? M.pickForElement(views, now, endMs, slug) : M.pickForOverlay(views, now, endMs, slug);
     const stateUrl = `/m/${ctx.instance.key}/state?lang=${encodeURIComponent(ctx.locale)}${slug ? `&e=${slug}` : ""}${element ? (element.demo ? "&demo=1" : "&el=1") : ""}`;
     const event = element?.demo ? R.demoEvent(ctx, now, endMs) : R.overlayEvent(ctx, pick, endMs);
-    return R.overlayParts(ctx, { initial: { now, event }, stateUrl, endMs, element });
+    return R.overlayParts(ctx, { initial: { now, event }, stateUrl, endMs, element, query });
   },
 
   // ÉLÉMENT DE PAGE D'OVERLAY (cœur 0.5.0) : on réutilise l'overlay ci-dessus, tel quel ; le cœur y ajoute la taille du cadre (ov-w, ov-h), le style commun (ov-text…) et les options (opt-event, opt-seconds).

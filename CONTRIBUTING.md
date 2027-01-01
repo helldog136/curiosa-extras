@@ -78,3 +78,12 @@ Anyone can, **with files only**. English and French are official and always comp
 5. Open a pull request with the "New language" template (`?template=new-language.md`).
 
 The legal pages module is special: its texts are help templates and a translation is never published automatically; it needs a person from the country.
+
+## Appearance comes from the skin (core 0.69.0)
+
+An overlay element never decides its own colours, fonts or corners: the skin does, and the core gives every `--ov-*` token a value even when no skin says otherwise ([OVERLAY-SKINS.md "Base tokens"](https://github.com/helldog136/Curiosa/blob/dev/docs/OVERLAY-SKINS.md)). So:
+
+- Ask the kit for the tokens: `ctx.overlay?.tokens?.(query)` (it writes the base of every token, then the four of the common style) and read them with the base value as fallback: `var(--ov-accent, #e8a23b)`, `var(--ov-danger)`, `var(--ov-warn)`, `var(--ov-muted)`, `var(--ov-bar-track)`, `var(--ov-font-mono)`.
+- An appearance option that sets a colour defaults to "follow": empty, or equal to the site's colour (`theme:accent`), means `var(--ov-accent, …)`. A colour the person chose is an exception and is kept. An option that changes a form (a layout, a glow, a plate) stays a variant, and its default is "Follows the skin".
+- The colours of an artwork (a mascot, a logo drawing) are named `--art-*`; the colours of data `--data-*`, `--series-*` or `--chart-*`; a third-party mark keeps its colour; printing, the frame of a picture or a video and a neutral veil (black or white, 50 % or less) are left alone.
+- The module check `appearance.literal` (advice) lists the colours written in the code; `tests/appearance-literals.test.mjs` freezes their number per element (it only goes down).

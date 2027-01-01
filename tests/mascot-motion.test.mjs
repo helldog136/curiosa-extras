@@ -84,7 +84,8 @@ test("non-regression: with no animation, no voice and 'always visible', the page
   assert.equal(sum, GOLDEN_PLAIN, "the plain page changed");
 });
 // Hash of the plain page. It was the page of 1.1.1 byte for byte until 1.5.0, which gives the sentence the TV type scale (core 0.11.0: tokens, 32 px sentence, 24 px name); nothing else moved.
-const GOLDEN_PLAIN = "f3906df414232353";
+// Re-pinned on purpose (appearance by the skin): the bubble takes the skin's panel when a skin is worn, and the colours of the drawing are named --art-* (artwork, not appearance). Nothing else moved.
+const GOLDEN_PLAIN = "0159b7e06caec299";
 
 /* ───────────── the real page ───────────── */
 

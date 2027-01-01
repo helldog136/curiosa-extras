@@ -5,7 +5,7 @@
     "fr": "Compte à rebours",
     "en": "Countdown"
   },
-  "version": "1.5.2",
+  "version": "1.5.3",
   "menuGroup": "content",
   "minCore": "0.63.0",
   "description": {

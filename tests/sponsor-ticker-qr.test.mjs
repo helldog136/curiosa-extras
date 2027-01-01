@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { withoutBase } from "./helpers/ovBase.mjs";
 import { createRequire } from "node:module";
 import { fakeCtx } from "./helpers/fakeCtx.mjs";
 import { tvSuite, wrapOverlay, tvQuery, sharedBrowser, closeShared } from "./helpers/tvLegibility.mjs";
@@ -89,11 +90,12 @@ test("QR code off: the page is exactly what it was before the full-height QR (ha
   // Re-pinned again for Sponsor ticker 1.7.0 on purpose: motion only (entrance and exit curves, content stagger, idle loops, reduced-motion path, no clipped shadow or useless blur); the html is untouched, the QR sizing code is untouched (docs/SPONSOR-MOTION-AUDIT.md).
   // Re-pinned again for Sponsor ticker 1.8.0 on purpose: only the page script grew (the text of `weightedPick`, a `weights` variable filled by the items route, and a `weightedPick` call used only when weights are saved); the html and the css are byte for byte those of 1.7.0, the cfg object is unchanged.
   // Re-pinned for Sponsor ticker 1.9.0 on purpose: the default length of the movement is 0.25 s (it was 0.6 s), a number in the config of the page script.
+  // Re-pinned on purpose (appearance by the skin): the two ELEMENT hashes changed (its look follows the skin by default, its accent and tokens come from the core's base tokens); the module's own page (first hash) is byte for byte as before.
   // Nothing of the QR sizing or of any visual changed (the html and css parts are untouched, see tests/overlay-elements-regression.test.mjs).
-  const h = (settings, q) => crypto.createHash("sha256").update(JSON.stringify(tk.overlay(makeCtx([], settings), { query: new URLSearchParams(q) }))).digest("hex").slice(0, 16);
+  const h = (settings, q) => crypto.createHash("sha256").update(withoutBase(JSON.stringify(tk.overlay(makeCtx([], settings), { query: new URLSearchParams(q) })))).digest("hex").slice(0, 16);
   assert.equal(h({ showQr: false }, ""), "8f98c9d2c4bc9574");
-  assert.equal(h({}, "ov-w=720&ov-h=180&ov-tv=1&opt-qr=0&ov-text=light"), "7c0ef550c1055498");
-  assert.equal(h({ showQr: false }, "ov-w=720&ov-h=180&ov-tv=2&ov-text=dark&ov-surface=soft"), "13a59900873accb5");
+  assert.equal(h({}, "ov-w=720&ov-h=180&ov-tv=1&opt-qr=0&ov-text=light"), "e72e81c94d9b5db8");
+  assert.equal(h({ showQr: false }, "ov-w=720&ov-h=180&ov-tv=2&ov-text=dark&ov-surface=soft"), "dd72192fb342d9de");
   assert.equal(h({ showQr: false, visual: "broadcast", accentColor: "#336699" }, ""), "d30485df08972055");
 });
 
