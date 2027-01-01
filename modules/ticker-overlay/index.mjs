@@ -92,6 +92,7 @@ function elementOverlay(ctx, query, element) {
         title: ctx.instance.name,
         html: `<div id="vt-stage" data-ov-region="element"><div id="vt-card" role="status" aria-live="polite" data-ov-part="panel"><img id="vt-img" data-ov-part="image" alt="" hidden><div data-ov-part="text"><strong id="vt-title" data-ov-part="title"></strong><span id="vt-sub" data-ov-part="subtitle"></span></div></div></div>`,
         css: `
+        ${ctx.overlay?.tokens?.(query) ?? ""}
         :root{${elementTokens(query)}}
         html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-family:system-ui,"Segoe UI",sans-serif}
         #vt-stage{position:fixed;inset:0}

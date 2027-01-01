@@ -128,9 +128,12 @@ export async function contentFor(ctx, p) {
 const BASE = `
 html,body{margin:0;height:100%;overflow:hidden;background:transparent}
 body{font:16px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ov-fg,#fff)}
-:root{--mc-bubble:rgba(0,0,0,.6);--mc-bubble-line:rgba(255,255,255,.22);--mc-body:#7c6bf0;--mc-tuft:#41b48a;--mc-face:#ffffff;--mc-ink:#1f2430}
+/* The drawing of the mascot is the character's own artwork (its colours are part of the picture, like a logo): they are named --art-* and do not follow the skin. The bubble does. */
+:root{--mc-bubble:rgba(0,0,0,.6);--mc-bubble-line:rgba(255,255,255,.22);--art-body:#7c6bf0;--art-tuft:#41b48a;--art-face:#ffffff;--art-ink:#1f2430}
 :root.dark{--mc-bubble:rgba(255,255,255,.85);--mc-bubble-line:rgba(0,0,0,.2)}
 :root.soft{--mc-bubble:var(--ov-surface,rgba(0,0,0,.55));--mc-bubble-line:var(--ov-border,rgba(255,255,255,.18))}
+/* A skin is worn (core 0.8.0 puts its id on the root): the bubble is the skin's panel, whatever the look of the module says. */
+:root[data-ov-skin]{--mc-bubble:var(--ov-surface);--mc-bubble-line:var(--ov-border)}
 #stage{position:fixed;inset:0;box-sizing:border-box;padding:8px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start}
 [data-ov-part="bubble"]{position:relative;box-sizing:border-box;flex:0 1 auto;min-height:0;max-width:100%;padding:12px 18px;overflow:hidden;background:var(--mc-bubble);border:1px solid var(--mc-bubble-line);
   border-radius:var(--ov-radius,12px);opacity:0;transition:opacity .45s}
@@ -146,12 +149,12 @@ body{font:16px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ov
 [data-ov-part="avatar"] img.rd{border-radius:50%}
 [data-ov-part="avatar"] [data-mood]{display:none;width:100%;height:100%}
 [data-ov-part="avatar"][data-mood="happy"] [data-mood="happy"],[data-ov-part="avatar"][data-mood="curious"] [data-mood="curious"]{display:block}
-.mc-b{fill:var(--mc-body);stroke:rgba(0,0,0,.28);stroke-width:1}
-.mc-t{fill:var(--mc-tuft)}
-.mc-s{fill:var(--mc-face)}
-.mc-f{fill:var(--mc-ink)}
-.mc-l{fill:none;stroke:var(--mc-ink);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
-.mc-c{fill:var(--mc-tuft);opacity:.45}
+.mc-b{fill:var(--art-body);stroke:rgba(0,0,0,.28);stroke-width:1}
+.mc-t{fill:var(--art-tuft)}
+.mc-s{fill:var(--art-face)}
+.mc-f{fill:var(--art-ink)}
+.mc-l{fill:none;stroke:var(--art-ink);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.mc-c{fill:var(--art-tuft);opacity:.45}
 @media (prefers-reduced-motion:no-preference){[data-ov-part="avatar"].bob{animation:mc-bob 1.2s ease-in-out 1}}
 @keyframes mc-bob{0%,100%{transform:rotate(0)}25%{transform:rotate(-7deg)}60%{transform:rotate(5deg)}}
 @media (prefers-reduced-motion:reduce){[data-ov-part="bubble"],[data-ov-part="bubble-tail"]{transition:none}}

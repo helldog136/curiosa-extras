@@ -737,11 +737,11 @@ export const tvTokens = (tv) => `--ov-tv:${tv};--ov-text-xs:calc(24px*var(--ov-t
  * La feuille de style de l'élément : elle remplit le cadre, suit le style commun par les jetons --ov-* (avec repli sur les couleurs propres du module quand le style n'est pas transmis)
  * et décrit les morceaux par leurs attributs data-ov-part. Aucune classe en dur, aucun skin du site. Cadre large et bas : le titre à gauche, les choix à droite ; sinon tout empilé.
  */
-function elementCss(query, { accent, fg, card }) {
+function elementCss(query, { accent, fg, card, kitTokens = () => "" }) {
   const given = query.has("ov-text"), dark = query.get("ov-text") === "dark", soft = query.get("ov-surface") === "soft", square = query.get("ov-corners") === "square";
   const tokens = given ? `:root{--ov-fg:${dark ? "#111111" : "#ffffff"};--ov-surface:${soft ? (dark ? "rgba(255,255,255,.7)" : "rgba(0,0,0,.55)") : "transparent"};--ov-radius:${square ? "0px" : "12px"};--ov-border:${soft ? (dark ? "rgba(0,0,0,.2)" : "rgba(255,255,255,.25)") : "transparent"}}` : "";
   const shadow = given && !dark && !soft ? "text-shadow:0 1px 4px rgba(0,0,0,.45);" : "";
-  return `:root{${tvTokens(tvOf(query))}}${tokens}
+  return `${given ? kitTokens(query) : ""}:root{${tvTokens(tvOf(query))}}${tokens}
 html,body{margin:0;background:transparent;overflow:hidden;font-family:system-ui,sans-serif}
 [data-ov-region="element"]{position:fixed;inset:0;overflow:hidden;font-size:var(--ov-text-md,32px);line-height:1.25;color:var(--ov-fg,${fg});${shadow}--vo-accent:${accent}}
 [data-ov-part="panel"]{box-sizing:border-box;height:100%;display:flex;flex-direction:column;padding:.6em .8em;background:var(--ov-surface,${card});border:1px solid var(--ov-border,transparent);border-radius:var(--ov-radius,.9em);overflow:hidden}
@@ -758,7 +758,7 @@ html,body{margin:0;background:transparent;overflow:hidden;font-family:system-ui,
 [data-ov-part="choice-line"]{display:flex;justify-content:space-between;gap:.6em;font-size:var(--ov-text-md,32px)}
 [data-ov-part="choice-label"]{font-weight:600;overflow-wrap:anywhere;min-width:0}
 [data-ov-part="choice-count"]{white-space:nowrap;font-size:var(--ov-text-sm,28px)}
-[data-ov-part="bar"]{height:.7em;margin-top:.2em;border-radius:.4em;background:rgba(127,127,127,.35);border:.1em solid var(--ov-fg,${fg});overflow:hidden}
+[data-ov-part="bar"]{height:.7em;margin-top:.2em;border-radius:.4em;background:var(--ov-bar-track,rgba(127,127,127,.35));border:.1em solid var(--ov-fg,${fg});overflow:hidden}
 [data-ov-part="bar-fill"]{height:100%;background:var(--vo-accent);transition:width .6s}
 [data-ov-part="choice"][data-lead] [data-ov-part="bar-fill"]{background-image:repeating-linear-gradient(135deg,transparent 0 .4em,rgba(0,0,0,.3) .4em .65em)}
 [data-ov-part="tag"]{display:inline-block;margin-top:.15em;font-size:var(--ov-text-xs,24px);font-weight:700;border:.1em solid var(--ov-fg,${fg});border-radius:999px;padding:0 .6em}
@@ -1345,8 +1345,10 @@ export default {
         round: ctx.t("obsRound"), decided: ctx.t("obsDecided"), nodecision: ctx.t("obsNoDecision"), tie: ctx.t("obsTie"), quick: ctx.t("obsQuick") },
       ...(el ? { el: true, ...(demo ? { demo: demoScreen(ctx) } : {}) } : {}),
     }).replace(/</g, "\\u003c");
-    const accent = color(ctx.setting("obsAccent"), ctx.theme.accent), fg = color(ctx.setting("obsText"), ctx.theme.fg), card = color(ctx.setting("obsCard"), ctx.theme.surface);
-    if (el) return { title: ctx.instance.name, html: `<div id="vo-box" role="status" aria-live="polite" data-ov-region="element"></div>`, css: elementCss(query, { accent, fg, card }), script: `window.__VO=${cfgJs};${C.OVERLAY_JS}` };
+    // A colour the person chose is an exception; the site's colour (the default "follow the site") follows the skin in a page element: the accent is `--ov-accent` (core 0.69.0), the text and the panel are the tokens of the common style.
+    const chosenAccent = color(ctx.setting("obsAccent"), ctx.theme.accent);
+    const accent = el && chosenAccent.toLowerCase() === String(ctx.theme.accent).toLowerCase() ? `var(--ov-accent,${chosenAccent})` : chosenAccent, fg = color(ctx.setting("obsText"), ctx.theme.fg), card = color(ctx.setting("obsCard"), ctx.theme.surface);
+    if (el) return { title: ctx.instance.name, html: `<div id="vo-box" role="status" aria-live="polite" data-ov-region="element"></div>`, css: elementCss(query, { accent, fg, card, kitTokens: (q) => ctx.overlay?.tokens?.(q) ?? "" }), script: `window.__VO=${cfgJs};${C.OVERLAY_JS}` };
     return {
       title: ctx.instance.name,
       html: `<div id="vo-box" role="status" aria-live="polite"></div>`,

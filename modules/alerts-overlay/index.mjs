@@ -540,8 +540,11 @@ export default {
       // Élément : chaque page lit le flux avec SON repère (route `feed`), jamais une file partagée.
       ...(ov ? { feedUrl: `/m/${ctx.instance.key}/feed`, feedMs: 1500, feedPull: pull, queueMax: LIMITS.queue, only: kinds === "channel" && tx ? [...KINDS, ...tw.TWITCH_KINDS] : OV_ONLY[kinds] } : {}),
     };
-    const accent = color(ctx.setting("accentColor"), ctx.theme.accent);
     const t = ctx.theme;
+    // The person's own accent is an exception; the site's accent (the default "follow the site") or an empty one follows the skin (`--ov-accent`, the base of core 0.69.0 is the site's accent when no skin says otherwise).
+    const chosen = color(ctx.setting("accentColor"), null);
+    const own = chosen && chosen.toLowerCase() !== String(t.accent).toLowerCase() ? chosen : null;
+    const accent = own ?? (ov ? `var(--ov-accent,${t.accent})` : t.accent);
     const json = JSON.stringify(cfg).replace(/</g, "\\u003c");
     // Sélecteurs : l'overlay du module garde ses classes ; l'élément se style par `data-ov-part` et les jetons `--ov-*` (avec repli sur les couleurs du module).
     const S = ov ? { card: '[data-ov-part="card"]', kind: '[data-ov-part="kind"]', msg: '[data-ov-part="message"]', detail: '[data-ov-part="detail"]' } : { card: ".al-card", kind: ".al-kind", msg: ".al-msg", detail: ".al-detail" };
@@ -558,8 +561,8 @@ export default {
     const node = (v, part, cls, extra = "") => `var ${v}=document.createElement("div");${ov ? `${v}.setAttribute("data-ov-part","${part}");` : `${v}.className="${cls}"${extra};`}`;
     return {
       title: ctx.instance.name,
-      html: `<div id="al-stage"${ov ? ' data-ov-region="element"' : ""} style="${ov ? `${ovTokens(q)};` : ""}--al-accent:${accent};--al-bg:${t.surface};--al-fg:${t.fg}">${sample}</div>`,
-      css: `
+      html: `<div id="al-stage"${ov ? ' data-ov-region="element"' : ""} style="${ov ? `${ovTokens(q)};` : ""}--al-accent:${accent};--al-bg:${ov ? `var(--ov-surface,${t.surface})` : t.surface};--al-fg:${ov ? `var(--ov-fg,${t.fg})` : t.fg}">${sample}</div>`,
+      css: `${ov ? (ctx.overlay?.tokens?.(q) ?? "") : ""}
         html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-family:system-ui,"Segoe UI",sans-serif}
         #al-stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
         ${S.card}{display:flex;flex-direction:column;align-items:center;gap:.5rem;padding:2rem 3rem;border-radius:${ov ? "var(--ov-radius,1.5rem)" : "1.5rem"};border:1px solid ${ov ? `var(--ov-border,${accentBorder})` : accentBorder};background:${ov ? `var(--ov-surface,${surface})` : surface};${ov ? "" : "backdrop-filter:blur(6px);"}text-align:center;${fx ? "" : "animation:alPop var(--al-dur) ease-in-out forwards"}}

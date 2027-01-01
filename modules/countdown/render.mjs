@@ -174,12 +174,15 @@ function elementTokens(e) {
   return `--ov-fg:${light ? "#ffffff" : "#111111"};--ov-surface:${e.soft ? (light ? "rgba(0,0,0,.55)" : "rgba(255,255,255,.7)") : "transparent"};--ov-radius:${e.square ? "0px" : "12px"};--ov-border:${e.soft ? (light ? "rgba(255,255,255,.18)" : "rgba(0,0,0,.18)") : "transparent"}`;
 }
 
-export function overlayParts(ctx, { initial, stateUrl, endMs, element = null }) {
+export function overlayParts(ctx, { initial, stateUrl, endMs, element = null, query = null }) {
   const look = ["dark", "light", "bare"].includes(String(ctx.setting("overlayLook"))) ? String(ctx.setting("overlayLook")) : "dark";
   const position = OVERLAY_POSITIONS[String(ctx.setting("overlayPosition"))] ?? OVERLAY_POSITIONS["top-center"];
   // Dans une page d'overlay, la place et la taille propres à l'overlay sont ignorées : l'élément remplit son cadre ; son texte suit l'échelle TV du cœur (jetons --ov-text-*, jamais sous 24 px).
   const size = element ? 0 : (OVERLAY_SIZES[String(ctx.setting("overlaySize"))] ?? OVERLAY_SIZES.m);
-  const accent = safeColor(ctx.setting("overlayAccent")) ?? safeColor(ctx.theme.accent) ?? "#e8a23b";
+  // The person's own accent is an exception; the site's accent (the default) or none follows the skin in a page element (`--ov-accent`: the site's accent when no skin says otherwise, core 0.69.0).
+  const themeAccent = safeColor(ctx.theme.accent) ?? "#e8a23b", chosen = safeColor(ctx.setting("overlayAccent"));
+  const own = chosen && chosen.toLowerCase() !== themeAccent.toLowerCase() ? chosen : null;
+  const accent = own ?? (element ? `var(--ov-accent,${themeAccent})` : chosen ?? themeAccent);
   const L = labels(ctx);
   const secs = ctx.setting("showSeconds") !== false && (!element || element.seconds);
   const part = (name) => (element ? ` data-ov-part="${name}"` : "");
@@ -193,6 +196,7 @@ html,body{margin:0;background:transparent!important;overflow:hidden}
 .vco[hidden],.vco [hidden]{display:none!important}`;
   // Élément : couleurs, fond et arrondis viennent des jetons du style commun ; l'accent reste celui du module.
   const elementHead = `
+${ctx.overlay?.tokens && element && query ? ctx.overlay.tokens(query) : ""}
 :root{${elementTokens(element ?? {})};${tvTokens(element?.tv ?? 1)}}
 html,body{margin:0;background:transparent!important;overflow:hidden}
 .vco{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-family:system-ui,"Segoe UI",sans-serif;font-size:var(--ov-text-md,32px);--vco-fg:var(--ov-fg,#fff);--vco-bg:var(--ov-surface,transparent);--vco-muted:color-mix(in srgb,var(--ov-fg,#fff) 78%,transparent);--vco-accent:${accent}}

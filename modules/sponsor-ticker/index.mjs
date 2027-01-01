@@ -215,7 +215,7 @@ const premiumTimes = (ctx, rhythm) => PM.durations({ logo: ctx.setting("premiumL
 /** The options of the element, read from its address and checked here (an unknown value takes the default). */
 function premiumOptions(query) {
   const one = (id, allowed, def) => (allowed.includes(query.get(`opt-${id}`)) ? query.get(`opt-${id}`) : def);
-  return { rhythm: one("rhythm", Object.keys(PM.RHYTHMS), "normal"), arrival: one("arrival", PM.ARRIVALS, "fade"), pulse: query.get("opt-pulse") !== "0", plate: one("plate", PM.PLATES, "dark") };
+  return { rhythm: one("rhythm", Object.keys(PM.RHYTHMS), "normal"), arrival: one("arrival", PM.ARRIVALS, "fade"), pulse: query.get("opt-pulse") !== "0", plate: one("plate", PM.PLATES, "skin") };
 }
 
 export default {
@@ -340,7 +340,8 @@ export default {
       period: element?.demo ? 3602 : dev?.fast ? 4 : num(ctx.setting("periodSeconds"), 90, 5, 3600),
       hold: element?.demo ? 3600 : dev?.fast ? 2.5 : num(ctx.setting("holdSeconds"), 10, 3, 120),
       startDelay: element?.demo ? 0.4 : dev?.fast ? 0.5 : 5,
-      visual: ["neon", "cine", "broadcast"].includes(ctx.setting("visual")) ? ctx.setting("visual") : "neon",
+      // "Follows the skin" is the look of a page element (a skin only ever reaches an element); the module's own page has no skin, it keeps the neon look it always had.
+      visual: (() => { const v = ["skin", "neon", "cine", "broadcast"].includes(ctx.setting("visual")) ? ctx.setting("visual") : "skin"; return v === "skin" && !element ? "neon" : v; })(),
       showQr: ctx.setting("showQr") !== false && (!element || element.qr),
       // Entrée / sortie : l'option de l'élément (si elle n'est pas « comme le module »), sinon le réglage ; « auto » = le glissement depuis la droite d'avant.
       tr: transitionConfig({ inOpt: element?.transitionIn, inSetting: ctx.setting("transitionIn"), outOpt: element?.transitionOut, outSetting: ctx.setting("transitionOut"), seconds: ctx.setting("transitionSeconds") }, 250),
@@ -353,18 +354,21 @@ export default {
       // Chat promotion (T-041): only on the clock-driven page and only when the setting is on; otherwise the config is the one of before.
       ...(promoOn(ctx) && !(element?.demo || dev?.fast || dev?.seed != null) ? { promo: 1 } : {}),
     };
-    const custom = color(ctx.setting("accentColor"), null);
-    const accent = custom ?? ctx.theme.accent;
+    // The person's own accent is an exception; a value equal to the site's accent (the default "follow the site") or an empty one follows the skin (`--ov-accent`, core 0.69.0: the accent of the site when no skin says otherwise).
+    const chosen = color(ctx.setting("accentColor"), null);
+    const custom = element ? (chosen && chosen.toLowerCase() !== String(ctx.theme.accent).toLowerCase() ? chosen : null) : chosen;
+    const accent = custom ?? (element ? `var(--ov-accent,${ctx.theme.accent})` : ctx.theme.accent);
     // Les couleurs de la carte suivent le thème du site (fond, texte, texte atténué, texte sur l'accent).
     const t = ctx.theme;
     // `<` échappé : la config est insérée dans un <script>, aucun réglage ne doit pouvoir en sortir.
     const json = JSON.stringify(cfg).replace(/</g, "\\u003c");
     // Élément : texte, fond et arrondis viennent des jetons du style commun, jamais du thème du site ; l'accent reste celui du module.
     const vars = element
-      ? `--ticker-accent:${accent};--tk-bg:var(--ov-surface,transparent);--tk-fg:var(--ov-fg,#fff);--tk-muted:color-mix(in srgb,var(--ov-fg,#fff) 72%,transparent);--tk-on-accent:${/^#[0-9a-fA-F]{6}$/.test(accent) ? onAccent(accent) : "#111111"}`
+      ? `--ticker-accent:${accent};--tk-bg:var(--ov-surface,transparent);--tk-fg:var(--ov-fg,#fff);--tk-muted:color-mix(in srgb,var(--ov-fg,#fff) 72%,transparent);--tk-on-accent:${custom ? onAccent(custom) : `var(--ov-accent-fg,${onAccent(ctx.theme.accent)})`}`
       : `--ticker-accent:${accent};--tk-bg:${t.surface};--tk-fg:${t.fg};--tk-muted:${t.muted};--tk-on-accent:${custom ? onAccent(custom) : t.accentFg}`;
     const elementCss = element ? `
-        :root{${elementTokens(query)};${tvTokens(element.tv)}}
+        ${ctx.overlay?.tokens?.(query) ?? `:root{${elementTokens(query)}}`}
+        :root{${tvTokens(element.tv)}}
         /* TV type scale: the card fills the window, the text sizes are tokens, nothing is scaled down (the page script drops the least useful lines instead). */
         .ticker-slider{width:100%}
         .ticker-card{box-sizing:border-box;width:100%}
@@ -443,8 +447,9 @@ export default {
         .ticker-glow::before{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--ticker-accent) 55%,transparent);clip-path:polygon(${GLOW_BASE})}
         .ticker-slider.tk-idle .ticker-card,.ticker-slider.tk-idle .ticker-shine{animation-play-state:paused}
         .ticker-card{position:relative;display:flex;align-items:center;overflow:hidden;min-height:96px;padding-right:26px;clip-path:polygon(3.5% 0,100% 0,96.5% 100%,0 100%)}
-        .ticker-card--cine{background:linear-gradient(100deg,color-mix(in srgb,var(--tk-bg) 96%,#000),color-mix(in srgb,var(--tk-bg) 88%,#fff));animation:${FLOAT}}
-        .ticker-card--neon{background:linear-gradient(100deg,color-mix(in srgb,var(--tk-bg) 96%,#000),color-mix(in srgb,var(--tk-bg) 88%,#fff));animation:${FLOAT}}
+        ${element ? `.ticker-card--skin{background:var(--tk-bg)}
+        .ticker-card--cine,.ticker-card--neon{background:linear-gradient(100deg,var(--tk-bg),color-mix(in srgb,var(--tk-bg) 88%,var(--tk-fg)));animation:${FLOAT}}` : `.ticker-card--cine{background:linear-gradient(100deg,color-mix(in srgb,var(--tk-bg) 96%,#000),color-mix(in srgb,var(--tk-bg) 88%,#fff));animation:${FLOAT}}
+        .ticker-card--neon{background:linear-gradient(100deg,color-mix(in srgb,var(--tk-bg) 96%,#000),color-mix(in srgb,var(--tk-bg) 88%,#fff));animation:${FLOAT}}`}
         .ticker-card--broadcast{background:var(--ticker-accent)}
         .ticker-card--broadcast .ticker-badge,.ticker-card--broadcast .ticker-name,.ticker-card--broadcast .ticker-blurb{color:var(--tk-on-accent)}
         .ticker-card--broadcast .ticker-blurb{opacity:.75}
@@ -459,7 +464,7 @@ export default {
         .ticker-badge{font-weight:700;font-size:12px;letter-spacing:.18em;color:var(--tk-muted);text-transform:uppercase}
         .ticker-new{font-weight:700;font-size:10.5px;letter-spacing:.1em;color:var(--ticker-accent);background:color-mix(in srgb,var(--ticker-accent) 14%,transparent);border:1px solid color-mix(in srgb,var(--ticker-accent) 50%,transparent);border-radius:3px;padding:1px 6px}
         .ticker-name{font-weight:700;font-size:22px;letter-spacing:.02em;color:var(--tk-fg);line-height:1.05;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-        .ticker-code{display:inline-block;max-width:100%;overflow-wrap:anywhere;font:700 13px ui-monospace,monospace;letter-spacing:.08em;color:var(--ticker-accent)}
+        .ticker-code{display:inline-block;max-width:100%;overflow-wrap:anywhere;font:700 13px ${element ? "var(--ov-font-mono,ui-monospace,monospace)" : "ui-monospace,monospace"};letter-spacing:.08em;color:var(--ticker-accent)}
         .ticker-card--broadcast .ticker-code{color:var(--tk-on-accent)}
         .ticker-blurb{font-weight:500;font-size:13px;line-height:1.28;color:var(--tk-muted);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
         .ticker-divider{width:1px;height:60px;background:rgba(255,255,255,.14);margin:0 20px;flex:none}
@@ -468,7 +473,7 @@ export default {
         .ticker-qr svg{width:100%;height:100%;display:block}
         .ticker-domain{font-size:9.5px;letter-spacing:.04em;color:var(--tk-muted);max-width:150px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
         .ticker-shine{position:absolute;top:0;left:0;width:26%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.10),transparent);animation:${SHINE};pointer-events:none}
-        .ticker-card--broadcast .ticker-shine{display:none}
+        .ticker-card--broadcast .ticker-shine${element ? ",.ticker-card--skin .ticker-shine" : ""}{display:none}
         @keyframes tickerFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
         @keyframes tickerShine{0%{transform:translateX(-160%)}27.3%,100%{transform:translateX(430%)}}
         @media (prefers-reduced-motion:reduce){.ticker-card,.ticker-shine{animation:none}.ticker-slider,.ticker-slider.on{transform:scale(var(--tk-s,1))}.ticker-slider{transition:opacity calc(var(--tr-ms,.58s)*.7) cubic-bezier(.4,0,1,1)}.ticker-slider.on{transition:opacity var(--tr-fade,.45s) ease}}${elementCss}${qrCss}`,
